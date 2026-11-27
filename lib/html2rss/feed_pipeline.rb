@@ -74,6 +74,42 @@ module Html2rss
     private_class_method :botasaurus_hint
 
     ##
+    # The host side of the {Extraction} protocol: runs a pass, fetches the requests it wants through +session+
+    # (which keeps every network policy) and runs again with every answer so far.
+    #
+    # @api private
+    # @param response [Html2rss::RequestService::Response] the page
+    # @param options [Hash] validated auto-source options
+    # @param clock [AutoSource::Clock]
+    # @param session [#follow_up] a {RequestSession}
+    # @param vocabulary [Html2rss::Vocabulary::Scope] the page language's scope (default: the page's own)
+    # @return [Extraction::Outcome] the last pass
+    def self.drive(response:, options:, clock:, session:, vocabulary: Vocabulary[Channel.language_for(response)])
+      responses = {}
+      loop do
+        outcome = Extraction.run(response:, options:, clock:, vocabulary:, responses:)
+        return outcome if outcome.requests.empty?
+
+        outcome.requests.each { responses[_1.id] = fetch(_1, response, session) }
+      end
+    end
+
+    # An advertised feed may leave the page origin, so that proof is rebuilt from the page, never from a request.
+    def self.fetch(request, page, session)
+      advertisement = if request.relation == :advertised_feed
+                        RequestService::FeedAdvertisement.from_document(page.parsed_body, page_url: page.url)
+                      end
+      response = session.follow_up(url: request.url, relation: request.relation, origin_url: request.origin_url,
+                                   advertisement:)
+      Extraction::Exchange.answer(response)
+    rescue Html2rss::ContractError
+      raise
+    rescue Html2rss::Error => error
+      Extraction::Exchange.failure(error)
+    end
+    private_class_method :fetch
+
+    ##
     # @param raw_config [Hash{Symbol => Object}] user-provided feed config
     def initialize(raw_config)
       @raw_config = raw_config
@@ -253,9 +289,9 @@ module Html2rss
       [sources.flat_map(&:articles), drops, sources.first.feed_channel, auto_source[:max_pages] ? sources.size : 0]
     end
 
-    # One {AutoSource} per page read: page 1 alone unless +auto_source.max_pages+ asks for more. Stops at +limit+
-    # articles or the first follow-up page that adds none. Follow-up pages run the page scrapers only: the feed,
-    # WordPress and sitemap tiers read site-wide sources that page 1 already read.
+    # One driven {Extraction::Outcome} per page read: page 1 alone unless +auto_source.max_pages+ asks for more.
+    # Stops at +limit+ articles or the first follow-up page that adds none. Follow-up pages run the page scrapers
+    # only: the feed, WordPress and sitemap tiers read site-wide sources that page 1 already read.
     def read_auto_source_pages(response, config, request_session, clock)
       vocabulary = Vocabulary[Channel.language_for(response, config.channel)]
       sources = []
@@ -275,7 +311,7 @@ module Html2rss
 
     def page_outcome(page, config, request_session, vocabulary, clock, first:)
       options = first ? config.auto_source : follow_up_options(config.auto_source)
-      Extraction.drive(response: page, options:, clock:, session: request_session, vocabulary:)
+      self.class.drive(response: page, options:, clock:, session: request_session, vocabulary:)
     end
 
     # The one pager walks the rel=next chain.
