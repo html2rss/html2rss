@@ -10,7 +10,7 @@ RSpec.describe SavedResponses do
   let(:session) { described_class.new(dir) }
 
   def article_urls(request_session: nil)
-    AutoSourceCorpus.auto_source(path: page, url: page_url, request_session:).articles.map { _1.url.to_s }
+    AutoSourceCorpus.extraction(path: page, url: page_url, request_session:).articles.map { _1.url.to_s }
   end
 
   it 'yields only HTML tier items without a request session' do
@@ -78,7 +78,7 @@ RSpec.describe SavedResponses do
     let(:json_session) { described_class.new(json_dir) }
 
     it 'serves the native feed tier from a saved JSON Feed advertised as a feed+json alternate', :aggregate_failures do
-      articles = AutoSourceCorpus.auto_source(path: File.join(json_dir, 'page.html'), url: page_url,
+      articles = AutoSourceCorpus.extraction(path: File.join(json_dir, 'page.html'), url: page_url,
                                               request_session: json_session).articles
 
       expect(articles.map { _1.url.to_s }).to include('https://example.com/news/json-first',

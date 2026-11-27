@@ -31,9 +31,10 @@ module Html2rss
           ##
           # @param url [Html2rss::Url, String, nil] article URL (only its path is read)
           # @param time_zone [String] channel time zone
+          # @param now [Time] the current time, which bounds a plausible date
           # @return [DateTime, nil] local midnight of the one unambiguous path date
-          def call(url, time_zone:)
-            dates = path_dates(Url.from_absolute(url).decoded_path_segments, time_zone:)
+          def call(url, time_zone:, now:)
+            dates = path_dates(Url.from_absolute(url).decoded_path_segments, time_zone:, now:)
             dates.first if dates.one?
           rescue InvalidUrl
             nil
@@ -41,9 +42,9 @@ module Html2rss
 
           private
 
-          def path_dates(segments, time_zone:)
+          def path_dates(segments, time_zone:, now:)
             candidates = segments.each_index.filter_map { candidate(segments.drop(_1)) }
-            candidates.map { plausible(_1.map(&:to_i), time_zone) }.uniq
+            candidates.map { plausible(_1.map(&:to_i), time_zone, now) }.uniq
           end
 
           # +/YYYY/M/D/slug+ is four consecutive segments; the joined shape is one segment, so a decoded
@@ -60,11 +61,11 @@ module Html2rss
 
           # Local midnight of a real date within {Article::PublishedAt} bounds. A path with any implausible or
           # second distinct date is ambiguous, so nil stays in the list.
-          def plausible(parts, time_zone)
+          def plausible(parts, time_zone, now)
             return unless ::Date.valid_date?(*parts)
 
             midnight = Date.at_midnight(::Date.new(*parts), time_zone:)
-            midnight if Article::PublishedAt.plausible?(midnight, guessed: true)
+            midnight if Article::PublishedAt.plausible?(midnight, guessed: true, now:)
           end
         end
       end

@@ -131,12 +131,14 @@ module Html2rss
     # @param request_session [Html2rss::RequestSession]
     # @return [Extracted] unique articles with their dedup and admission drops and feed channel facts
     def extract(config:, response:, request_session:)
-      collected, admission_drops, feed_channel, pages_read = collect_articles(config:, response:, request_session:)
+      clock = AutoSource::Clock.new(now: Time.now, time_zone: config.time_zone)
+      collected, admission_drops, feed_channel, pages_read =
+        collect_articles(config:, response:, request_session:, clock:)
       deduped = Extraction.without_shared_categories(
         Extraction.unique(Extraction.without_tracking(collected), limit: config.auto_source&.dig(:limit))
       )
       enriched, enrichment = enrich(deduped, config:, request_session:)
-      unique = Extraction.with_url_dates(enriched, config.time_zone)
+      unique = Extraction.with_url_dates(enriched, clock)
       Extracted.new(articles: unique, dedup_dropped: collected.size - deduped.size, admission_drops:, feed_channel:,
                     enrichment:, pages_read:)
     end
@@ -200,9 +202,9 @@ module Html2rss
       ).call
     end
 
-    def collect_articles(config:, response:, request_session:)
+    def collect_articles(config:, response:, request_session:, clock:)
       selector, selector_drops = selector_articles(config:, response:, request_session:)
-      auto, auto_drops, feed_channel, pages_read = auto_source_articles(config:, response:, request_session:)
+      auto, auto_drops, feed_channel, pages_read = auto_source_articles(config:, response:, request_session:, clock:)
       articles, filter_drops = config.filters.apply(selector + auto)
       drops = [selector_drops, auto_drops, filter_drops].reduce { |left, right| merge_tallies(left, right) }
       [articles, drops, feed_channel, pages_read]
@@ -242,11 +244,11 @@ module Html2rss
 
     # @return [Array(Array<Html2rss::Article>, Hash{String => Integer}, Html2rss::Syndication::ChannelFacts, Integer)]
     #   articles, drop tallies, native feed channel, and pages read (0 unless +max_pages+ was given)
-    def auto_source_articles(config:, response:, request_session:)
+    def auto_source_articles(config:, response:, request_session:, clock:)
       return [[], {}, nil, 0] unless (auto_source = config.auto_source)
       return [*syndication_articles(response), 0] if response.feed_response?
 
-      sources = read_auto_source_pages(response, config, request_session)
+      sources = read_auto_source_pages(response, config, request_session, clock)
       drops = sources.map(&:admission_drops).reduce { |left, right| merge_tallies(left, right) }
       [sources.flat_map(&:articles), drops, sources.first.feed_channel, auto_source[:max_pages] ? sources.size : 0]
     end
@@ -254,11 +256,11 @@ module Html2rss
     # One {AutoSource} per page read: page 1 alone unless +auto_source.max_pages+ asks for more. Stops at +limit+
     # articles or the first follow-up page that adds none. Follow-up pages run the page scrapers only: the feed,
     # WordPress and sitemap tiers read site-wide sources that page 1 already read.
-    def read_auto_source_pages(response, config, request_session)
+    def read_auto_source_pages(response, config, request_session, clock)
       vocabulary = Vocabulary[Channel.language_for(response, config.channel)]
       sources = []
       auto_source_pages(response, config.auto_source, request_session).each do |page|
-        source = page_source(page, config, request_session, vocabulary, first: sources.empty?)
+        source = page_outcome(page, config, request_session, vocabulary, clock, first: sources.empty?)
         break if sources.any? && source.articles.empty?
 
         sources << source
@@ -271,9 +273,9 @@ module Html2rss
       sources.sum { |source| source.articles.size } >= auto_source.fetch(:limit)
     end
 
-    def page_source(page, config, request_session, vocabulary, first:)
+    def page_outcome(page, config, request_session, vocabulary, clock, first:)
       options = first ? config.auto_source : follow_up_options(config.auto_source)
-      AutoSource.new(page, options, request_session:, vocabulary:, time_zone: config.time_zone)
+      Extraction.drive(response: page, options:, clock:, session: request_session, vocabulary:)
     end
 
     # The one pager walks the rel=next chain.

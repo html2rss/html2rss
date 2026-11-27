@@ -64,13 +64,15 @@ module Html2rss
         # @param value [String, Time, DateTime, nil] raw publication timestamp
         # @param guessed [Boolean] whether core guessed the date ({.plausible?})
         # @param time_zone [String, nil] channel time zone for a naive value (nil reads as UTC)
+        # @param now [Time] the current time: it gives a date without a year its year and bounds a guessed date.
+        #   The extraction kernel passes its own; the default reads the system clock.
         # @return [DateTime, nil] the instant within the bounds; an epoch is read as UTC
-        def parse(value, guessed:, time_zone: nil)
+        def parse(value, guessed:, time_zone: nil, now: Time.now)
           return if value.to_s.length > MAX_CHARS
 
           text = value.to_s.strip
-          parsed = epoch(text) || zoned(segment(text), time_zone)
-          parsed if parsed && plausible?(parsed, guessed:)
+          parsed = epoch(text) || zoned(segment(text), time_zone, now)
+          parsed if parsed && plausible?(parsed, guessed:, now:)
         end
 
         ##
@@ -105,13 +107,17 @@ module Html2rss
 
         ##
         # @param segment [String, nil] gated text ({.segment})
+        # @param now [Time] the current time: Ruby would complete a missing year from the system date, so a date
+        #   without a year is built in the year of +now+ instead
         # @return [DateTime, nil] the parsed date, a day-first two-digit-year date ({DAY_FIRST_SHORT_YEAR}), or a
         #   month-first date (+05/13/2024+) whose month read above 12 is the day; offsets are kept, naive values
-        #   come back as UTC
-        def read(segment)
+        #   come back as UTC; nil for text with a time but no month and day
+        def read(segment, now = Time.now)
           return unless segment
 
-          DateTime.parse(day_first(segment) || segment)
+          text = day_first(segment) || segment
+          fields = DateTime._parse(text)
+          fields.key?(:year) ? DateTime.parse(text) : year_less(fields, now)
         rescue ::Date::Error
           month_first(DateTime._parse(segment))
         end
@@ -123,24 +129,35 @@ module Html2rss
         # east of UTC without zone logic.
         # @param datetime [DateTime] parsed instant
         # @param guessed [Boolean] whether core guessed the date rather than the publisher stating it
+        # @param now [Time] the current time
         # @return [Boolean] whether +datetime+ is on or after {EARLIEST} and, when guessed, before the end of
         #   tomorrow (UTC)
-        def plausible?(datetime, guessed:)
+        def plausible?(datetime, guessed:, now: Time.now)
           return false if datetime < EARLIEST
           return true unless guessed
 
-          limit = utc_today + GUESSED_DAYS_AHEAD + 1
+          limit = utc_today(now) + GUESSED_DAYS_AHEAD + 1
           datetime < DateTime.new(limit.year, limit.month, limit.day)
         end
 
-        # @return [::Date] today's calendar day in UTC
-        def utc_today = Time.now.utc.to_date
+        # @param now [Time] the current time (the system clock by default)
+        # @return [::Date] +now+'s calendar day in UTC
+        def utc_today(now = Time.now) = now.getutc.to_date
 
         private
 
-        def zoned(segment, time_zone)
-          parsed = read(segment)
+        def zoned(segment, time_zone, now)
+          parsed = read(segment, now)
           parsed && naive?(segment) ? localize(parsed, time_zone) : parsed
+        end
+
+        # @return [DateTime, nil] nil when the fields name no month and day
+        def year_less(fields, now)
+          mon, mday, hour, min, sec = fields.values_at(:mon, :mday, :hour, :min, :sec)
+          return unless mon && mday
+
+          DateTime.new(now.year, mon, mday, hour.to_i, min.to_i, sec.to_i + fields.fetch(:sec_fraction, 0),
+                       Rational(fields[:offset].to_i, 86_400))
         end
 
         # Naive unless the parser resolved a real offset: unknown words ("Uhr", "ET") leave it nil, and a

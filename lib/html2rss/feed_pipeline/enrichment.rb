@@ -127,7 +127,7 @@ module Html2rss
       # The first plausible date: the article Things' datePublished, then the page's published meta and markup.
       def published_value(things, document)
         texts = things.map { _1.published_at.to_s } + AutoSource::ArticleRules::PageDate.candidates(document)
-        texts.lazy.filter_map { AutoSource::ArticleRules::Date.parse_datetime(_1, time_zone: nil) }.first
+        texts.lazy.filter_map { AutoSource::ArticleRules::Date.parse_datetime(_1, time_zone: nil, now: Time.now) }.first
       end
 
       # The page's own article Things, best first: the Thing whose url matches the page, then article-typed

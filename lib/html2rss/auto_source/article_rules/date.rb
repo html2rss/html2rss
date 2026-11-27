@@ -27,11 +27,12 @@ module Html2rss
           # @param datetime_strings [Array<String, nil>] raw datetime attribute values
           # @param leftover_lines [Array<String>] leftover visible lines (already split)
           # @param time_zone [String] channel time zone for naive values
+          # @param now [Time] the current time, which gives a date without a year its year
           # @return [DateTime, nil] earliest successfully parsed instant
-          def earliest(datetime_strings, leftover_lines: [], time_zone: 'UTC')
-            values = Array(datetime_strings).filter_map { |value| parse_attr(value, time_zone:) }
+          def earliest(datetime_strings, now:, leftover_lines: [], time_zone: 'UTC')
+            values = Array(datetime_strings).filter_map { |value| parse_attr(value, time_zone:, now:) }
             date_runs(leftover_lines).each do |run|
-              parsed = parse_line(run.join(' '), time_zone:)
+              parsed = parse_line(run.join(' '), time_zone:, now:)
               values << parsed if parsed
             end
             values.min
@@ -57,9 +58,12 @@ module Html2rss
           ##
           # @param string [String] raw datetime text
           # @param time_zone [String, nil] channel time zone for a naive value (nil reads as UTC)
+          # @param now [Time] the current time: a date without a year is read in its year
           # @return [DateTime, nil] parsed instant within the guessed-date bounds ({Article::PublishedAt}); naive
           #   values are read in +time_zone+. The text passes the gate first; an epoch is read as UTC.
-          def parse_datetime(string, time_zone:) = Article::PublishedAt.parse(string, guessed: true, time_zone:)
+          def parse_datetime(string, time_zone:, now:)
+            Article::PublishedAt.parse(string, guessed: true, time_zone:, now:)
+          end
 
           ##
           # @param line [String, nil]
@@ -118,14 +122,14 @@ module Html2rss
             runs
           end
 
-          def parse_attr(value, time_zone:)
-            parse_datetime(value.to_s.strip, time_zone:)
+          def parse_attr(value, time_zone:, now:)
+            parse_datetime(value.to_s.strip, time_zone:, now:)
           end
 
-          def parse_line(line, time_zone:)
+          def parse_line(line, time_zone:, now:)
             return unless date_shaped?(line)
 
-            parse_datetime(date_core(line), time_zone:)
+            parse_datetime(date_core(line), time_zone:, now:)
           end
         end
       end
