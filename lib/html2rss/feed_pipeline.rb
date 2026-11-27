@@ -79,15 +79,15 @@ module Html2rss
     #
     # @api private
     # @param response [Html2rss::RequestService::Response] the page
-    # @param options [Hash] validated auto-source options
+    # @param auto_source [Hash] validated auto-source options
     # @param clock [AutoSource::Clock]
     # @param session [#follow_up] a {RequestSession}
     # @param vocabulary [Html2rss::Vocabulary::Scope] the page language's scope (default: the page's own)
-    # @return [Extraction::Outcome] the last pass
-    def self.drive(response:, options:, clock:, session:, vocabulary: Vocabulary[Channel.language_for(response)])
+    # @return [Extraction::Outcome]
+    def self.drive(response:, auto_source:, clock:, session:, vocabulary: Vocabulary[Channel.language_for(response)])
       responses = {}
       loop do
-        outcome = Extraction.run(response:, options:, clock:, vocabulary:, responses:)
+        outcome = Extraction.run(response:, auto_source:, clock:, vocabulary:, responses:)
         return outcome if outcome.requests.empty?
 
         outcome.requests.each { responses[_1.id] = fetch(_1, response, session) }
@@ -101,11 +101,11 @@ module Html2rss
                       end
       response = session.follow_up(url: request.url, relation: request.relation, origin_url: request.origin_url,
                                    advertisement:)
-      Extraction::Exchange.answer(response)
+      { url: response.url.to_s, status: response.status, headers: response.headers, body: response.body }
     rescue Html2rss::ContractError
       raise
     rescue Html2rss::Error => error
-      Extraction::Exchange.failure(error)
+      { error_kind: error.kind }
     end
     private_class_method :fetch
 
@@ -310,8 +310,8 @@ module Html2rss
     end
 
     def page_outcome(page, config, request_session, vocabulary, clock, first:)
-      options = first ? config.auto_source : follow_up_options(config.auto_source)
-      self.class.drive(response: page, options:, clock:, session: request_session, vocabulary:)
+      auto_source = first ? config.auto_source : follow_up_options(config.auto_source)
+      self.class.drive(response: page, auto_source:, clock:, session: request_session, vocabulary:)
     end
 
     # The one pager walks the rel=next chain.

@@ -7,21 +7,23 @@ module Html2rss
   # The extraction kernel (experimental): a page in, plain data out, no I/O and no clock.
   # See CONTEXT.md § Extraction kernel.
   module Extraction
+    # What a page without headers is read as: decoded text, so no <meta> declaration may re-decode it.
+    HTML_HEADERS = { 'content-type' => 'text/html; charset=utf-8' }.freeze
+
     # One pass over a page: its articles (none while +requests+ are wanted) and the follow-ups it wants.
     Outcome = Data.define(:articles, :admission_drops, :feed_channel, :requests)
 
     ##
-    # @param page [Hash{Symbol => Object}] +:url+ (absolute), +:body+, optional +:headers+ (UTF-8 HTML when absent)
+    # @param page [Hash{Symbol => Object}] +:url+ (absolute), +:body+, optional +:headers+
     # @param now [String] the current time, ISO 8601
     # @param responses [Hash{String => Hash}] every follow-up answer so far, by request id ({Exchange})
-    # @param options [Hash] +:limit+, +:keep_different_domain+, +:keep_sponsored+ ({AutoSource.options})
     # @return [Result]
     # @raise [Html2rss::ContractError] on a programmer error
     # @raise [InvalidOption] when an option is invalid
     def self.call(page:, now:, responses: {}, **)
       clock = AutoSource::Clock.new(now: parse_now(now), time_zone: nil)
       response = Exchange.response({ headers: HTML_HEADERS, **page })
-      outcome = run(response:, options: AutoSource.options(**), clock:, responses:)
+      outcome = run(response:, auto_source: AutoSource.options(**), clock:, responses:)
       return Result.needs_requests(outcome.requests) if outcome.requests.any?
 
       Result.ok(with_url_dates(without_shared_categories(unique(without_tracking(outcome.articles))), clock))
@@ -35,15 +37,15 @@ module Html2rss
     # One auto-source pass, the one path of the gem and of the kernel.
     #
     # @param response [Html2rss::RequestService::Response] the page
-    # @param options [Hash] validated auto-source options
+    # @param auto_source [Hash] validated auto-source options
     # @param clock [AutoSource::Clock]
     # @param responses [Hash{String => Hash}] follow-up answers so far, by request id
     # @param vocabulary [Html2rss::Vocabulary::Scope] the page language's scope; a caller reading several pages
     #   resolves it once from the first (default: the page's own language)
     # @return [Outcome]
-    def self.run(response:, options:, clock:, vocabulary: Vocabulary[Channel.language_for(response)], responses: {})
-      exchange = Exchange.new(responses:, cap: AutoSource.request_slots_for(options))
-      source = AutoSource.new(response, options, exchange:, vocabulary:, clock:)
+    def self.run(response:, auto_source:, clock:, responses:, vocabulary: Vocabulary[Channel.language_for(response)])
+      exchange = Exchange.new(responses:, cap: AutoSource.request_slots_for(auto_source))
+      source = AutoSource.new(response, auto_source, exchange:, vocabulary:, clock:)
       Outcome.new(articles: source.articles, admission_drops: source.admission_drops,
                   feed_channel: source.feed_channel, requests: exchange.requests)
     end
@@ -53,9 +55,9 @@ module Html2rss
     # @return [Time]
     # @raise [InvalidOption] when +now+ is not an ISO 8601 time
     def self.parse_now(now)
-      Time.iso8601(now.to_s)
+      Time.iso8601(now)
     rescue ArgumentError
-      raise InvalidOption, "now must be an ISO 8601 time, got #{now.inspect}"
+      raise InvalidOption, "now must be an ISO 8601 time, got #{now}"
     end
     private_class_method :parse_now
 
