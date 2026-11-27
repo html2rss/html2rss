@@ -177,7 +177,7 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
     end
 
     it 'reads a yearless or dayless English month date', :aggregate_failures do
-      expect(described_class.parse_datetime('Jan 1', time_zone: nil, now:).to_date).to eq(Date.new(Date.today.year, 1, 1))
+      expect(described_class.parse_datetime('Jan 1', time_zone: nil, now:).to_date).to eq(Date.new(now.year, 1, 1))
       expect(described_class.parse_datetime('November 2025', time_zone: nil, now:).to_date).to eq(Date.new(2025, 11, 1))
     end
 
@@ -212,6 +212,24 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
       it "rejects #{label} at the string gate" do
         expect(described_class.parse_datetime(text, time_zone: nil, now:)).to be_nil
       end
+    end
+
+    {
+      'Jul 12' => '2026-07-12T00:00:00+00:00',
+      '12 Jul 10:30' => '2026-07-12T10:30:00+00:00',
+      '2026W471' => '2026-11-16T00:00:00+00:00',
+      '31 Feb' => nil
+    }.each do |text, expected|
+      it "completes #{text.inspect} from now, not from the system clock" do
+        read = described_class.parse_datetime(text, time_zone: 'UTC', now:)
+
+        expect(read&.iso8601).to eq(expected)
+      end
+    end
+
+    it 'completes a partial date from the day of now in the time zone' do
+      expect(described_class.parse_datetime('12 Jul 10:30', time_zone: 'Asia/Tokyo', now:).iso8601)
+        .to eq('2026-07-12T10:30:00+09:00')
     end
 
     it 'accepts text of exactly the maximum length' do

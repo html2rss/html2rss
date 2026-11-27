@@ -355,7 +355,7 @@ RSpec.describe Html2rss::AutoSource do
 
       it 'keeps sitemap entries through Cleanup', :aggregate_failures do
         articles = described_class.new(response, described_class::DEFAULT_CONFIG, vocabulary: Html2rss::Vocabulary[nil],
-                                    clock: clock_for(nil)).articles
+                                       clock: clock_for(nil)).articles
         expect(articles.map(&:scraper)).to eq([Html2rss::AutoSource::Scraper::Sitemap])
         expect(articles.map(&:id)).to eq(['https://example.com/a'])
       end

@@ -37,6 +37,8 @@ module Html2rss
         \A (?<day>\d{1,2}) (?<sep>[./]) (?<month>\d{1,2}) \k<sep> (?<year>\d{2})
         (?<time>[ ]\d{1,2}:\d{2}(?::\d{2})?)? \z
       }x
+      # Fields that name the date by themselves, so Ruby needs no reference day to complete them.
+      SELF_DATED = %i[year cwyear].freeze
       # Unix epoch seconds (10 digits) or milliseconds (13 digits).
       EPOCH = /\A\d{10}(?:\d{3})?\z/
       # Machine timestamp: +YYYY-MM-DD+ with optional time, fraction and offset.
@@ -107,17 +109,16 @@ module Html2rss
 
         ##
         # @param segment [String, nil] gated text ({.segment})
-        # @param now [Time] the current time: Ruby would complete a missing year from the system date, so a date
-        #   without a year is built in the year of +now+ instead
+        # @param today [::Date] the day a partial date is completed from: Ruby would take the system date, so a
+        #   date without a year, or a time alone, is built from +today+ instead
         # @return [DateTime, nil] the parsed date, a day-first two-digit-year date ({DAY_FIRST_SHORT_YEAR}), or a
         #   month-first date (+05/13/2024+) whose month read above 12 is the day; offsets are kept, naive values
-        #   come back as UTC; nil for text with a time but no month and day
-        def read(segment, now = Time.now)
+        #   come back as UTC; nil for a week-day or week-number shape, which names no day on its own
+        def read(segment, today = utc_today)
           return unless segment
 
           text = day_first(segment) || segment
-          fields = DateTime._parse(text)
-          fields.key?(:year) ? DateTime.parse(text) : year_less(fields, now)
+          complete(DateTime._parse(text), text, today)
         rescue ::Date::Error
           month_first(DateTime._parse(segment))
         end
@@ -147,17 +148,30 @@ module Html2rss
         private
 
         def zoned(segment, time_zone, now)
-          parsed = read(segment, now)
+          parsed = read(segment, timezone_for(time_zone).to_local(now).to_date)
           parsed && naive?(segment) ? localize(parsed, time_zone) : parsed
         end
 
-        # @return [DateTime, nil] nil when the fields name no month and day
-        def year_less(fields, now)
-          mon, mday, hour, min, sec = fields.values_at(:mon, :mday, :hour, :min, :sec)
-          return unless mon && mday
+        # Ruby completes a partial date from the system date; the same completion is read here from +today+.
+        def complete(fields, text, today)
+          return DateTime.parse(text) if fields.keys.intersect?(SELF_DATED)
+          return unless (day = reference_day(fields, today))
 
-          DateTime.new(now.year, mon, mday, hour.to_i, min.to_i, sec.to_i + fields.fetch(:sec_fraction, 0),
+          hour, min, sec = fields.values_at(:hour, :min, :sec).map(&:to_i)
+          DateTime.new(day.year, day.month, day.day, hour, min, sec + fields.fetch(:sec_fraction, 0),
                        Rational(fields[:offset].to_i, 86_400))
+        end
+
+        # A day of the year, a month and day, or a day alone takes what it lacks from the year and month of
+        # +today+; a time alone is +today+; a month alone is its first day.
+        def reference_day(fields, today)
+          if fields.key?(:yday)
+            ::Date.ordinal(today.year, fields.fetch(:yday))
+          elsif fields.key?(:mon) || fields.key?(:mday)
+            ::Date.new(today.year, fields.fetch(:mon, today.month), fields.fetch(:mday, 1))
+          elsif fields.key?(:hour)
+            today
+          end
         end
 
         # Naive unless the parser resolved a real offset: unknown words ("Uhr", "ET") leave it nil, and a
