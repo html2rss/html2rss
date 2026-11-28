@@ -23,11 +23,15 @@ RSpec.describe Html2rss::Html::Navigator do
   end
 
   describe '.best_heading' do
+    let(:headings) do
+      document_for('<html><body><h3>Longest of all</h3><h2>Ab</h2><h2>Efgh</h2><h2>Cd</h2>' \
+                   '<h2 class="lead" id="x"><span>Z</span></h2><h2></h2>' \
+                   '<h4>Longer than any</h4></body></html>').root.find_all(&:heading?)
+    end
+
     it 'picks the lowest hN, then the longest visible text, first of equals', :aggregate_failures do
-      doc = document_for('<html><body><h3>Longest of all</h3><h2>Ab</h2><h2>Cd</h2><h2>Efg</h2></body></html>')
-      headings = doc.root.find_all(&:heading?)
-      expect(described_class.best_heading(headings).visible_text).to eq('Efg')
-      expect(described_class.best_heading(headings.first(3)).visible_text).to eq('Ab')
+      expect(described_class.best_heading(headings).visible_text).to eq('Efgh')
+      expect(described_class.best_heading([headings[1], headings[3], headings[5]]).visible_text).to eq('Ab')
       expect(described_class.best_heading([])).to be_nil
     end
   end

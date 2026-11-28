@@ -59,7 +59,8 @@ RSpec.describe Html2rss::Html::SST::Index do
     it 'yields strict ancestors nearest first, or enumerates without a block', :aggregate_failures do
       names = index.each_ancestor(nav_link).to_a
       expect(names.first).to be(index.parent_of(nav_link))
-      expect(names).not_to include(nav_link)
+      expect(names.last).to be(index.root)
+      expect(names.size).to be > 2
       expect(index.each_ancestor(index.root).to_a).to eq([])
     end
   end

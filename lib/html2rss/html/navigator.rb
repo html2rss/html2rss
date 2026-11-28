@@ -37,8 +37,8 @@ module Html2rss
         # @param nodes [Array<SST::Node>] heading nodes
         # @return [SST::Node, nil] nil when +nodes+ is empty
         def best_heading(nodes)
-          top = nodes.map { |node| node.name.to_s }.min
-          nodes.select { |node| node.name.to_s == top }.max_by { |node| node.visible_text.to_s.size }
+          top = nodes.map(&:name).min
+          nodes.select { |node| node.name == top }.max_by { |node| node.visible_text.to_s.size }
         end
 
         ##
