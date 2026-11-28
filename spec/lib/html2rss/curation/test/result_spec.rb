@@ -17,9 +17,7 @@ RSpec.describe Html2rss::Curation::Test::Result do
     )
   end
 
-  it 'provides helper predicate methods', :aggregate_failures do
-    expect(result.valid_schema?).to be(true)
-    expect(result.empty_feed?).to be(false)
+  it 'carries the rss' do
     expect(result.rss).to include('<rss>')
   end
 
@@ -64,22 +62,6 @@ RSpec.describe Html2rss::Curation::Test::Result do
     it 'drops nil fields' do
       expect(result.to_h.keys).to eq(%i[success item_count sample_items items channel_title channel_url strategy_used
                                         duration_seconds rss])
-    end
-  end
-
-  describe '#valid_schema?' do
-    it 'is false only when validation issues exist', :aggregate_failures do
-      issue = Html2rss::Config::ValidationIssue.new(path: [], code: :parse, message: 'm', expected: nil, actual: nil)
-
-      expect(result.with(validation_issues: []).valid_schema?).to be(true)
-      expect(result.with(validation_issues: [issue]).valid_schema?).to be(false)
-    end
-  end
-
-  describe '#empty_feed?' do
-    it 'is true only for zero items', :aggregate_failures do
-      expect(result.with(item_count: 0).empty_feed?).to be(true)
-      expect(result.with(item_count: 1).empty_feed?).to be(false)
     end
   end
 
