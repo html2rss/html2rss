@@ -25,6 +25,8 @@ module Html2rss
           zip rar 7z tar gz tgz
           mp3 wav ogg flac aac m4a mp4 mov webm avi mkv m4v
         ].freeze
+        # Nodes whose +srcset+ is an image source.
+        SRCSET_NODES = Set[:img, :source, :picture].freeze
         # ASCII `,`.
         COMMA = 44
         # ASCII `0`.
@@ -33,6 +35,18 @@ module Html2rss
         NINE = 57
 
         class << self
+          ##
+          # A card's image URL, unresolved: srcset, then +img+ +src+, then CSS background, then a video poster
+          # (the last resort, when the card has no other image).
+          #
+          # @param root [Html::SST::Node] the card
+          # @return [String, nil]
+          def from_card(root)
+            nodes = root.each_node.to_a
+            srcset_image(nodes) || nodes.lazy.filter_map { src_of(_1) }.first ||
+              best_from_styles(nodes.filter_map { style_of(_1) }) || nodes.lazy.filter_map { poster_of(_1) }.first
+          end
+
           ##
           # @param srcset_strings [Array<String>] raw srcset attribute values
           # @return [String, nil] URL of the largest width/height candidate; of equal ones, the later
@@ -90,6 +104,10 @@ module Html2rss
           end
 
           private
+
+          def srcset_image(nodes)
+            largest_from_srcsets(nodes.filter_map { |n| n.attrs.srcset if SRCSET_NODES.include?(n.name) })
+          end
 
           def merge_srcset!(by_size, srcset)
             s = srcset.to_s

@@ -13,10 +13,6 @@ module Html2rss
       # CSS class tokens that mark title-like nodes. Broad on purpose: also shared with
       # {Html2rss::Curation::Capture::SelectorCandidates}, which owns no copy of it.
       TITLE_CLASS_PATTERN = /title|font-bold|font-semibold/
-      # Nodes whose +srcset+ is an image source.
-      SRCSET_NODES = Set[:img, :source, :picture].freeze
-      # Nested blocks that mean a category node is actually a content container.
-      CATEGORY_CONTAINER_NAMES = Set[:p, :article, :section].freeze
 
       class << self
         ##
@@ -68,7 +64,7 @@ module Html2rss
       # @return [Hash{Symbol => Object}]
       def fields # rubocop:disable Metrics/MethodLength
         title = title_from_in_card_sources
-        lines = leftover_lines
+        lines = leftover_lines_from(@root)
         published_at = extract_published_at(lines) || title_chip_date
         root, lines, published_at = parent_card_fields(title, lines, published_at)
         {
@@ -119,7 +115,7 @@ module Html2rss
       # @return [Array<String>] ordered in-card title candidates (heading → anchor)
       def title_candidates
         [].tap do |candidates|
-          add_title_candidate!(candidates, heading_title_text)
+          add_title_candidate!(candidates, title_pieces.headline_text(heading))
           add_title_candidate!(candidates, title_pieces.headline_text(@selected_anchor))
         end
       end
@@ -133,9 +129,6 @@ module Html2rss
 
         candidates << stripped
       end
-
-      # @return [String, nil] the heading's headline text ({TitlePieces#headline_text})
-      def heading_title_text = title_pieces.headline_text(heading)
 
       def heading
         @heading ||= begin
@@ -155,10 +148,6 @@ module Html2rss
           (best = tag) && (max_size = size) if size > max_size
         end
         best
-      end
-
-      def leftover_lines
-        leftover_lines_from(@root)
       end
 
       def leftover_lines_from(node)
@@ -181,13 +170,9 @@ module Html2rss
         lines.reject { |line| headline.include?(line) }
       end
 
-      def heading_or_anchor_item?
-        @root.heading? || @root.name == :a
-      end
-
       def heading_or_anchor_miss?(title, lines, published_at)
         Html::CardWalk.miss?(
-          heading_or_anchor_item: heading_or_anchor_item?,
+          heading_or_anchor_item: @root.heading? || @root.name == :a,
           published_at:,
           description: ArticleRules::Description.from_lines(lines,
                                                             vocabulary: @vocabulary, title:, classifier: @classifier)
@@ -247,39 +232,13 @@ module Html2rss
         @root.find { |n| n.attrs.id }&.attrs&.id || extract_url&.path
       end
 
-      def extract_image
-        img_src = image_from_srcset || image_from_img || image_from_style || image_from_poster
-        Url.resolve_web(img_src, @base_url)
-      end
-
-      def image_from_img
-        @root.each_node.filter_map { |n| ArticleRules::Image.src_of(n) }.first
-      end
-
-      # A video's poster frame: the last resort, when the card has no other image.
-      def image_from_poster
-        @root.each_node.filter_map { |n| ArticleRules::Image.poster_of(n) }.first
-      end
-
-      def image_from_srcset
-        srcsets = @root.find_all { |n| SRCSET_NODES.include?(n.name) && n.attrs.srcset }.map { |n| n.attrs.srcset }
-        ArticleRules::Image.largest_from_srcsets(srcsets)
-      end
-
-      def image_from_style
-        styles = @root.each_node.filter_map { |n| ArticleRules::Image.style_of(n) }
-        ArticleRules::Image.best_from_styles(styles)
-      end
+      def extract_image = Url.resolve_web(ArticleRules::Image.from_card(@root), @base_url)
 
       def extract_published_at(lines, root: @root)
         datetimes = root.each_node.map { |n| n.attrs.datetime }
+        heads = lines.filter_map { ArticleRules::Byline.date_head(_1) }
         ArticleRules::Date.earliest(datetimes, leftover_lines: lines, time_zone: @time_zone) ||
-          ArticleRules::Date.earliest(datetimes, leftover_lines: byline_date_heads(lines), time_zone: @time_zone)
-      end
-
-      # The date head of each "<date> / by X" byline line; a fallback when nothing else in the card dates it.
-      def byline_date_heads(lines)
-        lines.filter_map { |line| ArticleRules::Byline.date_head(line) }
+          ArticleRules::Date.earliest(datetimes, leftover_lines: heads, time_zone: @time_zone)
       end
 
       # The date of a chip the headline title left out, when nothing else in the card dates it.
@@ -303,54 +262,8 @@ module Html2rss
       end
 
       def extract_categories(title, root: @root)
-        ArticleRules::Category::Collector.new(vocabulary: @vocabulary, title:,
-                                              classifier: @classifier).tap do |collector|
-          root.find_all { |n| category_candidate?(n) }.each do |element|
-            add_category_text!(collector, element) if category_text_node?(element, root)
-            element.attrs.raw.each do |name, value|
-              next unless ArticleRules::Category.attr_name_match?(name)
-
-              collector.add(value)
-            end
-          end
-        end.to_a
-      end
-
-      def category_candidate?(node)
-        ArticleRules::Category.class_match?(node.attrs.class_names) ||
-          node.attrs.raw.any? { |k, _| ArticleRules::Category.attr_name_match?(k) }
-      end
-
-      def category_text_node?(element, root)
-        !element.equal?(root) && ArticleRules::Category.class_match?(element.attrs.class_names)
-      end
-
-      def add_category_text!(collector, element)
-        return if category_text_container?(element)
-
-        if element.link?
-          collector.add(element.visible_text)
-          return
-        end
-
-        add_descendant_or_visible_category!(collector, element)
-      end
-
-      def add_descendant_or_visible_category!(collector, element)
-        anchors = element.find_all(&:link?)
-        if anchors.any?
-          anchors.each { |a| collector.add(a.visible_text) }
-        else
-          collector.add_split(element.visible_text)
-        end
-      end
-
-      def category_text_container?(element)
-        element.find do |node|
-          next if node.equal?(element)
-
-          node.heading? || CATEGORY_CONTAINER_NAMES.include?(node.name)
-        end
+        ArticleRules::Category::Collector.new(vocabulary: @vocabulary, title:, classifier: @classifier)
+                                         .collect_from(root)
       end
     end
   end

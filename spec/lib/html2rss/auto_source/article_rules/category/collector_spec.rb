@@ -82,4 +82,14 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Category::Collector do
       expect(collector.to_a).to eq(%w[Video])
     end
   end
+
+  describe '#collect_from' do
+    it 'reads class-marked text, links and category attributes, skipping content containers', :aggregate_failures do
+      root = document_for('<html><body><article><span class="category">Politics</span>' \
+                          '<span class="tags"><a href="/x">Tech</a></span><i data-category="Sport"></i>' \
+                          '<div class="category"><p>Body text</p></div></article></body></html>').root
+      root = root.find { _1.name == :article }
+      expect(described_class.new(vocabulary:).collect_from(root)).to eq(%w[Politics Tech Sport])
+    end
+  end
 end
