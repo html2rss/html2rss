@@ -42,9 +42,9 @@ module Html2rss
           # @param root [Html::SST::Node] the card
           # @return [String, nil]
           def from_card(root)
-            nodes = root.each_node.to_a
-            srcset_image(nodes) || nodes.lazy.filter_map { src_of(_1) }.first ||
-              best_from_styles(nodes.filter_map { style_of(_1) }) || nodes.lazy.filter_map { poster_of(_1) }.first
+            srcset_image(root) || root.each_node.filter_map { |n| src_of(n) }.first ||
+              best_from_styles(root.each_node.map { |n| style_of(n) }) ||
+              root.each_node.filter_map { |n| poster_of(n) }.first
           end
 
           ##
@@ -105,8 +105,8 @@ module Html2rss
 
           private
 
-          def srcset_image(nodes)
-            largest_from_srcsets(nodes.filter_map { |n| n.attrs.srcset if SRCSET_NODES.include?(n.name) })
+          def srcset_image(root)
+            largest_from_srcsets(root.find_all { |n| SRCSET_NODES.include?(n.name) }.map { |n| n.attrs.srcset })
           end
 
           def merge_srcset!(by_size, srcset)

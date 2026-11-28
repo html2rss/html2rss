@@ -241,8 +241,8 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
     end
 
     it 'falls back to a style url, a video poster, then nil', :aggregate_failures do
-      expect(described_class.from_card(card.call('<i style="background:url(/s.jpg)"></i><video poster="/p.jpg">')))
-        .to eq('/s.jpg')
+      html = '<b></b><i style="background:url(/s.jpg)"></i><video poster="/p.jpg">'
+      expect(described_class.from_card(card.call(html))).to eq('/s.jpg')
       expect(described_class.from_card(card.call('<video poster="/p.jpg"></video>'))).to eq('/p.jpg')
       expect(described_class.from_card(card.call('<p>none</p>'))).to be_nil
     end
