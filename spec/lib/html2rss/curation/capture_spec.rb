@@ -329,6 +329,10 @@ RSpec.describe Html2rss::Curation::Capture do
         end
       end
 
+      it 'names only directory topics' do
+        expect(described_class::TOPIC_PATTERNS.keys - Html2rss::Config::Validator::DIRECTORY_TOPICS.to_a).to eq([])
+      end
+
       it 'matches case-insensitively against the url as well as the title', :aggregate_failures do
         result = described_class.new('https://example.net/SOLAR', title: 'zzz').build
         expect(result.inferred_topics).to eq(%w[energy])

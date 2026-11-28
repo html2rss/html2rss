@@ -21,6 +21,22 @@ module Html2rss
 
       # Minimum matched segment/article pairs required to emit an items selector.
       MIN_SELECTOR_MATCHES = 2
+      # Directory topic inferred from the url and title, in priority order (the first two matches win).
+      TOPIC_PATTERNS = {
+        'tech' => /tech|developer|software|cloud|api|compute|ai|data|model|hardware|cyber/,
+        'security' => /security|vulnerab|advis|threat|breach|cve|cert|patch/,
+        'science' => /science|space|astron|physics|bio|research|institut|discover|nature/,
+        'energy' => /energy|wind|solar|power|grid|renewab|oil|gas|hydro/,
+        'finance' => /financ|bank|invest|monetary|market|regulat|treasury|econom/,
+        'civic' => /govern|policy|council|parliament|court|treaty|public/,
+        'environment' => /climat|environ|planet|sustainab|carbon|ecolog|earth/,
+        'consumer' => /consum|recall|safety|rating|test|product/,
+        'travel' => /travel|touris|destination|trip|flight|hotel|transit|rail/,
+        'sports' => /sport|olympic|racing|football|soccer|tennis|game/,
+        'health' => /health|medic|pharma|hospital|disease|patient/,
+        'education' => /educat|universit|school|student|academi|learn/,
+        'transport' => /transport|traffic|automotive|vehicle|train|bus/
+      }.freeze
 
       # Request keys {Capture.build} forwards to {Config::AutoSourceRequest}.
       REQUEST_KEYS = %i[items_selector limit local_file_path max_redirects max_requests total_timeout_seconds].freeze
@@ -201,24 +217,10 @@ module Html2rss
         )
       end
 
-      def infer_topics(text) # rubocop:disable Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity, Metrics/AbcSize, Metrics/MethodLength
+      def infer_topics(text)
         t = text.to_s.downcase
-        inferred = []
-        inferred << 'tech' if /tech|developer|software|cloud|api|compute|ai|data|model|hardware|cyber/.match?(t)
-        inferred << 'security' if /security|vulnerab|advis|threat|breach|cve|cert|patch/.match?(t)
-        inferred << 'science' if /science|space|astron|physics|bio|research|institut|discover|nature/.match?(t)
-        inferred << 'energy' if /energy|wind|solar|power|grid|renewab|oil|gas|hydro/.match?(t)
-        inferred << 'finance' if /financ|bank|invest|monetary|market|regulat|treasury|econom/.match?(t)
-        inferred << 'civic' if /govern|policy|council|parliament|court|treaty|public/.match?(t)
-        inferred << 'environment' if /climat|environ|planet|sustainab|carbon|ecolog|earth/.match?(t)
-        inferred << 'consumer' if /consum|recall|safety|rating|test|product/.match?(t)
-        inferred << 'travel' if /travel|touris|destination|trip|flight|hotel|transit|rail/.match?(t)
-        inferred << 'sports' if /sport|olympic|racing|football|soccer|tennis|game/.match?(t)
-        inferred << 'health' if /health|medic|pharma|hospital|disease|patient/.match?(t)
-        inferred << 'education' if /educat|universit|school|student|academi|learn/.match?(t)
-        inferred << 'transport' if /transport|traffic|automotive|vehicle|train|bus/.match?(t)
-        valid = inferred.select { |topic| Config::Validator::DIRECTORY_TOPICS.include?(topic) }
-        valid.empty? ? ['news'] : valid.first(2)
+        inferred = TOPIC_PATTERNS.filter_map { |topic, pattern| topic if pattern.match?(t) }
+        inferred.empty? ? ['news'] : inferred.first(2)
       end
 
       def strategy_stamp(outcome)
