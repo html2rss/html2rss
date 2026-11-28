@@ -135,10 +135,10 @@ module Html2rss
         private_class_method :filter_nested
 
         def self.reject_ancestors(node, candidate_set, rejected, index)
-          curr = index.parent_of(node)
-          while curr && curr.name != :html
+          index.each_ancestor(node) do |curr|
+            break if curr.name == :html
+
             rejected[curr] = true if candidate_set[curr]
-            curr = index.parent_of(curr)
           end
         end
         private_class_method :reject_ancestors

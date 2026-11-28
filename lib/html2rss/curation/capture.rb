@@ -348,12 +348,11 @@ module Html2rss
 
       def walk_usable_card(root, index, enclosed, vocabulary)
         candidate = root
-        parent = index.parent_of(root)
-        while Html::Navigator.usable_card_parent?(parent, vocabulary:)
+        index.each_ancestor(root) do |parent|
+          break unless Html::Navigator.usable_card_parent?(parent, vocabulary:)
           break if contains_other_root?(parent, enclosed)
 
           candidate = parent
-          parent = index.parent_of(parent)
         end
         candidate
       end
@@ -370,12 +369,7 @@ module Html2rss
       end
 
       def count_enclosing_ancestors(root, tally)
-        index = Html::SST::Index.for_node!(root)
-        ancestor = index.parent_of(root)
-        while ancestor
-          tally[ancestor] += 1
-          ancestor = index.parent_of(ancestor)
-        end
+        Html::SST::Index.for_node!(root).each_ancestor(root) { |ancestor| tally[ancestor] += 1 }
       end
 
       def heading_or_inner_title_link?(node)

@@ -55,6 +55,15 @@ RSpec.describe Html2rss::Html::SST::Index do
     end
   end
 
+  describe '#each_ancestor' do
+    it 'yields strict ancestors nearest first, or enumerates without a block', :aggregate_failures do
+      names = index.each_ancestor(nav_link).to_a
+      expect(names.first).to be(index.parent_of(nav_link))
+      expect(names).not_to include(nav_link)
+      expect(index.each_ancestor(index.root).to_a).to eq([])
+    end
+  end
+
   describe '.descendant_or_self?' do
     it 'walks parent pointers for indexed nodes, self included', :aggregate_failures do
       allow(index).to receive(:descendant_of?).and_call_original
