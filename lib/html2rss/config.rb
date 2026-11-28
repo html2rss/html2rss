@@ -118,7 +118,7 @@ module Html2rss
       def default_config
         {
           strategy: default_strategy_name,
-          request: default_request_config,
+          request: RequestService::Policy::DEFAULTS.slice(:max_redirects, :max_requests, :total_timeout_seconds),
           channel: { time_zone: 'UTC' },
           headers: RequestHeaders.browser_defaults,
           stylesheets: Html2rss.defaults.stylesheets || []
@@ -143,14 +143,6 @@ module Html2rss
       end
 
       private
-
-      def default_request_config
-        {
-          max_redirects: RequestService::Policy::DEFAULTS[:max_redirects],
-          max_requests: RequestService::Policy::DEFAULTS[:max_requests],
-          total_timeout_seconds: RequestService::Policy::DEFAULTS[:total_timeout_seconds]
-        }
-      end
 
       def resolve_effective_config(config, params:)
         cfg = HashUtil.deep_symbolize_keys(config, context: 'config')
@@ -186,7 +178,6 @@ module Html2rss
           from_yaml(config_input.to_s)
         end
       end
-      private :resolve_raw_hash
 
       def read_yaml_mapping(file)
         yaml = YAML.safe_load_file(file)
@@ -196,7 +187,6 @@ module Html2rss
       rescue Psych::Exception => error
         raise InvalidConfig, "File '#{file}' could not be parsed: #{error.message}"
       end
-      private :read_yaml_mapping
 
       # @return [Hash{Symbol => Object}] the named feed's config from the +feeds+ mapping
       def select_feed(file, feed_name, feeds, key)
@@ -213,7 +203,6 @@ module Html2rss
 
         config
       end
-      private :select_feed
 
       # Loaded config keys that cannot be symbolized (non-string, non-symbol) are a config-load failure.
       def symbolize_config(parsed)
@@ -221,7 +210,6 @@ module Html2rss
       rescue InvalidOption => error
         raise InvalidConfig, error.message
       end
-      private :symbolize_config
     end
 
     ##
