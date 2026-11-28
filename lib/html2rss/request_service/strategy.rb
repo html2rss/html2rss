@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'httpx'
+
 module Html2rss
   class RequestService
     ##
@@ -166,7 +168,7 @@ module Html2rss
       # @param error [StandardError]
       # @return [Boolean]
       def timeout_error?(error)
-        error.is_a?(Timeout::Error)
+        error in Timeout::Error | HTTPX::TimeoutError
       end
 
       # @param _error [StandardError]
@@ -184,7 +186,7 @@ module Html2rss
       # @param error [StandardError]
       # @return [Boolean]
       def connection_error?(error)
-        error.is_a?(SocketError) || error.is_a?(SystemCallError)
+        error in SocketError | SystemCallError | HTTPX::ConnectionError | HTTPX::TLSError
       end
     end
   end
