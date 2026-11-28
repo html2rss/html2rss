@@ -101,7 +101,7 @@ module Html2rss
 
       def self.visible_text_length(parsed_body)
         text_nodes = parsed_body.xpath('//body//text()[not(ancestor::script or ancestor::style or ancestor::noscript)]')
-        text_nodes.map(&:text).join(' ').gsub(/\s+/, ' ').strip.length
+        StringUtil.squish(text_nodes.map(&:text).join(' ')).length
       end
       private_class_method :visible_text_length
 

@@ -226,4 +226,25 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
       end
     end
   end
+
+  describe '.from_card' do
+    let(:card) do
+      lambda do |html|
+        document_for("<html><body><article>#{html}</article></body></html>").root.find { _1.name == :article }
+      end
+    end
+
+    it 'prefers srcset over img src, then style, then a video poster', :aggregate_failures do
+      expect(described_class.from_card(card.call('<img src="/a.jpg" srcset="/b.jpg 2w"><video poster="/p.jpg">')))
+        .to eq('/b.jpg')
+      expect(described_class.from_card(card.call('<video poster="/p.jpg"></video><img src="/a.jpg">'))).to eq('/a.jpg')
+    end
+
+    it 'falls back to a style url, a video poster, then nil', :aggregate_failures do
+      html = '<b></b><i style="background:url(/s.jpg)"></i><video poster="/p.jpg">'
+      expect(described_class.from_card(card.call(html))).to eq('/s.jpg')
+      expect(described_class.from_card(card.call('<video poster="/p.jpg"></video>'))).to eq('/p.jpg')
+      expect(described_class.from_card(card.call('<p>none</p>'))).to be_nil
+    end
+  end
 end

@@ -260,20 +260,12 @@ module Html2rss
         remaining
       end
 
-      def timeout_error?(error)
-        error.is_a?(HTTPX::TimeoutError) || super
-      end
-
       def ssrf_error?(error)
         error.is_a?(HTTPX::ServerSideRequestForgeryError) || super
       end
 
       def response_too_large_error?(error)
         (error.is_a?(HTTPX::Error) && error.message.include?('maximum response body size exceeded')) || super
-      end
-
-      def connection_error?(error)
-        error.is_a?(HTTPX::ConnectionError) || error.is_a?(HTTPX::TLSError) || super
       end
     end
   end

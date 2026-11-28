@@ -106,7 +106,6 @@ RSpec.describe Html2rss::Curation::Test do
       it 'returns a failed Test::Result with validation errors', :aggregate_failures do
         result = described_class.call(invalid_config)
         expect(result.success).to be(false)
-        expect(result.valid_schema?).to be(false)
         expect(result.failure_kind).to eq(Html2rss::Curation::Test::FailureKind[:schema])
         expect(result.response_body).to be_nil
       end
@@ -423,12 +422,12 @@ RSpec.describe Html2rss::Curation::Test do
 
       it 'handles file path input' do
         result = described_class.call('spec/fixtures/single.test.yml')
-        expect(result.valid_schema?).to be(true)
+        expect(result.failure_kind).not_to eq(Html2rss::Curation::Test::FailureKind[:schema])
       end
 
       it 'handles YAML string input' do
         result = described_class.call(Html2rss::Config.to_yaml(valid_config))
-        expect(result.valid_schema?).to be(true)
+        expect(result.failure_kind).not_to eq(Html2rss::Curation::Test::FailureKind[:schema])
       end
     end
 

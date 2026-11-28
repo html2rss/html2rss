@@ -157,20 +157,11 @@ module Html2rss
       end
 
       def title_node(root)
-        headings = root.find_all(&:heading?)
-        return best_heading(headings) if headings.any?
-
-        root.find do |node|
+        Html::Navigator.best_heading(root.find_all(&:heading?)) || root.find do |node|
           next if node.equal?(root)
 
           identifying_title_class(node) && !node.visible_text.to_s.strip.empty?
         end
-      end
-
-      def best_heading(headings)
-        min_name = headings.map { |node| node.name.to_s }.min
-        headings.select { |node| node.name.to_s == min_name }
-                .max_by { |node| node.visible_text.to_s.size }
       end
 
       def link_node(root)

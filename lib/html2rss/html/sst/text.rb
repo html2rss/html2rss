@@ -90,9 +90,7 @@ module Html2rss
 
           def shown?(child, excluded) = !excluded&.[](child) && visible_child?(child)
 
-          def squish(text) = text.to_s.gsub(/\s+/, ' ').strip
-
-          def direct_fragment(raw, glue) = Fragment.new(squish(raw), false, glue)
+          def direct_fragment(raw, glue) = Fragment.new(StringUtil.squish(raw), false, glue)
 
           def child_fragment(child, separator, excluded, glue)
             Fragment.new(child_text(child, separator, excluded), Tags::BLOCK_NAMES.include?(child.name), glue)
@@ -101,7 +99,7 @@ module Html2rss
           # A leaf's text is read directly (no fragments to join), the hot path of every text read.
           def child_text(child, separator, excluded)
             text = if child.children.empty?
-                     squish(child.own_text)
+                     StringUtil.squish(child.own_text)
                    else
                      extract(child, separator:, exclude: excluded&.keys).to_s
                    end

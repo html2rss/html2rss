@@ -41,41 +41,21 @@ module Html2rss
       limit: DEFAULT_LIMIT,
       entry_resolution: EntryResolution::DEFAULT_CONFIG,
       scraper: {
-        native_feed: {
-          enabled: true
-        },
-        wordpress_api: {
-          enabled: true
-        },
+        native_feed: { enabled: true },
+        wordpress_api: { enabled: true },
         sitemap: {
           enabled: true,
           min_priority: Scraper::Sitemap::Parser::DEFAULT_MIN_PRIORITY,
           max_age_days: Scraper::Sitemap::Parser::DEFAULT_MAX_AGE_DAYS
         },
-        schema: {
-          enabled: true
-        },
-        microdata: {
-          enabled: true
-        },
-        microformats2: {
-          enabled: true
-        },
-        json_state: {
-          enabled: true
-        },
-        json_document: {
-          enabled: true
-        },
-        xhr_articles: {
-          enabled: true
-        },
-        meta_oembed: {
-          enabled: true
-        },
-        semantic_html: {
-          enabled: true
-        },
+        schema: { enabled: true },
+        microdata: { enabled: true },
+        microformats2: { enabled: true },
+        json_state: { enabled: true },
+        json_document: { enabled: true },
+        xhr_articles: { enabled: true },
+        meta_oembed: { enabled: true },
+        semantic_html: { enabled: true },
         html: {
           enabled: true,
           minimum_selector_frequency: Scraper::Html::DEFAULT_MINIMUM_SELECTOR_FREQUENCY,
@@ -95,12 +75,8 @@ module Html2rss
         return 0 unless config
 
         Scraper::SCRAPERS.sum do |scraper|
-          if config.dig(:scraper, scraper.options_key, :enabled)
-            opts = config.dig(:scraper, scraper.options_key)
-            scraper.request_slots(opts)
-          else
-            0
-          end
+          opts = config.dig(:scraper, scraper.options_key)
+          opts&.dig(:enabled) ? scraper.request_slots(opts) : 0
         end
       end
     end
@@ -175,7 +151,7 @@ module Html2rss
     attr_reader :url, :parsed_body, :body, :request_session, :captured_responses, :vocabulary
 
     def extract_articles
-      return extract_json_document_articles if json_response?
+      return extract_json_document_articles if @json_response
 
       articles = []
       matched = false
@@ -208,22 +184,14 @@ module Html2rss
       instance
     end
 
-    def json_response?
-      @json_response
-    end
-
     def extract_json_document_articles
-      instance = json_document_instance
+      instance = Scraper.build_instance(Scraper::JsonDocument, scraper_context)
       raise Scraper::NoScraperFound.new(category: :unsupported_surface) unless instance&.extractable?
 
       articles = run_scraper(instance)
       raise Scraper::NoScraperFound.new(category: :unsupported_surface) if articles.empty?
 
       finish_articles(articles)
-    end
-
-    def json_document_instance
-      Scraper.build_instance(Scraper::JsonDocument, scraper_context)
     end
 
     def scraper_context(**page_state)
@@ -277,11 +245,7 @@ module Html2rss
 
     # Prefer fewer clean items over refilling +limit+ from the Html heuristic tier.
     def skip_html_padding?(tier, articles)
-      html_only_tier?(tier) && admitted_articles(articles).any?
-    end
-
-    def html_only_tier?(tier)
-      tier == [Scraper::Html]
+      tier == [Scraper::Html] && admitted_articles(articles).any?
     end
 
     # Cleanup is deterministic and +articles+ only grows, so one result per size is reused
@@ -305,7 +269,7 @@ module Html2rss
     def page_document
       return @page_document if defined?(@page_document)
 
-      @page_document = (Html::SST::Normalizer.call(parsed_body, vocabulary:) unless json_response?)
+      @page_document = (Html::SST::Normalizer.call(parsed_body, vocabulary:) unless @json_response)
     end
 
     # The page's route-facts memo as a lookup, for the stages that read a URL's destination facts.

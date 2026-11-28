@@ -43,6 +43,12 @@ module Html2rss
     NO_OVERRIDES = {}.freeze
     private_constant :NO_OVERRIDES
 
+    # Fallback RSS ttl (in minutes) when no cache directives are present.
+    DEFAULT_TTL_MINUTES = 360
+    # Description template used when no explicit or discovered description exists.
+    DEFAULT_DESCRIPTION_TEMPLATE = 'Latest items from %<url>s'
+    private_constant :DEFAULT_TTL_MINUTES, :DEFAULT_DESCRIPTION_TEMPLATE
+
     class << self
       ##
       # Materializes channel attributes from an HTTP response and optional overrides.
@@ -60,7 +66,7 @@ module Html2rss
           ttl: ttl_for(response, overrides),
           last_build_date: last_build_date_for(response),
           image: image_for(response, overrides),
-          author: overrides[:author] || feed&.author || meta_author(response),
+          author: overrides[:author] || feed&.author || meta_content(response, 'author'),
           categories: feed&.categories || [],
           explicit: feed&.explicit
         )
@@ -80,9 +86,9 @@ module Html2rss
         language_code = header_language(response)
         return language_code if language_code
 
-        return unless html_response?(response)
+        return unless response.html_response?
 
-        root_language(parsed_body(response))
+        root_language(response.parsed_body)
       end
 
       private
@@ -91,12 +97,6 @@ module Html2rss
       def header_language(response)
         response.header('content-language').to_s.downcase(:ascii)[/\A[a-z]{2}(?![a-z])/]
       end
-
-      # Fallback RSS ttl (in minutes) when no cache directives are present.
-      def default_ttl_in_minutes = 360
-
-      # Description template used when no explicit or discovered description exists.
-      def default_description_template = 'Latest items from %<url>s'
 
       def url_for(response) = Html2rss::Url.from_absolute(response.url)
 
@@ -110,34 +110,34 @@ module Html2rss
       end
 
       def parsed_title(response)
-        return unless html_response?(response)
+        return unless response.html_response?
 
-        title = parsed_body(response).at_css('head > title')&.text.to_s
+        title = response.parsed_body.at_css('head > title')&.text.to_s
         return if title.empty?
 
-        title.gsub(/\s+/, ' ').strip
+        StringUtil.squish(title)
       end
 
       def description_for(response, overrides)
         return overrides[:description] unless overrides[:description].to_s.empty?
 
-        description = meta_description(response)
-        return format(default_description_template, url: url_for(response)) if description.to_s.empty?
+        description = meta_content(response, 'description')
+        return format(DEFAULT_DESCRIPTION_TEMPLATE, url: url_for(response)) if description.to_s.empty?
 
         description
       end
 
-      def meta_description(response)
-        return unless html_response?(response)
+      def meta_content(response, name)
+        return unless response.html_response?
 
-        parsed_body(response).at_css('meta[name="description"]')&.[]('content')
+        response.parsed_body.at_css(%(meta[name="#{name}"]))&.[]('content')
       end
 
       def ttl_for(response, overrides)
         return overrides[:ttl].to_i if overrides[:ttl]
 
-        max_age = headers(response)['cache-control']&.match(/max-age=(\d+)/)&.[](1)
-        max_age ? max_age.to_i.fdiv(60).ceil : default_ttl_in_minutes
+        max_age = response.headers['cache-control']&.match(/max-age=(\d+)/)&.[](1)
+        max_age ? max_age.to_i.fdiv(60).ceil : DEFAULT_TTL_MINUTES
       end
 
       def root_language(document)
@@ -145,14 +145,8 @@ module Html2rss
         lang if lang&.match?(/\S/)
       end
 
-      def meta_author(response)
-        return unless html_response?(response)
-
-        parsed_body(response).at_css('meta[name="author"]')&.[]('content')
-      end
-
       def last_build_date_for(response)
-        header = headers(response)['last-modified']
+        header = response.headers['last-modified']
         return Time.now unless header
 
         Time.httpdate(header)
@@ -162,16 +156,12 @@ module Html2rss
 
       def image_for(response, overrides)
         return overrides[:image] if overrides[:image]
-        return unless html_response?(response)
+        return unless response.html_response?
 
-        if (image_url = parsed_body(response).at_css('meta[property="og:image"]')&.[]('content'))
+        if (image_url = response.parsed_body.at_css('meta[property="og:image"]')&.[]('content'))
           Url.sanitize(image_url)
         end
       end
-
-      def parsed_body(response) = response.parsed_body
-      def headers(response) = response.headers
-      def html_response?(response) = response.html_response?
     end
 
     ##

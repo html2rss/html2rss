@@ -25,18 +25,6 @@ module Html2rss
         def schema? = name == :schema
 
         ##
-        # @return [Boolean]
-        def execution? = name == :execution
-
-        ##
-        # @return [Boolean]
-        def min_items? = name == :min_items
-
-        ##
-        # @return [Boolean]
-        def quality? = name == :quality
-
-        ##
         # @return [Symbol]
         def to_sym = name
 
@@ -137,18 +125,6 @@ module Html2rss
                        strategy_used:, duration_seconds:, validation_issues:, error_message:,
                        failure_kind:, rss:, items: [], quality_report: nil, enhance_compare: nil, response_body: nil)
           super
-        end
-
-        ##
-        # @return [Boolean] whether the schema validation succeeded
-        def valid_schema?
-          validation_issues.nil? || validation_issues.empty?
-        end
-
-        ##
-        # @return [Boolean] whether the test extracted zero items
-        def empty_feed?
-          item_count.zero?
         end
 
         ##

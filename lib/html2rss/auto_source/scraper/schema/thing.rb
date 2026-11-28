@@ -79,7 +79,7 @@ module Html2rss
           def title
             schema_object.values_at(:headline, :name, :alternativeHeadline, :title)
                          .lazy
-                         .filter_map { StringUtil.presence(first_scalar(_1).to_s)&.strip }
+                         .filter_map { StringUtil.stripped(first_scalar(_1)) }
                          .first
           end
 
@@ -218,8 +218,8 @@ module Html2rss
           # @return [String, nil] extracted author name
           def extract_author_name(obj)
             case obj
-            in String then StringUtil.presence(obj)&.strip
-            in Hash then StringUtil.presence(obj[:name].to_s)&.strip
+            in String then StringUtil.stripped(obj)
+            in Hash then StringUtil.stripped(obj[:name])
             in Array
               names = obj.filter_map { extract_author_name(_1) }
               names.join(', ') unless names.empty?

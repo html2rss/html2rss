@@ -43,7 +43,7 @@ module Html2rss
 
           # [date head or nil, author] of a byline line, nil for any other line.
           def read(line)
-            text = line.to_s.gsub(/[[:space:]]+/, ' ').strip
+            text = StringUtil.squish_unicode(line)
             return if text.length > MAX_CHARS || text.match?(SENTENCE_END)
 
             head, candidate = dated_split(text)

@@ -46,7 +46,7 @@ module Html2rss
         #
         # @return [String] The text content.
         def call
-          @element.text.to_s.strip.gsub(/\s+/, ' ')
+          StringUtil.squish(@element.text)
         end
       end
     end

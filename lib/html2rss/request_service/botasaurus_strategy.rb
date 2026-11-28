@@ -198,10 +198,6 @@ module Html2rss
       def translate_connection_error(error)
         raise BotasaurusConnectionFailed, "Botasaurus connection failed: #{error.message}"
       end
-
-      def timeout_error?(error) = error.is_a?(HTTPX::TimeoutError) || super
-
-      def connection_error?(error) = error.is_a?(HTTPX::ConnectionError) || error.is_a?(HTTPX::TLSError) || super
     end
   end
 end

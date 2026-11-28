@@ -73,15 +73,13 @@ module Html2rss
 
       private
 
-      def compute_landmark_ancestor?(anchor:, container:) # rubocop:disable Metrics/CyclomaticComplexity
+      def compute_landmark_ancestor?(anchor:, container:)
         return false unless anchor && container
 
-        curr = index.parent_of(anchor)
-        while curr && curr.name != :html
+        index.each_ancestor(anchor) do |curr|
+          return false if curr.name == :html
           return true if curr != container && curr.utility_landmark?
           return false if curr.equal?(container)
-
-          curr = index.parent_of(curr)
         end
         false
       end

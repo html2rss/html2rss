@@ -132,11 +132,7 @@ module Html2rss
           def enclosed_counts(nodes)
             @enclosed_counts ||= {}.compare_by_identity
             @enclosed_counts[nodes] ||= nodes.each_with_object(Hash.new(0).compare_by_identity) do |node, tally|
-              ancestor = @index.parent_of(node)
-              while ancestor
-                tally[ancestor] += 1
-                ancestor = @index.parent_of(ancestor)
-              end
+              @index.each_ancestor(node) { |ancestor| tally[ancestor] += 1 }
             end
           end
 

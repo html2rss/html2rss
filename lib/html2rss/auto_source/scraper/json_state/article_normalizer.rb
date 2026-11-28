@@ -104,7 +104,7 @@ module Html2rss
             # @return [String, nil] normalized non-empty string (HTML preserved for descriptions)
             def string(value)
               scalar = unwrap_scalar(value)
-              StringUtil.presence(scalar.to_s)&.strip if scalar in String | Numeric
+              StringUtil.stripped(scalar) if scalar in String | Numeric
             end
 
             # @param value [Object] candidate scalar or nested Hash

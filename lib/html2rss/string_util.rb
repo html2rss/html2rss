@@ -32,6 +32,23 @@ module Html2rss
       # @param text [String]
       # @return [String] +text+ without bidi marks
       def strip_bidi(text) = text.match?(BIDI_MARKS) ? text.gsub(BIDI_MARKS, '') : text
+
+      # The one ASCII-whitespace rule: runs of ASCII whitespace become one space, ends stripped. Unicode spaces stay
+      # ({.squish_unicode}).
+      #
+      # @param text [#to_s]
+      # @return [String] collapsed text
+      def squish(text) = text.to_s.gsub(/\s+/, ' ').strip
+
+      # The one Unicode-whitespace rule (+[[:space:]]+, no-break space included), otherwise as {.squish}.
+      #
+      # @param text [#to_s]
+      # @return [String] collapsed text
+      def squish_unicode(text) = text.to_s.gsub(/[[:space:]]+/, ' ').strip
+
+      # @param value [#to_s] wire value
+      # @return [String, nil] the stripped text, nil when blank
+      def stripped(value) = presence(value.to_s.strip)
     end
   end
 end

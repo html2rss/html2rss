@@ -82,4 +82,34 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Category::Collector do
       expect(collector.to_a).to eq(%w[Video])
     end
   end
+
+  describe '#collect_from' do
+    let(:card) do
+      lambda do |html|
+        document_for("<html><body><article>#{html}</article></body></html>").root.find { _1.name == :article }
+      end
+    end
+
+    it 'reads the text of class-marked nodes, split by line, and category attributes', :aggregate_failures do
+      expect(described_class.new(vocabulary:).collect_from(card.call('<span class="category">Politics</span>')))
+        .to eq(%w[Politics])
+      expect(described_class.new(vocabulary:).collect_from(card.call('<i data-category="Sport" title="x"></i>')))
+        .to eq(%w[Sport])
+    end
+
+    it 'prefers the links inside a marked node, and reads a marked link itself', :aggregate_failures do
+      html = '<span class="tags"><a href="/x">Tech</a> and <a href="/y">Law</a></span>'
+      expect(described_class.new(vocabulary:).collect_from(card.call(html))).to eq(%w[Tech Law])
+      expect(described_class.new(vocabulary:).collect_from(card.call('<a class="category" href="/z">Art</a>')))
+        .to eq(%w[Art])
+    end
+
+    it 'skips content containers and the root itself, but keeps marked headings and paragraphs', :aggregate_failures do
+      html = '<div class="category"><p>Body text</p></div><div class="category"><h3>Head</h3></div>' \
+             '<h3 class="category">Culture</h3><p class="category">Art</p>'
+      expect(described_class.new(vocabulary:).collect_from(card.call(html))).to eq(%w[Culture Art])
+      root = document_for('<html><body><article class="category">Own text</article></body></html>').root
+      expect(described_class.new(vocabulary:).collect_from(root.find { _1.name == :article })).to be_empty
+    end
+  end
 end

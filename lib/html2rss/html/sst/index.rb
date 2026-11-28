@@ -114,13 +114,23 @@ module Html2rss
         # @param ancestor [Node]
         # @return [Boolean]
         def descendant_of?(child, ancestor)
-          curr = parent_of(child)
-          while curr
-            return true if curr.equal?(ancestor)
+          each_ancestor(child) { |curr| return true if curr.equal?(ancestor) }
+          false
+        end
 
+        ##
+        # Yields each strict ancestor of +node+, nearest first, up to the root.
+        # @param node [Node]
+        # @yieldparam ancestor [Node]
+        # @return [Enumerator, nil]
+        def each_ancestor(node)
+          return enum_for(:each_ancestor, node) unless block_given?
+
+          curr = parent_of(node)
+          while curr
+            yield curr
             curr = parent_of(curr)
           end
-          false
         end
 
         ##

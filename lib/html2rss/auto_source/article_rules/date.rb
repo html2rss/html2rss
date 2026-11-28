@@ -114,7 +114,7 @@ module Html2rss
           # (+独自+) is still a type chip once a date stands next to it.
           def type_chip?(text) = Article::Title::TYPE_MARKERS.include?(text.downcase)
 
-          def normalize(line) = line.to_s.gsub(/[[:space:]]+/, ' ').strip
+          def normalize(line) = StringUtil.squish_unicode(line)
 
           # Consecutive line runs (longest first, at most MAX_RUN_LINES) that read as one date.
           def date_runs(lines)

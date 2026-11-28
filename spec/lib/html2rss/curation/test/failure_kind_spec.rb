@@ -1,8 +1,6 @@
 # frozen_string_literal: true
 
 RSpec.describe Html2rss::Curation::Test::FailureKind do
-  let(:predicates) { %i[schema? execution? min_items? quality?] }
-
   describe '.[]' do
     it 'rejects unknown names with the offending name' do
       expect { described_class[:timeout] }.to raise_error(Html2rss::InvalidOption, 'unknown failure kind: :timeout')
@@ -14,13 +12,9 @@ RSpec.describe Html2rss::Curation::Test::FailureKind do
     end
   end
 
-  describe 'predicates' do
-    %i[schema execution min_items quality].each do |kind|
-      it "is true only for #{kind}" do
-        flags = predicates.to_h { |predicate| [predicate, described_class[kind].public_send(predicate)] }
-
-        expect(flags.select { |_, value| value }.keys).to eq([:"#{kind}?"])
-      end
+  describe '#schema?' do
+    it 'is true only for the schema kind' do
+      expect(%i[schema execution min_items quality].select { described_class[_1].schema? }).to eq([:schema])
     end
   end
 
