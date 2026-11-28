@@ -220,9 +220,10 @@ module Html2rss
 
       def extract_published_at(lines, root: @root)
         datetimes = root.each_node.map { |n| n.attrs.datetime }
-        heads = lines.filter_map { ArticleRules::Byline.date_head(_1) }
         ArticleRules::Date.earliest(datetimes, leftover_lines: lines, time_zone: @time_zone) ||
-          ArticleRules::Date.earliest(datetimes, leftover_lines: heads, time_zone: @time_zone)
+          ArticleRules::Date.earliest(datetimes,
+                                      leftover_lines: lines.filter_map { ArticleRules::Byline.date_head(_1) },
+                                      time_zone: @time_zone)
       end
 
       # The date of a chip the headline title left out, when nothing else in the card dates it.
