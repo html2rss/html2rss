@@ -48,7 +48,7 @@ module Html2rss
 
       # @param value [#to_s] wire value
       # @return [String, nil] the stripped text, nil when blank
-      def stripped(value) = value.to_s.strip.then { _1 unless _1.empty? }
+      def stripped(value) = presence(value.to_s.strip)
     end
   end
 end
