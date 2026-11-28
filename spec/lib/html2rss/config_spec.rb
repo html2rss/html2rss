@@ -379,6 +379,10 @@ RSpec.describe Html2rss::Config do
   end
 
   describe '.prepare_defaults' do
+    it 'limits the default request config to the budget keys' do
+      expect(described_class.default_config[:request].keys).to eq(%i[max_redirects max_requests total_timeout_seconds])
+    end
+
     it 'fills an omitted items selector and leaves auto_source-only configs selector-free', :aggregate_failures do
       omitted = described_class.prepare_defaults(selectors: { items: { enhance: false } })
       auto_only = described_class.prepare_defaults(auto_source: { enabled: true })
