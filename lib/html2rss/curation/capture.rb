@@ -236,13 +236,9 @@ module Html2rss
       end
 
       def raw_config
-        @raw_config ||= build_raw_config
-      end
-
-      def build_raw_config
-        config = @request.to_config
-        config[:strategy] = :local_file if @request.local_file_path
-        config
+        @raw_config ||= @request.to_config.tap do |config|
+          config[:strategy] = :local_file if @request.local_file_path
+        end
       end
 
       def local_file_request_overlay
@@ -330,11 +326,7 @@ module Html2rss
       def find_matching_article(segment, articles_by_url)
         return unless (resolved = Url.resolve_web(segment.primary_link.attrs.href, @url, web_only: false))
 
-        articles_by_url[resolved.to_s] || articles_by_url.values.find { |a| fuzzy_url_match?(a.url, resolved) }
-      end
-
-      def fuzzy_url_match?(article_url, resolved)
-        article_url.to_s.end_with?(resolved.path.to_s)
+        articles_by_url[resolved.to_s] || articles_by_url.values.find { |a| a.url.to_s.end_with?(resolved.path.to_s) }
       end
 
       def lift_heading_link_roots(roots, vocabulary)
@@ -352,7 +344,8 @@ module Html2rss
         candidate = root
         index.each_ancestor(root) do |parent|
           break unless Html::Navigator.usable_card_parent?(parent, vocabulary:)
-          break if contains_other_root?(parent, enclosed)
+          # The walked-from root is itself tallied under every ancestor, so more than one means another root.
+          break if enclosed[parent] > 1
 
           candidate = parent
         end
@@ -386,11 +379,6 @@ module Html2rss
 
         tags = Html::Navigator::WRAPPING_ANCHOR_CHILD_TAGS
         node.find { |child| !child.equal?(node) && tags.include?(child.name.to_s) }
-      end
-
-      # The walked-from root is itself tallied under every ancestor, so more than one means another root.
-      def contains_other_root?(parent, enclosed)
-        enclosed[parent] > 1
       end
 
       def shared_class_items_selector(roots)
