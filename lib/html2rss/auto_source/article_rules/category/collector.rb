@@ -54,7 +54,7 @@ module Html2rss
           # @param root [Html::SST::Node] the card
           # @return [Array<String>] collected values in insertion order
           def collect_from(root)
-            root.find_all { |n| candidate?(n) }.each do |element|
+            root.each_node do |element|
               add_text(element) if !element.equal?(root) && Category.class_match?(element.attrs.class_names)
               element.attrs.raw.each { |name, value| add(value) if Category.attr_name_match?(name) }
             end
@@ -69,13 +69,8 @@ module Html2rss
 
           private
 
-          def candidate?(node)
-            Category.class_match?(node.attrs.class_names) || node.attrs.raw.any? { |k, _| Category.attr_name_match?(k) }
-          end
-
           def add_text(element)
             return if container?(element)
-            return add(element.visible_text) if element.link?
 
             anchors = element.find_all(&:link?)
             anchors.any? ? anchors.each { |a| add(a.visible_text) } : add_split(element.visible_text)
