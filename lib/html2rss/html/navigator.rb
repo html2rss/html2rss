@@ -31,6 +31,17 @@ module Html2rss
 
       class << self
         ##
+        # The card's headline among its heading nodes: the lowest +hN+, then the longest visible text
+        # (the first of equals).
+        #
+        # @param nodes [Array<SST::Node>] heading nodes
+        # @return [SST::Node, nil] nil when +nodes+ is empty
+        def best_heading(nodes)
+          top = nodes.map { |node| node.name.to_s }.min
+          nodes.select { |node| node.name.to_s == top }.max_by { |node| node.visible_text.to_s.size }
+        end
+
+        ##
         # Immediate parent is a usable article card (not html/body/landmark chrome).
         # A header/footer inside article/section/aside/main belongs to its card.
         #

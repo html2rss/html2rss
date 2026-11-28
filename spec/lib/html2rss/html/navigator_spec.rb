@@ -22,6 +22,16 @@ RSpec.describe Html2rss::Html::Navigator do
     end
   end
 
+  describe '.best_heading' do
+    it 'picks the lowest hN, then the longest visible text, first of equals', :aggregate_failures do
+      doc = document_for('<html><body><h3>Longest of all</h3><h2>Ab</h2><h2>Cd</h2><h2>Efg</h2></body></html>')
+      headings = doc.root.find_all(&:heading?)
+      expect(described_class.best_heading(headings).visible_text).to eq('Efg')
+      expect(described_class.best_heading(headings.first(3)).visible_text).to eq('Ab')
+      expect(described_class.best_heading([])).to be_nil
+    end
+  end
+
   describe '.usable_card_parent?' do
     let(:document) { Nokogiri::HTML('<body><nav></nav><div class="card"></div></body>') }
 

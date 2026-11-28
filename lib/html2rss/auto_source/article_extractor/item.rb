@@ -33,8 +33,7 @@ module Html2rss
         end
 
         def heading_tag
-          tags = @root.children.flat_map { |child| child.find_all(&:heading?) }
-          select_best_heading(tags)
+          Html::Navigator.best_heading(@root.children.flat_map { |child| child.find_all(&:heading?) })
         end
 
         def labelled_node

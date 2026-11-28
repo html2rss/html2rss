@@ -131,23 +131,7 @@ module Html2rss
       end
 
       def heading
-        @heading ||= begin
-          tags = @root.find_all(&:heading?)
-          select_best_heading(tags) if tags.any?
-        end
-      end
-
-      def select_best_heading(tags)
-        min_name = tags.map { |t| t.name.to_s }.min
-        best = nil
-        max_size = -1
-        tags.each do |tag|
-          next unless tag.name.to_s == min_name
-
-          size = tag.visible_text.to_s.size
-          (best = tag) && (max_size = size) if size > max_size
-        end
-        best
+        @heading ||= Html::Navigator.best_heading(@root.find_all(&:heading?))
       end
 
       def leftover_lines_from(node)
