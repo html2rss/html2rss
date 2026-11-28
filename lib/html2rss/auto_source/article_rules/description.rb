@@ -64,7 +64,7 @@ module Html2rss
 
           private
 
-          def normalize(line) = line.to_s.gsub(/[[:space:]]+/, ' ').strip
+          def normalize(line) = StringUtil.squish_unicode(line)
 
           # A run of list items made of fragments reads as one prose line; real sentences stay a list.
           def prose(run)

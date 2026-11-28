@@ -36,7 +36,7 @@ module Html2rss
         # @param html [String, nil]
         # @return [String] whitespace-collapsed text truncated to {DESCRIPTION_LIMIT} characters
         def self.plain_description(html)
-          text = Nokogiri::HTML.fragment(html).text.gsub(/\s+/, ' ').strip
+          text = StringUtil.squish(Nokogiri::HTML.fragment(html).text)
           text[0, DESCRIPTION_LIMIT]
         end
       end

@@ -31,6 +31,29 @@ RSpec.describe Html2rss::StringUtil do
     end
   end
 
+  describe '.squish' do
+    it 'collapses ASCII whitespace runs and strips the ends, leaving Unicode spaces', :aggregate_failures do
+      expect(described_class.squish(" a \n\t b\u00a0 c ")).to eq("a b\u00a0 c")
+      expect(described_class.squish(nil)).to eq('')
+      expect(described_class.squish(12)).to eq('12')
+    end
+  end
+
+  describe '.squish_unicode' do
+    it 'collapses Unicode whitespace runs and strips the ends', :aggregate_failures do
+      expect(described_class.squish_unicode(" a \n\t b\u00a0 c\u2003")).to eq('a b c')
+      expect(described_class.squish_unicode(nil)).to eq('')
+    end
+  end
+
+  describe '.stripped' do
+    it 'returns the stripped text, nil when blank', :aggregate_failures do
+      expect(described_class.stripped(" a b \n")).to eq('a b')
+      expect(described_class.stripped(12)).to eq('12')
+      [nil, '', " \n\t"].each { |value| expect(described_class.stripped(value)).to be_nil }
+    end
+  end
+
   describe '.strip_bidi' do
     it 'strips every direction mark and control, but keeps ZWNJ and ZWJ', :aggregate_failures do
       all = [0x200E, 0x200F, 0x061C, 0x202A, 0x202E, 0x2066, 0x2069].pack('U*')

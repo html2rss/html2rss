@@ -198,7 +198,7 @@ module Html2rss
             # @param node [Nokogiri::XML::Element] itemprop node
             # @return [String, nil] normalized text content
             def text_value(node)
-              StringUtil.presence(node.text.to_s)&.strip
+              StringUtil.stripped(node.text)
             end
 
             # @param properties [Hash{Symbol => Object}] accumulator hash for parsed properties

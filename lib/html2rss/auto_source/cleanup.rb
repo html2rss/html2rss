@@ -135,7 +135,7 @@ module Html2rss
         end
 
         def normalize_title(title)
-          title.to_s.strip.gsub(/\s+/, ' ')
+          StringUtil.squish(title)
         end
       end
 

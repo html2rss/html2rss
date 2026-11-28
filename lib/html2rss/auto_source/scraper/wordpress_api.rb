@@ -127,7 +127,7 @@ module Html2rss
         end
 
         def article_id(article_url)
-          root_path_query_id(article_url) || StringUtil.presence(article_url.path.to_s)&.strip
+          root_path_query_id(article_url) || StringUtil.stripped(article_url.path)
         end
 
         def article_title(post)
@@ -135,7 +135,7 @@ module Html2rss
         end
 
         def article_description(post)
-          %i[content excerpt].filter_map { StringUtil.presence(rendered_field(post, _1).to_s)&.strip }.first
+          %i[content excerpt].filter_map { StringUtil.stripped(rendered_field(post, _1)) }.first
         end
 
         # Only Hash fields carry `rendered`; a String or other malformed field yields nil.
@@ -147,13 +147,13 @@ module Html2rss
         end
 
         def article_published_at(post)
-          gmt = StringUtil.presence(post[:date_gmt].to_s)&.strip
+          gmt = StringUtil.stripped(post[:date_gmt])
           # WordPress reports unset GMT dates (drafts, imports) as 0000-00-00.
-          gmt && !gmt.start_with?('0000') ? "#{gmt}Z" : StringUtil.presence(post[:date].to_s)&.strip
+          gmt && !gmt.start_with?('0000') ? "#{gmt}Z" : StringUtil.stripped(post[:date])
         end
 
         def article_categories(post)
-          Array(post[:categories]).filter_map { |value| StringUtil.presence(value.to_s)&.strip }
+          Array(post[:categories]).filter_map { |value| StringUtil.stripped(value) }
         end
 
         def article_attributes(post, article_url)
@@ -168,7 +168,7 @@ module Html2rss
         end
 
         def absolute_link(link)
-          value = StringUtil.presence(link.to_s)&.strip
+          value = StringUtil.stripped(link)
           return unless value
 
           Html2rss::Url.from_relative(value, url)
@@ -177,15 +177,15 @@ module Html2rss
         end
 
         def rendered_text(value)
-          html = StringUtil.presence(value.to_s)&.strip
+          html = StringUtil.stripped(value)
           return unless html
 
-          text = CGI.unescapeHTML(html.gsub(/<[^<>]*>/, ' ')).gsub(/\s+/, ' ').strip
+          text = StringUtil.squish(CGI.unescapeHTML(html.gsub(/<[^<>]*>/, ' ')))
           text unless text.empty?
         end
 
         def root_path_query_id(article_url)
-          query = StringUtil.presence(article_url.query.to_s)&.strip
+          query = StringUtil.stripped(article_url.query)
           return unless query
 
           path = article_url.path.to_s
