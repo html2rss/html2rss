@@ -9,7 +9,7 @@ RSpec.describe Html2rss::Status do
       **base, scraper_tallies: { 'Selectors' => 1 }, dedup_dropped: 2, selected_strategy: :default, attempt_count: 1,
               strategy_attempts: [{ strategy: :default }], admission_drops: { 'credit' => 1 },
               entry_url: 'https://a.test', scrape_url: 'https://b.test', entry_resolution: { applied: true },
-              enriched: 1, enrich_failed: 1, enrich_skipped_cross_origin: 1
+              enriched: 1, enrich_failed: 1, enrich_skipped_cross_origin: 1, pages_read: 2
     )
   end
 
@@ -131,7 +131,7 @@ RSpec.describe Html2rss::Status do
       bytes = "\x04\bU#{Marshal.dump(described_class.name.to_sym)[2..]}#{Marshal.dump(payload)[2..]}"
       legacy = Marshal.load(bytes) # rubocop:disable Security/MarshalLoad -- crafted legacy payload
 
-      expect([legacy.enriched, legacy.enrich_failed, legacy.enrich_skipped_cross_origin]).to eq([0, 0, 0])
+      expect(legacy.to_h.values_at(:enriched, :enrich_failed, :enrich_skipped_cross_origin, :pages_read)).to all(be_nil)
       expect(legacy.entry_url).to eq('https://a.test')
     end
 

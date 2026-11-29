@@ -36,45 +36,49 @@ RSpec.describe Html2rss::FeedPipeline do
     }
   end
 
-  context 'when auto_source reads rel=next pages' do # rubocop:disable RSpec/MultipleMemoizedHelpers
-    let(:page) do
-      lambda do |names, path|
-        cards = names.map do |name|
-          "<article><h2><a href=\"/#{name}\">#{name.capitalize} story headline</a></h2>" \
-            '<p>Summary text of the story that is long enough to count as a description.</p></article>'
-        end
-        off_domain = '<article><h2><a href="https://other.example/x">Elsewhere story headline</a></h2></article>'
-        build_response.call(body: "<html><body><main>#{cards.join}#{off_domain}</main></body></html>",
-                            url: "https://example.com/news#{path}")
-      end
-    end
-    let(:first_page) { page.call(%w[alpha bravo charlie], '') }
-    let(:second_page) { page.call(%w[delta echo foxtrot], '?page=2') }
-    let(:session) { instance_double(Html2rss::RequestSession, page_responses: [first_page, second_page]) }
-    let(:titles) do
-      lambda do |auto_source|
-        config = Html2rss::Config.from_hash({ channel: { url: 'https://example.com/news' }, auto_source: })
-        described_class.new(config).extract(config:, response: first_page, request_session: session)
-                       .articles.map(&:title)
-      end
-    end
+  context 'when auto_source reads rel=next pages' do
+    let(:pages) { [listing_page(%w[alpha bravo charlie]), listing_page(%w[delta echo foxtrot], path: '?page=2')] }
 
     it 'asks the pager for exactly max_pages and concatenates the pages', :aggregate_failures do
-      expect(titles.call({ max_pages: 2 })).to include('Alpha story headline', 'Delta story headline')
-      expect(session).to have_received(:page_responses).with(first_page, pagination_config: { max_pages: 2 })
+      session = instance_double(Html2rss::RequestSession, page_responses: pages)
+      extraction = extract_listing_pages(pages, { max_pages: 2 }, session:)
+
+      expect(extraction.articles.map(&:title)).to include('Alpha story headline', 'Delta story headline')
+      expect(session).to have_received(:page_responses).with(pages.first, pagination_config: { max_pages: 2 })
+      expect(extraction.pages_read).to eq(2)
     end
 
-    it 'reads page 1 alone without max_pages', :aggregate_failures do
-      expect(titles.call({})).to include('Alpha story headline').and(satisfy { |list| list.none?(/Delta/) })
-      expect(session).not_to have_received(:page_responses)
+    it 'reads page 1 alone and reports no pages without max_pages', :aggregate_failures do
+      extraction = extract_listing_pages(pages, {})
+
+      expect(extraction.articles.map(&:title)).to include('Alpha story headline').and(satisfy { |t| t.none?(/Delta/) })
+      expect(extraction.pages_read).to eq(0)
     end
 
-    it 'sums the admission drops of every page', :aggregate_failures do
-      config = Html2rss::Config.from_hash({ channel: { url: 'https://example.com/news' },
-                                            auto_source: { max_pages: 2 } })
-      extraction = described_class.new(config).extract(config:, response: first_page, request_session: session)
+    it 'sums the admission drops of every page' do
+      expect(extract_listing_pages(pages, { max_pages: 2 }).admission_drops).to eq('different_domain' => 2)
+    end
 
-      expect(extraction.admission_drops).to eq('different_domain' => 2)
+    it 'stops reading pages once limit articles are in', :aggregate_failures do
+      extraction = extract_listing_pages(pages, { max_pages: 2, limit: 3 })
+
+      expect(extraction.articles.map(&:title)).to match_array(%w[Alpha Bravo Charlie].map { |n| "#{n} story headline" })
+      expect(extraction.pages_read).to eq(1)
+    end
+
+    it 'stops at the first follow-up page that adds no article', :aggregate_failures do
+      empty = listing_page([], path: '?page=2')
+      extraction = extract_listing_pages([pages.first, empty, listing_page(%w[golf], path: '?page=3')],
+                                         { max_pages: 3 })
+
+      expect(extraction.articles.map(&:title)).not_to include('Golf story headline')
+      expect(extraction.pages_read).to eq(1)
+    end
+
+    it 'runs the site-wide tiers on page 1 only' do
+      flags = scraper_flags_per_page(pages, { max_pages: 2 })
+
+      expect(flags).to eq([[true, true, true, true], [false, false, false, true]])
     end
   end
 
@@ -311,7 +315,7 @@ RSpec.describe Html2rss::FeedPipeline do
           allow(Html2rss::AutoSource).to receive(:new).and_wrap_original do |original, *args, **kwargs|
             original.call(*args, **kwargs).tap do |source|
               allow(source).to receive(:articles).and_wrap_original do |articles|
-                extractions << source
+                extractions << source unless extractions.include?(source)
                 articles.call
               end
             end
