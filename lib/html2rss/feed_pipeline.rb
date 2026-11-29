@@ -316,8 +316,8 @@ module Html2rss
     end
 
     def follow_up_options(auto_source)
-      scraper = auto_source[:scraper]
-      off = FOLLOW_UP_OFF_SCRAPERS.to_h { |name| [name, { **scraper[name].to_h, enabled: false }] }
+      scraper = auto_source.fetch(:scraper) # deep-merged with the defaults: every scraper key is present
+      off = FOLLOW_UP_OFF_SCRAPERS.to_h { |name| [name, scraper.fetch(name).merge(enabled: false)] }
       auto_source.merge(scraper: scraper.merge(off))
     end
 

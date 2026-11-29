@@ -109,7 +109,7 @@ RSpec.describe Html2rss::FeedPipeline do
     it 'runs the site-wide tiers on page 1 only' do
       flags = scraper_flags_per_page(pages, { max_pages: 2 })
 
-      expect(flags).to eq([[true, true, true, true], [false, false, false, true]])
+      expect(flags).to eq([[true, true, true, true, 0.3], [false, false, false, true, 0.3]])
     end
   end
 

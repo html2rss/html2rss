@@ -33,11 +33,13 @@ module FeedTestHelpers
     Html2rss::FeedPipeline.new(config).extract(config:, response: pages.first, request_session: session)
   end
 
-  # The enabled flags of the feed, WordPress, sitemap and schema scrapers, one row per extracted page.
+  # The enabled flags of the feed, WordPress, sitemap and schema scrapers plus the sitemap's kept min_priority,
+  # one row per extracted page.
   def scraper_flags_per_page(pages, auto_source)
     rows = []
     allow(Html2rss::AutoSource).to receive(:new).and_wrap_original do |original, page, options, **kwargs|
-      rows << %i[native_feed wordpress_api sitemap schema].map { |name| options.dig(:scraper, name, :enabled) }
+      flags = %i[native_feed wordpress_api sitemap schema].map { |name| options.dig(:scraper, name, :enabled) }
+      rows << [*flags, options.dig(:scraper, :sitemap, :min_priority)]
       original.call(page, options, **kwargs)
     end
     extract_listing_pages(pages, auto_source)
