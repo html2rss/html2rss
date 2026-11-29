@@ -2,7 +2,6 @@
 
 module Html2rss
   class Config
-    ##
     Filters = Data.define(:titles, :urls)
 
     ##

@@ -160,11 +160,11 @@ module Html2rss
     def enhance? = !!@selectors.dig(ITEMS_SELECTOR_KEY, :enhance)
 
     def selected_items
-      @selected_items ||= parsed_body.css(items_selector).reject { excluded_item?(_1) }
+      @selected_items ||= parsed_body.css(items_selector).reject { excluded?(_1) }
     end
 
     # +selectors.items.exclude+: an item that matches the selector, or contains a match, is dropped.
-    def excluded_item?(item) = (sel = @selectors.dig(ITEMS_SELECTOR_KEY, :exclude)) && (item.matches?(sel) || item.at_css(sel))
+    def excluded?(item) = (ex = @selectors.dig(ITEMS_SELECTOR_KEY, :exclude)) && (item.matches?(ex) || item.at_css(ex))
 
     def parsed_body
       @parsed_body ||= build_parsed_body(response)
