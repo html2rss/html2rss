@@ -11,7 +11,7 @@ module Html2rss
       # @param out [IO] where success lines go
       # @return [void]
       # @raise [Thor::Error]
-      def self.run(files, params:, out: $stdout) # rubocop:disable Metrics/AbcSize, Metrics/MethodLength, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
+      def self.run(files, params:, out: $stdout) # rubocop:disable Metrics/AbcSize, Metrics/MethodLength
         target_files = resolve_files(files)
         failed = []
 
