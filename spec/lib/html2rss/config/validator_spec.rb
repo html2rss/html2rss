@@ -134,6 +134,11 @@ RSpec.describe Html2rss::Config::Validator do
         { filters: { exclude: [{ field: 'title', contains: '' }] } },
         [[[:filters, :exclude, 0, :contains], 'must be filled']]
       ],
+      'invalid items.exclude CSS' => [
+        { selectors: { items: { selector: 'article', exclude: 'a[' } } },
+        [[[:selectors, :items, :exclude], 'must be a valid CSS selector']]
+      ],
+      'valid items.exclude CSS' => [{ selectors: { items: { selector: 'article', exclude: '.ad, a[href]' } } }, []],
       'enrich with defaults' => [{ enrich: { article_metadata: true } }, []],
       'enrich max_fetches at the hard maximum' => [{ enrich: { article_metadata: true, max_fetches: 10 } }, []],
       'enrich max_fetches above the hard maximum' => [

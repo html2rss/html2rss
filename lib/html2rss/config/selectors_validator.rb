@@ -38,6 +38,11 @@ module Html2rss
           optional(:pagination)
         end
 
+        rule(:exclude) do
+          message = SelectorsValidator.css_error(value) if value
+          key.failure(message) if message
+        end
+
         rule(:pagination) do
           next if value.nil?
 
@@ -171,6 +176,17 @@ module Html2rss
       end
 
       class << self
+        ##
+        # The one CSS syntax check for selector options; parses with the engine that runs the selector.
+        # @param value [String] CSS selector
+        # @return [String, nil] failure message, +nil+ when the selector parses
+        def css_error(value)
+          Nokogiri::CSS.xpath_for(value)
+          nil
+        rescue Nokogiri::CSS::SyntaxError
+          'must be a valid CSS selector'
+        end
+
         ##
         # Shortcut to validate the config.
         # @param config [Hash] the configuration hash to validate
