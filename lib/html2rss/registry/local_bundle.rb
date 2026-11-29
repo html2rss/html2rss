@@ -34,13 +34,17 @@ module Html2rss
       # Raised when the config to save does not validate.
       class InvalidFeedError < Html2rss::InvalidOption; end
 
+      # Raised when the bundle directory cannot be renamed (it is a mount point or on another filesystem).
+      class UnswappableDirectoryError < Html2rss::InvalidOption; end
+
       # @param directory [String] bundle root
       def initialize(directory)
         @directory = File.expand_path(directory)
       end
 
       ##
-      # Writes +raw_config+ as feed +id+ and rewrites the manifest.
+      # Agent path: writes +raw_config+ as feed +id+ (id derived, title defaulted, config serialized) in one
+      # {#transaction}.
       #
       # @param raw_config [Hash{Symbol => Object}] a config that built a non-empty feed
       # @param id [String, nil] defaults to the config's +registry.id+, then {FeedId.default} of +channel.url+
@@ -48,11 +52,30 @@ module Html2rss
       # @return [Entry]
       def save(raw_config, id: nil, force: false)
         config = identified(raw_config, id)
-        path = relative_path(config.dig(:registry, :id))
-        ensure_free!(path, force)
-        write_atomic(absolute(path), Config.to_yaml(config))
-        write_manifest(listed_paths | [path])
+        path = Feed.path(config.dig(:registry, :id))
+        transaction do |stage|
+          stage.ensure_free!(path, force)
+          stage.put(path => Config.to_yaml(config))
+        end
         entry_for(path)
+      end
+
+      ##
+      # Operator path: stores each YAML text verbatim (the digest is of the source bytes) under its own
+      # +registry.id+, all or nothing, in one transaction. Nothing is derived: +registry.id+ and
+      # +directory.title+ must already be there.
+      #
+      # @param yaml_texts [Array<String>] one feed config per text
+      # @param force [Boolean] replace listed feeds with the same id
+      # @return [Array<String>] the imported ids, sorted
+      # @raise [InvalidFeedError, InvalidIdError, IdCollisionError] before anything is written
+      def import(yaml_texts, force: true)
+        files = Feed.parse_all!(yaml_texts)
+        transaction do |stage|
+          files.each_key { stage.ensure_free!(_1, force) }
+          stage.put(files)
+        end
+        files.keys.map { Feed.id_of(_1) }.sort
       end
 
       ##
@@ -64,13 +87,49 @@ module Html2rss
       # @return [Entry] the removed feed
       # @raise [UnknownIdError] when the id is not listed
       def remove(id)
-        path = relative_path(id)
-        raise UnknownIdError, "No saved feed #{id}." unless listed_paths.include?(path)
+        path = Feed.path(id)
+        removed = nil
+        transaction do |stage|
+          raise UnknownIdError, "No saved feed #{id}." unless stage.listed_paths.include?(path)
 
-        entry = entry_for(path)
+          removed = stage.entry_for(path)
+          stage.drop(path)
+        end
+        removed
+      end
+
+      protected
+
+      # The methods below run on the staged copy inside a {#transaction}.
+
+      def ensure_free!(path, force)
+        return if force || !taken?(path)
+
+        raise IdCollisionError, "Feed #{Feed.id_of(path)} already exists; pass force."
+      end
+
+      def put(files)
+        files.each do |path, content|
+          FileUtils.mkdir_p(File.dirname(absolute(path)))
+          File.binwrite(absolute(path), content)
+        end
+        write_manifest(listed_paths | files.keys)
+      end
+
+      def drop(path)
         write_manifest(listed_paths - [path])
         FileUtils.rm_f(absolute(path))
-        entry
+      end
+
+      def listed_paths = manifest&.files&.keys || []
+
+      # A listed file that was deleted by hand still lists, with no url, title or time.
+      def entry_for(path)
+        file = absolute(path)
+        config = File.file?(file) ? YAML.safe_load_file(file, symbolize_names: true) : {}
+        Entry.new(id: Feed.id_of(path), url: config.dig(:channel, :url),
+                  title: config.dig(:channel, :title), saved_at: (File.mtime(file) if File.file?(file)),
+                  digest: manifest.files.fetch(path))
       end
 
       private
@@ -78,37 +137,10 @@ module Html2rss
       # The config as saved: +registry.id+ and +directory.title+ (channel title, else the id) are what a
       # registry.v1 catalog load requires of every feed.
       def identified(raw_config, explicit)
-        id = valid_id!(explicit || raw_config.dig(:registry,
-                                                  :id) || FeedId.default(raw_config.dig(:channel, :url)))
+        id = Feed.valid_id!(explicit || raw_config.dig(:registry,
+                                                       :id) || FeedId.default(raw_config.dig(:channel, :url)))
         directory = { title: raw_config.dig(:channel, :title) || id }.merge(raw_config.fetch(:directory, {}))
-        raw_config.merge(registry: raw_config.fetch(:registry, {}).merge(id:), directory:).tap { validate!(_1) }
-      end
-
-      def ensure_free!(path, force)
-        return if force || !taken?(path)
-
-        raise IdCollisionError,
-              "Feed #{path.delete_prefix('configs/').delete_suffix('.yml')} already exists; pass force."
-      end
-
-      def valid_id!(candidate)
-        id = candidate.to_s
-        return id if FeedId.usable?(id)
-
-        raise InvalidIdError, "Feed id #{id.inspect} must match #{Config::Validator::REGISTRY_ID_FORMAT.inspect} " \
-                              'with no empty or dot-only path segment.'
-      end
-
-      def validate!(config)
-        local = config[:strategy].to_s == 'local_file' || config.dig(:request, :local_file_path)
-        raise InvalidFeedError, "A saved feed must fetch its url; local-file configs can't be saved." if local
-
-        report = Config.validate(config)
-        raise InvalidFeedError, "Config does not validate: #{report.issues.join('; ')}" unless report.success?
-      end
-
-      def relative_path(id)
-        "configs/#{valid_id!(id)}.yml"
+        raw_config.merge(registry: raw_config.fetch(:registry, {}).merge(id:), directory:).tap { Feed.validate!(_1) }
       end
 
       def absolute(path) = BundleRelativePath.resolve_config!(@directory, path)
@@ -121,17 +153,6 @@ module Html2rss
         Manifest.parse(File.read(manifest_path)) if File.file?(manifest_path)
       end
 
-      def listed_paths = manifest&.files&.keys || []
-
-      # A listed file that was deleted by hand still lists, with no url, title or time.
-      def entry_for(path)
-        file = absolute(path)
-        config = File.file?(file) ? YAML.safe_load_file(file, symbolize_names: true) : {}
-        Entry.new(id: path.delete_prefix('configs/').delete_suffix('.yml'), url: config.dig(:channel, :url),
-                  title: config.dig(:channel, :title), saved_at: (File.mtime(file) if File.file?(file)),
-                  digest: manifest.files.fetch(path))
-      end
-
       # Digests come from {Manifest.file_index}; an empty list leaves no manifest.
       def write_manifest(paths)
         return FileUtils.rm_f(manifest_path) if paths.empty?
@@ -140,17 +161,11 @@ module Html2rss
           file_index: Manifest.file_index(@directory, paths),
           registry_id: REGISTRY_ID, version: Time.now.utc.strftime(VERSION_FORMAT), public_key_id: PUBLIC_KEY_ID
         )
-        write_atomic(manifest_path, built.to_json)
+        File.write(manifest_path, built.to_json)
       end
 
-      def write_atomic(path, content)
-        FileUtils.mkdir_p(File.dirname(path))
-        temp = "#{path}.tmp-#{Process.pid}"
-        File.write(temp, content)
-        File.rename(temp, path)
-      ensure
-        FileUtils.rm_f(temp) if temp
-      end
+      # Yields a bundle on a staged copy; {Swap} locks, then swaps the copy in.
+      def transaction(&) = Swap.new(@directory).call { |stage| yield self.class.new(stage) }
     end
   end
 end

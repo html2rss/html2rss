@@ -141,23 +141,33 @@ RSpec.describe Html2rss::Registry::LocalBundle do
                                                                                        configs/c.yml])
     end
 
-    it 'writes temp files inside the bundle directory' do
-      allow(File).to receive(:write).and_call_original
-      bundle.save(config, id: 'blog')
-
-      expect(File).to have_received(:write).with(match(/\A#{dir}.*\.tmp-#{Process.pid}\z/), anything).twice
-    end
-
     it 'names the validation issues and fails a channel-less config with an id', :aggregate_failures do
       expect { bundle.save({}, id: 'x') }
         .to raise_error(described_class::InvalidFeedError,
                         /\AConfig does not validate: channel.url \[missing_key\] is missing; \(root\)/)
     end
 
-    it 'propagates a failure before any temp file exists' do
-      allow(FileUtils).to receive(:mkdir_p).and_raise(Errno::EACCES)
+    it 'raises an id error for a config with no channel url', :aggregate_failures do
+      no_url = config.merge(channel: { title: 'No url' })
 
-      expect { bundle.save(config) }.to raise_error(Errno::EACCES)
+      expect { bundle.save(no_url) }.to raise_error(described_class::InvalidIdError)
+      expect(Dir.children(dir)).to be_empty
+    end
+
+    it 'leaves no staging, old or temp sibling and keeps its lock beside the directory', :aggregate_failures do
+      bundle.save(config)
+
+      expect(Dir.children(File.dirname(dir)).grep(/\A#{File.basename(dir)}\./)).to eq(["#{File.basename(dir)}.lock"])
+      FileUtils.rm_f("#{dir}.lock")
+    end
+
+    it 'keeps the saved_at of feeds a later save leaves alone', :aggregate_failures do
+      bundle.save(config, id: 'blog')
+      File.utime(Time.at(1_000_000), Time.at(1_000_000), File.join(dir, 'configs/blog.yml'))
+      bundle.save(config, id: 'two')
+
+      expect(bundle.list.first.saved_at).to eq(Time.at(1_000_000))
+      expect(bundle.remove('blog').saved_at).to eq(Time.at(1_000_000))
     end
 
     it 'accepts a symbol id' do
@@ -184,6 +194,55 @@ RSpec.describe Html2rss::Registry::LocalBundle do
       expect { bundle.save(config.merge(strategy: :httpx), force: true) }.to raise_error(Errno::EIO)
       expect(File.read(File.join(dir, 'configs/example.com/news.yml'))).to include('strategy: default')
       expect(Dir.glob(File.join(dir, '**/*.tmp-*'))).to be_empty
+    end
+  end
+
+  describe '#import' do
+    let(:texts) do
+      yaml = ->(extra) { JSON.parse(config.merge(extra).to_json).to_yaml }
+      { a: yaml.call(registry: { id: 'a' }, directory: { title: 'A' }),
+        b: "# kept verbatim\n#{yaml.call(registry: { id: 'b/c' }, directory: { title: 'B' })}",
+        no_id: yaml.call(directory: { title: 'A' }),
+        blank_dir: yaml.call(registry: { id: 'a' }, directory: { summary: 's' }),
+        no_title: yaml.call(registry: { id: 'a' }),
+        local: yaml.call(registry: { id: 'z' }, directory: { title: 'Z' }, strategy: 'local_file') }
+    end
+
+    it 'stores the source bytes verbatim and lists the ids', :aggregate_failures do
+      expect(bundle.import([texts[:b], texts[:a]])).to eq(%w[a b/c])
+      expect(File.read(File.join(dir, 'configs/b/c.yml'))).to eq(texts[:b])
+      expect(bundle.list.map(&:digest)).to eq(texts.values_at(:a, :b).map { Digest::SHA256.hexdigest(_1) })
+      expect(integrity_only_ok.call).to eq([true, true, true, true])
+    end
+
+    it 'replaces an existing feed by default and refuses without force', :aggregate_failures do
+      bundle.import([texts[:a]])
+
+      expect(bundle.import([texts[:a]])).to eq(%w[a])
+      expect { bundle.import([texts[:a]], force: false) }.to raise_error(described_class::IdCollisionError)
+    end
+
+    it 'derives no id' do
+      expect { bundle.import([texts[:no_id]]) }.to raise_error(described_class::InvalidIdError)
+    end
+
+    %i[no_title blank_dir].each do |key|
+      it "injects no directory.title (#{key})" do
+        expect { bundle.import([texts[key]]) }
+          .to raise_error(described_class::InvalidFeedError, /\AA saved feed needs directory.title/)
+      end
+    end
+
+    {
+      'a duplicate id' => [->(t) { [t[:a], t[:a]] }, /Duplicate registry.id a /],
+      'unreadable YAML' => [->(t) { [t[:a], "a: [\n"] }, /readable YAML: \S/],
+      'a non-mapping text' => [->(t) { [t[:a], '- x'] }, /mapping/],
+      'an invalid config' => [->(t) { [t[:a], t[:local]] }, /must fetch its url/]
+    }.each do |name, (build, message)|
+      it "rejects #{name}, writing nothing", :aggregate_failures do
+        expect { bundle.import(build.call(texts)) }.to raise_error(described_class::InvalidFeedError, message)
+        expect(Dir.children(dir)).to be_empty
+      end
     end
   end
 
