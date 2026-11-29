@@ -143,6 +143,13 @@ RSpec.describe Html2rss::CLI, '#capture' do
       ).to_stderr.and output("yaml: 1\n").to_stdout
     end
 
+    it 'reports pages_read when max_pages was given' do
+      allow(Html2rss::Curation::Capture).to receive(:build).and_return(capture_result.with(pages_read: 2))
+
+      expect { run_capture.call(['https://example.com'], { explain: true, max_pages: 3 }) }
+        .to output(a_string_including('"pages_read": 2')).to_stderr.and output.to_stdout
+    end
+
     it 'prints nothing to stderr otherwise' do
       expect { run_capture.call(['https://example.com']) }.not_to output.to_stderr
     end

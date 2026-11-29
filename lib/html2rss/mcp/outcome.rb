@@ -14,6 +14,11 @@ module Html2rss
       # Surface categories no strategy can turn into articles; the surface's own message says what to target instead.
       UNREADABLE_SURFACES = %w[unsupported_surface high_entropy_surface].freeze
 
+      # Ceiling hints per verb: only capture accepts +max_requests+.
+      SCRAPE_PAGES_HINT = 'lower max_pages, or use the CLI with --max-requests to reach more pages'
+      CAPTURE_PAGES_HINT = 'raise max_requests to reach more pages'
+      private_constant :SCRAPE_PAGES_HINT, :CAPTURE_PAGES_HINT
+
       NextStep = Data.define(:name, :guidance)
 
       ##
@@ -60,8 +65,8 @@ module Html2rss
         # @return [Outcome]
         def scrape(items:, requested_strategy:, channel_title:, botasaurus_configured:, **wire)
           next_step, reason = scrape_decision(items.empty?, requested_strategy, botasaurus_configured)
-          guidance = pages_guidance(Playbook.guidance(next_step, reason), wire[:pages_read], items.size,
-                                    **wire.slice(:max_pages, :limit))
+          guidance = pages_guidance(Playbook.guidance(next_step, reason), items.size, SCRAPE_PAGES_HINT,
+                                    wire.slice(:pages_read, :max_pages, :limit))
           payload = scrape_payload(items:, requested_strategy:, channel_title:, wire:)
           new(ok: true, next_step:, guidance:, payload:)
         end
@@ -94,7 +99,8 @@ module Html2rss
           next_step, reason = capture_decision(articles_count: result.articles_count,
                                                has_selectors: result.has_selectors, native_feed: result.native_feed)
           base = Playbook.guidance(next_step, reason)
-          guidance = pages_guidance(base, result.pages_read, result.articles_count, **pages)
+          guidance = pages_guidance(base, result.articles_count, CAPTURE_PAGES_HINT,
+                                    pages.merge(pages_read: result.pages_read))
           new(ok: true, next_step:, guidance:, payload: capture_payload(result, requested_strategy))
         end
 
@@ -213,12 +219,13 @@ module Html2rss
         end
 
         # A page ceiling hit is not silent: fewer pages than requested, with the limit unmet, names payload.pages_read.
-        def pages_guidance(base, pages_read, count, max_pages: nil, limit: nil)
+        def pages_guidance(base, count, hint, pages)
+          pages_read, max_pages, limit = pages.values_at(:pages_read, :max_pages, :limit)
           return base unless pages_read&.positive? && max_pages && pages_read < max_pages
           return base if count >= (limit || AutoSource::DEFAULT_LIMIT)
 
           "#{base} Read #{pages_read} of #{max_pages} requested pages (payload.pages_read): the listing ended or " \
-            'the request budget ran out; raise max_requests to reach more pages.'
+            "the request budget ran out; #{hint}."
         end
 
         def scrape_payload(items:, requested_strategy:, channel_title:, wire:)

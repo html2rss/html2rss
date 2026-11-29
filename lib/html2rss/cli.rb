@@ -445,8 +445,9 @@ module Html2rss
     end
 
     def capture_explain_payload(result)
-      result.to_h.slice(:articles_count, :channel_title, :has_selectors, :segment_strategy, :selected_strategy,
-                        :inferred_topics, :admission_drops).compact
+      payload = result.to_h.slice(:articles_count, :channel_title, :has_selectors, :segment_strategy,
+                                  :selected_strategy, :inferred_topics, :admission_drops).compact
+      result.pages_read.positive? ? payload.merge(pages_read: result.pages_read) : payload
     end
 
     def check_file_exists!(path)

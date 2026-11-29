@@ -98,7 +98,8 @@ RSpec.describe Html2rss::MCP::Outcome do
         outcome = read.call(pages_read: 2)
 
         expect(outcome.payload).to include(pages_read: 2)
-        expect(outcome.guidance).to include('Read 2 of 3 requested pages (payload.pages_read)')
+        expect(outcome.guidance).to include('Read 2 of 3 requested pages (payload.pages_read)', '--max-requests')
+        expect(outcome.guidance).not_to include('raise max_requests')
       end
 
       it 'stays quiet when all pages were read or the limit was reached', :aggregate_failures do
@@ -251,7 +252,7 @@ RSpec.describe Html2rss::MCP::Outcome do
       outcome = capture.call(pages_read: 1, pages: { max_pages: 3 })
 
       expect(outcome.payload).to include(pages_read: 1)
-      expect(outcome.guidance).to include('Read 1 of 3 requested pages (payload.pages_read)')
+      expect(outcome.guidance).to include('Read 1 of 3 requested pages (payload.pages_read)', 'raise max_requests')
     end
 
     it 'points at test when the draft has articles and selectors' do
