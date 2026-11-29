@@ -184,6 +184,23 @@ docker compose -f docker-compose.botasaurus.yml up -d
 
 Set `BOTASAURUS_SCRAPER_URL` to `http://127.0.0.1:4010` and use strategy `botasaurus` in MCP tools, Capture, or the CLI.
 
+## Dropping items
+
+Drop recurring junk items from any feed, selector or auto-source:
+
+```yaml
+selectors:
+  items:
+    selector: article
+    exclude: .promo # an item that matches, or contains a match, is dropped
+filters:
+  exclude: # the extracted title or url contains the string, case-insensitive, no regex
+    - { field: title, contains: fakt des tages }
+    - { field: url, contains: /newsticker/ }
+```
+
+`filters` runs on every path before the item limit, so the limit still fills. It matches the extracted title and url, before enrichment and tracking-parameter removal. Dropped items are not counted as duplicates; `test` and `apply` report them as `excluded_items` in the quality metrics.
+
 ## Article-page enrichment
 
 Listing pages often lack a date, author or image. With `enrich` set, the feed build fetches the item's own page and fills only those missing fields from its JSON-LD (the page's own `author` and `datePublished`) and meta tags (`og:image`, `article:published_time`, `article:author`). Values already found on the listing are never overwritten, and an article-page date wins over a date guessed from the URL. Titles, descriptions and body text are never touched.

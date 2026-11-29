@@ -784,6 +784,26 @@ RSpec.describe Html2rss::FeedPipeline do
 
         expect(extraction.admission_drops).to eq('missing_url' => 3, 'sponsored' => 1)
       end
+
+      it 'tallies filters.exclude drops with the others and keeps them out of dedup_dropped', :aggregate_failures do
+        config = Html2rss::Config.from_hash(
+          { channel: { url: 'https://example.com/news' }, strategy: :default, auto_source: {},
+            filters: { exclude: [{ field: 'title', contains: 'fakt' }] } }
+        )
+        articles = ['Fakt des Tages', 'Other story'].map do |title|
+          Html2rss::Article.new(title:, url: Html2rss::Url.from_absolute("https://example.com/#{title.size}"),
+                                scraper: Html2rss::AutoSource::Scraper::NativeFeed)
+        end
+        allow(Html2rss::AutoSource).to receive(:new).and_return(
+          instance_double(Html2rss::AutoSource, articles:, admission_drops: { 'sponsored' => 1 }, feed_channel: nil)
+        )
+        extraction = described_class.new({}).extract(config:, response: build_response.call(body: '<html></html>'),
+                                                     request_session: instance_double(Html2rss::RequestSession))
+
+        expect(extraction.articles.map(&:title)).to eq(['Other story'])
+        expect(extraction.admission_drops).to eq('sponsored' => 1, 'excluded_by_filter' => 1)
+        expect(extraction.dedup_dropped).to eq(0)
+      end
     end
 
     # rubocop:enable RSpec/MultipleMemoizedHelpers, RSpec/ExampleLength

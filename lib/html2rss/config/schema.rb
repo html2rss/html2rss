@@ -92,6 +92,20 @@ module Html2rss
           topics = schema.dig(:properties, :directory, :properties, :topics)
           topics[:minItems] = 1 if topics.is_a?(Hash)
           apply_botasaurus_schema!(schema)
+          apply_filters_descriptions!(schema)
+        end
+
+        MATCH_RULE = 'Case-insensitive substring, no regex; title or url.'
+        private_constant :MATCH_RULE
+
+        def apply_filters_descriptions!(schema)
+          filters = schema.dig(:properties, :filters)
+          exclude = filters.dig(:properties, :exclude)
+          rule = exclude.dig(:items, :properties)
+          filters[:description] = "Drops items before the feed is built. #{MATCH_RULE}"
+          exclude[:description] = "Items whose extracted title or url contains the string are dropped. #{MATCH_RULE}"
+          rule.fetch(:field)[:description] = "Item field to test: title or url. #{MATCH_RULE}"
+          rule.fetch(:contains)[:description] = "String to look for in the field. #{MATCH_RULE}"
         end
 
         def apply_botasaurus_schema!(schema)
@@ -150,6 +164,9 @@ module Html2rss
             description: 'Fills missing title, link, description, date, image and categories from each ' \
                          "item's own markup via Selectors::ItemEnhancer. Explicit selectors win; no extra " \
                          'requests are made.'
+          )
+          items_schema[:properties][:exclude] = items_schema.fetch(:properties).fetch(:exclude).merge(
+            description: 'CSS selector; an item that matches it, or contains a match, is dropped.'
           )
           items_schema[:properties][:pagination] = {
             description: 'Pagination configuration or maximum page count integer.',
