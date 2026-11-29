@@ -635,10 +635,10 @@ RSpec.describe Html2rss do
     it 'delegates to Apply.call', :aggregate_failures do
       config = { channel: { url: 'https://example.com' } }
       result = instance_double(Html2rss::Curation::Apply::Result)
-      allow(Html2rss::Curation::Apply).to receive(:call).with(config).and_return(result)
+      allow(Html2rss::Curation::Apply).to receive(:call).and_return(result)
 
-      expect(described_class.apply(config)).to eq(result)
-      expect(Html2rss::Curation::Apply).to have_received(:call).with(config)
+      expect(described_class.apply(config, save: true, id: 'a', force: true)).to eq(result)
+      expect(Html2rss::Curation::Apply).to have_received(:call).with(config, save: true, id: 'a', force: true)
     end
   end
 

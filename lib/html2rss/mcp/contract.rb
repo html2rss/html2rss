@@ -16,7 +16,7 @@ module Html2rss
       ALL_ACCEPTED_STRATEGIES = (STRATEGIES + MIGRATION_STRATEGIES).freeze
 
       # Bump when tool names, required inputs, or envelope semantics change (independent of gem +VERSION+).
-      MCP_CONTRACT_VERSION = 6
+      MCP_CONTRACT_VERSION = 7
       public_constant :MCP_CONTRACT_VERSION
 
       # Raised when apply/validate config uses an unpublished MCP request adapter.
@@ -71,12 +71,33 @@ module Html2rss
         oneOf: XOR_ONE_OF
       }.freeze
 
-      # Input schema for +apply+ (required URL plus config XOR yaml).
+      # JSON Schema property for the inventory feed id (+apply+ with +save+, and +remove+).
+      FEED_ID_PROPERTY = {
+        type: 'string',
+        pattern: Config::Validator::REGISTRY_ID_JSON_SCHEMA_PATTERN,
+        description: 'Feed id in the local inventory, e.g. example.com/news'
+      }.freeze
+
+      # Input schema for +apply+ (required URL plus config XOR yaml, optional inventory save).
       APPLY_INPUT_SCHEMA = {
         type: 'object',
-        properties: { url: URL_PROPERTY, **CONFIG_XOR_PROPERTIES }.freeze,
+        properties: {
+          url: URL_PROPERTY, **CONFIG_XOR_PROPERTIES,
+          save: { type: 'boolean', default: false,
+                  description: 'Keep the config in the local inventory (needs HTML2RSS_REGISTRY_DIR)' },
+          id: FEED_ID_PROPERTY.merge(description: 'Inventory id when saving (default: URL host and path)'),
+          force: { type: 'boolean', default: false, description: 'Replace an existing inventory feed with this id' }
+        }.freeze,
         required: %w[url],
         oneOf: XOR_ONE_OF
+      }.freeze
+
+      # Input schema for +feeds+ (no arguments).
+      FEEDS_INPUT_SCHEMA = { type: 'object', properties: {}.freeze }.freeze
+
+      # Input schema for +remove+.
+      REMOVE_INPUT_SCHEMA = {
+        type: 'object', properties: { id: FEED_ID_PROPERTY }.freeze, required: %w[id]
       }.freeze
 
       # Input schema for +test+.
@@ -215,6 +236,15 @@ module Html2rss
 
       # Tool annotations for +validate+ (closed world).
       ANNOTATIONS_VALIDATE = ANNOTATIONS_OPEN_WORLD.merge(open_world_hint: false).freeze
+
+      # Tool annotations for +apply+: it writes the inventory when +save+ is set.
+      ANNOTATIONS_WRITE = ANNOTATIONS_OPEN_WORLD.merge(read_only_hint: false, idempotent_hint: false).freeze
+
+      # Tool annotations for +feeds+ (local read, closed world).
+      ANNOTATIONS_FEEDS = ANNOTATIONS_VALIDATE
+
+      # Tool annotations for +remove+ (local destructive write).
+      ANNOTATIONS_REMOVE = ANNOTATIONS_VALIDATE.merge(read_only_hint: false, destructive_hint: true).freeze
 
       # @api private
       CATALOG_ENTRY_LINE = lambda do |entry|

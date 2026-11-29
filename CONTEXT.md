@@ -26,7 +26,7 @@ Per consumer: the curation gates (Recon, Capture, Test) share one entry point, `
 
 ## Frozen contract
 
-Parallel curation work shares this vocabulary. User/agent surfaces (CLI, MCP, `next_step`, docs) use **seven verbs only** — no `_url` / `_config` suffixes on wire names.
+Parallel curation work shares this vocabulary. User/agent surfaces (CLI, MCP, `next_step`, docs) use **nine verbs only** — no `_url` / `_config` suffixes on wire names.
 
 ### User-facing verb table
 
@@ -39,6 +39,8 @@ Parallel curation work shares this vocabulary. User/agent surfaces (CLI, MCP, `n
 | test     | Schema + live         | `Curation::Test`    | test     | test     | `Html2rss.test`                    |
 | apply    | Ship RSS              | `Curation::Apply`   | apply    | apply    | `Html2rss.apply`                   |
 | scrape   | Articles now          | `Html2rss.scrape`   | scrape   | scrape   | `Html2rss.scrape`, `.batch_scrape` |
+| feeds    | List saved feeds      | `Curation::Inventory` | feeds  | feeds    | `Html2rss.feeds`                   |
+| remove   | Delete a saved feed   | `Curation::Inventory` | remove | remove   | `Html2rss.remove`                  |
 
 Batch variants: `batch_inspect`, `batch_recon`, `batch_scrape` (CLI/MCP/facade — same bare prefix, no `_urls` suffix).
 
@@ -55,6 +57,8 @@ Pipeline internals keep existing names — do not rename `Html2rss.feed` / `feed
 | `Html2rss.feed` / `feed_result` | Pipeline entrypoints | called by **apply** |
 
 **`apply`** is owned by `Curation::Apply.call` → `Curation::Apply::Result` (feed result, RSS, lazy memoized `quality_report`, `empty?` ship gate); CLI and MCP only render it. **`scrape`** builds an auto-source config and calls **`feed_result`**. Facades delegate — they are not renames of pipeline entrypoints.
+
+**Inventory:** `apply` with `save` (CLI `--save`, MCP `save: true`, `Html2rss.apply(save:)`) keeps the config of a non-empty feed under `$HTML2RSS_REGISTRY_DIR` as `configs/<registry.id>.yml` plus an unsigned registry.v1 `manifest.json` (`registry_id` `local`, `public_key_id` `local-unsigned`, `version` epoch milliseconds) that `Curation::Inventory` builds only through `Registry::Manifest`, so a later `:integrity_only` load can mount the directory. `Curation::Inventory` owns the id (explicit `id`, else the config's `registry.id`, else the URL host plus path, validated against `Config::Validator::REGISTRY_ID_FORMAT`), collisions (an error unless `force`), atomic writes (temp file, rename) and the `Entry` wire shape (`id`, `url`, `title`, `saved_at` as file mtime, `digest` as listed in the manifest) that CLI `feeds`/`remove` and MCP `feeds`/`remove` render. The manifest, not the directory listing, is the list of record; removing the last feed deletes `manifest.json` (registry.v1 requires at least one file). With the variable unset, `save`, `feeds` and `remove` fail with guidance (CLI exit 1, MCP `isError`); `html2rss://runtime` reports `registry_configured`, never the path.
 
 ### File ownership matrix
 

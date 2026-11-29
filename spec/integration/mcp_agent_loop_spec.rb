@@ -8,6 +8,13 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
   let(:outcome) { Html2rss::MCP::Outcome }
   let(:request_service) { Html2rss::RequestService }
   let(:scrape_url) { 'https://example.com/page' }
+  let(:saved_feed) do
+    { id: 'example.com/news', url: scrape_url, title: 'C', saved_at: '2026-01-01T00:00:00Z', digest: 'a' * 64 }
+  end
+  let(:inventory_entry) do
+    Html2rss::Curation::Inventory::Entry.new(id: 'example.com/news', url: scrape_url, title: 'C',
+                                             saved_at: Time.utc(2026), digest: 'a' * 64)
+  end
   let(:capture_base) do
     { config: {}, yaml: "channel:\n  url: https://example.com\n", articles_count: 3, has_selectors: true,
       channel_title: 'Example', segment_strategy: nil }
@@ -25,7 +32,9 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
                                requested_strategy: :auto),
       validate: outcome.validate(report: Html2rss::Config::ValidationReport.ok),
       test: outcome.test(test_result(success: true)),
-      apply: outcome.apply(rss: '<rss/>', item_count: 2)
+      apply: outcome.apply(rss: '<rss/>', item_count: 2),
+      feeds: outcome.feeds(entries: [inventory_entry]),
+      remove: outcome.remove(entry: inventory_entry)
     }
   end
   let(:empty_capture) do
@@ -127,6 +136,9 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
       request_service::BlockedSurfaceDetected.new('blocked'),
       request_service::BotasaurusConfigurationError.new('unset'),
       Html2rss::InvalidOption.new('bad option'),
+      Html2rss::Curation::Inventory::NotConfiguredError.new('Set HTML2RSS_REGISTRY_DIR to a writable directory.'),
+      Html2rss::Curation::Inventory::IdCollisionError.new('Feed x already exists; pass force to replace it.'),
+      Html2rss::Curation::Inventory::UnknownIdError.new('No saved feed x.'),
       Html2rss::MCP::Contract::InvalidArgumentsError.new('Missing required arguments: url'),
       Html2rss::MCP::Contract::UnpublishedRequestError.new('unpublished'),
       no_feed_items.call(:unsupported_surface, :default),
@@ -137,7 +149,7 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
   end
   let(:always_failing) do
     lambda do |error|
-      %w[scrape inspect recon capture validate test apply].to_h do |tool|
+      %w[scrape inspect recon capture validate test apply feeds remove].to_h do |tool|
         [tool.to_sym, outcome.from_error(error, url: scrape_url, tool:)]
       end
     end
@@ -181,7 +193,8 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
     from_errors = errors.flat_map do |error|
       always_failing.call(error).map { |tool, failure| [tool, failure] }
     end
-    extras = [[:scrape, resolved_scrape], [:inspect, outcome.from_error(errors.first)],
+    saved_apply = outcome.apply(rss: '<rss/>', item_count: 2, saved: saved_feed)
+    extras = [[:scrape, resolved_scrape], [:inspect, outcome.from_error(errors.first)], [:apply, saved_apply],
               [:test, outcome.test(test_result(success: true, quality_report: warned_report))],
               [:validate, outcome.validate(report: Html2rss::Config::ValidationReport.failure([]))]]
     from_worlds + from_errors + extras + %i[scrape inspect recon].zip(batch_failures)

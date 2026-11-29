@@ -150,13 +150,31 @@ module Html2rss
         # @param item_count [Integer]
         # @param empty [Boolean] {FeedResult#empty?} (ship gate); defaults to zero items
         # @param quality_report [Hash, nil] optional ship-quality audit summary
+        # @param saved [Hash, nil] the inventory entry wire hash, when the feed was saved
         # @return [Outcome]
-        def apply(rss:, item_count:, empty: item_count.zero?, quality_report: nil)
+        def apply(rss:, item_count:, empty: item_count.zero?, quality_report: nil, saved: nil)
           ok = !empty
           next_step, reason = ok ? [NextStep[:done]] : [NextStep[:stop], :apply_empty]
           payload = { rss:, item_count: }
           payload[:quality_report] = quality_report if quality_report
+          payload[:saved] = saved if saved
           new(ok:, next_step:, guidance: Playbook.guidance(next_step, reason), payload:)
+        end
+
+        ##
+        # @param entries [Array<Curation::Inventory::Entry>]
+        # @return [Outcome]
+        def feeds(entries:)
+          new(ok: true, next_step: NextStep[:done], guidance: Playbook.guidance(NextStep[:done]),
+              payload: { feeds: entries.map(&:to_h), total: entries.size })
+        end
+
+        ##
+        # @param entry [Curation::Inventory::Entry] the removed feed
+        # @return [Outcome]
+        def remove(entry:)
+          new(ok: true, next_step: NextStep[:done], guidance: Playbook.guidance(NextStep[:done]),
+              payload: { removed: entry.to_h })
         end
 
         ##

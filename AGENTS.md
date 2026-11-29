@@ -35,9 +35,10 @@ Architecture and seam ownership map: `CONTEXT.md`.
 
 ## Curation CLI / MCP
 
-User/agent surfaces (CLI, MCP, `next_step`, contributor docs) share seven verbs (`inspect`, `recon`, `capture`, `validate`, `test`, `apply`, `scrape`) plus batch variants (`batch_inspect`, `batch_recon`, `batch_scrape`). Canonical contract: `CONTEXT.md` § Frozen contract. Module guide: `lib/html2rss/mcp/README.md`. When verbs change, update `CONTEXT.md` § Frozen contract, this section, `README.md`, and `lib/html2rss/mcp/README.md`.
+User/agent surfaces (CLI, MCP, `next_step`, contributor docs) share nine verbs (`inspect`, `recon`, `capture`, `validate`, `test`, `apply`, `scrape`, `feeds`, `remove`) plus batch variants (`batch_inspect`, `batch_recon`, `batch_scrape`). Canonical contract: `CONTEXT.md` § Frozen contract. Module guide: `lib/html2rss/mcp/README.md`. When verbs change, update `CONTEXT.md` § Frozen contract, this section, `README.md`, and `lib/html2rss/mcp/README.md`.
 
 - **Apply:** `Curation::Apply.call` / `Curation::Apply::Result` is the one result of the apply verb (feed, RSS, lazy `quality_report`, `empty?`); CLI and MCP render it. CLI `apply` exits 1 on zero items, MCP returns `isError`, `Html2rss.apply` returns the empty result without raising.
+- **Inventory:** `Curation::Inventory` is the one owner of `apply` `save`, `feeds` and `remove` (ids, collisions, atomic writes, the unsigned registry.v1 manifest via `Registry::Manifest`, the `Entry` wire shape); CLI and MCP render its `Entry#to_h`. Never compute digests or manifest bytes elsewhere.
 - **Item rules:** item-level pipeline invariants live in `spec/integration/pipeline_path_invariants_spec.rb`; add a rule there, not in a per-path spec.
 - **Agent loop:** MCP guidance may only name `payload.<field>` keys its own outcome carries, and `next_step` must reach `done` or `stop` (`spec/integration/mcp_agent_loop_spec.rb`); add a world to that table when adding a next step.
 - **Reporter sites:** never put real reporter sites in specs, fixtures, commits or PR text; use `example.com`.

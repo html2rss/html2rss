@@ -84,8 +84,10 @@ module Html2rss
               3. Weak scrape/capture or recon (final URL, status, https→http, rel=alternate feeds)? → inspect (or batch_inspect). Read likely_js_shell vs blocked_surface when articles_count is 0. When alternates warrant it, inspect next_step is recon.
               4. Have a config already? → validate (must succeed) → test → apply
               5. Schema / extractors / strategies / runtime → resources html2rss://schema|extractors|strategies|runtime
-                 - runtime publishes version, mcp_contract_version, catalog_fingerprint, tools, botasaurus_configured.
+                 - runtime publishes version, mcp_contract_version, catalog_fingerprint, tools, botasaurus_configured, registry_configured.
                  - Refresh tools/list when catalog_fingerprint differs from your cache.
+
+              6. Keep track of shipped feeds? → apply with save true (needs HTML2RSS_REGISTRY_DIR on this process; registry_configured in html2rss://runtime), then feeds to list and remove to delete by id. payload.saved names the saved feed; an existing id needs force.
 
               Prefer capture for durable config; scrape / batch_scrape for one-shot extraction.
               Follow envelope next_step and guidance. Botasaurus needs BOTASAURUS_SCRAPER_URL in this process env (read html2rss://runtime; the URL is never returned).
