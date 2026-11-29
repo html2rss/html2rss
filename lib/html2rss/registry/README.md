@@ -67,12 +67,13 @@ Entry points:
 - `import(yaml_texts, force: true)` is the operator path. Each YAML text is stored byte for byte (its manifest digest is the digest of the source), needs its own `registry.id` and `directory.title` (nothing is derived or injected), and must not repeat an id within the set. The call returns the sorted ids. Walking files and directories stays with the caller.
 - `list` and `remove(id)` read and shrink the bundle.
 
-Both writers run the same config validation, are all-or-nothing, and go through one transaction (`LocalBundle::Swap`):
+Both writers run the same config validation and validate everything before the first write. Nothing is written outside the bundle directory:
 
-1. An exclusive `flock` on the sibling lock file `<dir>.lock` (left in place) serializes writers.
-2. Under the lock, leftovers of a crashed run (`<dir>.staging-*`, `<dir>.old-*`) are removed; a bundle directory that is missing while an `.old-*` copy exists is restored from it first.
-3. The change is made on a staged copy `<dir>.staging-<pid>` (configs, then `manifest.json` built by `Manifest`), then swapped in with two renames. A concurrent reader sees the old bundle or the new one, never a manifest whose digests disagree with its files. A failure before the swap leaves the live directory untouched.
+1. An exclusive `flock` on `<dir>/.lock` (created inside the bundle directory, never listed in the manifest) serializes writers.
+2. Each config is written to a temp file beside its target and renamed over it.
+3. `manifest.json` (built only through `Manifest`) is written last, the same way. The manifest is the commit point: a crash before it leaves at most unlisted files, never a manifest naming a missing file. A listed file deleted by hand is pruned from the manifest on the next write.
+4. `remove` rewrites the manifest first, then deletes the file. Removing the last feed deletes `manifest.json` (registry.v1 requires a file).
 
-The swap renames the bundle directory itself, so it fails on a mount point (`EBUSY`) or across filesystems (`EXDEV`) with `LocalBundle::UnswappableDirectoryError`: mount the parent directory, not the bundle directory. Removing the last feed deletes `manifest.json` (registry.v1 requires a file).
+One transient case remains: overwriting a listed feed (`force`, or `import`'s default) replaces the file before the manifest lands, so a concurrent verifying reader can see a digest mismatch until the manifest is written. Readers retry or keep their previous copy. There is no multi-file atomic swap, so the bundle directory may be a mount point or a symlink.
 
-Manifest values are constants on the class: `REGISTRY_ID` and `PUBLIC_KEY_ID` (both `local`), and `version` stamped with `VERSION_FORMAT` (UTC `%Y%m%d%H%M%S%L`, sortable). Input errors (`InvalidIdError`, `IdCollisionError`, `UnknownIdError`, `InvalidFeedError`, `UnswappableDirectoryError`) are `Html2rss::InvalidOption`.
+Manifest values are constants on the class: `REGISTRY_ID` and `PUBLIC_KEY_ID` (both `local`), and `version` stamped with `VERSION_FORMAT` (UTC `%Y%m%d%H%M%S%L`, sortable). Input errors (`InvalidIdError`, `IdCollisionError`, `UnknownIdError`, `InvalidFeedError`) are `Html2rss::InvalidOption`.

@@ -35,6 +35,33 @@ RSpec.describe Html2rss::Registry::LocalBundle do
 
   after { FileUtils.remove_entry(dir) }
 
+  shared_examples 'a write that waits for the lock' do |write|
+    let(:manifest_after_locked_write) do
+      lambda do |run|
+        manifest = File.join(dir, 'manifest.json')
+        File.open(File.join(dir, '.lock'), File::CREAT | File::RDWR) do |lock|
+          lock.flock(File::LOCK_EX)
+          pid = fork { run.call && exit!(0) }
+          sleep 0.3
+          held = File.read(manifest)
+          lock.flock(File::LOCK_UN)
+          Process.wait(pid)
+          [held, File.read(manifest)]
+        end
+      end
+    end
+
+    before { %w[blog keep].each { bundle.save(config, id: _1, force: true) } }
+
+    it 'starts only after the lock is released', :aggregate_failures do
+      text = JSON.parse(config.merge(registry: { id: 'imp' }, directory: { title: 'I' }).to_json).to_yaml
+      before = File.read(File.join(dir, 'manifest.json'))
+      held, released = manifest_after_locked_write.call(-> { write.call(bundle, config, text) })
+
+      expect([held, released == before]).to eq([before, false])
+    end
+  end
+
   describe '#save' do
     it 'saves a feed that a registry.v1 integrity_only load accepts', :aggregate_failures do
       bundle.save(config, id: 'blog')
@@ -154,12 +181,31 @@ RSpec.describe Html2rss::Registry::LocalBundle do
       expect(Dir.children(dir)).to be_empty
     end
 
-    it 'leaves no staging, old or temp sibling and keeps its lock beside the directory', :aggregate_failures do
-      bundle.save(config)
+    it 'touches nothing outside its directory and keeps its lock file inside', :aggregate_failures do
+      described_class.new(File.join(dir, 'b')).save(config)
 
-      expect(Dir.children(File.dirname(dir)).grep(/\A#{File.basename(dir)}\./)).to eq(["#{File.basename(dir)}.lock"])
-      FileUtils.rm_f("#{dir}.lock")
+      expect(Dir.children(dir)).to eq(%w[b])
+      expect(Dir.children(File.join(dir, 'b'))).to contain_exactly('.lock', 'configs', 'manifest.json')
     end
+
+    it 'keeps the listed set and the live manifest when the manifest cannot be written', :aggregate_failures do
+      live = File.binread(File.join(dir, 'manifest.json')) if bundle.save(config)
+      allow(Html2rss::Registry::Manifest).to receive(:build).and_raise(Errno::EIO)
+
+      expect { bundle.save(config, force: true) }.to raise_error(Errno::EIO)
+      expect([File.binread(File.join(dir, 'manifest.json')), bundle.list.map(&:id)]).to eq([live, %w[example.com/news]])
+    end
+
+    it 'prunes a listed file that was deleted by hand instead of failing', :aggregate_failures do
+      bundle.save(config, id: 'blog')
+      File.delete(File.join(dir, 'configs/blog.yml'))
+      bundle.save(config, id: 'two')
+
+      expect(bundle.list.map(&:id)).to eq(%w[two])
+      expect(integrity_only_ok.call).to eq([true, true, true, true])
+    end
+
+    it_behaves_like 'a write that waits for the lock', ->(bundle, config, _text) { bundle.save(config, id: 'late') }
 
     it 'keeps the saved_at of feeds a later save leaves alone', :aggregate_failures do
       bundle.save(config, id: 'blog')
@@ -177,6 +223,14 @@ RSpec.describe Html2rss::Registry::LocalBundle do
     it 'rejects a config that does not validate' do
       expect { bundle.save({ channel: { url: 'https://example.com' } }) }
         .to raise_error(described_class::InvalidFeedError)
+    end
+
+    it 'writes its temp file beside the target' do
+      allow(File).to receive(:rename).and_call_original
+      bundle.save(config)
+
+      expect(File).to have_received(:rename)
+        .with("#{dir}/configs/example.com/news.yml.tmp-#{Process.pid}", "#{dir}/configs/example.com/news.yml")
     end
 
     it 'leaves no temp file behind', :aggregate_failures do
@@ -207,6 +261,8 @@ RSpec.describe Html2rss::Registry::LocalBundle do
         no_title: yaml.call(registry: { id: 'a' }),
         local: yaml.call(registry: { id: 'z' }, directory: { title: 'Z' }, strategy: 'local_file') }
     end
+
+    it_behaves_like 'a write that waits for the lock', ->(bundle, _config, text) { bundle.import([text]) }
 
     it 'stores the source bytes verbatim and lists the ids', :aggregate_failures do
       expect(bundle.import([texts[:b], texts[:a]])).to eq(%w[a b/c])
@@ -263,6 +319,8 @@ RSpec.describe Html2rss::Registry::LocalBundle do
   describe '#remove' do
     before { bundle.save(config, id: 'blog') }
 
+    it_behaves_like 'a write that waits for the lock', ->(bundle, _config, _text) { bundle.remove('blog') }
+
     it 'lists and removes a feed whose file was deleted by hand', :aggregate_failures do
       File.delete(File.join(dir, 'configs/blog.yml'))
 
@@ -295,6 +353,15 @@ RSpec.describe Html2rss::Registry::LocalBundle do
 
     it 'rejects removing an id that is not a registry.id' do
       expect { bundle.remove('../x') }.to raise_error(described_class::InvalidIdError)
+    end
+
+    it 'keeps the listed set when the manifest cannot be written', :aggregate_failures do
+      bundle.save(config, id: 'other')
+      allow(Html2rss::Registry::Manifest).to receive(:build).and_raise(Errno::EIO)
+
+      expect { bundle.remove('blog') }.to raise_error(Errno::EIO)
+      expect(bundle.list.map(&:id)).to eq(%w[blog other])
+      expect(File.file?(File.join(dir, 'configs/blog.yml'))).to be(true)
     end
 
     it 'fails to remove an unknown id' do

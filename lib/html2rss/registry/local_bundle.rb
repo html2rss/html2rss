@@ -10,11 +10,16 @@ module Html2rss
     # A writable local registry.v1 bundle: YAML feed files under +configs/+ plus an unsigned +manifest.json+
     # built by {Manifest}, which a later +:integrity_only+ load can mount.
     #
-    # CLI and MCP render the same {Entry} values; the manifest is the list of record. A save writes the
-    # config, then the manifest; a remove rewrites the manifest first, so a crash leaves at most an unlisted
-    # file, never a manifest naming a missing one. An empty bundle has no +manifest.json+ (a registry.v1
-    # manifest must list a file).
+    # CLI and MCP render the same {Entry} values. The manifest is the list of record and the commit point.
+    # Every write holds an exclusive +flock+ on +<dir>/.lock+, validates first, writes each config to a temp
+    # file beside its target and renames it over it, and writes the manifest last the same way; a +remove+
+    # rewrites the manifest first, then deletes the file. A crash leaves at most an unlisted file, never a
+    # manifest naming a missing one. Overwriting a listed file with +force+ is the one transient case: a
+    # concurrent verifying reader can see a digest mismatch until the manifest lands. An empty bundle has no
+    # +manifest.json+ (a registry.v1 manifest must list a file).
     class LocalBundle
+      # Lock file inside the bundle directory (never listed in the manifest).
+      LOCK_FILE = '.lock'
       # +registry_id+ written into the manifest.
       REGISTRY_ID = 'local'
       # +public_key_id+ of the unsigned manifest (+:integrity_only+ never looks the key up).
@@ -34,17 +39,13 @@ module Html2rss
       # Raised when the config to save does not validate.
       class InvalidFeedError < Html2rss::InvalidOption; end
 
-      # Raised when the bundle directory cannot be renamed (it is a mount point or on another filesystem).
-      class UnswappableDirectoryError < Html2rss::InvalidOption; end
-
       # @param directory [String] bundle root
       def initialize(directory)
         @directory = File.expand_path(directory)
       end
 
       ##
-      # Agent path: writes +raw_config+ as feed +id+ (id derived, title defaulted, config serialized) in one
-      # {#transaction}.
+      # Agent path: writes +raw_config+ as feed +id+ (id derived, title defaulted, config serialized).
       #
       # @param raw_config [Hash{Symbol => Object}] a config that built a non-empty feed
       # @param id [String, nil] defaults to the config's +registry.id+, then {FeedId.default} of +channel.url+
@@ -53,16 +54,16 @@ module Html2rss
       def save(raw_config, id: nil, force: false)
         config = identified(raw_config, id)
         path = Feed.path(config.dig(:registry, :id))
-        transaction do |stage|
-          stage.ensure_free!(path, force)
-          stage.put(path => Config.to_yaml(config))
+        locked do
+          ensure_free!(path, force)
+          put(path => Config.to_yaml(config))
         end
         entry_for(path)
       end
 
       ##
       # Operator path: stores each YAML text verbatim (the digest is of the source bytes) under its own
-      # +registry.id+, all or nothing, in one transaction. Nothing is derived: +registry.id+ and
+      # +registry.id+, all or nothing. Nothing is derived: +registry.id+ and
       # +directory.title+ must already be there.
       #
       # @param yaml_texts [Array<String>] one feed config per text
@@ -71,9 +72,9 @@ module Html2rss
       # @raise [InvalidFeedError, InvalidIdError, IdCollisionError] before anything is written
       def import(yaml_texts, force: true)
         files = Feed.parse_all!(yaml_texts)
-        transaction do |stage|
-          files.each_key { stage.ensure_free!(_1, force) }
-          stage.put(files)
+        locked do
+          files.each_key { ensure_free!(_1, force) }
+          put(files)
         end
         files.keys.map { Feed.id_of(_1) }.sort
       end
@@ -89,18 +90,16 @@ module Html2rss
       def remove(id)
         path = Feed.path(id)
         removed = nil
-        transaction do |stage|
-          raise UnknownIdError, "No saved feed #{id}." unless stage.listed_paths.include?(path)
+        locked do
+          raise UnknownIdError, "No saved feed #{id}." unless listed_paths.include?(path)
 
-          removed = stage.entry_for(path)
-          stage.drop(path)
+          removed = entry_for(path)
+          drop(path)
         end
         removed
       end
 
-      protected
-
-      # The methods below run on the staged copy inside a {#transaction}.
+      private
 
       def ensure_free!(path, force)
         return if force || !taken?(path)
@@ -109,10 +108,7 @@ module Html2rss
       end
 
       def put(files)
-        files.each do |path, content|
-          FileUtils.mkdir_p(File.dirname(absolute(path)))
-          File.binwrite(absolute(path), content)
-        end
+        files.each { |path, content| write_atomic(absolute(path), content) }
         write_manifest(listed_paths | files.keys)
       end
 
@@ -131,8 +127,6 @@ module Html2rss
                   title: config.dig(:channel, :title), saved_at: (File.mtime(file) if File.file?(file)),
                   digest: manifest.files.fetch(path))
       end
-
-      private
 
       # The config as saved: +registry.id+ and +directory.title+ (channel title, else the id) are what a
       # registry.v1 catalog load requires of every feed.
@@ -153,19 +147,36 @@ module Html2rss
         Manifest.parse(File.read(manifest_path)) if File.file?(manifest_path)
       end
 
-      # Digests come from {Manifest.file_index}; an empty list leaves no manifest.
+      # Digests come from {Manifest.file_index}. A listed file deleted by hand is pruned; an empty list
+      # leaves no manifest.
       def write_manifest(paths)
-        return FileUtils.rm_f(manifest_path) if paths.empty?
+        present = paths.select { File.file?(absolute(_1)) }
+        return FileUtils.rm_f(manifest_path) if present.empty?
 
         built = Manifest.build(
-          file_index: Manifest.file_index(@directory, paths),
+          file_index: Manifest.file_index(@directory, present),
           registry_id: REGISTRY_ID, version: Time.now.utc.strftime(VERSION_FORMAT), public_key_id: PUBLIC_KEY_ID
         )
-        File.write(manifest_path, built.to_json)
+        write_atomic(manifest_path, built.to_json)
       end
 
-      # Yields a bundle on a staged copy; {Swap} locks, then swaps the copy in.
-      def transaction(&) = Swap.new(@directory).call { |stage| yield self.class.new(stage) }
+      def write_atomic(path, content)
+        FileUtils.mkdir_p(File.dirname(path))
+        temp = "#{path}.tmp-#{Process.pid}"
+        File.binwrite(temp, content)
+        File.rename(temp, path)
+      ensure
+        FileUtils.rm_f(temp) if temp
+      end
+
+      # Runs the block holding the exclusive lock in the bundle directory.
+      def locked
+        FileUtils.mkdir_p(@directory)
+        File.open(File.join(@directory, LOCK_FILE), File::CREAT | File::RDWR) do |lock|
+          lock.flock(File::LOCK_EX)
+          yield
+        end
+      end
     end
   end
 end
