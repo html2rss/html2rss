@@ -63,6 +63,11 @@ RSpec.describe Html2rss::Curation::Capture do
         .to raise_error(Html2rss::InvalidOption, /Unknown directory topics: Satire\. Allowed: .*sports.*transport/)
     end
 
+    it 'rejects a wrong-case topic' do
+      expect { described_class.build(url, topics: %w[Sports]) }
+        .to raise_error(Html2rss::InvalidOption, /Unknown directory topics: Sports\./)
+    end
+
     it 'keeps valid topics' do
       stub_outcome(html_response('<html></html>'), articles: [])
       expect(described_class.build(url, topics: %w[tech]).config.dig(:directory, :topics)).to eq(%w[tech])

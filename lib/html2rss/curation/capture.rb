@@ -54,7 +54,7 @@ module Html2rss
         # @param enhance [Boolean, nil] +false+ turns enhance off (default on)
         # @raise [Html2rss::InvalidOption] when +topics+ holds a value outside {Config::Validator::DIRECTORY_TOPICS}
         def initialize(topics: nil, title: nil, summary: nil, force: false, enhance: nil)
-          unknown = Array(topics).map(&:to_s).reject { |topic| Config::Validator::DIRECTORY_TOPICS.include?(topic) }
+          unknown = Array(topics).reject { |topic| Config::Validator::DIRECTORY_TOPICS.include?(topic) }
           unless unknown.empty?
             raise InvalidOption,
                   "Unknown directory topics: #{unknown.join(', ')}. " \
