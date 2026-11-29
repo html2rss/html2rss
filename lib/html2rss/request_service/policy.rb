@@ -21,6 +21,10 @@ module Html2rss
       # Default response-size ceiling (10 MiB); owns both streamed and decompressed defaults.
       MAX_RESPONSE_BYTES = 10 * 1024 * 1024
 
+      # Decompressed-size allowance for syndication (RSS/Atom/XML feed) responses (32 MiB); HTML keeps
+      # {MAX_RESPONSE_BYTES}. Long podcast feeds routinely exceed the HTML ceiling.
+      MAX_FEED_RESPONSE_BYTES = 32 * 1024 * 1024
+
       # Default policy values used when request controls are not explicitly set.
       DEFAULTS = {
         connect_timeout_seconds: Integer(ENV.fetch('HTML2RSS_CONNECT_TIMEOUT_SECONDS', 5)),
@@ -77,6 +81,20 @@ module Html2rss
                   :max_requests
 
       ##
+      # Streamed-size ceiling applied before the content type is known: the feed allowance, so the
+      # per-type decompressed check ({#max_decompressed_bytes_for}) decides.
+      #
+      # @return [Integer]
+      def max_stream_bytes = feed_allowance(max_response_bytes)
+
+      ##
+      # @param response [Html2rss::RequestService::Response]
+      # @return [Integer] decompressed-body ceiling for this response: the feed allowance for syndication
+      def max_decompressed_bytes_for(response)
+        response.feed_response? ? feed_allowance(max_decompressed_bytes) : max_decompressed_bytes
+      end
+
+      ##
       # @return [Boolean] whether private network targets may be requested
       def allow_private_networks?
         @allow_private_networks
@@ -131,6 +149,17 @@ module Html2rss
       end
 
       ##
+      # Rejects a URL whose host is denylisted or resolves to a blocked address, with no origin checks
+      # (for responses a remote browser captured, which may legitimately come from other public hosts).
+      #
+      # @param url [Html2rss::Url] address to check
+      # @return [void]
+      # @raise [PrivateNetworkDenied] if the target resolves to a private address
+      def enforce_public_network!(url)
+        network_guard.enforce_public_network!(url)
+      end
+
+      ##
       # Validates a redirect hop before it is followed.
       #
       # @param from_url [Html2rss::Url] URL that produced the redirect
@@ -144,7 +173,8 @@ module Html2rss
       # @raise [PrivateNetworkDenied] if the hop resolves to a private address
       def validate_redirect!(from_url:, to_url:, origin_url:, relation:, advertisement: nil)
         if from_url.scheme == 'https' && to_url.scheme == 'http'
-          raise UnsupportedUrlScheme, "Redirect downgraded from #{from_url} to #{to_url}"
+          raise UnsupportedUrlScheme.new("Redirect downgraded from #{from_url} to #{to_url}",
+                                         retry_url: to_url.with_scheme('https'))
         end
 
         enforce_same_origin!(to_url, origin_url, relation) do
@@ -153,18 +183,10 @@ module Html2rss
         network_guard.enforce_public_network!(to_url)
       end
 
-      ##
-      # Validates the resolved remote IP for a completed request.
-      #
-      # @param ip [String, nil] remote IP address reported by the client
-      # @param url [Html2rss::Url] URL associated with the response
-      # @return [void]
-      # @raise [PrivateNetworkDenied] if the response came from a blocked address
-      def validate_remote_ip!(ip:, url:)
-        network_guard.validate_remote_ip!(ip:, url:)
-      end
-
       private
+
+      # Only the default HTML ceiling widens; an explicitly configured limit is kept as given.
+      def feed_allowance(limit) = limit == MAX_RESPONSE_BYTES ? MAX_FEED_RESPONSE_BYTES : limit
 
       attr_reader :network_guard
 
@@ -188,11 +210,9 @@ module Html2rss
       def enforce_follow_up_scheme!(url, origin_url)
         return unless origin_url.scheme == 'https' && url.scheme == 'http'
 
-        raise UnsupportedUrlScheme, "Follow-up downgraded from https to http for #{url}"
+        raise UnsupportedUrlScheme.new("Follow-up downgraded from https to http for #{url}",
+                                       retry_url: url.with_scheme('https'))
       end
     end
-
-    # Shared immutable policy instance used for default request execution.
-    Policy::DEFAULT_POLICY = Policy.new
   end
 end

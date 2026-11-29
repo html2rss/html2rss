@@ -82,10 +82,10 @@ RSpec.describe Html2rss::FeedPipeline::AutoFallback do
     it 'classifies the last response on an empty failure', :aggregate_failures do
       response = instance_double(Html2rss::RequestService::Response, url: :listing)
       state.remember_response(response)
-      allow(Html2rss::PageRecon).to receive(:surface_category_for).and_return(:app_shell)
+      allow(Html2rss::AutoSource::Assessment).to receive(:surface_category_for).and_return(:app_shell)
 
       expect { state.raise_failure! }.to raise_error(have_attributes(surface_category: :app_shell))
-      expect(Html2rss::PageRecon).to have_received(:surface_category_for).with(response:, url: :listing)
+      expect(Html2rss::AutoSource::Assessment).to have_received(:surface_category_for).with(response:)
     end
 
     it 'starts with no attempts, result, or resolution state', :aggregate_failures do
@@ -102,26 +102,18 @@ RSpec.describe Html2rss::FeedPipeline::AutoFallback do
       expect { state.raise_failure! }.to raise_error(Html2rss::NoFeedItemsExtracted)
     end
 
-    it 'tracks resolution attempts once marked', :aggregate_failures do
-      expect(state.resolution_tried?).to be(false)
+    it 'stores the diagnostic built from the entry resolution result and marks the tournament run',
+       :aggregate_failures do
+      diag = instance_double(Html2rss::AutoSource::EntryResolution::Diag)
+      allow(Html2rss::AutoSource::EntryResolution::Diag).to receive(:from_result).with(:resolution).and_return(diag)
 
-      state.mark_resolution_tried!
-
-      expect(state.resolution_tried?).to be(true)
-    end
-
-    it 'stores the diagnostic built from the entry resolution result' do
-      diag = instance_double(Html2rss::FeedResolution::Diag)
-      allow(Html2rss::FeedResolution::Diag).to receive(:from_result).with(:resolution).and_return(diag)
-
-      state.remember_entry_resolution(:resolution)
-
+      expect { state.remember_entry_resolution(:resolution) }.to change(state, :resolution_tried?).from(false).to(true)
       expect(state.entry_resolution).to be(diag)
     end
 
     it 'succeeds with the extraction, the attempts and the entry resolution diagnostic', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
-      diag = instance_double(Html2rss::FeedResolution::Diag)
-      allow(Html2rss::FeedResolution::Diag).to receive(:from_result).and_return(diag)
+      diag = instance_double(Html2rss::AutoSource::EntryResolution::Diag)
+      allow(Html2rss::AutoSource::EntryResolution::Diag).to receive(:from_result).and_return(diag)
       extraction = Html2rss::FeedPipeline::Extraction.new(articles: [], dedup_dropped: 2, admission_drops: {},
                                                           feed_channel: nil)
       state.remember_entry_resolution(:resolution)
@@ -349,36 +341,15 @@ RSpec.describe Html2rss::FeedPipeline::AutoFallback do
       end
 
       # rubocop:disable-next RSpec/ExampleLength -- resolution kwargs stay in one example
-      it 'asks feed resolution with the hop inputs', :aggregate_failures do
-        allow(Html2rss::FeedResolution).to receive(:try_apply!).and_call_original
+      it 'asks entry resolution with the hop inputs and the slots left after a later strategy', :aggregate_failures do
+        allow(Html2rss::AutoSource::EntryResolution).to receive(:call).and_call_original
 
         expect { pipeline.to_result }.to raise_error(Html2rss::NoFeedItemsExtracted)
-        expect(Html2rss::FeedResolution).to have_received(:try_apply!).with(
-          hash_including(
-            pipeline:, config: kind_of(Html2rss::Config), strategy: :default,
-            response: kind_of(Html2rss::RequestService::Response),
-            session: kind_of(Html2rss::RequestSession),
-            resources: kind_of(Html2rss::FeedPipeline::RuntimePolicy::Resources),
-            articles: kind_of(Array), state: kind_of(described_class::AttemptState),
-            budget: kind_of(Html2rss::RequestService::Budget),
-            scrape_target: kind_of(Html2rss::ScrapeTarget)
-          )
-        ).at_least(:once)
-      end
-
-      # rubocop:disable-next RSpec/ExampleLength -- resolved URL plus the early return
-      it 'keeps a resolved scrape target for the next hop', :aggregate_failures do
-        listing = 'https://example.com/listing'
-        target = Html2rss::ScrapeTarget.new(entry_url: 'https://example.com/news', effective_url: listing)
-        outcome = Html2rss::FeedResolution::ApplyOutcome.new(scrape_target: target, status: :succeeded)
-        allow(Html2rss::FeedResolution).to receive(:try_apply!).and_return(outcome)
-        allow(pipeline).to receive(:request_session_for).and_call_original
-
-        expect { pipeline.to_result }.to raise_error(Html2rss::NoFeedItemsExtracted)
-        expect(pipeline).to have_received(:request_session_for).with(
-          kind_of(Html2rss::Config), hash_including(strategy: :botasaurus, scrape_url: listing)
-        )
-        expect(Html2rss::Log).not_to have_received(:info).with(a_string_including('auto_fallback.zero_items'))
+        # 3 requests: default leaves 2, one reserved for botasaurus; botasaurus is last and keeps its 1.
+        expect(Html2rss::AutoSource::EntryResolution).to have_received(:call).with(
+          response: kind_of(Html2rss::RequestService::Response), session: kind_of(Html2rss::RequestSession),
+          config: kind_of(Html2rss::Config), articles: kind_of(Array), slots: 1
+        ).twice
       end
     end
 
@@ -394,17 +365,9 @@ RSpec.describe Html2rss::FeedPipeline::AutoFallback do
         }
       end
 
-      # rubocop:disable-next RSpec/ExampleLength -- abort, status log, and no next hop
-      it 'aborts before the next strategy', :aggregate_failures do
-        expect { pipeline.to_result }.to raise_error(Html2rss::NoFeedItemsExtracted) do |error|
-          expect(error.attempts.size).to eq(1)
-          expect(error.attempts.first).to include(transport_meta: { 'error_category' => 'not_found' })
-          expect(error.surface_category).to eq(:unsupported_surface)
-        end
+      it 'raises DeterministicHttpStatus before extraction or the next strategy', :aggregate_failures do
+        expect { pipeline.to_result }.to raise_error(Html2rss::RequestService::DeterministicHttpStatus)
         expect(Html2rss::RequestService).not_to have_received(:execute).with(anything, strategy: :botasaurus)
-        expect(Html2rss::Log).to have_received(:debug).with(
-          a_string_including('Html2rss::FeedPipeline::AutoFallback: deterministic HTTP 404')
-        )
         expect(Html2rss::Log).not_to have_received(:info).with(a_string_including('auto_fallback.zero_items'))
       end
     end
@@ -413,12 +376,12 @@ RSpec.describe Html2rss::FeedPipeline::AutoFallback do
       let(:strategy_results) do
         {
           default: empty_response,
-          botasaurus: RuntimeError.new('late')
+          botasaurus: Html2rss::RequestService::ConnectionFailed.new('late')
         }
       end
 
       it 'does not log a next hop after the last strategy', :aggregate_failures do
-        expect { pipeline.to_result }.to raise_error(RuntimeError, 'late')
+        expect { pipeline.to_result }.to raise_error(Html2rss::RequestService::ConnectionFailed, 'late')
         expect(Html2rss::Log).not_to have_received(:warn).with(a_string_including('botasaurus ->'))
       end
     end
@@ -438,10 +401,20 @@ RSpec.describe Html2rss::FeedPipeline::AutoFallback do
     end
 
     context 'when the session cannot be opened' do # rubocop:disable RSpec/MultipleMemoizedHelpers
-      before { allow(pipeline).to receive(:request_session_for).and_raise(RuntimeError, 'no session') }
+      let(:strategy_results) { { botasaurus: item_response } }
 
-      it 'does not log a fallback for a missing session' do
-        expect { pipeline.to_result }.to raise_error(RuntimeError, 'no session')
+      before do
+        allow(pipeline).to receive(:request_session_for).and_wrap_original do |original, *args, strategy:, **kwargs|
+          raise Html2rss::Url::InvalidUrlError, 'bad url' if strategy == :default
+
+          original.call(*args, strategy:, **kwargs)
+        end
+      end
+
+      it 'falls back to the next strategy without logging a fallback hop', :aggregate_failures do
+        expect(pipeline.to_result.status.selected_strategy).to eq(:botasaurus)
+        expect(Html2rss::Log).not_to have_received(:warn)
+        expect(Html2rss::Log).not_to have_received(:info).with(a_string_including('auto_fallback.error'))
       end
     end
 

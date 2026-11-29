@@ -36,6 +36,7 @@ end
 
 require 'html2rss'
 require_relative 'support/cli_helpers'
+require_relative 'support/scraper_probe'
 
 # Load custom matchers and helpers
 require_relative 'support/helpers/configuration_helpers'
@@ -46,6 +47,12 @@ require_relative 'support/helpers/mcp_test_helpers'
 require_relative 'support/helpers/feed_test_helpers'
 require_relative 'support/helpers/thread_helpers'
 require_relative 'support/registry_test_support'
+require_relative 'support/property_testing'
+require_relative 'support/network_generators'
+require_relative 'support/text_generators'
+require_relative 'support/article_generators'
+require_relative 'support/rss_roundtrip'
+require_relative 'support/tree_generators'
 
 # Load shared examples
 Dir.glob('**/*.rb', base: File.join(__dir__, 'support/shared_examples')).each do |f|

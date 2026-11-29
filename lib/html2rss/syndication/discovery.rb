@@ -19,12 +19,19 @@ module Html2rss
     module Discovery # rubocop:disable Metrics/ModuleLength -- discovery ordering + probe stay on one owner
       # Common feed path suffixes probed after head +rel=alternate+ hints.
       DEFAULT_PATHS = CandidateCatalog::FEED_PATHS
-      # Words marking a podcast page in its URL host, path or title; {AUDIO_HINT} adds audio file formats.
-      PODCAST_WORDS = %w[podcast episode audio].freeze
-      # Word-ish podcast hint in a page's URL host, path or +<title>+ (plural allowed, case-insensitive).
-      PODCAST_PAGE_HINT = /(?<![[:alpha:]])(?:#{PODCAST_WORDS.join('|')})s?(?![[:alpha:]])/i
-      # Word-ish audio hint in an alternate's title or URL (Podlove-style per-format podcast feeds).
-      AUDIO_HINT = /(?<![[:alpha:]])(?:#{(PODCAST_WORDS + %w[mp3 m4a aac opus]).join('|')})s?(?![[:alpha:]])/i
+      # Word-ish podcast hint in a page's URL host, path or +<title>+ (plural allowed, case-insensitive). The
+      # words are {Vocabulary}'s +podcast_word+ (words read with a letter boundary: Latin and Cyrillic) and
+      # +podcast_unspaced+ (written without spaces, so no boundary).
+      PODCAST_PAGE_HINT = /
+        (?<![[:alpha:]])(?:#{Vocabulary.alternation(:podcast_word)})s?(?![[:alpha:]])
+        |#{Vocabulary.alternation(:podcast_unspaced)}
+      /ix
+      # Word-ish audio hint in an alternate's title or URL (Podlove-style per-format podcast feeds): the podcast
+      # words and audio file formats.
+      AUDIO_HINT = /
+        (?<![[:alpha:]])(?:#{Vocabulary.alternation(:podcast_word)}|mp3|m4a|aac|opus)s?(?![[:alpha:]])
+        |#{Vocabulary.alternation(:podcast_unspaced)}
+      /ix
       # +og:type+ values (+music.song+, +video.episode+, ...) marking a podcast or media page.
       MEDIA_OG_TYPE = /\A\s*(?:music|video)\./i
       # A JSON-LD +@type+ naming podcast content (short name or schema.org URL, alone or in an
@@ -66,7 +73,7 @@ module Html2rss
         end
 
         ##
-        # Like {#best_feed_url} but returns the validated syndication response for parsing.
+        # Like {.best_feed_url} but returns the validated syndication response for parsing.
         #
         # @param page_url [String, Html2rss::Url]
         # @param request_session [Html2rss::RequestSession]
@@ -89,11 +96,11 @@ module Html2rss
           ).tap do |response|
             next unless response
 
-            Log.info({
-              event_name: 'syndication.discovery.selected',
+            Log.event(
+              :info, 'syndication.discovery.selected',
               host: page.host,
               message: "Syndication::Discovery: host=#{page.host} selected_feed_url=#{response.url}"
-            }.to_json)
+            )
           end
         end
 
@@ -118,9 +125,8 @@ module Html2rss
         # @return [Boolean]
         def feedish?(response)
           return false unless response
-          return false unless successful_status?(response)
 
-          response.feed_response?
+          response.successful? && response.feed_response?
         end
 
         ##
@@ -137,8 +143,6 @@ module Html2rss
         end
 
         private
-
-        def successful_status?(response) = response.status.nil? || response.status.between?(200, 299)
 
         def first_feedish_response(urls, request_session:, origin_url:, advertisement:, max_probes: nil)
           scoped = max_probes.nil? ? urls.lazy : urls.lazy.take(max_probes)

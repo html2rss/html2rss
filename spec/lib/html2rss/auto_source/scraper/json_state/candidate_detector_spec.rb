@@ -34,19 +34,6 @@ RSpec.describe Html2rss::AutoSource::Scraper::JsonState::CandidateDetector do
     end
   end
 
-  describe '.traversable_candidate?' do
-    it 'delegates arrays and hashes to candidate detection', :aggregate_failures do
-      expect(described_class.traversable_candidate?([{ title: 'T', url: '/a' }])).to be(true)
-      expect(described_class.traversable_candidate?({ items: [{ title: 'T', url: '/a' }] })).to be(true)
-      expect(described_class.traversable_candidate?([{ title: 'T' }])).to be(false)
-    end
-
-    it 'returns false for scalar values', :aggregate_failures do
-      expect(described_class.traversable_candidate?('x')).to be(false)
-      expect(described_class.traversable_candidate?(nil)).to be(false)
-    end
-  end
-
   describe '.array_of_articles?' do
     it 'is true when any hash element has both a title and a url' do
       expect(described_class.array_of_articles?([{ title: 'T', url: '/a' }])).to be(true)
@@ -67,8 +54,8 @@ RSpec.describe Html2rss::AutoSource::Scraper::JsonState::CandidateDetector do
       expect(described_class.array_of_articles?([{ data: { attributes: { title: 'T', url: '/a' } } }])).to be(true)
     end
 
-    it 'rejects entries whose author and content objects compete for the article' do
-      entry = { author: { name: 'N', url: '/authors/n' }, content: { title: 'T', url: '/a' } }
+    it 'rejects entries whose nested objects both carry an article title and url' do
+      entry = { node: { title: 'A', url: '/b' }, content: { title: 'T', url: '/a' } }
 
       expect(described_class.array_of_articles?([entry])).to be(false)
     end

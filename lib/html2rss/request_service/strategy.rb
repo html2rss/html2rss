@@ -1,12 +1,14 @@
 # frozen_string_literal: true
 
+require 'httpx'
+
 module Html2rss
   class RequestService
     ##
     # Defines the guarded request interface for every strategy adapter.
     #
     # `#execute` always runs timeout check → budget/policy preflight → `#fetch`
-    # → ResponseGuard postflight so new adapters cannot skip shared controls.
+    # → body guard postflight so new adapters cannot skip shared controls.
     class Strategy
       ##
       # @param ctx [Context] the context for the request
@@ -44,14 +46,30 @@ module Html2rss
       end
 
       ##
-      # Consumes a request slot and validates the destination before transport work.
+      # Spends the request slot, then validates the destination before transport work.
+      # Adapters that retry charge once here or via {#charge_budget!} and re-validate per attempt.
       #
-      # @param consume_budget [Boolean] whether to decrement the request budget
       # @return [void]
-      def preflight!(consume_budget: true)
+      def preflight!
+        charge_budget!
+        validate_request!
+      end
+
+      ##
+      # Spends one request budget slot for the logical request.
+      #
+      # @return [void]
+      def charge_budget!
+        ctx.budget.consume! unless skip_preflight?
+      end
+
+      ##
+      # Validates the current destination against the request policy; spends nothing.
+      #
+      # @return [void]
+      def validate_request!
         return if skip_preflight?
 
-        ctx.budget.consume! if consume_budget
         ctx.policy.validate_request!(
           url: ctx.url, origin_url: ctx.origin_url, relation: ctx.relation, advertisement: ctx.advertisement
         )
@@ -63,9 +81,25 @@ module Html2rss
       # @param response [Response, nil] adapter response
       # @return [void]
       def postflight!(response)
-        return if skip_postflight? || response.nil?
+        return if skip_postflight?
 
-        ResponseGuard.new(policy: ctx.policy).inspect_body!(response.body)
+        guard_body!(response)
+      end
+
+      ##
+      # Rejects bodies above the decompressed limit or matching an anti-bot interstitial signature.
+      #
+      # @param response [Response] final response
+      # @return [void]
+      # @raise [ResponseTooLarge] if the body exceeds the configured limit
+      # @raise [BlockedSurfaceDetected] if the body matches a known interstitial signature
+      def guard_body!(response)
+        body = response.body.to_s
+        limit = ctx.policy.max_decompressed_bytes_for(response)
+        raise ResponseTooLarge, "Response exceeded #{limit} bytes" if body.bytesize > limit
+
+        signature = BlockedSurface.interstitial_signature_for(body)
+        raise BlockedSurfaceDetected, signature.fetch(:message) if signature
       end
 
       ##
@@ -73,11 +107,11 @@ module Html2rss
       def skip_preflight? = false
 
       ##
-      # @return [Boolean] true when ResponseGuard postflight must be skipped
+      # @return [Boolean] true when the adapter guards bodies itself or reads no remote body
       def skip_postflight? = false
 
       def check_timeout!
-        ctx.budget.effective_timeout_seconds(fallback: ctx.policy.total_timeout_seconds)
+        ctx.budget.effective_timeout_seconds
       rescue RequestTimedOut
         log_timeout!(reason: 'budget_exhausted')
         raise
@@ -95,7 +129,7 @@ module Html2rss
         elsif ssrf_error?(error)
           raise PrivateNetworkDenied, error.message
         elsif response_too_large_error?(error)
-          raise ResponseTooLarge, "Response exceeded #{ctx.policy.max_response_bytes} bytes"
+          raise ResponseTooLarge, "Response exceeded #{ctx.policy.max_stream_bytes} bytes"
         elsif connection_error?(error)
           translate_connection_error(error)
         else
@@ -107,8 +141,7 @@ module Html2rss
       # @return [void]
       # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- structured timeout fields stay in one log line
       def log_timeout!(reason:)
-        remaining = ctx.budget.remaining_timeout_seconds
-        remaining_label = remaining.nil? ? 'untracked' : format('%.3f', remaining)
+        remaining_label = format('%.3f', ctx.budget.remaining_timeout_seconds)
         host = ctx.url.host
         detail = [
           "strategy=#{self.class.name}",
@@ -117,12 +150,12 @@ module Html2rss
           "budget_remaining=#{remaining_label}",
           "reason=#{reason}"
         ]
-        Log.info({
-          event_name: 'request_service.timeout',
+        Log.event(
+          :info, 'request_service.timeout',
           host:,
           strategy: self.class.name,
           message: "#{self.class}: request timeout #{detail.join(' ')}"
-        }.to_json)
+        )
       end
 
       # @param error [StandardError]
@@ -135,7 +168,7 @@ module Html2rss
       # @param error [StandardError]
       # @return [Boolean]
       def timeout_error?(error)
-        error.is_a?(Timeout::Error)
+        error in Timeout::Error | HTTPX::TimeoutError
       end
 
       # @param _error [StandardError]
@@ -153,7 +186,7 @@ module Html2rss
       # @param error [StandardError]
       # @return [Boolean]
       def connection_error?(error)
-        error.is_a?(SocketError) || error.is_a?(SystemCallError)
+        error in SocketError | SystemCallError | HTTPX::ConnectionError | HTTPX::TLSError
       end
     end
   end

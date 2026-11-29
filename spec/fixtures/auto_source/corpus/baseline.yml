@@ -50,7 +50,7 @@ cardlink_empty_overlay_heading.html:
   sst_built: true
 cardlink_nested_div_clips.html:
   junk: 0
-  real: 25
+  real: 50
   expected: 110
   title_misses: 0
   enclosure_misses: 0
@@ -66,7 +66,7 @@ cardlink_whole_card_anchor.html:
   sst_built: true
 chrome_f2_teaser_lists_named_like_pagers.html:
   junk: 0
-  real: 25
+  real: 32
   expected: 32
   title_misses: 0
   enclosure_misses: 0
@@ -132,6 +132,14 @@ chrome_t1b_role_main_card_headers.html:
   junk: 0
   real: 5
   expected: 5
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+cta_sentence_links_box.html:
+  junk: 0
+  real: 4
+  expected: 4
   title_misses: 0
   enclosure_misses: 0
   image_misses: 0
@@ -234,7 +242,7 @@ json_state_menu_unrendered.html:
   sst_built: true
 json_state_wrapped_entries.html:
   junk: 0
-  real: 11
+  real: 12
   expected: 12
   title_misses: 0
   enclosure_misses: 0
@@ -244,6 +252,438 @@ kicker_heading_teaser.html:
   junk: 0
   real: 5
   expected: 5
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_ar.html:
+  junk: 0
+  real: 16
+  expected: 16
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_cs.html:
+  junk: 0
+  real: 20
+  expected: 20
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_cs_actions.html:
+  junk: 0
+  real: 8
+  expected: 8
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_cs_hubs.html:
+  junk: 0
+  real: 8
+  expected: 8
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_da.html:
+  junk: 0
+  real: 22
+  expected: 22
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_da_actions.html:
+  junk: 0
+  real: 8
+  expected: 8
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_da_hubs.html:
+  junk: 0
+  real: 8
+  expected: 8
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_da_more.html:
+  junk: 0
+  real: 6
+  expected: 6
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_de.html:
+  junk: 0
+  real: 4
+  expected: 4
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_el.html:
+  junk: 0
+  real: 16
+  expected: 16
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_en.html:
+  junk: 0
+  real: 4
+  expected: 4
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_es.html:
+  junk: 0
+  real: 4
+  expected: 4
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_fa.html:
+  junk: 0
+  real: 16
+  expected: 16
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_fi.html:
+  junk: 0
+  real: 22
+  expected: 22
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_fi_actions.html:
+  junk: 0
+  real: 8
+  expected: 8
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_fi_hubs.html:
+  junk: 0
+  real: 8
+  expected: 8
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_fi_more.html:
+  junk: 0
+  real: 6
+  expected: 6
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_fr.html:
+  junk: 0
+  real: 4
+  expected: 4
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_he.html:
+  junk: 0
+  real: 15
+  expected: 15
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_hi.html:
+  junk: 0
+  real: 15
+  expected: 15
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_hu.html:
+  junk: 0
+  real: 20
+  expected: 20
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_hu_actions.html:
+  junk: 0
+  real: 8
+  expected: 8
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_hu_hubs.html:
+  junk: 0
+  real: 8
+  expected: 8
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_hu_more.html:
+  junk: 0
+  real: 6
+  expected: 6
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_id.html:
+  junk: 0
+  real: 20
+  expected: 20
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_id_actions.html:
+  junk: 0
+  real: 8
+  expected: 8
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_id_hubs.html:
+  junk: 0
+  real: 8
+  expected: 8
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_it.html:
+  junk: 0
+  real: 4
+  expected: 4
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_ja.html:
+  junk: 0
+  real: 4
+  expected: 4
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_ko.html:
+  junk: 0
+  real: 24
+  expected: 24
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_nl.html:
+  junk: 0
+  real: 4
+  expected: 4
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_no.html:
+  junk: 0
+  real: 22
+  expected: 22
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_no_actions.html:
+  junk: 0
+  real: 8
+  expected: 8
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_no_hubs.html:
+  junk: 0
+  real: 8
+  expected: 8
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_no_more.html:
+  junk: 0
+  real: 6
+  expected: 6
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_pl.html:
+  junk: 0
+  real: 4
+  expected: 4
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_pt.html:
+  junk: 0
+  real: 4
+  expected: 4
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_ro.html:
+  junk: 0
+  real: 20
+  expected: 20
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_ro_actions.html:
+  junk: 0
+  real: 8
+  expected: 8
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_ro_hubs.html:
+  junk: 0
+  real: 8
+  expected: 8
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_ro_more.html:
+  junk: 0
+  real: 6
+  expected: 6
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_ru.html:
+  junk: 0
+  real: 4
+  expected: 4
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_sv.html:
+  junk: 0
+  real: 4
+  expected: 4
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_th.html:
+  junk: 0
+  real: 16
+  expected: 16
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_tr.html:
+  junk: 0
+  real: 20
+  expected: 20
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_tr_actions.html:
+  junk: 0
+  real: 8
+  expected: 8
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_tr_hubs.html:
+  junk: 0
+  real: 8
+  expected: 8
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_uk.html:
+  junk: 0
+  real: 13
+  expected: 13
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_vi.html:
+  junk: 0
+  real: 20
+  expected: 20
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_vi_actions.html:
+  junk: 0
+  real: 8
+  expected: 8
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_vi_hubs.html:
+  junk: 0
+  real: 8
+  expected: 8
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_zh.html:
+  junk: 0
+  real: 14
+  expected: 14
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_zh_hant.html:
+  junk: 0
+  real: 6
+  expected: 6
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
+language_chrome_zh_kicker.html:
+  junk: 0
+  real: 8
+  expected: 8
   title_misses: 0
   enclosure_misses: 0
   image_misses: 0
@@ -362,7 +802,7 @@ native_feed_news_before_cross_origin_podcast.html:
   sst_built: true
 nested_card_grid_ranking.html:
   junk: 0
-  real: 25
+  real: 37
   expected: 37
   title_misses: 0
   enclosure_misses: 0
@@ -634,7 +1074,7 @@ t6_news_feed_image_media.html:
   sst_built: true
 t6_podcast_episode_page.html:
   junk: 0
-  real: 25
+  real: 30
   expected: 30
   title_misses: 0
   enclosure_misses: 0
@@ -642,7 +1082,7 @@ t6_podcast_episode_page.html:
   sst_built: true
 t6_podcast_promos_above.html:
   junk: 0
-  real: 25
+  real: 30
   expected: 30
   title_misses: 0
   enclosure_misses: 0

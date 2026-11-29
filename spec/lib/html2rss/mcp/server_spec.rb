@@ -72,7 +72,7 @@ RSpec.describe Html2rss::MCP::Server do
       expect(protocol_server.prompts.keys).to contain_exactly('scrape-webpage', 'capture-feed-config')
       expect(protocol_server.instructions).to include('default (HTTPX) → Botasaurus AutoFallback')
       expect(protocol_server.instructions).to include('html2rss://runtime', 'catalog_fingerprint')
-      expect(protocol_server.instructions).to include('Default enhance follows capture evidence')
+      expect(protocol_server.instructions).to include('so keep enhance true')
       expect(protocol_server.instructions).to include('payload.item_count')
       expect(protocol_server.instructions).to include('test')
       expect(protocol_server.instructions).not_to include('_meta')
@@ -95,7 +95,7 @@ RSpec.describe Html2rss::MCP::Server do
           to_json_feed: { title: 'Channel', items: [{ title: 'A', url: 'https://example.com/a' }] },
           status:
         )
-        allow(Html2rss).to receive(:auto_feed_result).and_return(feed_result)
+        allow(Html2rss).to receive(:scrape).and_return(feed_result)
       end
 
       # rubocop:disable-next RSpec/ExampleLength -- tools/call envelope contract
@@ -103,7 +103,7 @@ RSpec.describe Html2rss::MCP::Server do
         result = call_tool.call('scrape', { url: 'https://example.com', strategy: 'auto' })
         envelope = JSON.parse(result.dig(:result, :content, 0, :text), symbolize_names: true)
 
-        expect(Html2rss).to have_received(:auto_feed_result).with(
+        expect(Html2rss).to have_received(:scrape).with(
           'https://example.com',
           hash_including(strategy: :auto)
         )
@@ -120,40 +120,62 @@ RSpec.describe Html2rss::MCP::Server do
         )
       end
 
+      %w[scrape inspect recon capture apply batch_scrape batch_inspect batch_recon].each do |tool|
+        it "answers a #{tool} call without its required argument with the validate envelope", :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- tools/call envelope contract
+          result = call_tool.call(tool, {})
+          envelope = JSON.parse(result.dig(:result, :content, 0, :text), symbolize_names: true)
+
+          expect(result.dig(:result, :isError)).to be(true)
+          expect(result.dig(:result, :structuredContent)).to eq(envelope)
+          expect(envelope).to include(ok: false, next_step: 'validate')
+          expect(envelope[:payload]).to include(class: 'Html2rss::MCP::Contract::InvalidArgumentsError',
+                                                message: start_with('Missing required arguments'))
+        end
+      end
+
+      it 'answers an argument that breaks the input schema with the validate envelope', :aggregate_failures do
+        result = call_tool.call('scrape', { url: 'https://example.com', limit: 'many' })
+        envelope = JSON.parse(result.dig(:result, :content, 0, :text), symbolize_names: true)
+
+        expect(result.dig(:result, :isError)).to be(true)
+        expect(envelope).to include(ok: false, next_step: 'validate')
+        expect(envelope[:payload][:message]).to start_with('Invalid arguments')
+      end
+
       it 'does not mark an empty scrape as isError (articles-now is not a ship gate)' do # rubocop:disable RSpec/ExampleLength
         feed_result = instance_double(
           Html2rss::FeedResult,
           to_json_feed: { title: 'Channel', items: [] },
           status: Html2rss::Status.build(articles: [], dedup_dropped: 0, admission_drops: {})
         )
-        allow(Html2rss).to receive(:auto_feed_result).and_return(feed_result)
+        allow(Html2rss).to receive(:scrape).and_return(feed_result)
 
         result = call_tool.call('scrape', { url: 'https://example.com' })
 
         expect(result.dig(:result, :isError)).to be(false)
       end
 
-      it 'points an empty scrape at read_runtime when Botasaurus is unset', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- tools/call next_step contract
+      it 'points an empty scrape at inspect when Botasaurus is unset', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- tools/call next_step contract
         feed_result = instance_double(
           Html2rss::FeedResult,
           to_json_feed: { title: 'Channel', items: [] },
           status: Html2rss::Status.build(articles: [], dedup_dropped: 0, admission_drops: {})
         )
-        allow(Html2rss).to receive(:auto_feed_result).and_return(feed_result)
+        allow(Html2rss).to receive(:scrape).and_return(feed_result)
 
         ClimateControl.modify(BOTASAURUS_SCRAPER_URL: nil) do
           result = call_tool.call('scrape', { url: 'https://example.com' })
           envelope = JSON.parse(result.dig(:result, :content, 0, :text), symbolize_names: true)
 
           expect(result.dig(:result, :isError)).to be(false)
-          expect(envelope[:next_step]).to eq('read_runtime')
+          expect(envelope[:next_step]).to eq('inspect')
         end
       end
     end
 
     describe 'batch_scrape' do
       let(:batch_result) do
-        Html2rss::Batch::BatchResult.new(
+        Html2rss::Curation::Batch::BatchResult.new(
           total: 2,
           successful: 1,
           results: [
@@ -164,7 +186,7 @@ RSpec.describe Html2rss::MCP::Server do
       end
 
       before do
-        allow(Html2rss::Batch).to receive(:batch_scrape).and_return(batch_result)
+        allow(Html2rss::Curation::Batch).to receive(:batch_scrape).and_return(batch_result)
       end
 
       # rubocop:disable-next RSpec/ExampleLength
@@ -172,11 +194,12 @@ RSpec.describe Html2rss::MCP::Server do
         result = call_tool.call('batch_scrape', { urls: ['https://example.com/a', 'https://example.com/b'] })
         envelope = JSON.parse(result.dig(:result, :content, 0, :text), symbolize_names: true)
 
-        expect(Html2rss::Batch).to have_received(:batch_scrape).with(
+        expect(Html2rss::Curation::Batch).to have_received(:batch_scrape).with(
           urls: ['https://example.com/a', 'https://example.com/b'],
           strategy: :auto,
           limit: 10,
-          concurrency: 5
+          concurrency: 5,
+          resolution_scope: nil
         )
         expect(result.dig(:result, :isError)).to be(false)
         expect(envelope).to include(ok: true, next_step: 'done')
@@ -186,7 +209,7 @@ RSpec.describe Html2rss::MCP::Server do
 
     describe 'batch_inspect' do
       let(:batch_result) do
-        Html2rss::Batch::BatchResult.new(
+        Html2rss::Curation::Batch::BatchResult.new(
           total: 2,
           successful: 2,
           results: [
@@ -197,7 +220,7 @@ RSpec.describe Html2rss::MCP::Server do
       end
 
       before do
-        allow(Html2rss::Batch).to receive(:batch_inspect).and_return(batch_result)
+        allow(Html2rss::Curation::Batch).to receive(:batch_inspect).and_return(batch_result)
       end
 
       # rubocop:disable-next RSpec/ExampleLength
@@ -205,7 +228,7 @@ RSpec.describe Html2rss::MCP::Server do
         result = call_tool.call('batch_inspect', { urls: ['https://example.com/a', 'https://example.com/b'] })
         envelope = JSON.parse(result.dig(:result, :content, 0, :text), symbolize_names: true)
 
-        expect(Html2rss::Batch).to have_received(:batch_inspect).with(
+        expect(Html2rss::Curation::Batch).to have_received(:batch_inspect).with(
           urls: ['https://example.com/a', 'https://example.com/b'],
           strategy: :auto,
           concurrency: 5
@@ -218,7 +241,7 @@ RSpec.describe Html2rss::MCP::Server do
 
     describe 'capture' do
       let(:capture_result) do
-        Html2rss::Capture::CaptureResult.new(
+        Html2rss::Curation::Capture::CaptureResult.new(
           config: valid_config,
           articles_count: 3,
           channel_title: 'Example',
@@ -230,7 +253,7 @@ RSpec.describe Html2rss::MCP::Server do
       end
 
       before do
-        allow(Html2rss::Capture).to receive(:build).and_return(capture_result)
+        allow(Html2rss::Curation::Capture).to receive(:build).and_return(capture_result)
       end
 
       # rubocop:disable-next RSpec/ExampleLength -- tools/call envelope contract
@@ -238,7 +261,7 @@ RSpec.describe Html2rss::MCP::Server do
         result = call_tool.call('capture', { url: 'https://example.com' })
         envelope = JSON.parse(result.dig(:result, :content, 0, :text), symbolize_names: true)
 
-        expect(Html2rss::Capture).to have_received(:build).with(
+        expect(Html2rss::Curation::Capture).to have_received(:build).with(
           'https://example.com',
           hash_including(strategy: :auto)
         )
@@ -253,6 +276,13 @@ RSpec.describe Html2rss::MCP::Server do
           requested_strategy: 'auto'
         )
         expect(envelope.dig(:payload, :yaml)).to include('yaml-language-server')
+      end
+
+      it 'keeps local_file_path out of the schema and drops it when passed', :aggregate_failures do
+        call_tool.call('capture', { url: 'https://example.com', local_file_path: '/etc/passwd' })
+
+        expect(Html2rss::MCP::Contract::CAPTURE_INPUT_SCHEMA[:properties]).not_to have_key(:local_file_path)
+        expect(Html2rss::Curation::Capture).to have_received(:build).with('https://example.com', strategy: :auto)
       end
     end
 
@@ -273,7 +303,7 @@ RSpec.describe Html2rss::MCP::Server do
       end
 
       it 'includes quality_report in payload when present', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
-        quality_report = Html2rss::Test::QualityReport.new(
+        quality_report = Html2rss::Curation::Test::QualityReport.new(
           warnings: [:duplicate_urls],
           metrics: { item_count: 2, unique_url_count: 1, junk_title_count: 0, short_title_count: 0,
                      low_word_count: 0 },
@@ -315,7 +345,7 @@ RSpec.describe Html2rss::MCP::Server do
       end
 
       it 'includes enhance_gains in quality_report when present', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
-        quality_report = Html2rss::Test::QualityReport.new(
+        quality_report = Html2rss::Curation::Test::QualityReport.new(
           warnings: [],
           metrics: {
             item_count: 2,
@@ -344,8 +374,8 @@ RSpec.describe Html2rss::MCP::Server do
         )
       end
 
-      it 'routes quality failure next_step to capture', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
-        quality_report = Html2rss::Test::QualityReport.new(
+      it 'routes quality failure next_step to stop', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+        quality_report = Html2rss::Curation::Test::QualityReport.new(
           warnings: [:duplicate_urls],
           metrics: { item_count: 2, unique_url_count: 1, junk_title_count: 0, short_title_count: 0,
                      low_word_count: 0 },
@@ -355,7 +385,7 @@ RSpec.describe Html2rss::MCP::Server do
         allow(Html2rss).to receive(:test).and_return(
           test_result(
             success: false,
-            failure_kind: Html2rss::Test::FailureKind[:quality],
+            failure_kind: Html2rss::Curation::Test::FailureKind[:quality],
             error_message: 'Feed quality check failed (duplicate_urls)',
             quality_report:
           )
@@ -365,18 +395,18 @@ RSpec.describe Html2rss::MCP::Server do
         envelope = JSON.parse(result.dig(:result, :content, 0, :text), symbolize_names: true)
 
         expect(result.dig(:result, :isError)).to be(true)
-        expect(envelope).to include(ok: false, next_step: 'capture')
+        expect(envelope).to include(ok: false, next_step: 'stop')
         expect(envelope[:payload]).to include(failure_kind: 'quality')
         expect(envelope[:guidance]).to include('quality_report')
       end
 
       it 'preserves config strategy when MCP omits strategy argument', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
         config_with_strategy = valid_config.merge(strategy: :default)
-        allow(Html2rss::Test).to receive(:call).and_return(test_result(success: true))
+        allow(Html2rss::Curation::Test).to receive(:call).and_return(test_result(success: true))
 
         call_tool.call('test', { config: config_with_strategy, min_items: 1 })
 
-        expect(Html2rss::Test).to have_received(:call).with(
+        expect(Html2rss::Curation::Test).to have_received(:call).with(
           hash_including(strategy: 'default'),
           hash_including(min_items: 1, strategy: nil)
         )
@@ -384,7 +414,7 @@ RSpec.describe Html2rss::MCP::Server do
 
       it 'routes schema failure next_step to validate', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- tools/call next_step contract
         allow(Html2rss).to receive(:test).and_return(
-          test_result(success: false, failure_kind: Html2rss::Test::FailureKind[:schema])
+          test_result(success: false, failure_kind: Html2rss::Curation::Test::FailureKind[:schema])
         )
 
         result = call_tool.call('test', { config: { bad: true } })
@@ -450,6 +480,7 @@ RSpec.describe Html2rss::MCP::Server do
             RSS::Rss::Channel::Item,
             title: 'Example Article Title',
             link: 'https://example.com/a',
+            description: nil,
             pubDate: nil
           )
         ]
@@ -629,8 +660,8 @@ RSpec.describe Html2rss::MCP::Server do
 
     describe 'inspect' do
       before do
-        allow(Html2rss::PageRecon::Diagnostics).to receive(:call).and_return(
-          Html2rss::PageRecon::Diagnostics::Report.new(
+        allow(Html2rss::Curation::Inspect).to receive(:call).and_return(
+          Html2rss::Curation::Inspect::Report.new(
             data: { requested_url: 'https://example.com', strategy: :default, html_response: true }
           )
         )
@@ -641,7 +672,7 @@ RSpec.describe Html2rss::MCP::Server do
         result = call_tool.call('inspect', { url: 'https://example.com' })
         envelope = JSON.parse(result.dig(:result, :content, 0, :text), symbolize_names: true)
 
-        expect(Html2rss::PageRecon::Diagnostics).to have_received(:call).with(
+        expect(Html2rss::Curation::Inspect).to have_received(:call).with(
           url: 'https://example.com',
           strategy: :auto,
           deep: false
@@ -658,18 +689,27 @@ RSpec.describe Html2rss::MCP::Server do
       end
 
       it 'marks scrape failures as isError', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- envelope error shape
-        allow(Html2rss).to receive(:auto_feed_result).and_raise(StandardError, 'scrape boom')
+        allow(Html2rss).to receive(:scrape).and_raise(StandardError, 'scrape boom')
         result = call_tool.call('scrape', { url: 'https://example.com' })
         envelope = JSON.parse(result.dig(:result, :content, 0, :text), symbolize_names: true)
 
         expect(result.dig(:result, :isError)).to be(true)
-        expect(envelope).to include(ok: false, next_step: 'inspect')
+        expect(envelope).to include(ok: false, next_step: 'stop')
         expect(envelope[:payload]).to include(class: 'StandardError', message: 'scrape boom')
+      end
+
+      it 'puts the input url in the error payload', :aggregate_failures do
+        allow(Html2rss).to receive(:scrape).and_raise(Html2rss::RequestService::RequestTimedOut, 'slow')
+        result = call_tool.call('scrape', { url: 'https://example.com/a' })
+        envelope = JSON.parse(result.dig(:result, :content, 0, :text), symbolize_names: true)
+
+        expect(envelope).to include(next_step: 'inspect')
+        expect(envelope[:payload]).to include(url: 'https://example.com/a')
       end
 
       it 'keeps Botasaurus configuration failure envelope and logs free of the env URL value', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- leak contract
         secret = 'http://127.0.0.1:4010/secret-token'
-        allow(Html2rss).to receive(:auto_feed_result).and_raise(
+        allow(Html2rss).to receive(:scrape).and_raise(
           Html2rss::RequestService::BotasaurusConfigurationError,
           'BOTASAURUS_SCRAPER_URL is required for strategy=botasaurus.'
         )
@@ -691,14 +731,14 @@ RSpec.describe Html2rss::MCP::Server do
       end
 
       it 'surfaces a ContractError as a JSON-RPC internal error, not a tool error envelope' do
-        allow(Html2rss).to receive(:auto_feed_result).and_raise(Html2rss::RequestService::Context::InvalidError, 'bug')
+        allow(Html2rss).to receive(:scrape).and_raise(Html2rss::RequestService::Context::InvalidError, 'bug')
 
         result = call_tool.call('scrape', { url: 'https://example.com' })
         expect(result).to include(error: include(code: -32_603, message: 'Internal error'))
       end
 
       it 'logs tool exceptions to the gem logger' do
-        allow(Html2rss).to receive(:auto_feed_result).and_raise(StandardError, 'scrape boom')
+        allow(Html2rss).to receive(:scrape).and_raise(StandardError, 'scrape boom')
 
         call_tool.call('scrape', { url: 'https://example.com' })
 
@@ -706,7 +746,7 @@ RSpec.describe Html2rss::MCP::Server do
       end
 
       it 'marks capture failures as isError' do
-        allow(Html2rss::Capture).to receive(:build).and_raise(StandardError, 'capture boom')
+        allow(Html2rss::Curation::Capture).to receive(:build).and_raise(StandardError, 'capture boom')
         result = call_tool.call('capture', { url: 'https://example.com' })
 
         expect(result.dig(:result, :isError)).to be(true)
@@ -722,7 +762,7 @@ RSpec.describe Html2rss::MCP::Server do
       end
 
       it 'marks inspect failures as isError' do
-        allow(Html2rss::PageRecon::Diagnostics).to receive(:call).and_raise(StandardError, 'inspect boom')
+        allow(Html2rss::Curation::Inspect).to receive(:call).and_raise(StandardError, 'inspect boom')
         result = call_tool.call('inspect', { url: 'https://example.com' })
 
         expect(result.dig(:result, :isError)).to be(true)
@@ -806,12 +846,12 @@ RSpec.describe Html2rss::MCP::Server do
       expect(text).not_to include('_meta')
     end
 
-    it 'embeds catalog rewrite and evidence-based enhance on capture-feed-config', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+    it 'embeds catalog rewrite and the enhance default on capture-feed-config', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
       prompt = protocol_server.prompts['capture-feed-config']
       result = prompt.template({ url: 'https://example.com' }, server_context: nil)
       text = result.to_h.dig(:messages, 0, :content, :text)
 
-      expect(text).to include('enhance defaults from admission evidence').and include('directory.topics')
+      expect(text).to include('enhance defaults to true').and include('directory.topics')
       expect(text).to include('payload.yaml').and include('payload.item_count')
       expect(text).not_to include('_meta')
     end

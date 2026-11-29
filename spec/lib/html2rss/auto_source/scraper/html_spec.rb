@@ -353,11 +353,23 @@ RSpec.describe Html2rss::AutoSource::Scraper::Html do
 
       expect(articles.map { _1.url.to_s }).to include('https://example.net/article1/')
     end
+
+    it 'reads a naive leftover date in the given time zone', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+      cards = %w[one two].map do |slug|
+        %(<article><h2><a href="/news/#{slug}">Dated story #{slug} headline</a></h2><span>12 July 2024</span></article>)
+      end
+      dated = Nokogiri::HTML("<html><body>#{cards.join}</body></html>")
+      zones = [nil, 'Europe/Berlin'].map do |zone|
+        described_class.new(dated, url: 'https://example.com', time_zone: zone).to_a.first.published_at.zone
+      end
+
+      expect(zones).to eq(['+00:00', '+02:00'])
+    end
   end
 
   describe '#document' do
     it 'uses a provided SST document without a parsed body' do
-      document = Html2rss::SST::Normalizer.call(Nokogiri::HTML.parse(html))
+      document = Html2rss::Html::SST::Normalizer.call(Nokogiri::HTML.parse(html), vocabulary: all_scope)
 
       articles = described_class.new(nil, url: 'http://example.com', document:).to_a
 
@@ -373,7 +385,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Html do
 
   describe '#link_resolver' do
     it 'uses a provided link resolver' do
-      resolver = Html2rss::Scoring::LinkResolver.new('http://example.com')
+      resolver = Html2rss::AutoSource::Scoring::LinkResolver.new('http://example.com')
       allow(resolver).to receive(:destination_facts).and_call_original
 
       described_class.new(Nokogiri::HTML.parse(html), url: 'http://example.com', link_resolver: resolver).to_a

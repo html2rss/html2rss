@@ -62,12 +62,13 @@ RSpec.describe Html2rss::AutoSource::Scraper do
   describe 'scraper protocol' do
     described_class::SCRAPERS.each do |klass|
       describe klass.name do
-        it 'declares request_slots so AutoSource can sum follow-up budget without a fallback' do
+        it 'declares its own request_slots (the base has no default to hide a miscount)', :aggregate_failures do
+          expect(klass.singleton_methods(false)).to include(:request_slots)
           expect(klass.request_slots({})).to be_an(Integer)
         end
 
-        it 'declares extractable? so instance matching does not fall back to articles?' do
-          expect(klass.instance_methods(false)).to include(:extractable?)
+        it 'shares the Scraper::Base contract' do
+          expect(klass).to be < Html2rss::AutoSource::Scraper::Base
         end
       end
     end
@@ -153,17 +154,17 @@ RSpec.describe Html2rss::AutoSource::Scraper do
 
     context 'when the document is a dense high-entropy hub with no extractable articles' do
       let(:parsed_body) do
-        links = Array.new(Html2rss::AutoSource::Scraper::HIGH_ENTROPY_MIN_ANCHORS) do |index|
+        links = Array.new(Html2rss::AutoSource::SurfaceCategory::HIGH_ENTROPY_MIN_ANCHORS) do |index|
           %(<a href="/dating/pad-#{index}">Pad #{index}</a>)
         end.join
         Nokogiri::HTML("<html><body>#{links}</body></html>")
       end
 
       it 'classifies the surface as high_entropy_surface', :aggregate_failures do
-        category = described_class.classify_no_scraper_surface(parsed_body)
+        category = Html2rss::AutoSource::SurfaceCategory.classify(parsed_body)
 
         expect(category).to eq(:high_entropy_surface)
-        expect(Html2rss::AutoSource::Scraper::NoScraperFound::CATEGORY_MESSAGES.fetch(category))
+        expect(Html2rss::AutoSource::SurfaceCategory::MESSAGES.fetch(category))
           .to include('listing/update URL')
       end
     end
@@ -201,33 +202,35 @@ RSpec.describe Html2rss::AutoSource::Scraper do
         html: { enabled: true }
       )
     end
-    let(:document) { Html2rss::SST::Normalizer.call(parsed_body) }
-    let(:link_resolver) { Html2rss::Scoring::LinkResolver.new(url) }
+    let(:document) { Html2rss::Html::SST::Normalizer.call(parsed_body, vocabulary: all_scope) }
+    let(:link_resolver) { Html2rss::AutoSource::Scoring::LinkResolver.new(url) }
 
-    it 'reuses the provided SST::Document without re-normalizing' do # rubocop:disable RSpec/ExampleLength
+    it 'reuses the provided Html::SST::Document without re-normalizing' do # rubocop:disable RSpec/ExampleLength
       shared_document = document
-      allow(Html2rss::SST::Normalizer).to receive(:call)
+      allow(Html2rss::Html::SST::Normalizer).to receive(:call)
 
       described_class::HEURISTIC_SCRAPERS.each do |klass|
-        instance = described_class.build_instance(klass, parsed_body, opts:, url:, document: shared_document)
+        instance = described_class.build_instance(klass,
+                                                  described_class::Context.new(parsed_body:, opts:, url:,
+                                                                               document: shared_document))
         instance.extractable?
       end
 
-      expect(Html2rss::SST::Normalizer).not_to have_received(:call)
+      expect(Html2rss::Html::SST::Normalizer).not_to have_received(:call)
     end
 
     it 'reuses the provided LinkResolver without constructing another' do # rubocop:disable RSpec/ExampleLength
       shared_resolver = link_resolver
-      allow(Html2rss::Scoring::LinkResolver).to receive(:new)
+      allow(Html2rss::AutoSource::Scoring::LinkResolver).to receive(:new)
 
       described_class::HEURISTIC_SCRAPERS.each do |klass|
-        instance = described_class.build_instance(
-          klass, parsed_body, opts:, url:, document:, link_resolver: shared_resolver
-        )
+        instance = described_class.build_instance(klass,
+                                                  described_class::Context.new(parsed_body:, opts:, url:, document:,
+                                                                               link_resolver: shared_resolver))
         instance.extractable?
       end
 
-      expect(Html2rss::Scoring::LinkResolver).not_to have_received(:new)
+      expect(Html2rss::AutoSource::Scoring::LinkResolver).not_to have_received(:new)
     end
   end
 
@@ -271,40 +274,46 @@ RSpec.describe Html2rss::AutoSource::Scraper do
       Nokogiri::HTML('<html><body><article><a href="/article-1">Article 1</a></article></body></html>')
     end
     let(:url) { Html2rss::Url.from_absolute('https://example.com') }
-    let(:document) { Html2rss::SST::Normalizer.call(parsed_body) }
-    let(:resolver) { Html2rss::Scoring::LinkResolver.new(url) }
+    let(:document) { Html2rss::Html::SST::Normalizer.call(parsed_body, vocabulary: all_scope) }
+    let(:resolver) { Html2rss::AutoSource::Scoring::LinkResolver.new(url) }
 
     it 'returns nil when the scraper is disabled or missing from opts', :aggregate_failures do
-      expect(described_class.build_instance(described_class::Schema, parsed_body, opts: {}, url:)).to be_nil
+      expect(described_class.build_instance(described_class::Schema,
+                                            described_class::Context.new(parsed_body:, opts: {}, url:))).to be_nil
       expect(
-        described_class.build_instance(described_class::Schema, parsed_body, opts: { schema: { enabled: false } }, url:)
+        described_class.build_instance(described_class::Schema,
+                                       described_class::Context.new(parsed_body:, opts: { schema: { enabled: false } },
+                                                                    url:))
       ).to be_nil
     end
 
     it 'returns nil for heuristic scrapers when no shared document is given' do
       opts = { semantic_html: { enabled: true } }
 
-      expect(described_class.build_instance(described_class::SemanticHtml, parsed_body, opts:, url:)).to be_nil
+      expect(described_class.build_instance(described_class::SemanticHtml,
+                                            described_class::Context.new(parsed_body:, opts:, url:))).to be_nil
     end
 
     it 'passes the document, link resolver and scraper options to heuristic scrapers', :aggregate_failures do
       allow(described_class::SemanticHtml).to receive(:new).and_return(:semantic)
       opts = { semantic_html: { enabled: true, max: 3 } }
 
-      result = described_class.build_instance(
-        described_class::SemanticHtml, parsed_body, opts:, url:, document:, link_resolver: resolver
-      )
+      result = described_class.build_instance(described_class::SemanticHtml,
+                                              described_class::Context.new(parsed_body:, opts:, url:, document:,
+                                                                           link_resolver: resolver,
+                                                                           time_zone: 'Europe/Berlin'))
 
       expect(result).to eq(:semantic)
       expect(described_class::SemanticHtml).to have_received(:new)
-        .with(parsed_body, url:, document:, link_resolver: resolver, max: 3)
+        .with(parsed_body, url:, document:, link_resolver: resolver, time_zone: 'Europe/Berlin', max: 3)
     end
 
     it 'omits link_resolver for heuristic scrapers when none is given' do
       allow(described_class::Html).to receive(:new).and_return(:html)
       opts = { html: { enabled: true } }
 
-      described_class.build_instance(described_class::Html, parsed_body, opts:, url:, document:)
+      described_class.build_instance(described_class::Html,
+                                     described_class::Context.new(parsed_body:, opts:, url:, document:))
 
       expect(described_class::Html).to have_received(:new).with(parsed_body, url:, document:)
     end
@@ -314,8 +323,10 @@ RSpec.describe Html2rss::AutoSource::Scraper do
       allow(described_class::Schema).to receive(:new).and_return(:schema)
       opts = { native_feed: { enabled: true }, schema: { enabled: true } }
 
-      described_class.build_instance(described_class::NativeFeed, parsed_body, opts:, url:, request_session: :session)
-      described_class.build_instance(described_class::Schema, parsed_body, opts:, url:, request_session: :session)
+      described_class.build_instance(described_class::NativeFeed,
+                                     described_class::Context.new(parsed_body:, opts:, url:, request_session: :session))
+      described_class.build_instance(described_class::Schema,
+                                     described_class::Context.new(parsed_body:, opts:, url:, request_session: :session))
 
       expect(described_class::NativeFeed).to have_received(:new).with(parsed_body, url:, request_session: :session)
       expect(described_class::Schema).to have_received(:new).with(parsed_body, url:)
@@ -325,9 +336,9 @@ RSpec.describe Html2rss::AutoSource::Scraper do
       allow(described_class::Sitemap).to receive(:new).and_return(:sitemap)
       opts = { sitemap: { enabled: true } }
 
-      described_class.build_instance(
-        described_class::Sitemap, parsed_body, opts:, url:, body: '<urlset/>', request_session: :session
-      )
+      described_class.build_instance(described_class::Sitemap,
+                                     described_class::Context.new(parsed_body:, opts:, url:, body: '<urlset/>',
+                                                                  request_session: :session))
 
       expect(described_class::Sitemap).to have_received(:new)
         .with(parsed_body, url:, request_session: :session, body: '<urlset/>')
@@ -338,7 +349,8 @@ RSpec.describe Html2rss::AutoSource::Scraper do
 
       opts = { xhr_articles: { enabled: true } }
 
-      described_class.build_instance(described_class::XhrArticles, parsed_body, opts:, url:)
+      described_class.build_instance(described_class::XhrArticles,
+                                     described_class::Context.new(parsed_body:, opts:, url:))
 
       expect(described_class::XhrArticles).to have_received(:new).with(parsed_body, url:, captured_responses: [])
     end
@@ -348,167 +360,11 @@ RSpec.describe Html2rss::AutoSource::Scraper do
       captured = [{ 'items' => [] }]
       opts = { xhr_articles: { enabled: true } }
 
-      described_class.build_instance(described_class::XhrArticles, parsed_body, opts:, url:,
-                                                                                captured_responses: captured)
+      described_class.build_instance(described_class::XhrArticles,
+                                     described_class::Context.new(parsed_body:, opts:, url:,
+                                                                  captured_responses: captured))
 
       expect(described_class::XhrArticles).to have_received(:new).with(parsed_body, url:, captured_responses: captured)
-    end
-  end
-
-  describe '.classify_no_scraper_surface' do
-    let(:classify) { ->(html) { described_class.classify_no_scraper_surface(Nokogiri::HTML(html)) } }
-    let(:interstitial_html) do
-      '<html><head><title>Just a moment...</title></head>' \
-        '<body>Checking your browser before accessing example.com.</body></html>'
-    end
-    let(:benign_html) { '<html><body><p>Plain page</p></body></html>' }
-
-    it 'prefers the raw body over the parsed document for blocked detection', :aggregate_failures do
-      expect(described_class.classify_no_scraper_surface(Nokogiri::HTML(benign_html), body: interstitial_html))
-        .to eq(:blocked_surface)
-      expect(described_class.classify_no_scraper_surface(Nokogiri::HTML(interstitial_html), body: benign_html))
-        .to eq(:unsupported_surface)
-    end
-
-    it 'falls back to the parsed document when no body is given' do
-      expect(classify.call(interstitial_html)).to eq(:blocked_surface)
-    end
-
-    it 'classifies blocked surfaces before high-entropy surfaces' do
-      links = Array.new(described_class::HIGH_ENTROPY_MIN_ANCHORS) { |index| %(<a href="/x/#{index}">X #{index}</a>) }
-      html = interstitial_html.sub('<body>', "<body>#{links.join}")
-
-      expect(classify.call(html)).to eq(:blocked_surface)
-    end
-
-    it 'classifies app shells, and high-entropy hubs ahead of app shells', :aggregate_failures do
-      links = Array.new(described_class::HIGH_ENTROPY_MIN_ANCHORS) { |index| %(<a href="/x/#{index}">X #{index}</a>) }
-
-      expect(classify.call('<html><body><div id="root"></div></body></html>')).to eq(:app_shell)
-      expect(classify.call("<html><body>#{links.join}</body></html>")).to eq(:high_entropy_surface)
-      expect(classify.call(%(<html><body><div id="root"></div>#{links.join}</body></html>)))
-        .to eq(:high_entropy_surface)
-    end
-
-    it 'classifies an empty page as unsupported' do
-      expect(classify.call('<html><body></body></html>')).to eq(:unsupported_surface)
-    end
-  end
-
-  describe '.app_shell_surface?' do
-    let(:classify) { ->(html) { described_class.classify_no_scraper_surface(Nokogiri::HTML(html)) } }
-
-    it 'detects app shells for every root marker', :aggregate_failures do
-      markers = [
-        '<div id="app"></div>', '<div id="root"></div>', '<div id="__next"></div>',
-        '<div data-reactroot></div>', '<div ng-app></div>', '<div id="site-app-shell"></div>'
-      ]
-
-      expect(markers.map { |marker| classify.call("<html><body>#{marker}</body></html>") })
-        .to all(eq(:app_shell))
-    end
-
-    it 'does not treat a page without a root marker as an app shell' do
-      expect(classify.call('<html><body><div id="main"></div></body></html>')).to eq(:unsupported_surface)
-    end
-
-    it 'tolerates up to APP_SHELL_MAX_ANCHORS anchors but not one more', :aggregate_failures do
-      limit = described_class::APP_SHELL_MAX_ANCHORS
-      within = Array.new(limit) { |index| %(<a href="/n/#{index}">N #{index}</a>) }.join
-      over = Array.new(limit + 1) { |index| %(<a href="/n/#{index}">N #{index}</a>) }.join
-
-      expect(classify.call(%(<html><body><div id="root"></div>#{within}</body></html>))).to eq(:app_shell)
-      expect(classify.call(%(<html><body><div id="root"></div>#{over}</body></html>))).to eq(:unsupported_surface)
-    end
-
-    it 'rejects pages that carry article markers', :aggregate_failures do
-      markers = [
-        '<article>Story</article>',
-        '<div itemtype="https://schema.org/NewsArticle">Story</div>',
-        '<div itemprop="articleBody">Story</div>'
-      ]
-
-      expect(markers.map { |marker| classify.call(%(<html><body><div id="root"></div>#{marker}</body></html>)) })
-        .to all(eq(:unsupported_surface))
-    end
-
-    it 'accepts visible text up to APP_SHELL_MAX_VISIBLE_TEXT_LENGTH but not one more', :aggregate_failures do
-      limit = described_class::APP_SHELL_MAX_VISIBLE_TEXT_LENGTH
-
-      expect(classify.call(%(<html><body><div id="root"><p>#{'a' * limit}</p></div></body></html>)))
-        .to eq(:app_shell)
-      expect(classify.call(%(<html><body><div id="root"><p>#{'a' * (limit + 1)}</p></div></body></html>)))
-        .to eq(:unsupported_surface)
-    end
-  end
-
-  describe '.visible_text_length' do
-    let(:classify) { ->(html) { described_class.classify_no_scraper_surface(Nokogiri::HTML(html)) } }
-
-    it 'ignores script, style and noscript content', :aggregate_failures do
-      html = '<html><body><div id="root"></div>' \
-             "<noscript>#{'n' * 1_000}</noscript><style>#{'s' * 1_000}</style></body></html>"
-
-      expect(classify.call(html)).to eq(:app_shell)
-    end
-
-    it 'collapses whitespace-only text to zero length' do
-      html = %(<html><body><div id="root"></div><p>#{' ' * 1_000}</p></body></html>)
-
-      expect(classify.call(html)).to eq(:app_shell)
-    end
-
-    it 'trims and collapses whitespace before measuring', :aggregate_failures do
-      limit = described_class::APP_SHELL_MAX_VISIBLE_TEXT_LENGTH
-      padded = %(<html><body><div id="root"><p>   #{'a' * limit}   </p></div></body></html>)
-      spaced = %(<html><body><div id="root"><p>a#{' ' * 1_000}b</p></div></body></html>)
-      word_run = %(<html><body><div id="root"><p>#{'a ' * limit.div(2)}a</p></div></body></html>)
-
-      expect(classify.call(padded)).to eq(:app_shell)
-      expect(classify.call(spaced)).to eq(:app_shell)
-      expect(classify.call(word_run)).to eq(:unsupported_surface)
-    end
-
-    it 'joins separate text nodes with a single space' do
-      half = described_class::APP_SHELL_MAX_VISIBLE_TEXT_LENGTH / 2
-      html = %(<html><body><div id="root"><p>#{'a' * half}</p><p>#{'b' * half}</p></div></body></html>)
-
-      expect(classify.call(html)).to eq(:unsupported_surface)
-    end
-
-    it 'ignores text outside the body element' do
-      html = %(<html><head><title>#{'t' * 300}</title></head><body><div id="root"></div></body></html>)
-
-      expect(classify.call(html)).to eq(:app_shell)
-    end
-
-    it 'returns zero for a document without a body element' do
-      document = Nokogiri::HTML::Document.new
-      html_node = document.add_child(Nokogiri::XML::Node.new('html', document))
-      html_node.add_child(Nokogiri::XML::Node.new('div', document).tap { |node| node['id'] = 'root' })
-
-      expect(described_class.classify_no_scraper_surface(document)).to eq(:app_shell)
-    end
-  end
-
-  describe '.high_entropy_surface?' do
-    let(:classify) { ->(html) { described_class.classify_no_scraper_surface(Nokogiri::HTML(html)) } }
-
-    it 'holds for hubs well beyond HIGH_ENTROPY_MIN_ANCHORS' do
-      links = Array.new(described_class::HIGH_ENTROPY_MIN_ANCHORS + 5) do |index|
-        %(<a href="/q/#{index}">Q #{index}</a>)
-      end
-
-      expect(classify.call("<html><body>#{links.join}</body></html>")).to eq(:high_entropy_surface)
-    end
-
-    it 'requires HIGH_ENTROPY_MIN_ANCHORS anchors', :aggregate_failures do
-      limit = described_class::HIGH_ENTROPY_MIN_ANCHORS
-      at_limit = Array.new(limit) { |index| %(<a href="/p/#{index}">P #{index}</a>) }.join
-      below = Array.new(limit - 1) { |index| %(<a href="/p/#{index}">P #{index}</a>) }.join
-
-      expect(classify.call("<html><body>#{at_limit}</body></html>")).to eq(:high_entropy_surface)
-      expect(classify.call("<html><body>#{below}</body></html>")).to eq(:unsupported_surface)
     end
   end
 

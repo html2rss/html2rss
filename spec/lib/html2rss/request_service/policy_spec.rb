@@ -17,6 +17,18 @@ RSpec.describe Html2rss::RequestService::Policy do
     end
   end
 
+  describe '#enforce_public_network!' do
+    let(:url) { Html2rss::Url.from_absolute('https://example.com/x') }
+
+    it 'delegates to the network guard without origin checks', :aggregate_failures do
+      allow(resolver).to receive(:each_address).with('example.com').and_yield('8.8.8.8')
+
+      expect { policy.enforce_public_network!(url) }.not_to raise_error
+      expect { policy.enforce_public_network!(Html2rss::Url.from_absolute('http://localhost/')) }
+        .to raise_error(Html2rss::RequestService::PrivateNetworkDenied)
+    end
+  end
+
   describe '#validate_request!' do # rubocop:disable RSpec/RepeatedExampleGroupDescription
     subject(:validate_request!) { policy.validate_request!(url:, origin_url:, relation:) }
 
@@ -55,7 +67,7 @@ RSpec.describe Html2rss::RequestService::Policy do
       let(:url) { Html2rss::Url.from_absolute('http://example.com/wp-json/wp/v2/posts') }
 
       before do
-        allow(resolver).to receive(:each_address).with('example.com').and_yield('192.0.2.10')
+        allow(resolver).to receive(:each_address).with('example.com').and_yield('8.8.8.8')
       end
 
       it 'rejects the downgrade' do
@@ -92,7 +104,7 @@ RSpec.describe Html2rss::RequestService::Policy do
       let(:url) { Html2rss::Url.from_absolute('https://example.com/feed') }
 
       before do
-        allow(resolver).to receive(:each_address).with('example.com').and_yield('192.0.2.10')
+        allow(resolver).to receive(:each_address).with('example.com').and_yield('8.8.8.8')
       end
 
       it 'allows the request' do
@@ -106,7 +118,7 @@ RSpec.describe Html2rss::RequestService::Policy do
       before do
         allow(resolver).to receive(:each_address).with('example.com')
                                                  .and_yield('weird-address')
-                                                 .and_yield('192.0.2.10')
+                                                 .and_yield('8.8.8.8')
         allow(IPAddr).to receive(:new).and_call_original
         allow(IPAddr).to receive(:new).with('weird-address').and_raise(
           IPAddr::AddressFamilyError, 'address family must be specified'
@@ -188,7 +200,7 @@ RSpec.describe Html2rss::RequestService::Policy do
       end
 
       before do
-        allow(resolver).to receive(:each_address).with('other.example.com').and_yield('192.0.2.10')
+        allow(resolver).to receive(:each_address).with('other.example.com').and_yield('8.8.8.8')
       end
 
       it 'allows the follow-up' do
@@ -203,7 +215,7 @@ RSpec.describe Html2rss::RequestService::Policy do
     let(:origin_url) { Html2rss::Url.from_absolute('https://example.com/feed') }
 
     before do
-      allow(resolver).to receive(:each_address).and_yield('192.0.2.10')
+      allow(resolver).to receive(:each_address).and_yield('8.8.8.8')
     end
 
     context 'when the follow-up shares host and default port with the origin' do
@@ -242,16 +254,24 @@ RSpec.describe Html2rss::RequestService::Policy do
     context 'when an https origin follows up over plain http' do
       let(:url) { Html2rss::Url.from_absolute('http://example.com/feed?page=2') }
 
-      it 'names the downgraded follow-up url', :aggregate_failures do
+      it 'names the downgraded follow-up url and its https form to retry with', :aggregate_failures do
         expect { validate_follow_up! }.to raise_error(
           Html2rss::RequestService::UnsupportedUrlScheme,
           'Follow-up downgraded from https to http for http://example.com/feed?page=2'
-        )
+        ) { |error| expect(error.retry_url).to eq('https://example.com/feed?page=2') }
       end
     end
   end
 
   describe '#initialize' do # rubocop:disable RSpec/RepeatedExampleGroupDescription
+    let(:response_with) do
+      lambda do |content_type|
+        Html2rss::RequestService::Response.new(
+          body: '<x/>', url: Html2rss::Url.from_absolute('https://example.com/'),
+          headers: { 'content-type' => content_type }, status: 200
+        )
+      end
+    end
     let(:minimal_limits) do
       {
         connect_timeout_seconds: 1, read_timeout_seconds: 1, total_timeout_seconds: 1, max_redirects: 0,
@@ -277,6 +297,21 @@ RSpec.describe Html2rss::RequestService::Policy do
       )
       expect(policy.allow_private_networks?).to be(false)
       expect(policy.allow_cross_origin_followups?).to be(false)
+    end
+
+    it 'allows feeds the feed ceiling while HTML keeps the default', :aggregate_failures do
+      expect(policy.max_decompressed_bytes_for(response_with.call('application/rss+xml')))
+        .to eq(described_class::MAX_FEED_RESPONSE_BYTES)
+      expect(policy.max_decompressed_bytes_for(response_with.call('text/html')))
+        .to eq(described_class::MAX_RESPONSE_BYTES)
+      expect(policy.max_stream_bytes).to eq(described_class::MAX_FEED_RESPONSE_BYTES)
+    end
+
+    it 'keeps an explicitly configured limit for feeds', :aggregate_failures do
+      limits = described_class.new(resolver:, max_response_bytes: 100, max_decompressed_bytes: 200)
+
+      expect(limits.max_decompressed_bytes_for(response_with.call('application/rss+xml'))).to eq(200)
+      expect(limits.max_stream_bytes).to eq(100)
     end
 
     it 'treats truthy flag values as enabled', :aggregate_failures do
@@ -347,7 +382,7 @@ RSpec.describe Html2rss::RequestService::Policy do
 
   describe '#validate_request!' do # rubocop:disable RSpec/RepeatedExampleGroupDescription
     before do
-      allow(resolver).to receive(:each_address).and_yield('192.0.2.10')
+      allow(resolver).to receive(:each_address).and_yield('8.8.8.8')
     end
 
     {
@@ -418,7 +453,7 @@ RSpec.describe Html2rss::RequestService::Policy do
     let(:relation) { :initial }
 
     before do
-      allow(resolver).to receive(:each_address).with('example.com').and_yield('192.0.2.10')
+      allow(resolver).to receive(:each_address).with('example.com').and_yield('8.8.8.8')
     end
 
     context 'when the redirect downgrades the scheme' do # rubocop:disable RSpec/MultipleMemoizedHelpers
@@ -479,7 +514,7 @@ RSpec.describe Html2rss::RequestService::Policy do
     let(:advertisement) do
       Html2rss::RequestService::FeedAdvertisement.from_document(Nokogiri::HTML(head), page_url:)
     end
-    let(:resolved_ip) { '192.0.2.10' }
+    let(:resolved_ip) { '8.8.8.8' }
 
     before do
       allow(resolver).to receive(:each_address) { |_host, &block| block.call(resolved_ip) }
@@ -619,8 +654,10 @@ RSpec.describe Html2rss::RequestService::Policy do
     context 'when the hop downgrades to http' do
       let(:to_url) { Html2rss::Url.from_absolute('http://cdn.example.net/show.xml') }
 
-      it 'denies the hop' do
-        expect { validate_redirect! }.to raise_error(Html2rss::RequestService::UnsupportedUrlScheme)
+      it 'denies the hop and carries the https form of the target as retry_url', :aggregate_failures do
+        expect { validate_redirect! }.to raise_error(Html2rss::RequestService::UnsupportedUrlScheme) do |error|
+          expect(error.diagnostics).to include(retry_url: 'https://cdn.example.net/show.xml')
+        end
       end
     end
 
@@ -656,77 +693,6 @@ RSpec.describe Html2rss::RequestService::Policy do
 
       it 'denies the cross-origin hop' do
         expect { validate_redirect! }.to raise_error(Html2rss::RequestService::CrossOriginFollowUpDenied)
-      end
-    end
-  end
-
-  describe '#validate_remote_ip!' do
-    subject(:validate_remote_ip!) { policy.validate_remote_ip!(ip:, url:) }
-
-    let(:url) { Html2rss::Url.from_absolute('https://example.com/feed') }
-
-    context 'when the response IP is private' do
-      let(:ip) { '127.0.0.1' }
-
-      it 'rejects the response' do
-        expect { validate_remote_ip! }.to raise_error(Html2rss::RequestService::PrivateNetworkDenied, /example.com/)
-      end
-    end
-
-    context 'when the response IP is public' do
-      let(:ip) { '192.0.2.10' }
-
-      it 'allows the response' do
-        expect { validate_remote_ip! }.not_to raise_error
-      end
-    end
-
-    context 'when the response IP is nil' do
-      let(:ip) { nil }
-
-      it 'rejects the response' do
-        expect { validate_remote_ip! }.to raise_error(
-          Html2rss::RequestService::PrivateNetworkDenied,
-          /Remote IP could not be validated/
-        )
-      end
-    end
-
-    context 'when the response IP is empty' do
-      let(:ip) { '' }
-
-      it 'rejects the response' do
-        expect { validate_remote_ip! }.to raise_error(
-          Html2rss::RequestService::PrivateNetworkDenied,
-          /Remote IP could not be validated/
-        )
-      end
-    end
-
-    context 'when private networks are allowed' do
-      let(:options) { { allow_private_networks: true } }
-      let(:ip) { '127.0.0.1' }
-
-      it 'allows private response IPs' do
-        expect { validate_remote_ip! }.not_to raise_error
-      end
-    end
-
-    context 'when the response IP cannot be classified by IPAddr' do
-      let(:ip) { 'weird-address' }
-
-      before do
-        allow(IPAddr).to receive(:new).and_call_original
-        allow(IPAddr).to receive(:new).with('weird-address').and_raise(
-          IPAddr::AddressFamilyError, 'address family must be specified'
-        )
-      end
-
-      it 'rejects the response because the remote IP cannot be validated' do
-        expect { validate_remote_ip! }.to raise_error(
-          Html2rss::RequestService::PrivateNetworkDenied,
-          /Remote IP could not be validated/
-        )
       end
     end
   end

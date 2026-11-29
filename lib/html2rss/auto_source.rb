@@ -20,7 +20,7 @@ module Html2rss
   # {include:file:lib/html2rss/auto_source/README.md}
   class AutoSource # rubocop:disable Metrics/ClassLength -- defaults + tiered extract stay on the contributor entry type
     # Default max articles to keep (also the short-circuit floor across scraper tiers).
-    DEFAULT_LIMIT = 25
+    DEFAULT_LIMIT = 50
 
     # Raised when a scraper yields an item that is neither an Article nor a Hash (a scraper bug).
     class ScraperContractError < Html2rss::ContractError; end
@@ -39,46 +39,23 @@ module Html2rss
     # Default auto-source configuration shipped for scraper and cleanup behavior.
     DEFAULT_CONFIG = {
       limit: DEFAULT_LIMIT,
-      entry_resolution: {
-        enabled: true,
-        max_probes: 5
-      }.freeze,
+      entry_resolution: EntryResolution::DEFAULT_CONFIG,
       scraper: {
-        native_feed: {
-          enabled: true
-        },
-        wordpress_api: {
-          enabled: true
-        },
+        native_feed: { enabled: true },
+        wordpress_api: { enabled: true },
         sitemap: {
           enabled: true,
           min_priority: Scraper::Sitemap::Parser::DEFAULT_MIN_PRIORITY,
           max_age_days: Scraper::Sitemap::Parser::DEFAULT_MAX_AGE_DAYS
         },
-        schema: {
-          enabled: true
-        },
-        microdata: {
-          enabled: true
-        },
-        microformats2: {
-          enabled: true
-        },
-        json_state: {
-          enabled: true
-        },
-        json_document: {
-          enabled: true
-        },
-        xhr_articles: {
-          enabled: true
-        },
-        meta_oembed: {
-          enabled: true
-        },
-        semantic_html: {
-          enabled: true
-        },
+        schema: { enabled: true },
+        microdata: { enabled: true },
+        microformats2: { enabled: true },
+        json_state: { enabled: true },
+        json_document: { enabled: true },
+        xhr_articles: { enabled: true },
+        meta_oembed: { enabled: true },
+        semantic_html: { enabled: true },
         html: {
           enabled: true,
           minimum_selector_frequency: Scraper::Html::DEFAULT_MINIMUM_SELECTOR_FREQUENCY,
@@ -98,12 +75,8 @@ module Html2rss
         return 0 unless config
 
         Scraper::SCRAPERS.sum do |scraper|
-          if config.dig(:scraper, scraper.options_key, :enabled)
-            opts = config.dig(:scraper, scraper.options_key)
-            scraper.request_slots(opts)
-          else
-            0
-          end
+          opts = config.dig(:scraper, scraper.options_key)
+          opts&.dig(:enabled) ? scraper.request_slots(opts) : 0
         end
       end
     end
@@ -112,11 +85,16 @@ module Html2rss
     # @param response [Html2rss::RequestService::Response] initial page response
     # @param opts [Hash] validated auto-source options
     # @param request_session [Html2rss::RequestSession, nil] shared request session for follow-up fetches
+    # @param vocabulary [Html2rss::Vocabulary::Scope] the page language's scope, resolved by the caller once and
+    #   shared by every classifier of this run
+    # @param time_zone [String, nil] channel time zone for naive leftover dates (nil reads as UTC)
     # @option opts [Integer] :limit max articles to keep; later tiers stop once this many survive Cleanup
     # @option opts [Hash] :scraper scraper configuration map
     # @option opts [Hash] :cleanup cleanup configuration map
     # @return [void]
-    def initialize(response, opts = DEFAULT_CONFIG, request_session: nil)
+    def initialize(response, opts = DEFAULT_CONFIG, vocabulary:, request_session: nil, time_zone: nil)
+      @vocabulary = vocabulary
+      @time_zone = time_zone
       @parsed_body = response.parsed_body
       @body = response.body
       @url = response.url
@@ -143,12 +121,12 @@ module Html2rss
     def articles
       @articles ||= extract_articles
     rescue Html2rss::AutoSource::Scraper::NoScraperFound => error
-      Log.warn({
-        event_name: 'auto_source.no_scraper',
+      Log.event(
+        :warn, 'auto_source.no_scraper',
         host: url.host,
         category: error.category,
         message: "#{self.class}: no scraper matched #{url} (#{error.message})"
-      }.to_json)
+      )
       @admission_drops = {}.freeze
       []
     end
@@ -170,53 +148,44 @@ module Html2rss
 
     private
 
-    attr_reader :url, :parsed_body, :body, :request_session, :captured_responses
+    attr_reader :url, :parsed_body, :body, :request_session, :captured_responses, :vocabulary
 
-    # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength, Metrics/PerceivedComplexity
     def extract_articles
-      return extract_json_document_articles if json_response?
+      return extract_json_document_articles if @json_response
 
       articles = []
       matched = false
-      scraper_opts = @opts.fetch(:scraper, {})
-
       Scraper::SCRAPER_TIERS.each do |tier|
-        break if enough_articles?(articles)
-        break if skip_html_padding?(tier, articles)
+        break if enough_articles?(articles) || skip_html_padding?(tier, articles)
 
-        @cards_read = true if Scraper.heuristic_tier?(tier)
-        tier.each do |scraper_class|
-          instance = Scraper.build_instance(
-            scraper_class,
-            parsed_body,
-            opts: scraper_opts,
-            url:,
-            request_session:,
-            body:,
-            document: (page_document if Scraper.heuristic_tier?(tier)),
-            link_resolver:,
-            captured_responses:
-          )
-          next unless instance
-          next unless instance.extractable?
-
-          matched = true
-          articles.concat(run_scraper(instance))
-          @native_feed = instance if instance.is_a?(Scraper::NativeFeed)
-        end
+        matched |= run_tier(tier, articles).any?
       end
-
       raise Scraper.no_scraper_found_for(parsed_body, body:) unless matched
 
       finish_articles(articles)
     end
 
-    def json_response?
-      @json_response
+    # Runs every enabled, extractable scraper of +tier+, appending its articles.
+    #
+    # @return [Array<Object>] the scrapers that matched
+    def run_tier(tier, articles)
+      heuristic = Scraper.heuristic_tier?(tier)
+      @cards_read = true if heuristic
+      context = scraper_context(document: (page_document if heuristic), link_resolver:, time_zone: @time_zone)
+      tier.filter_map { run_instance(_1, context, articles) }
+    end
+
+    def run_instance(scraper_class, context, articles)
+      instance = Scraper.build_instance(scraper_class, context)
+      return unless instance&.extractable?
+
+      articles.concat(run_scraper(instance))
+      @native_feed = instance if instance.is_a?(Scraper::NativeFeed)
+      instance
     end
 
     def extract_json_document_articles
-      instance = json_document_instance
+      instance = Scraper.build_instance(Scraper::JsonDocument, scraper_context)
       raise Scraper::NoScraperFound.new(category: :unsupported_surface) unless instance&.extractable?
 
       articles = run_scraper(instance)
@@ -225,16 +194,9 @@ module Html2rss
       finish_articles(articles)
     end
 
-    def json_document_instance
-      Scraper.build_instance(
-        Scraper::JsonDocument,
-        parsed_body,
-        opts: @opts.fetch(:scraper, {}),
-        url:,
-        request_session:,
-        body:,
-        captured_responses:
-      )
+    def scraper_context(**page_state)
+      Scraper::Context.new(parsed_body:, opts: @opts.fetch(:scraper, {}), url:, request_session:, body:,
+                           captured_responses:, **page_state)
     end
 
     def finish_articles(articles)
@@ -243,19 +205,13 @@ module Html2rss
       @admission_drops = result.drop_tallies
       log_admission_emptied(captured_count, result) if captured_count.positive? && result.articles.empty?
       counting = counting(result.articles)
-      (counting + (result.articles - counting)).first(article_limit)
+      (counting + padding(result.articles, counting)).first(article_limit)
     end
 
     def log_admission_emptied(captured_count, result)
-      payload = {
-        event_name: 'auto_source.admission_emptied',
-        host: url.host,
-        captured_count:,
-        drop_tallies: result.drop_tallies
-      }
       hint = Cleanup.admission_hint(result.drop_tallies)
-      payload[:hint] = hint if hint
-      Log.warn(payload.to_json)
+      fields = { host: url.host, captured_count:, drop_tallies: result.drop_tallies, hint: }.compact
+      Log.event(:warn, 'auto_source.admission_emptied', **fields)
     end
 
     def enough_articles?(articles)
@@ -266,23 +222,30 @@ module Html2rss
 
     # The articles that count toward +limit+, in order: those the page shows in its content
     # ({Corroboration#shown?}), media items (audio, video) only on a media page
-    # ({Corroboration#media_page?}). The others stay admitted after the counting ones. A page is
+    # ({Corroboration#media_page?}), where only media items count (the other cards link to other
+    # shows and never pad). Elsewhere the others stay admitted after the counting ones. A page is
     # judged a media page only once a heuristic tier has read its cards: structured items alone
     # cannot tell a podcast page from a news page with an audio list. A media page's counting
     # items are in page order ({Corroboration#page_order}), not tier order.
     def counting(articles)
-      media_page = @cards_read && corroboration.media_page?(articles)
-      counted = articles.select { (media_page || !_1.media?) && corroboration.shown?(_1) }
+      media_page = media_page?(articles)
+      counted = articles.select { (media_page ? _1.media? : !_1.media?) && corroboration.shown?(_1) }
       media_page ? corroboration.page_order(counted) : counted
+    end
+
+    def media_page?(articles)
+      @cards_read && corroboration.media_page?(articles)
+    end
+
+    # The admitted items that fill a feed the counting ones leave short. A media page is its
+    # episodes: the other cards on it link to other shows, so they never pad.
+    def padding(articles, counting)
+      media_page?(articles) ? [] : articles - counting
     end
 
     # Prefer fewer clean items over refilling +limit+ from the Html heuristic tier.
     def skip_html_padding?(tier, articles)
-      html_only_tier?(tier) && admitted_articles(articles).any?
-    end
-
-    def html_only_tier?(tier)
-      tier == [Scraper::Html]
+      tier == [Scraper::Html] && admitted_articles(articles).any?
     end
 
     # Cleanup is deterministic and +articles+ only grows, so one result per size is reused
@@ -290,9 +253,15 @@ module Html2rss
     def cleanup_result(articles)
       return @cleanup_memo.last if @cleanup_memo&.first == articles.size
 
-      Cleanup.call(articles.dup, url:, corroboration:, page_links: -> { page_links },
-                                 feed_url: @native_feed&.feed_url, **cleanup_options)
+      Cleanup.call(articles.dup, **page_inputs, feed_url: @native_feed&.feed_url, **cleanup_options)
              .tap { @cleanup_memo = [articles.size, _1] }
+    end
+
+    # What {Cleanup} reads of the page: its language and URL, and the page-scoped label reader, route-facts memo
+    # and page check, so each text and URL is read once per run.
+    def page_inputs
+      { url:, vocabulary:, classifier: link_resolver.text_classifier, facts: facts_lookup,
+        corroboration:, page_links: -> { page_links } }
     end
 
     # Page SST shared by the heuristic tiers and the page check; nil for a JSON response
@@ -300,15 +269,18 @@ module Html2rss
     def page_document
       return @page_document if defined?(@page_document)
 
-      @page_document = (SST::Normalizer.call(parsed_body) unless json_response?)
+      @page_document = (Html::SST::Normalizer.call(parsed_body, vocabulary:) unless @json_response)
     end
 
+    # The page's route-facts memo as a lookup, for the stages that read a URL's destination facts.
+    def facts_lookup = ->(url) { link_resolver.facts_for(url) }
+
     def link_resolver
-      @link_resolver ||= Scoring::LinkResolver.new(url)
+      @link_resolver ||= Scoring::LinkResolver.new(url, vocabulary:)
     end
 
     def corroboration
-      @corroboration ||= Corroboration.new { page_links }
+      @corroboration ||= Corroboration.new(vocabulary, facts: facts_lookup) { page_links }
     end
 
     # Rendered links of the page, built once for the page check and sponsorship.
@@ -331,10 +303,11 @@ module Html2rss
     rescue ContractError
       raise
     rescue *OPERATIONAL_ERRORS => error
-      Log.warn({
-        event_name: 'auto_source.quarantined', host: url.host, error_class: error.class.name,
+      Log.event(
+        :warn, 'auto_source.quarantined',
+        host: url.host, error_class: error.class.name,
         message: "#{self.class}: #{instance.class} quarantined #{error.class}: #{error.message}"
-      }.to_json)
+      )
       []
     end
 
@@ -345,11 +318,24 @@ module Html2rss
       when Hash
         # Hash items carry publisher-declared or structured titles: verbatim (collapse only), except an item
         # with an explicit +kicker+, which composes +Kicker: Headline+. Heuristic scrapers yield Articles
-        # composed by Html::SstArticleExtractor.
-        Article.new(**item, compose_title: item.key?(:kicker), scraper: instance.class)
+        # composed by AutoSource::ArticleExtractor.
+        Article.new(**localized_date(composed_title(item)), scraper: instance.class)
       else
         raise ScraperContractError, "#{instance.class} yielded #{item.class}; expected Article or Hash"
       end
+    end
+
+    # Hash scrapers emit published_at strings; a naive one is read in the channel time zone.
+    def localized_date(item)
+      string = item[:published_at].to_s
+      parsed = AutoSource::ArticleRules::Date.parse_datetime(string, time_zone: @time_zone)
+      parsed ? item.merge(published_at: parsed) : item
+    end
+
+    def composed_title(item)
+      return item unless item.key?(:kicker)
+
+      item.except(:kicker).merge(title: Article::Title.compose(item[:title], kicker: item[:kicker], vocabulary:))
     end
 
     def cleanup_options

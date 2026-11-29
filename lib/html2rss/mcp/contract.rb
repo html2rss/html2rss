@@ -11,16 +11,19 @@ module Html2rss
       # Published MCP request strategies (excludes +local_file+).
       STRATEGIES = %w[auto default httpx botasaurus].freeze
       # Accepted migration strategies retained for backwards compatibility.
-      MIGRATION_STRATEGIES = %w[faraday browserless].freeze
+      MIGRATION_STRATEGIES = RequestService::MIGRATION_REPLACEMENTS.keys.map(&:to_s).freeze
       # Complete set of strategies accepted by {.assert_published_request!}.
       ALL_ACCEPTED_STRATEGIES = (STRATEGIES + MIGRATION_STRATEGIES).freeze
 
       # Bump when tool names, required inputs, or envelope semantics change (independent of gem +VERSION+).
-      MCP_CONTRACT_VERSION = 4
+      MCP_CONTRACT_VERSION = 6
       public_constant :MCP_CONTRACT_VERSION
 
       # Raised when apply/validate config uses an unpublished MCP request adapter.
       class UnpublishedRequestError < Html2rss::InvalidOption; end
+
+      # Raised when tool arguments miss a required key or break the published input schema.
+      class InvalidArgumentsError < Html2rss::InvalidOption; end
 
       # JSON Schema property for a source page URL.
       URL_PROPERTY = {
@@ -97,14 +100,23 @@ module Html2rss
         oneOf: XOR_ONE_OF
       }.freeze
 
+      # Optional entry-resolution reach shared by +scrape+ and +batch_scrape+.
+      RESOLUTION_SCOPE_PROPERTY = {
+        type: 'string', enum: %w[section site],
+        description: 'How far entry resolution may leave the requested URL: section (default) stays at or below ' \
+                     'its path, site allows any page of the same site'
+      }.freeze
+
       # Input schema for +scrape+.
       SCRAPE_INPUT_SCHEMA = {
         type: 'object',
         properties: {
           url: URL_PROPERTY,
           strategy: STRATEGY_PROPERTY,
-          limit: { type: 'integer', minimum: 1, description: 'Max articles to keep (default 25)', default: 25 },
-          items_selector: { type: 'string', description: 'Optional CSS selector hint for items' }
+          limit: { type: 'integer', minimum: 1, default: AutoSource::DEFAULT_LIMIT,
+                   description: "Max articles to keep (default #{AutoSource::DEFAULT_LIMIT})" },
+          items_selector: { type: 'string', description: 'Optional CSS selector hint for items' },
+          resolution_scope: RESOLUTION_SCOPE_PROPERTY
         }.freeze,
         required: %w[url]
       }.freeze
@@ -179,7 +191,8 @@ module Html2rss
         urls_description: 'List of page URLs to scrape (1..25)',
         strategy_property: STRATEGY_PROPERTY,
         extra_properties: {
-          limit: { type: 'integer', minimum: 1, description: 'Max articles per URL to keep (default 10)', default: 10 }
+          limit: { type: 'integer', minimum: 1, description: 'Max articles per URL to keep (default 10)', default: 10 },
+          resolution_scope: RESOLUTION_SCOPE_PROPERTY
         }
       ).freeze
 

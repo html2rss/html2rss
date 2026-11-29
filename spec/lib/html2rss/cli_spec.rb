@@ -7,11 +7,31 @@ require 'tempfile'
 RSpec.describe Html2rss::CLI do
   subject(:cli) { described_class.new }
 
+  shared_examples 'a command reporting gem errors on one line' do |command, owner, verb|
+    let(:url) { 'http://127.0.0.1/' }
+
+    it 'prints a private-network denial as one stderr line and exits 1', :aggregate_failures do
+      allow(owner).to receive(verb)
+        .and_raise(Html2rss::RequestService::PrivateNetworkDenied, "Private network target denied for #{url}")
+
+      expect { described_class.start([command, url]) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+        .and output("Private network target denied for #{url}\n").to_stderr
+    end
+
+    it 'lets a ContractError keep its trace' do
+      allow(owner).to receive(verb).and_raise(Html2rss::ContractError, 'bug')
+
+      expect { described_class.start([command, url]) }.to raise_error(Html2rss::ContractError, 'bug')
+    end
+  end
+
   describe '#apply' do
     let(:rss_xml) { '<rss><channel><title>Example</title></channel></rss>' }
     let(:feed_res) do
       instance_double(
-        Html2rss::FeedResult,
+        Html2rss::Curation::Apply::Result,
+        empty?: false,
         to_rss: rss_xml,
         to_json_feed: { title: 'Example', items: [] },
         status: instance_double(Html2rss::Status, to_h: {})
@@ -26,6 +46,44 @@ RSpec.describe Html2rss::CLI do
       allow(Html2rss::Config).to receive(:from_yaml).and_return({ url: 'https://example.com' })
 
       expect { cli.apply('example.yml') }.to output("#{rss_xml}\n").to_stdout
+    end
+
+    context 'when the feed has zero items' do
+      let(:feed_res) do
+        instance_double(Html2rss::Curation::Apply::Result, empty?: true, to_rss: rss_xml, to_json_feed: {},
+                                                           status: instance_double(Html2rss::Status, to_h: {}))
+      end
+
+      before { allow(Html2rss::Config).to receive(:from_yaml).and_return({ url: 'https://example.com' }) }
+
+      it 'fails the ship gate with nothing on stdout', :aggregate_failures do
+        expect { cli.apply('example.yml') }
+          .to raise_error(Thor::Error, described_class::EMPTY_FEED_MESSAGE)
+          .and output('').to_stdout
+      end
+
+      it 'exits 1 with the message on stderr and an empty stdout', :aggregate_failures do
+        expect { described_class.start(%w[apply example.yml]) }
+          .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+          .and output(/#{Regexp.escape(described_class::EMPTY_FEED_MESSAGE)}/o).to_stderr
+          .and output('').to_stdout
+      end
+
+      it 'does not gate scrape output', :aggregate_failures do
+        allow(Html2rss).to receive(:scrape).and_return(feed_res)
+
+        expect { cli.scrape('https://example.com') }.to output("#{rss_xml}\n").to_stdout
+      end
+    end
+
+    it 'writes no explain JSON to stderr by default' do
+      allow(Html2rss::Config).to receive(:from_yaml).and_return({ url: 'https://example.com' })
+      expect { cli.invoke(:apply, ['example.yml'], {}) }.not_to output.to_stderr
+    end
+
+    it 'prints RSS without --format' do
+      allow(Html2rss::Config).to receive(:from_yaml).and_return({ url: 'https://example.com' })
+      expect { cli.invoke(:apply, ['example.yml'], {}) }.to output("#{rss_xml}\n").to_stdout
     end
 
     it 'supports --format jsonfeed and --explain' do
@@ -43,13 +101,15 @@ RSpec.describe Html2rss::CLI do
     it 'raises Thor::Error on RedirectLimitReached' do
       allow(Html2rss::Config).to receive(:from_yaml).and_return({ url: 'https://example.com' })
       allow(Html2rss).to receive(:apply).and_raise(Html2rss::RequestService::RedirectLimitReached, 'too many')
-      expect { cli.apply('example.yml') }.to raise_error(Thor::Error, /too many/)
+      expect { described_class.start(%w[apply example.yml]) }
+        .to raise_error(SystemExit).and output(/too many/).to_stderr
     end
 
     it 'raises Thor::Error on NoFeedItemsExtracted' do
       allow(Html2rss::Config).to receive(:from_yaml).and_return({ url: 'https://example.com' })
       allow(Html2rss).to receive(:apply).and_raise(Html2rss::NoFeedItemsExtracted.new(attempts: []))
-      expect { cli.apply('example.yml') }.to raise_error(Thor::Error, /No feed items extracted/)
+      expect { described_class.start(%w[apply example.yml]) }
+        .to raise_error(SystemExit).and output(/No feed items extracted/).to_stderr
     end
 
     it 'raises Thor::Error for a fractional --max-requests instead of a stack trace', :aggregate_failures do
@@ -63,10 +123,10 @@ RSpec.describe Html2rss::CLI do
     it 'raises Thor::Error on malformed options and URLs instead of a stack trace', :aggregate_failures do
       allow(Html2rss::Config).to receive(:from_yaml).and_return({ url: 'https://example.com' })
       allow(Html2rss).to receive(:apply).and_raise(Html2rss::InvalidOption, 'limit must be an Integer in 1.., got 0')
-      expect { cli.apply('example.yml') }.to raise_error(Thor::Error, /limit must be/)
+      expect { cli.invoke(:apply, ['example.yml']) }.to raise_error(Thor::Error, /limit must be/)
 
       allow(Html2rss).to receive(:apply).and_raise(Html2rss::Url::InvalidUrlError, 'URL must be absolute')
-      expect { cli.apply('example.yml') }.to raise_error(Thor::Error, /must be absolute/)
+      expect { described_class.new.invoke(:apply, ['example.yml']) }.to raise_error(Thor::Error, /must be absolute/)
     end
   end
 
@@ -86,8 +146,8 @@ RSpec.describe Html2rss::CLI do
 
         it 'fails validate, apply, and test with a clean Thor::Error', :aggregate_failures do
           expect { cli.validate(path) }.to raise_error(Thor::Error)
-          expect { cli.apply(path) }.to raise_error(Thor::Error)
-          expect { cli.test(path) }.to raise_error(Thor::Error)
+          expect { cli.invoke(:apply, [path]) }.to raise_error(Thor::Error)
+          expect { cli.invoke(:test, [path]) }.to raise_error(Thor::Error)
         end
       end
     end
@@ -96,7 +156,8 @@ RSpec.describe Html2rss::CLI do
       path = File.join(tmp_dir, 'feeds.yml').tap { File.write(_1, "feeds:\n  a:\n    - 1\n") }
 
       expect { cli.validate(path) }.to raise_error(Thor::Error, /top-level `feeds:` is not supported/)
-      expect { cli.apply(path) }.to raise_error(Thor::Error, /top-level `feeds:` is not supported/)
+      expect { described_class.start(['apply', path]) }
+        .to raise_error(SystemExit).and output(/top-level `feeds:` is not supported/).to_stderr
     end
   end
 
@@ -112,9 +173,9 @@ RSpec.describe Html2rss::CLI do
         strategy: :default
       }
     end
-    let(:report) { instance_double(Html2rss::PageRecon::Diagnostics::Report, to_wire_h: inspect_data) }
+    let(:report) { instance_double(Html2rss::Curation::Inspect::Report, to_wire_h: inspect_data) }
     let(:batch_result) do
-      Html2rss::Batch::BatchResult.new(total: 1, successful: 1, results: [inspect_data])
+      Html2rss::Curation::Batch::BatchResult.new(total: 1, successful: 1, results: [inspect_data])
     end
 
     before do
@@ -151,13 +212,13 @@ RSpec.describe Html2rss::CLI do
 
   describe '#recon' do
     let(:recon_result) do
-      Html2rss::Recon::Result.new(
+      Html2rss::Curation::Recon::Result.new(
         requested_url: Html2rss::Url.from_absolute('https://example.com/news'),
         final_url: Html2rss::Url.from_absolute('https://example.com/news'),
         status: 200,
-        verdict: Html2rss::Recon::Verdict[:build],
+        verdict: Html2rss::Curation::Recon::Verdict[:build],
         native_feed: nil,
-        surface_category: Html2rss::SurfaceCategory[:listing],
+        surface_category: Html2rss::AutoSource::SurfaceCategory[:listing],
         articles_count: 5,
         scheme_downgrade: false,
         notes: [],
@@ -166,7 +227,7 @@ RSpec.describe Html2rss::CLI do
     end
 
     before do
-      allow(Html2rss::Recon).to receive(:batch).and_return([recon_result])
+      allow(Html2rss::Curation::Recon).to receive(:batch).and_return([recon_result])
     end
 
     it 'runs reconnaissance and prints card to stdout' do
@@ -174,38 +235,38 @@ RSpec.describe Html2rss::CLI do
     end
 
     it 'exits with 3 for single URL with DEFER verdict', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
-      defer_res = Html2rss::Recon::Result.new(
+      defer_res = Html2rss::Curation::Recon::Result.new(
         requested_url: Html2rss::Url.from_absolute('https://example.com/news'),
         final_url: Html2rss::Url.from_absolute('https://example.com/news'),
         status: 200,
-        verdict: Html2rss::Recon::Verdict[:defer],
+        verdict: Html2rss::Curation::Recon::Verdict[:defer],
         native_feed: 'https://example.com/feed.xml',
-        surface_category: Html2rss::SurfaceCategory[:listing],
+        surface_category: Html2rss::AutoSource::SurfaceCategory[:listing],
         articles_count: 5,
         scheme_downgrade: false,
         notes: [],
         html_bytesize: 2048
       )
-      allow(Html2rss::Recon).to receive(:batch).and_return([defer_res])
+      allow(Html2rss::Curation::Recon).to receive(:batch).and_return([defer_res])
       expect { cli.recon('https://example.com/news') }.to raise_error(SystemExit) do |e|
         expect(e.status).to eq(3)
       end
     end
 
     it 'exits with 1 for single URL with DROP verdict', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
-      drop_res = Html2rss::Recon::Result.new(
+      drop_res = Html2rss::Curation::Recon::Result.new(
         requested_url: Html2rss::Url.from_absolute('https://example.com/news'),
         final_url: Html2rss::Url.from_absolute('https://example.com/news'),
         status: 404,
-        verdict: Html2rss::Recon::Verdict[:drop],
+        verdict: Html2rss::Curation::Recon::Verdict[:drop],
         native_feed: nil,
-        surface_category: Html2rss::SurfaceCategory[:unsupported_surface],
+        surface_category: Html2rss::AutoSource::SurfaceCategory[:unsupported_surface],
         articles_count: 0,
         scheme_downgrade: false,
         notes: [],
         html_bytesize: 0
       )
-      allow(Html2rss::Recon).to receive(:batch).and_return([drop_res])
+      allow(Html2rss::Curation::Recon).to receive(:batch).and_return([drop_res])
       expect { cli.recon('https://example.com/news') }.to raise_error(SystemExit) do |e|
         expect(e.status).to eq(1)
       end
@@ -216,9 +277,23 @@ RSpec.describe Html2rss::CLI do
         .to output(/"verdict": "build"/).to_stdout
     end
 
+    it 'prints a single json object for one target' do
+      expect { cli.invoke(:recon, ['https://example.com/news'], { format: 'json' }) }
+        .to output(satisfy { |text| JSON.parse(text).is_a?(Hash) }).to_stdout
+    end
+
     it 'supports --format tsv' do
       expect { cli.invoke(:recon, ['https://example.com/news'], { format: 'tsv' }) }
         .to output(/BUILD\t/).to_stdout
+    end
+
+    it 'prints a json list for batch targets' do # rubocop:disable RSpec/ExampleLength
+      Tempfile.create('urls') do |f|
+        f.puts('https://example.com/news')
+        f.flush
+        expect { cli.invoke(:recon, nil, { file: f.path, format: 'json' }) }
+          .to output(satisfy { |text| JSON.parse(text).is_a?(Array) }).to_stdout
+      end
     end
 
     it 'supports batch mode with --verdict filter and --url-only' do # rubocop:disable RSpec/ExampleLength
@@ -238,7 +313,7 @@ RSpec.describe Html2rss::CLI do
         f.flush
         expect { cli.invoke(:recon, nil, { file: f.path, url_only: true }) }
           .to output(%r{https://example.com/news}).to_stdout
-        expect(Html2rss::Recon).to have_received(:batch).with(
+        expect(Html2rss::Curation::Recon).to have_received(:batch).with(
           ['https://example.com/news', 'https://example.com/blog'],
           hash_including(strategy: :auto)
         )
@@ -277,7 +352,7 @@ RSpec.describe Html2rss::CLI do
       }
     end
     let(:capture_result) do
-      Html2rss::Capture::CaptureResult.new(
+      Html2rss::Curation::Capture::CaptureResult.new(
         config: captured_config,
         yaml: "channel:\n  url: https://example.com\n",
         articles_count: 5,
@@ -292,8 +367,10 @@ RSpec.describe Html2rss::CLI do
     end
 
     before do
-      allow(Html2rss::Capture).to receive(:build).and_return(capture_result)
+      allow(Html2rss::Curation::Capture).to receive(:build).and_return(capture_result)
     end
+
+    it_behaves_like 'a command reporting gem errors on one line', 'capture', Html2rss::Curation::Capture, :build
 
     it 'prints captured YAML to stdout' do
       expect { cli.capture('https://example.com') }.to output("channel:\n  url: https://example.com\n").to_stdout
@@ -304,14 +381,14 @@ RSpec.describe Html2rss::CLI do
     end
 
     it 'raises Thor::Error for a fractional --max-requests instead of a stack trace' do
-      allow(Html2rss::Capture).to receive(:build).and_call_original
+      allow(Html2rss::Curation::Capture).to receive(:build).and_call_original
 
       expect { cli.invoke(:capture, ['https://example.com'], { max_requests: 2.5 }) }
         .to raise_error(Thor::Error, /max_requests must be an Integer in 1\.\., got 2\.5/)
     end
 
     it 'raises Thor::Error for a non-positive --limit instead of a stack trace' do
-      allow(Html2rss::Capture).to receive(:build).and_call_original
+      allow(Html2rss::Curation::Capture).to receive(:build).and_call_original
 
       expect { cli.invoke(:capture, ['https://example.com'], { limit: 0 }) }
         .to raise_error(Thor::Error, /limit must be an Integer in 1\.\., got 0/)
@@ -340,7 +417,7 @@ RSpec.describe Html2rss::CLI do
     end
 
     it 'warns and exits with code 3 when native feed is found without --force', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
-      feed_capture_result = Html2rss::Capture::CaptureResult.new(
+      feed_capture_result = Html2rss::Curation::Capture::CaptureResult.new(
         config: captured_config,
         yaml: "channel:\n  url: https://example.com\n",
         articles_count: 5,
@@ -352,7 +429,7 @@ RSpec.describe Html2rss::CLI do
         native_feed: 'https://example.com/feed.xml',
         admission_drops: {}
       )
-      allow(Html2rss::Capture).to receive(:build).and_return(feed_capture_result)
+      allow(Html2rss::Curation::Capture).to receive(:build).and_return(feed_capture_result)
 
       expect { cli.capture('https://example.com') }
         .to output(%r{First-party RSS/Atom/RDF feed detected}).to_stderr
@@ -373,7 +450,7 @@ RSpec.describe Html2rss::CLI do
         { max_redirects: 8, max_requests: 4 }
       )
 
-      expect(Html2rss::Capture).to have_received(:build).with(
+      expect(Html2rss::Curation::Capture).to have_received(:build).with(
         'https://example.com',
         hash_including(max_redirects: 8, max_requests: 4)
       )
@@ -382,7 +459,7 @@ RSpec.describe Html2rss::CLI do
 
   describe '#test' do
     let(:test_result_success) do
-      Html2rss::Test::Result.new(
+      Html2rss::Curation::Test::Result.new(
         success: true,
         item_count: 10,
         sample_items: [{ title: 'Item 1', url: 'https://example.com/1', published_at: nil }],
@@ -398,7 +475,7 @@ RSpec.describe Html2rss::CLI do
     end
 
     let(:test_result_failure) do
-      Html2rss::Test::Result.new(
+      Html2rss::Curation::Test::Result.new(
         success: false,
         item_count: 0,
         sample_items: [],
@@ -410,7 +487,7 @@ RSpec.describe Html2rss::CLI do
           Html2rss::Config::ValidationIssue.new(path: %i[channel url], code: :missing_key, message: 'is missing')
         ],
         error_message: 'Configuration schema validation failed',
-        failure_kind: Html2rss::Test::FailureKind[:schema],
+        failure_kind: Html2rss::Curation::Test::FailureKind[:schema],
         rss: nil
       )
     end
@@ -612,6 +689,12 @@ RSpec.describe Html2rss::CLI do
       allow(Html2rss).to receive(:scrape).and_return(feed_res)
     end
 
+    it_behaves_like 'a command reporting gem errors on one line', 'scrape', Html2rss, :scrape
+
+    it 'writes no explain JSON when --explain is false' do
+      expect { cli.invoke(:scrape, ['https://example.com/news'], { explain: false }) }.not_to output.to_stderr
+    end
+
     it 'prints RSS to stdout' do
       expect { cli.scrape('https://example.com/news') }.to output("#{rss_xml}\n").to_stdout
     end
@@ -661,6 +744,17 @@ RSpec.describe Html2rss::CLI do
 
       expect { cli.invoke(:scrape, ['https://example.com/news'], { limit: 2.5 }) }
         .to raise_error(Thor::Error, /limit must be an Integer in 1\.\., got 2\.5/)
+    end
+
+    it 'maps --resolution-scope into the entry-resolution config', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+      allow(Html2rss).to receive(:scrape).and_call_original
+      allow(Html2rss).to receive(:feed_result) do |config|
+        expect(config.dig(:auto_source, :entry_resolution, :scope)).to eq('site')
+        feed_res
+      end
+
+      expect { cli.invoke(:scrape, ['https://example.com/news'], { resolution_scope: 'site' }) }
+        .to output("#{rss_xml}\n").to_stdout
     end
 
     it 'defaults --keep-different-domain to false and documents the trust tradeoff', :aggregate_failures do

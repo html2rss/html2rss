@@ -22,6 +22,10 @@ module Html2rss
         wait_for_complete_page_load user_agent headers cookies window_size lang headless proxy
       ].freeze
 
+      # Navigation-only headers Chromium sets itself (lowercase). Forwarded values are applied to every request,
+      # including the page's own XHR/fetch calls, which then fail and keep JS-rendered content from appearing.
+      BROWSER_OWNED_NAVIGATION_HEADER = /\A(sec-fetch-|upgrade-insecure-requests\z)/
+
       # OpenAPI WindowSize required keys (positive integers).
       WINDOW_SIZE_PROPERTIES = %i[width height].freeze
 
@@ -77,8 +81,7 @@ module Html2rss
 
         # @return [Integer, nil] document status_code when present
         def status
-          status_code = payload['status_code']
-          status_code.is_a?(Integer) ? status_code : nil
+          (payload['status_code'] in Integer => code) ? code : nil
         end
 
         # @return [String, nil] final URL reported by upstream
@@ -96,7 +99,8 @@ module Html2rss
         # @return [Hash{String => Object}] diagnostics plus success-only metadata_error (frozen)
         def transport_meta
           meta = diagnostics.dup
-          meta['metadata_error'] = metadata_error if metadata_error
+          error = StringUtil.presence(payload['metadata_error'])
+          meta['metadata_error'] = error if error
           meta.freeze
         end
 
@@ -121,22 +125,17 @@ module Html2rss
 
         def diagnostics = BotasaurusContract.diagnostics_from(payload)
 
-        def metadata_error
-          value = payload['metadata_error']
-          value.is_a?(String) && !value.empty? ? value : nil
-        end
-
         def normalize_xhr_entry(entry)
           return unless entry.is_a?(Hash)
 
           body = xhr_field(entry, :body)
-          return unless body.is_a?(String) && !body.empty?
+          return unless StringUtil.present?(body)
 
           {
             'url' => xhr_field(entry, :url).to_s,
             'body' => body,
-            'headers' => xhr_headers(xhr_field(entry, :headers)),
-            'status_code' => xhr_status_code(xhr_field(entry, :status_code))
+            'headers' => stringify_headers(xhr_field(entry, :headers)),
+            'status_code' => (xhr_field(entry, :status_code) in Integer => code) ? code : nil
           }
         end
 
@@ -153,16 +152,10 @@ module Html2rss
           entry[key.to_s] || entry[key]
         end
 
-        def xhr_headers(raw) = stringify_headers(raw)
-
         def stringify_headers(raw)
           return {} unless raw.is_a?(Hash) && raw.any?
 
           raw.transform_keys(&:to_s).transform_values(&:to_s)
-        end
-
-        def xhr_status_code(value)
-          value.is_a?(Integer) ? value : nil
         end
       end
 
@@ -189,14 +182,14 @@ module Html2rss
 
         # @return [String] normalized challenge error message
         def challenge_message
-          [error, challenge_marker].find { |value| value.is_a?(String) && !value.empty? } ||
+          [error, challenge_marker].find { StringUtil.present?(_1) } ||
             'Botasaurus challenge block detected.'
         end
 
         # @return [String, nil] scrape-api timeout stage when present on diagnostics
         def timeout_phase
           value = diagnostics['timeout_phase']
-          value.is_a?(String) && !value.empty? ? value : nil
+          StringUtil.presence(value)
         end
 
         # @return [String] actionable upstream failure summary
@@ -297,9 +290,9 @@ module Html2rss
 
       # @return [Hash] payload for POST /scrape (explicit options plus wait cap)
       def request_payload
-        payload = { url: url.to_s }.merge(filtered_options)
+        payload = { url: url.to_s }.merge(options.slice(*REQUEST_OPTION_KEYS))
         forwarded_headers = merged_headers
-        payload[:headers] = forwarded_headers if forwarded_headers&.any?
+        forwarded_headers ? payload[:headers] = forwarded_headers : payload.delete(:headers)
         cap_wait_timeout!(payload)
         merge_cookies!(payload)
         payload
@@ -332,13 +325,8 @@ module Html2rss
         explicit = options[:headers] || {}
         base = headers.is_a?(Hash) ? headers : {}
         merged = base.merge(explicit).transform_keys(&:to_s).compact
-        merged.empty? ? nil : merged
-      end
-
-      def filtered_options
-        REQUEST_OPTION_KEYS.each_with_object({}) do |key, normalized|
-          normalized[key] = options[key] if options.key?(key)
-        end
+        merged.reject! { |name, _| name.downcase.match?(BROWSER_OWNED_NAVIGATION_HEADER) }
+        merged unless merged.empty?
       end
 
       # Stored cookies are replayed in every execution_mode; cookies from the feed config win.

@@ -35,8 +35,9 @@ RSpec.describe Html2rss::AutoSource::Segmenter::Semantic do
       HTML
     end
 
-    it 'orders the deeper container first' do
-      expect(hrefs).to eq(%w[/news/2024/deep-story /news/2024/shallow-story])
+    it 'emits segments in document order with ascending positions', :aggregate_failures do
+      expect(hrefs).to eq(%w[/news/2024/shallow-story /news/2024/deep-story])
+      expect(segments.map(&:position)).to eq(segments.map(&:position).sort)
     end
   end
 
@@ -113,6 +114,276 @@ RSpec.describe Html2rss::AutoSource::Segmenter::Semantic do
     it 'keeps only the list item segment', :aggregate_failures do
       expect(hrefs).to eq(%w[/play/clips/harbor-ferry-returns])
       expect(segments.first.root_node.name).to eq(:li)
+    end
+  end
+
+  context 'when a section holds several whole-card links and a linked group heading' do
+    let(:html) do
+      <<~HTML
+        <html><body><section class="group">
+          <a href="/topics/harbor/"><h2>Harbor</h2></a>
+          <a class="teaser" href="/city/ferry-returns/"><div><h2>Ferry returns</h2><p>The crossing resumes.</p></div></a>
+          <a class="teaser" href="/city/library-hours/"><div><h2>Library hours</h2><p>Open later on Saturdays.</p></div></a>
+        </section></body></html>
+      HTML
+    end
+
+    it 'roots each card at its own link, not at the section', :aggregate_failures do
+      expect(hrefs).to contain_exactly('/city/ferry-returns/', '/city/library-hours/')
+      expect(segments.map { _1.root_node.name }).to all(eq(:a))
+    end
+  end
+
+  context 'when a section holds exactly two whole-card links' do
+    let(:html) do
+      <<~HTML
+        <html><body><section>
+          <a class="teaser" href="/city/ferry-returns/"><div><h2>Ferry returns</h2><p>The crossing resumes.</p></div></a>
+          <a class="teaser" href="/city/library-hours/"><div><h2>Library hours</h2><p>Open later on Saturdays.</p></div></a>
+        </section></body></html>
+      HTML
+    end
+
+    it 'roots each card at its own link', :aggregate_failures do
+      expect(hrefs).to contain_exactly('/city/ferry-returns/', '/city/library-hours/')
+      expect(segments.map { _1.root_node.name }).to all(eq(:a))
+    end
+  end
+
+  context 'when a card holds loose text beside a second heading link' do
+    let(:html) do
+      <<~HTML
+        <html><body><main><article>
+          <a href="/s1"><img src="/a.jpg"><h2>Story</h2></a>
+          <p>summary of the story</p>
+          <a href="/related"><h3>Related story</h3></a>
+        </article></main></body></html>
+      HTML
+    end
+
+    it 'keeps the article as the card', :aggregate_failures do
+      expect(hrefs).to eq(%w[/s1])
+      expect(segments.first.root_node.name).to eq(:article)
+    end
+  end
+
+  context 'when a card holds a loose image beside a second heading link' do
+    let(:html) do
+      <<~HTML
+        <html><body><main><article><img src="/x1.jpg">
+          <a href="/s1"><h2>Story</h2></a><a href="/r"><h3>Related</h3></a>
+        </article></main></body></html>
+      HTML
+    end
+
+    it 'keeps the article as the card', :aggregate_failures do
+      expect(hrefs).to eq(%w[/s1])
+      expect(segments.first.root_node.name).to eq(:article)
+    end
+  end
+
+  context 'when a card holds a loose date beside a second heading link' do
+    let(:html) do
+      <<~HTML
+        <html><body><main><article><time datetime="2024-01-01"></time>
+          <a href="/s1"><h2>Story</h2></a><a href="/r"><h3>Related</h3></a>
+        </article></main></body></html>
+      HTML
+    end
+
+    it 'keeps the article as the card', :aggregate_failures do
+      expect(hrefs).to eq(%w[/s1])
+      expect(segments.first.root_node.name).to eq(:article)
+    end
+  end
+
+  context 'when a card holds a loose video beside a second heading link' do
+    let(:html) do
+      <<~HTML
+        <html><body><main><article><video src="/x1.mp4"></video>
+          <a href="/s1"><h2>Story</h2></a><a href="/r"><h3>Related</h3></a>
+        </article></main></body></html>
+      HTML
+    end
+
+    it 'keeps the article as the card', :aggregate_failures do
+      expect(hrefs).to eq(%w[/s1])
+      expect(segments.first.root_node.name).to eq(:article)
+    end
+  end
+
+  context 'when a card holds a loose picture srcset beside a second heading link' do
+    let(:html) do
+      <<~HTML
+        <html><body><main><article><picture><source srcset="/x.jpg 800w"></picture>
+          <a href="/s1"><h2>Story</h2></a><a href="/r"><h3>Related</h3></a>
+        </article></main></body></html>
+      HTML
+    end
+
+    it 'keeps the article as the card', :aggregate_failures do
+      expect(hrefs).to eq(%w[/s1])
+      expect(segments.first.root_node.name).to eq(:article)
+    end
+  end
+
+  context 'when a card holds a loose background image beside a second heading link' do
+    let(:html) do
+      <<~HTML
+        <html><body><main><article><div style="background-image: url(/bg.jpg)"></div>
+          <a href="/s1"><h2>Story</h2></a><a href="/r"><h3>Related</h3></a>
+        </article></main></body></html>
+      HTML
+    end
+
+    it 'keeps the article as the card', :aggregate_failures do
+      expect(hrefs).to eq(%w[/s1])
+      expect(segments.first.root_node.name).to eq(:article)
+    end
+  end
+
+  context 'when a section holds several cards that each wrap their own heading link' do
+    let(:html) do
+      <<~HTML
+        <html><body><main><section>
+          <div><img src="/1.jpg"><h2><a href="/n1">Story headline 1</a></h2><p>Summary 1.</p></div>
+          <div><img src="/2.jpg"><h2><a href="/n2">Story headline 2</a></h2><p>Summary 2.</p></div>
+          <div><img src="/3.jpg"><h2><a href="/n3">Story headline 3</a></h2><p>Summary 3.</p></div>
+        </section></main></body></html>
+      HTML
+    end
+
+    it 'roots each card at its own div', :aggregate_failures do
+      expect(hrefs).to eq(%w[/n1 /n2 /n3])
+      expect(segments.map { _1.root_node.name }).to all(eq(:div))
+    end
+  end
+
+  context 'when heading-link cards sit inside one lone wrapper' do
+    let(:html) do
+      <<~HTML
+        <html><body><main><section><div class="grid">
+          <div><h2><a href="/n1">Story headline 1</a></h2><p>Summary 1.</p></div>
+          <div><h2><a href="/n2">Story headline 2</a></h2><p>Summary 2.</p></div>
+        </div></section></main></body></html>
+      HTML
+    end
+
+    it 'roots each card at its own div', :aggregate_failures do
+      expect(hrefs).to eq(%w[/n1 /n2])
+      expect(segments.map { _1.root_node.name }).to all(eq(:div))
+    end
+  end
+
+  context 'when heading-link cards carry picture and background images' do
+    let(:html) do
+      <<~HTML
+        <html><body><main><section>
+          <div><picture><source srcset="/1.jpg 800w"></picture><h2><a href="/n1">Story headline 1</a></h2><p>Summary 1.</p></div>
+          <div><div style="background-image: url(/2.jpg)"></div><h2><a href="/n2">Story headline 2</a></h2><p>Summary 2.</p></div>
+        </section></main></body></html>
+      HTML
+    end
+
+    it 'roots each card at its own div', :aggregate_failures do
+      expect(hrefs).to eq(%w[/n1 /n2])
+      expect(segments.map { _1.root_node.name }).to all(eq(:div))
+    end
+  end
+
+  context 'when heading-link cards share a loose image' do
+    let(:html) do
+      <<~HTML
+        <html><body><main><section><img src="/x.jpg">
+          <div><h2><a href="/n1">Story headline 1</a></h2><p>Summary 1.</p></div>
+          <div><h2><a href="/n2">Story headline 2</a></h2><p>Summary 2.</p></div>
+        </section></main></body></html>
+      HTML
+    end
+
+    it 'keeps the section as the card', :aggregate_failures do
+      expect(hrefs.first).to start_with('/n1')
+      expect(segments.map { _1.root_node.name }).to include(:section)
+    end
+  end
+
+  context 'when heading-link cards share a loose date' do
+    let(:html) do
+      <<~HTML
+        <html><body><main><section><time datetime="2024-01-01"></time>
+          <div><h2><a href="/n1">Story headline 1</a></h2><p>Summary 1.</p></div>
+          <div><h2><a href="/n2">Story headline 2</a></h2><p>Summary 2.</p></div>
+        </section></main></body></html>
+      HTML
+    end
+
+    it 'keeps the section as the card', :aggregate_failures do
+      expect(hrefs.first).to start_with('/n1')
+      expect(segments.map { _1.root_node.name }).to include(:section)
+    end
+  end
+
+  context 'when an article holds a heading link, loose text and a related heading link' do
+    let(:html) do
+      <<~HTML
+        <html><body><main><article>
+          <h2><a href="/s1">Story headline</a></h2><p>Summary of the story.</p><time datetime="2024-01-01"></time>
+          <h3><a href="/r">Related story</a></h3>
+        </article></main></body></html>
+      HTML
+    end
+
+    it 'keeps the article as the card', :aggregate_failures do
+      expect(hrefs).to eq(%w[/s1])
+      expect(segments.first.root_node.name).to eq(:article)
+    end
+  end
+
+  context 'when a section holds one heading-link card and no loose payload' do
+    let(:html) do
+      <<~HTML
+        <html><body><main><section>
+          <div><h2><a href="/n1">Story headline 1</a></h2></div>
+        </section></main></body></html>
+      HTML
+    end
+
+    it 'does not split the section into a run', :aggregate_failures do
+      expect(hrefs).to eq(%w[/n1 /n1])
+      expect(segments.map { _1.root_node.name }).to eq(%i[section div])
+    end
+  end
+
+  context 'when heading-link cards sit beside a plain heading' do
+    let(:html) do
+      <<~HTML
+        <html><body><main><section>
+          <div><h2><a href="/n1">Story headline 1</a></h2><p>Summary 1.</p></div>
+          <div><h2><a href="/n2">Story headline 2</a></h2><p>Summary 2.</p></div>
+          <div><h2>Sponsored section heading</h2></div>
+        </section></main></body></html>
+      HTML
+    end
+
+    it 'keeps the section as the card', :aggregate_failures do
+      expect(hrefs.first).to eq('/n1')
+      expect(segments.map { _1.root_node.name }).to include(:section)
+    end
+  end
+
+  context 'when a section holds one whole-card link and a plain link' do
+    let(:html) do
+      <<~HTML
+        <html><body><section>
+          <a class="teaser" href="/city/ferry-returns/"><div><h2>Ferry returns</h2><p>The crossing resumes.</p></div></a>
+          <a href="/city/ferry-returns/comments/">Comments</a>
+        </section></body></html>
+      HTML
+    end
+
+    it 'keeps the section as the card', :aggregate_failures do
+      expect(hrefs).to eq(%w[/city/ferry-returns/])
+      expect(segments.first.root_node.name).to eq(:section)
     end
   end
 
@@ -269,7 +540,7 @@ RSpec.describe Html2rss::AutoSource::Segmenter::Semantic do
           </main></body></html>
         HTML
       end
-      let(:options) { { link_resolver: instance_double(Html2rss::Scoring::LinkResolver, destination_facts: nil) } }
+      let(:options) { { link_resolver: instance_double(Html2rss::AutoSource::Scoring::LinkResolver, destination_facts: nil) } }
 
       before do
         primary = instance_double(Html2rss::AutoSource::Segmenter::PrimaryLink)

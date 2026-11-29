@@ -15,19 +15,19 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       total_timeout_seconds: 30,
       connect_timeout_seconds: 5,
       read_timeout_seconds: 10,
-      max_response_bytes: 1_048_576,
+      max_stream_bytes: 1_048_576,
+      max_decompressed_bytes_for: 5_242_880,
       max_decompressed_bytes: 5_242_880,
       allow_private_networks?: false,
       validate_request!: nil,
-      validate_redirect!: nil,
-      validate_remote_ip!: nil
+      validate_redirect!: nil
     )
   end
   let(:budget) do
     instance_double(
       Html2rss::RequestService::Budget,
       consume!: nil,
-      remaining_timeout_seconds: nil,
+      remaining_timeout_seconds: 30.0,
       effective_timeout_seconds: 30.0,
       elapsed_seconds: 0.0
     )
@@ -62,7 +62,7 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
   end
 
   it 'raises when streamed bytes exceed the configured limit' do # rubocop:disable RSpec/ExampleLength -- byte streaming check
-    allow(policy).to receive(:max_response_bytes).and_return(5)
+    allow(policy).to receive(:max_stream_bytes).and_return(5)
     stub_request(:get, 'https://example.com')
       .to_return(status: 200, body: '1234567890', headers: { 'Content-Type' => 'text/html' })
 
@@ -70,6 +70,35 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       Html2rss::RequestService::ResponseTooLarge,
       'Response exceeded 5 bytes'
     )
+  end
+
+  it 'refuses an HTML page from its announced length, before the body is read', :aggregate_failures do
+    allow(policy).to receive(:max_decompressed_bytes).and_return(5)
+    stub_request(:get, 'https://example.com')
+      .to_return(status: 200, body: '1234567890', headers: { 'Content-Type' => 'text/html',
+                                                             'Content-Length' => '10' })
+
+    expect { execute }.to raise_error(Html2rss::RequestService::ResponseTooLarge, 'Response exceeded 5 bytes')
+  end
+
+  it 'keeps the feed allowance for a feed that announces more than the HTML cap' do
+    allow(policy).to receive(:max_decompressed_bytes).and_return(5)
+    stub_request(:get, 'https://example.com')
+      .to_return(status: 200, body: '<rss/>xxxx', headers: { 'Content-Type' => 'application/rss+xml',
+                                                             'Content-Length' => '10' })
+
+    expect(execute.body).to eq('<rss/>xxxx')
+  end
+
+  # rubocop:disable-next RSpec/ExampleLength -- one table of headers the early check must let through
+  it 'leaves a body it cannot judge from headers to the post-read check', :aggregate_failures do
+    allow(policy).to receive(:max_decompressed_bytes).and_return(9)
+    [{ 'Content-Type' => 'text/html', 'Content-Length' => '9' }, { 'Content-Type' => 'text/html' },
+     { 'Content-Type' => 'text/plain', 'Content-Length' => '10' }].each do |headers|
+      stub_request(:get, 'https://example.com').to_return(status: 200, body: '<p>12345</p>', headers:)
+
+      expect(execute.body).to eq('<p>12345</p>'), headers.inspect
+    end
   end
 
   it 'raises blocked-surface classification when response body is an anti-bot interstitial' do # rubocop:disable RSpec/ExampleLength -- challenge detection check
@@ -179,6 +208,7 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       expect(result.status).to eq(200)
       expect(result.body).to eq('<html>terminal-success</html>')
       expect(result.url.to_s).to eq('https://example.com/terminal')
+      expect(budget).to have_received(:consume!).once
     end
 
     it 'returns the response without raising RedirectLimitReached for 304 Not Modified' do
@@ -238,9 +268,10 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
     # rubocop:disable-next RSpec/ExampleLength -- slot spend plus per-request retry override
     it 'maps HTTPX retry recursion SystemStackError to ConnectionFailed after one budget slot',
        :aggregate_failures do
-      session = instance_double(HTTPX::Session)
+      session = instance_double(described_class.base_session.class)
       allow(described_class).to receive_messages(base_session: session, base_ssrf_session: session)
       allow(session).to receive(:with).and_return(session)
+      allow(session).to receive(:on_response_started) { session }
       allow(session).to receive(:get).and_raise(SystemStackError, 'stack level too deep')
 
       expect { execute }.to raise_error(Html2rss::RequestService::ConnectionFailed, /retry recursion/)
@@ -264,7 +295,7 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
 
     # rubocop:disable-next RSpec/ExampleLength -- deadline-bounded Ruby retries vs plugin
     it 'retries TimeoutError in Ruby without consuming extra budget slots', :aggregate_failures do
-      session = instance_double(HTTPX::Session)
+      session = instance_double(described_class.base_session.class)
       timeout = HTTPX::TimeoutError.new({ request_timeout: 5 }, 'timed out')
       raw_response = instance_double(
         HTTPX::Response,
@@ -276,6 +307,7 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       outcomes = [timeout, timeout, raw_response]
       allow(described_class).to receive_messages(base_session: session, base_ssrf_session: session)
       allow(session).to receive(:with).and_return(session)
+      allow(session).to receive(:on_response_started) { session }
       allow(session).to receive(:get) do
         outcome = outcomes.shift
         raise outcome if outcome.is_a?(Exception)
@@ -290,11 +322,43 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
     end
   end
 
+  describe 'budget slot per request' do
+    it 'raises before any network I/O when the budget is exhausted', :aggregate_failures do
+      allow(budget).to receive(:consume!).and_raise(Html2rss::RequestService::RequestBudgetExceeded)
+
+      expect { execute }.to raise_error(Html2rss::RequestService::RequestBudgetExceeded)
+      expect(a_request(:get, 'https://example.com')).not_to have_been_made
+      expect(policy).not_to have_received(:validate_request!)
+    end
+
+    it 'spends one slot across transport retries and a terminal-redirect retry', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- one scenario, one pinned count
+      session = instance_double(described_class.base_session.class)
+      timeout = HTTPX::TimeoutError.new({ request_timeout: 5 }, 'timed out')
+      redirect = instance_double(HTTPX::Response, status: 301, uri: URI('https://example.com'),
+                                                  headers: { 'location' => 'https://example.com/terminal' })
+      ok = instance_double(
+        HTTPX::Response, status: 200, body: StringIO.new('<html>ok</html>'), uri: URI('https://example.com/terminal'),
+                         headers: instance_double(HTTPX::Headers, to_h: { 'content-type' => 'text/html' })
+      )
+      allow(redirect).to receive(:is_a?).and_return(false)
+      allow(redirect).to receive(:is_a?).with(HTTPX::Response).and_return(true)
+      outcomes = [timeout, timeout, redirect, ok]
+      allow(described_class).to receive_messages(base_session: session, base_ssrf_session: session)
+      allow(session).to receive(:with).and_return(session)
+      allow(session).to receive(:on_response_started) { session }
+      allow(session).to receive(:get) { (o = outcomes.shift).is_a?(Exception) ? raise(o) : o }
+
+      expect(execute.status).to eq(200)
+      expect(session).to have_received(:get).exactly(4).times
+      expect(budget).to have_received(:consume!).once
+    end
+  end
+
   describe 'per-request deadline ceiling' do
     # Single probe bag keeps this group at the MultipleMemoizedHelpers ceiling.
     let(:deadline_probe) do
       timeouts = {}
-      session = instance_double(HTTPX::Session)
+      session = instance_double(described_class.base_session.class)
       raw_response = instance_double(
         HTTPX::Response,
         status: 200,
@@ -307,6 +371,7 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
         timeouts.replace(options.fetch(:timeout))
         session
       end
+      allow(session).to receive(:on_response_started) { session }
       allow(session).to receive(:get).and_return(raw_response)
       { timeouts: }
     end
@@ -316,7 +381,7 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
        :aggregate_failures do
       allow(policy).to receive_messages(total_timeout_seconds: 50, connect_timeout_seconds: 5,
                                         read_timeout_seconds: 10)
-      allow(budget).to receive(:effective_timeout_seconds).with(fallback: 50).and_return(50.0)
+      allow(budget).to receive(:effective_timeout_seconds).and_return(50.0)
       timeouts = deadline_probe.fetch(:timeouts)
 
       execute
@@ -331,7 +396,7 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
        :aggregate_failures do
       allow(policy).to receive_messages(total_timeout_seconds: 50, connect_timeout_seconds: 5,
                                         read_timeout_seconds: 10)
-      allow(budget).to receive(:effective_timeout_seconds).with(fallback: 50).and_return(4.0)
+      allow(budget).to receive(:effective_timeout_seconds).and_return(4.0)
       timeouts = deadline_probe.fetch(:timeouts)
 
       execute

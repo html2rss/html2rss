@@ -8,10 +8,10 @@ module Html2rss
       ##
       # @param files [Array<String>]
       # @param params [Hash]
-      # @param quiet [Boolean]
+      # @param out [IO] where success lines go
       # @return [void]
       # @raise [Thor::Error]
-      def self.run(files, params:, quiet:) # rubocop:disable Metrics/AbcSize, Metrics/MethodLength, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
+      def self.run(files, params:, out: $stdout) # rubocop:disable Metrics/AbcSize, Metrics/MethodLength, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
         target_files = resolve_files(files)
         failed = []
 
@@ -19,7 +19,7 @@ module Html2rss
           result = validate_file(file, params:)
 
           if result.success?
-            puts(target_files.size == 1 ? 'Configuration is valid' : "ok   #{file}") unless quiet
+            out.puts(target_files.size == 1 ? 'Configuration is valid' : "ok   #{file}")
           else
             raise Thor::Error, format_failure(result) if target_files.size == 1
 

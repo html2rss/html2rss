@@ -7,10 +7,8 @@ module Html2rss
       # Scrapes JSON state blobs embedded in script tags such as Next.js, Nuxt,
       # or custom window globals. The scraper searches `<script type="application/json">`
       # tags and well-known JavaScript globals for arrays of article-like hashes
-      # and normalises them to a structure compatible with Html2rss::Html::ArticleExtractor.
-      class JsonState
-        include Enumerable
-
+      # and normalises them to a structure compatible with Html2rss::AutoSource::ArticleExtractor::Item.
+      class JsonState < Base
         # @return [Symbol] scraper config key
         def self.options_key = :json_state
 
@@ -26,12 +24,6 @@ module Html2rss
             return false unless parsed_body
 
             DocumentScanner.json_documents(parsed_body).any? { CandidateDetector.candidate_array?(_1) }
-          end
-
-          # @param parsed_body [Nokogiri::HTML::Document, nil] parsed HTML document
-          # @return [Array<Hash, Array>] parsed JSON documents discovered in the response body
-          def json_documents(parsed_body)
-            DocumentScanner.json_documents(parsed_body)
           end
 
           # Walks a JSON document tree and yields normalized article hashes.
@@ -61,15 +53,6 @@ module Html2rss
           end
         end
 
-        # @param parsed_body [Nokogiri::HTML::Document, nil] parsed HTML document
-        # @param url [String, Html2rss::Url] page URL used to resolve relative links
-        def initialize(parsed_body, url:)
-          @parsed_body = parsed_body
-          @url = url
-        end
-
-        attr_reader :parsed_body
-
         # @return [Boolean] true when the page contains article-like arrays in JSON state
         def extractable?
           json_documents.any? { CandidateDetector.candidate_array?(_1) }
@@ -89,10 +72,8 @@ module Html2rss
 
         private
 
-        attr_reader :url
-
         def json_documents
-          self.class.json_documents(parsed_body)
+          DocumentScanner.json_documents(parsed_body)
         end
       end
     end

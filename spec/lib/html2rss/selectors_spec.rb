@@ -3,7 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe Html2rss::Selectors do
-  subject(:instance) { described_class.new(response, selectors:, time_zone:) }
+  subject(:instance) { described_class.new(response, selectors:, time_zone:, vocabulary: Html2rss::Vocabulary[nil]) }
 
   let(:response) { Html2rss::RequestService::Response.new url: 'http://example.com', headers: { 'content-type': 'text/html' }, body: }
   let(:selectors) do
@@ -263,7 +263,7 @@ RSpec.describe Html2rss::Selectors do
             url: 'https://example.com/news/', headers: { 'content-type': 'text/html' },
             body: %(<html><body><article><h1>t</h1><span class="u">#{text_value}</span></article></body></html>)
           )
-          selectors_instance = described_class.new(response, selectors:, time_zone:)
+          selectors_instance = described_class.new(response, selectors:, time_zone:, vocabulary: Html2rss::Vocabulary[nil])
 
           expect(selectors_instance.articles.first&.url&.to_s).to eq(expected)
           expect(selectors_instance.admission_drops).to eq(expected ? {} : { 'missing_url' => 1 })
@@ -502,14 +502,65 @@ RSpec.describe Html2rss::Selectors do
       end
     end
 
-    context 'when extractor returns nil' do
-      before do
-        allow(Html2rss::Html::ArticleExtractor).to receive(:call).and_return(nil)
+    context 'when the page language is Chinese' do
+      subject(:instance) do
+        described_class.new(response, selectors:, time_zone:, vocabulary: Html2rss::Vocabulary[:zh])
       end
 
-      it 'returns the baseline unchanged' do
-        baseline, enhanced, = instance.each_enhance_pair.first
-        expect(enhanced).to eq(baseline)
+      let(:body) do
+        <<~HTML
+          <html lang="zh-Hant"><body>
+            <article><a href="/a"><h1>港口重新開放</h1></a><p>写真</p><p>2024-03-12 | 独自</p></article>
+          </body></html>
+        HTML
+      end
+      let(:selectors) { { items: { selector: 'article', enhance: true }, url: { selector: 'a', extractor: 'href' } } }
+
+      it 'keeps a bare 写真 line as a word and reads a dated 独自 chip as a date', :aggregate_failures do
+        _baseline, enhanced, = instance.each_enhance_pair.first
+
+        expect(enhanced[:description]).to eq('写真')
+        expect(enhanced[:published_at]).to eq(DateTime.parse('2024-03-12T00:00:00Z'))
+      end
+    end
+
+    describe 'an item the page document has no node for' do
+      let(:selectors) { { items: { selector: '.i', enhance: true } } }
+      let(:articles_for) do
+        lambda do |html|
+          response = Html2rss::RequestService::Response.new(url: 'http://example.com',
+                                                            headers: { 'content-type': 'text/html' }, body: html)
+          described_class.new(response, selectors:, time_zone:, vocabulary: Html2rss::Vocabulary[nil]).articles
+        end
+      end
+
+      it 'keeps a selected template, read through its content, beside a normal item', :aggregate_failures do
+        page = '<html><body><template class="i"><a href="/t">T</a><p>d</p></template>' \
+               '<div class="i"><a href="/a">A</a></div></body></html>'
+        articles = articles_for.call(page)
+
+        expect(articles.map { [_1.title, _1.url.to_s] }).to eq([['T', 'http://example.com/t'],
+                                                                ['A', 'http://example.com/a']])
+      end
+
+      it 'keeps a lone selected template' do
+        articles = articles_for.call('<html><body><template class="i"><a href="/t">T</a></template></body></html>')
+
+        expect(articles.map(&:title)).to eq(['T'])
+      end
+
+      {
+        'inside a template' => '<html><body><template>%<item>s</template></body></html>',
+        'after the closing html tag' => '<html><body><p>x</p></body></html>%<item>s',
+        'beside a listed one' => '<html><body>%<item>s<template>%<other>s</template></body></html>'
+      }.each do |name, page|
+        it "keeps and fills an item #{name}", :aggregate_failures do
+          articles = articles_for.call(format(page, item: '<div class="i"><a href="/a">A</a></div>',
+                                                    other: '<div class="i"><a href="/b">B</a></div>'))
+
+          expect(articles.map { [_1.title, _1.url.to_s] }).to include(['A', 'http://example.com/a'])
+          expect(articles.size).to eq(page.scan(/%<(?:item|other)>s/).size)
+        end
       end
     end
 
@@ -558,12 +609,12 @@ RSpec.describe Html2rss::Selectors do
         }
       end
 
-      it 'does not call ArticleExtractor and keeps the baseline', :aggregate_failures do
-        allow(Html2rss::Html::ArticleExtractor).to receive(:call)
+      it 'does not read the item and keeps the baseline', :aggregate_failures do
+        allow(Html2rss::AutoSource::ArticleExtractor::Item).to receive(:call)
 
         _baseline, enhanced, = instance.each_enhance_pair.first
 
-        expect(Html2rss::Html::ArticleExtractor).not_to have_received(:call)
+        expect(Html2rss::AutoSource::ArticleExtractor::Item).not_to have_received(:call)
         expect(enhanced).to include(:title, :url, :description)
       end
     end
@@ -669,6 +720,24 @@ RSpec.describe Html2rss::Selectors do
         expect(instance.select(:categories, item)).to eq(%w[News Ruby RSS])
       end
 
+      it 'accepts category selector names given as strings' do
+        selectors.merge!(category: { selector: '.category' }, categories: %w[category])
+
+        expect(instance.select(:categories, item)).to eq(%w[News])
+      end
+
+      it 'returns an empty list when a category selector yields nil' do
+        selectors.merge!(tags: { selector: '.nomatch', extractor: 'href' }, categories: %i[tags])
+
+        expect(instance.select(:categories, item)).to eq([])
+      end
+
+      it 'returns an empty list when a referenced category selector has no config' do
+        selectors.merge!(tags: nil, categories: %i[tags])
+
+        expect(instance.select(:categories, item)).to eq([])
+      end
+
       it 'returns an empty list when a referenced category selector is missing' do
         selectors[:categories] = %i[missing]
 
@@ -687,6 +756,50 @@ RSpec.describe Html2rss::Selectors do
         )
 
         expect(instance.select(:categories, item)).to eq(%w[ruby rSS])
+      end
+    end
+
+    context 'when a multi-node category selector resolves hrefs against the page url' do
+      subject(:categories) { instance.select(:categories, item, base_url: 'http://other.test/dir/') }
+
+      let(:item) { Nokogiri::HTML('<article><div class="tags"><a href="x">A</a><a href="y">B</a></div></article>').at('article') }
+      let(:selectors) do
+        { items: { selector: 'article', enhance: false }, tags: { selector: '.tags a', extractor: 'href' },
+          categories: %i[tags] }
+      end
+
+      it 'uses the base url of the extraction scope' do
+        expect(categories).to eq(%w[http://other.test/dir/x http://other.test/dir/y])
+      end
+    end
+
+    context 'when the enclosure selector has post_process steps' do
+      subject(:enclosure) { instance.select(:enclosure, item) }
+
+      let(:item) { Nokogiri::HTML('<article><audio src="/a.mp3"></audio></article>').at('article') }
+      let(:selectors) do
+        {
+          items: { selector: 'article', enhance: false },
+          enclosure: { selector: 'audio', extractor: 'attribute', attribute: 'src', content_type: 'audio/mpeg',
+                       post_process: { name: 'gsub', pattern: 'a.mp3', replacement: 'b.mp3' } }
+        }
+      end
+
+      it 'applies them before resolving the url', :aggregate_failures do
+        expect(enclosure[:url].to_s).to eq('http://example.com/b.mp3')
+        expect(enclosure[:type]).to eq('audio/mpeg')
+      end
+    end
+
+    context 'when a category selector names an unknown post processor' do
+      let(:item) { Nokogiri::HTML('<article><b>x</b></article>').at('article') }
+      let(:selectors) do
+        { items: { selector: 'article', enhance: false },
+          tags: { selector: 'b', post_process: { name: 'nope' } }, categories: %i[tags] }
+      end
+
+      it 'raises when the selectors are built' do
+        expect { instance }.to raise_error(Html2rss::Selectors::PostProcessors::UnknownPostProcessorName)
       end
     end
 
@@ -807,14 +920,15 @@ RSpec.describe Html2rss::Selectors do
         ['javascript:alert(1)//a.mp3', 'data:audio/mpeg;base64,AAAA', 'ftp://example.com/a.mp3'].each do |static|
           selectors[:enclosure] = { extractor: 'static', static:, content_type: 'audio/mpeg' }
 
-          expect(described_class.new(response, selectors:, time_zone: 'UTC').select(:enclosure, item)).to be_nil
+          engine = described_class.new(response, selectors:, time_zone: 'UTC', vocabulary: Html2rss::Vocabulary[nil])
+          expect(engine.select(:enclosure, item)).to be_nil
         end
       end
 
       it 'keeps a non-web href out of the article and its description', :aggregate_failures do
         page = Html2rss::RequestService::Response.new(url: response.url, headers: response.headers,
                                                       body: body.sub('/a.mp3', 'javascript:alert(1)//a.mp3'))
-        article = described_class.new(page, selectors:, time_zone: 'UTC').articles.first
+        article = described_class.new(page, selectors:, time_zone: 'UTC', vocabulary: Html2rss::Vocabulary[nil]).articles.first
 
         expect(article.enclosures).to eq([])
         expect(Html2rss::FeedBuilder::ItemPresentation.description_for(article).to_s).not_to include('javascript:')
@@ -859,6 +973,14 @@ RSpec.describe Html2rss::Selectors do
     end
   end
 
+  describe 'the items selector' do
+    it 'is not compiled as a field, so its keys are never validated as post-processors' do
+      selectors[:items][:post_process] = [{ name: 'no_such_processor' }]
+
+      expect { instance }.not_to raise_error
+    end
+  end
+
   describe '#select :url resolution' do
     subject(:value) { instance.select(:url, item) }
 
@@ -880,6 +1002,13 @@ RSpec.describe Html2rss::Selectors do
       item = Nokogiri::HTML('<html><body><a href="/target">x</a></body></html>').at('a')
 
       expect(instance.select(:url, item).to_s).to eq('http://example.com/target')
+    end
+
+    it 'raises for an undefined selector that is not url, even on an anchor item' do
+      anchor = Nokogiri::HTML('<html><body><a href="/target">x</a></body></html>').at('a')
+
+      expect { instance.select(:description, anchor) }
+        .to raise_error(described_class::InvalidSelectorName, "Selector for 'description' is not defined.")
     end
 
     it 'raises for a configured-as-nil selector that is not url' do
@@ -913,6 +1042,57 @@ RSpec.describe Html2rss::Selectors do
       expect(article.title).to eq('Big Title')
       expect(article.description).to be_nil
     end
+
+    context 'with a card inside page chrome' do
+      let(:body) do
+        '<html><body><nav><article><h1>About us</h1><a href="/about-us">About</a></article></nav>' \
+          '<main><article><h1>Big Title</h1><a href="/post">Read more</a></article></main></body></html>'
+      end
+
+      before { selectors[:items] = { selector: 'article', enhance: true } }
+
+      it 'does not take its URL from enhance', :aggregate_failures do
+        expect(instance.articles.map { _1.url.to_s }).to eq(['http://example.com/post'])
+        expect(instance.admission_drops).to eq('missing_url' => 1)
+      end
+    end
+
+    context 'when an explicit url selector finds no URL on a card' do
+      let(:body) do
+        '<html><body><main><article><h1>No link here</h1><a href="/elsewhere">x</a></article>' \
+          '<article><h1>Big Title</h1><a class="r" href="/post">Read more</a></article></main></body></html>'
+      end
+
+      before do
+        selectors[:items] = { selector: 'article', enhance: true }
+        selectors[:url] = { selector: 'a.r', extractor: 'href' }
+      end
+
+      it 'leaves the card out instead of filling its URL', :aggregate_failures do
+        expect(instance.articles.map { _1.url.to_s }).to eq(['http://example.com/post'])
+        expect(instance.each_enhance_pair(linked_only: true).count).to eq(1)
+      end
+    end
+
+    context 'when two items share one URL' do
+      let(:body) do
+        '<html><body><main><article><h1>Big Title</h1><a href="/post">Read more</a></article>' \
+          '<article><h1>Big Title again</h1><a href="/post">Read more</a></article></main></body></html>'
+      end
+
+      it 'admits the first only when enhance is on', :aggregate_failures do
+        selectors[:items] = { selector: 'article', enhance: true }
+
+        expect(instance.articles.map(&:title)).to eq(['Big Title'])
+      end
+
+      it 'admits both when enhance is off', :aggregate_failures do
+        selectors[:items] = { selector: 'article', enhance: false }
+        selectors[:url] = { selector: 'a', extractor: 'href' }
+
+        expect(instance.articles.size).to eq(2)
+      end
+    end
   end
 
   describe 'post_process option validation' do
@@ -939,19 +1119,6 @@ RSpec.describe Html2rss::Selectors do
 
     it 'extracts articles from the XML view of the document' do
       expect(instance.articles.map(&:title)).to eq(%w[A B])
-    end
-  end
-
-  describe '#selector_config_for' do
-    it 'returns the key and config for a defined selector, string or symbol', :aggregate_failures do
-      expect(instance.selector_config_for(:title)).to eq([:title, { selector: 'h1' }])
-      expect(instance.selector_config_for('title')).to eq([:title, { selector: 'h1' }])
-    end
-
-    it 'returns a nil config for an undefined selector only when allow_nil is given', :aggregate_failures do
-      expect(instance.selector_config_for(:missing, allow_nil: true)).to eq([:missing, nil])
-      expect { instance.selector_config_for(:missing) }
-        .to raise_error(described_class::InvalidSelectorName, "Selector for 'missing' is not defined.")
     end
   end
 

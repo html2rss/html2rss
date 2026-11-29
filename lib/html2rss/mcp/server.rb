@@ -6,7 +6,7 @@ module Html2rss
     # Thin MCP wire adapter over public html2rss APIs.
     #
     # Ownership: scraping/capture/validate/feed stay on gem entrypoints
-    # ({Html2rss.auto_feed_result}, {Capture.build}, {Config.validate}, {Html2rss.feed_result}).
+    # ({Html2rss.scrape}, {Curation::Capture.build}, {Config.validate}, {Html2rss.feed_result}).
     # This module maps MCP kwargs to those APIs, then {Outcome} + {Contract} shape the envelope.
     #
     # Strategy note: MCP +auto+ passes through to FeedPipeline AutoFallback
@@ -124,6 +124,7 @@ module Html2rss
             instructions: instructions_text,
             configuration: protocol_configuration
           ).tap do |server|
+            server.extend(ArgumentGate)
             register_tools(server)
             register_resources(server)
             register_prompts(server)
@@ -219,18 +220,18 @@ module Html2rss
           Outcome::Playbook.instructions
         end
 
-        def tool_error_response(error)
+        def tool_error_response(error, url, tool)
           Log.error("mcp error #{error.class}: #{error.message}")
-          Contract.response(Outcome.from_error(error))
+          Contract.response(Outcome.from_error(error, url:, tool:))
         end
 
-        def handle_tool_call(&)
+        def handle_tool_call(tool, url, &)
           outcome, cache_ages = RequestService.observe_cache_hits(&)
           Contract.response(outcome, cache_ages:)
         rescue Html2rss::ContractError
           raise
         rescue StandardError => error
-          tool_error_response(error)
+          tool_error_response(error, url, tool)
         end
 
         def register_tools(server)
@@ -239,7 +240,7 @@ module Html2rss
 
         # rubocop:disable-next Metrics/MethodLength -- listing fields stay together
         def register_envelope_tool(server, tool)
-          invoke = ->(&block) { handle_tool_call(&block) }
+          invoke = ->(url, &block) { handle_tool_call(tool.name, url, &block) }
           server.define_tool(
             name: tool.name,
             title: tool.title,
@@ -250,7 +251,7 @@ module Html2rss
           ) do |**kwargs|
             args = kwargs.dup
             args.delete(:server_context)
-            invoke.call { tool.call.call(**args) }
+            invoke.call(args[:url]) { tool.call.call(**args) }
           end
         end
 

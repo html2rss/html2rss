@@ -84,6 +84,64 @@ RSpec.describe Html2rss::Syndication::Parser do
       expect(Nokogiri::HTML.fragment(description).css('img').size).to eq(1)
     end
 
+    it 'unwraps a CDATA section leaked through escaped Atom content' do
+      body = <<~XML
+        <?xml version="1.0"?>
+        <feed xmlns="http://www.w3.org/2005/Atom"><title>Feed</title>
+          <entry><id>urn:example:1</id><title>Harbor</title><link href="https://example.com/posts/1"/>
+            <content mode="escaped">&lt;![CDATA[ &lt;p&gt;Hello&lt;/p&gt;]]&gt;</content></entry>
+        </feed>
+      XML
+
+      expect(described_class.parse(body).articles.first[:description]).to eq('<p>Hello</p>')
+    end
+
+    it 'keeps a description that only ends like a CDATA section' do
+      body = <<~XML
+        <?xml version="1.0"?>
+        <rss version="2.0"><channel><title>Channel</title><link>https://example.com/</link><description>D</description>
+          <item><title>Harbor</title><link>https://example.com/posts/1</link><description>a ]]&gt;</description></item>
+        </channel></rss>
+      XML
+
+      expect(described_class.parse(body).articles.first[:description]).to eq('a ]]>')
+    end
+
+    it 'keeps a description that only starts like a CDATA section' do
+      body = <<~XML
+        <?xml version="1.0"?>
+        <rss version="2.0"><channel><title>Channel</title><link>https://example.com/</link><description>D</description>
+          <item><title>Harbor</title><link>https://example.com/posts/1</link><description>&lt;![CDATA[ a</description></item>
+        </channel></rss>
+      XML
+
+      expect(described_class.parse(body).articles.first[:description]).to eq('<![CDATA[ a')
+    end
+
+    it 'unwraps a leaked CDATA section surrounded by whitespace' do
+      body = <<~XML
+        <?xml version="1.0"?>
+        <rss version="2.0"><channel><title>Channel</title><link>https://example.com/</link><description>D</description>
+          <item><title>Harbor</title><link>https://example.com/posts/1</link><description>
+            &lt;![CDATA[a]]&gt;
+          </description></item>
+        </channel></rss>
+      XML
+
+      expect(described_class.parse(body).articles.first[:description]).to eq('a')
+    end
+
+    it 'drops a leaked CDATA section with no content' do
+      body = <<~XML
+        <?xml version="1.0"?>
+        <rss version="2.0"><channel><title>Channel</title><link>https://example.com/</link><description>D</description>
+          <item><title>Harbor</title><link>https://example.com/posts/1</link><description>&lt;![CDATA[ ]]&gt;</description></item>
+        </channel></rss>
+      XML
+
+      expect(described_class.parse(body).articles.first).not_to have_key(:description)
+    end
+
     it 'parses Atom entries into article hashes', :aggregate_failures do
       body = <<~XML
         <?xml version="1.0"?>
@@ -329,6 +387,33 @@ RSpec.describe Html2rss::Syndication::Parser do
 
       expect(article).to include(title: 'Padded title', author: 'Ada', id: 'g-1')
       expect(article).not_to have_key(:description)
+    end
+
+    it 'reads the author of an RSS 2.0 item from dc:creator when it has no author element' do
+      body = <<~XML
+        <?xml version="1.0"?>
+        <rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>C</title>
+          <item><title>T</title><link>https://example.com/p</link><dc:creator>Ada</dc:creator></item>
+        </channel></rss>
+      XML
+
+      expect(described_class.parse(body).articles.first).to include(author: 'Ada')
+    end
+
+    it 'dates an Atom entry by dc:date only when it has neither published nor updated', :aggregate_failures do
+      body = <<~XML
+        <?xml version="1.0"?>
+        <feed xmlns="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/"><title>F</title>
+          <id>urn:f</id>
+          <entry><title>Only dc</title><id>https://example.com/a</id><link href="https://example.com/a"/>
+            <dc:date>2026-11-27T08:22:38Z</dc:date></entry>
+          <entry><title>Updated wins</title><id>https://example.com/b</id><link href="https://example.com/b"/>
+            <updated>2024-01-02T00:00:00Z</updated><dc:date>2026-11-27T08:22:38Z</dc:date></entry>
+        </feed>
+      XML
+
+      dates = described_class.parse(body).articles.map { Time.parse(_1[:published_at].to_s).utc }
+      expect(dates).to eq([Time.utc(2026, 11, 27, 8, 22, 38), Time.utc(2024, 1, 2)])
     end
 
     it 'reads published_at from the RSS pubDate' do

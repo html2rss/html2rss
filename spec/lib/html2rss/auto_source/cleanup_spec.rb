@@ -1,7 +1,10 @@
 # frozen_string_literal: true
 
+# rubocop:disable RSpec/MultipleMemoizedHelpers
+
 RSpec.describe Html2rss::AutoSource::Cleanup do
   let(:url) { Html2rss::Url.from_absolute('http://example.com') }
+  let(:vocabulary) { Html2rss::Vocabulary[nil] }
   let(:articles) do
     [
       instance_double(Html2rss::Article,
@@ -66,10 +69,11 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
   end
 
   describe '.call' do
-    subject(:result) { described_class.call(articles, url:, keep_different_domain:) }
+    subject(:result) { described_class.call(articles, vocabulary:, url:, keep_different_domain:) }
 
     let(:cleaned) { result.articles }
     let(:keep_different_domain) { false }
+    let!(:fixed_facts) { Html2rss::AutoSource::LinkDestination::DestinationFacts.build(url, vocabulary:) }
 
     # rubocop:disable-next RSpec/ExampleLength -- articles + multi-reason tallies
     it 'removes invalid articles and tallies the drop', :aggregate_failures do
@@ -83,10 +87,27 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
       expect(result.drop_tallies).to be_frozen
     end
 
+    it 'reads route facts through the injected lookup, never building them itself', :aggregate_failures do
+      seen = []
+      allow(Html2rss::AutoSource::LinkDestination::DestinationFacts).to receive(:build)
+      described_class.call(articles, vocabulary:, url:, facts: ->(arg) { fixed_facts.tap { seen << arg } })
+
+      expect(seen).not_to be_empty
+      expect(Html2rss::AutoSource::LinkDestination::DestinationFacts).not_to have_received(:build)
+    end
+
+    it 'judges titles with the injected classifier', :aggregate_failures do
+      classifier = instance_spy(Html2rss::AutoSource::LinkDestination::TextClassifier, read_more?: false)
+
+      described_class.call(articles, vocabulary:, url:, classifier:)
+
+      expect(classifier).to have_received(:read_more?).with('Valid Article One').at_least(:once)
+    end
+
     it 'logs article counts before and after cleanup', :aggregate_failures do
       allow(Html2rss::Log).to receive(:debug)
       start_count = articles.size
-      described_class.call(articles, url:)
+      described_class.call(articles, vocabulary:, url:)
 
       expect(Html2rss::Log).to have_received(:debug).with("Cleanup: start with #{start_count} articles")
       expect(Html2rss::Log).to have_received(:debug).with("Cleanup: end with #{articles.size} articles")
@@ -164,7 +185,10 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
                                            title: 'More about «Valid Article One»')
       end
 
-      before { articles.unshift(read_more_first) }
+      before do
+        articles.unshift(read_more_first)
+        allow(articles[1]).to receive(:merge).and_return(articles[1])
+      end
 
       it 'keeps the real title whichever copy comes first', :aggregate_failures do
         expect(cleaned.map(&:title)).to include('Valid Article One')
@@ -173,9 +197,68 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
       end
     end
 
+    context 'with a Chinese read-more copy of an article that also has a real title' do
+      let(:read_more_first) do
+        instance_double(Html2rss::Article, valid?: true, url: articles.first.url, title: '阅读全文')
+      end
+
+      before do
+        articles.unshift(read_more_first)
+        allow(articles[1]).to receive(:merge).and_return(articles[1])
+      end
+
+      it 'folds the copy into the titled one, and reads the label as junk, on a Chinese page only',
+         :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+        zh = Html2rss::Vocabulary[:zh]
+        result = described_class.call(articles.dup, vocabulary: zh, url:)
+
+        expect(result.articles).not_to include(read_more_first)
+        expect(articles[1]).to have_received(:merge).with(read_more_first)
+        expect(result.drop_tallies['duplicate_url']).to eq(1)
+        expect([zh, vocabulary].map { described_class.junk_reason('阅读全文', vocabulary: _1) }).to eq([:cta, nil])
+      end
+
+      it 'leaves several read-more copies of one article out of the merge', :aggregate_failures do
+        other = instance_double(Html2rss::Article, valid?: true, url: articles.first.url, title: '阅读全文')
+        tallies = described_class.call([other, *articles], vocabulary: Html2rss::Vocabulary[:zh], url:).drop_tallies
+
+        expect(articles[1]).not_to have_received(:merge)
+        expect(tallies['duplicate_url']).to eq(2)
+      end
+    end
+
+    context 'with real articles: a read-more card copy and its titled copy' do
+      let(:titled) do
+        Html2rss::Article.new(id: 'headline', title: 'Real headline of the story', url: 'https://example.com/story',
+                              image: 'https://example.com/headline.jpg')
+      end
+      let(:read_more) do
+        Html2rss::Article.new(id: 'card', title: 'Continue reading', url: 'https://example.com/story/',
+                              description: 'The card summary.', image: 'https://example.com/card.jpg')
+      end
+      let(:expected) do
+        have_attributes(title: 'Real headline of the story', description: 'The card summary.',
+                        image: Html2rss::Url.from_absolute('https://example.com/headline.jpg'))
+      end
+
+      it 'puts the summary on the titled copy and lets its fields win', :aggregate_failures do
+        result = described_class.call([titled, read_more], vocabulary:, url:)
+
+        expect(result.articles).to contain_exactly(expected)
+        expect(result.drop_tallies['duplicate_url']).to eq(1)
+      end
+
+      it 'does the same when the read-more copy comes first', :aggregate_failures do
+        result = described_class.call([read_more, titled], vocabulary:, url:)
+
+        expect(result.articles).to contain_exactly(expected)
+        expect(result.drop_tallies['duplicate_url']).to eq(1)
+      end
+    end
+
     # rubocop:disable-next RSpec/MultipleMemoizedHelpers -- verdict stub + two scraper cohorts
     context 'with a corroboration page check' do
-      subject(:result) { described_class.call(articles, url:, corroboration:) }
+      subject(:result) { described_class.call(articles, vocabulary:, url:, corroboration:) }
 
       let(:corroboration) { instance_double(Html2rss::AutoSource::Corroboration) }
       let(:structured) { Html2rss::AutoSource::Scraper::JsonState }
@@ -218,7 +301,11 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
 
     # rubocop:disable-next RSpec/MultipleMemoizedHelpers -- page links stub + scraper articles
     context 'with sponsored items on the page' do
-      subject(:result) { described_class.call(articles, url:, keep_sponsored:, page_links: -> { page_links }) }
+      subject(:result) do
+        described_class.call(articles, vocabulary:, url:, keep_sponsored:, page_links: lambda {
+          page_links
+        })
+      end
 
       let(:keep_sponsored) { false }
       let(:page_links) { instance_double(Html2rss::AutoSource::PageLinks) }
@@ -247,7 +334,7 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
 
       it 'admits sponsored items unchanged when keep_sponsored is on, without reading the page',
          :aggregate_failures do
-        kept = described_class.call(articles, url:, keep_sponsored: true, page_links: -> { page_links })
+        kept = described_class.call(articles, vocabulary:, url:, keep_sponsored: true, page_links: -> { page_links })
 
         expect(kept.articles.map { _1.url.path }).to eq(%w[/story-one /paid-one /paid-two /paid-feed])
         expect(kept.drop_tallies).to be_empty
@@ -255,18 +342,18 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
       end
 
       it 'drops sponsored items when keep_sponsored is omitted' do
-        omitted = described_class.call(articles, url:, page_links: -> { page_links })
+        omitted = described_class.call(articles, vocabulary:, url:, page_links: -> { page_links })
         expect(omitted.drop_tallies).to eq('sponsored' => 3)
       end
 
       it 'admits every item without page links' do
-        expect(described_class.call(articles, url:).articles.size).to eq(4)
+        expect(described_class.call(articles, vocabulary:, url:).articles.size).to eq(4)
       end
     end
 
     # rubocop:disable-next RSpec/MultipleMemoizedHelpers -- corroboration stub + two scraper articles
     context 'when a corroborated item differs from its rendered anchor by scheme or tracking params' do
-      subject(:result) { described_class.call(articles, url:, corroboration:) }
+      subject(:result) { described_class.call(articles, vocabulary:, url:, corroboration:) }
 
       let(:corroboration) { instance_double(Html2rss::AutoSource::Corroboration, verdict: :keep) }
       let(:structured) { Html2rss::AutoSource::Scraper::JsonState }
@@ -295,10 +382,10 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
 
     # rubocop:disable-next RSpec/MultipleMemoizedHelpers -- real page links + article factory
     context 'when the page places stories with a placement param' do
-      subject(:result) { described_class.call(articles, url:, page_links: -> { page_links }) }
+      subject(:result) { described_class.call(articles, vocabulary:, url:, page_links: -> { page_links }) }
 
       let(:url) { Html2rss::Url.from_absolute('https://example.com/news/') }
-      let(:resolver) { Html2rss::Scoring::LinkResolver.new('https://example.com/news/') }
+      let(:resolver) { Html2rss::AutoSource::Scoring::LinkResolver.new('https://example.com/news/') }
       let(:hrefs) do
         stories = %w[a b c]
         stories.map { "/news/#{_1}?pos=top" } + stories.map { "/news/#{_1}?pos=latest" } +
@@ -307,7 +394,7 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
       let(:page_links) do
         cards = hrefs.map { |href| %(<article><a href="#{href}">Story</a></article>) }
         html = "<html><body><main>#{cards.join}</main></body></html>"
-        Html2rss::AutoSource::PageLinks.build(Html2rss::SST::Normalizer.call(html), link_resolver: resolver)
+        Html2rss::AutoSource::PageLinks.build(document_for(html), link_resolver: resolver)
       end
       let(:article_at) do
         lambda do |path, title = 'A Reasonably Long Story Title'|
@@ -329,18 +416,21 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
       it 'drops a read-more copy of a story linked under another value', :aggregate_failures do
         read_more = article_at['/news/b?pos=top', 'Read more']
 
-        expect(described_class.call([*articles, read_more], url:, page_links: -> { page_links }).drop_tallies)
+        expect(described_class.call([*articles, read_more], vocabulary:, url:, page_links: lambda {
+          page_links
+        }).drop_tallies)
           .to eq('duplicate_url' => 2)
       end
 
       it 'rejects the page itself under any placement value', :aggregate_failures do
-        self_link = described_class.call([article_at['/news/?pos=top'], *articles], url:, page_links: -> { page_links })
+        page = [article_at['/news/?pos=top'], *articles]
+        self_link = described_class.call(page, vocabulary:, url:, page_links: -> { page_links })
 
         expect(self_link.drop_tallies).to eq('duplicate_url' => 1, 'self_link' => 1)
       end
 
       it 'keeps every param significant without page links' do
-        expect(described_class.call(articles, url:).articles.size).to eq(5)
+        expect(described_class.call(articles, vocabulary:, url:).articles.size).to eq(5)
       end
     end
 
@@ -389,7 +479,7 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
          https://example.com/news?fbclid=1#top].each do |href|
         it "rejects #{href} as self_link", :aggregate_failures do
           other = article_at['https://example.com/story-two']
-          result = described_class.call([article_at[href], other], url:)
+          result = described_class.call([article_at[href], other], vocabulary:, url:)
 
           expect(result.articles).to eq([other])
           expect(result.drop_tallies).to include('self_link' => 1)
@@ -399,7 +489,7 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
       it 'keeps a variant with a meaningful query param' do
         kept = article_at['https://example.com/news?id=1']
 
-        expect(described_class.call([kept], url:).articles).to eq([kept])
+        expect(described_class.call([kept], vocabulary:, url:).articles).to eq([kept])
       end
     end
 
@@ -411,7 +501,7 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
       off_domain = Html2rss::Url.from_absolute('https://other.example/article3')
       article = instance_double(Html2rss::Article, valid?: true, url: off_domain, title: 'Different Domain Article')
 
-      expect(described_class.call([article], url:).articles).to be_empty
+      expect(described_class.call([article], vocabulary:, url:).articles).to be_empty
     end
 
     context 'when keep_different_domain is false' do
@@ -421,7 +511,7 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
     end
 
     context 'with a followed native feed on another domain' do
-      subject(:result) { described_class.call(articles, url:, feed_url:) }
+      subject(:result) { described_class.call(articles, vocabulary:, url:, feed_url:) }
 
       let(:url) { Html2rss::Url.from_absolute('https://example.com/show') }
       let(:feed_url) { Html2rss::Url.from_absolute('https://feeds.example.net/show.xml') }
@@ -443,7 +533,7 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
 
     context 'with followed-feed items that are files on a third domain' do
       subject(:result) do
-        described_class.call(articles, url: Html2rss::Url.from_absolute('https://example.com/show'),
+        described_class.call(articles, vocabulary:, url: Html2rss::Url.from_absolute('https://example.com/show'),
                                        feed_url: Html2rss::Url.from_absolute('https://feeds.example.net/show.xml'))
       end
 
@@ -593,14 +683,15 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
         { title: 'AFP', reason: :credit }
       ].each_with_index do |example, index|
         it "returns junk_reason #{example[:reason].inspect} for #{example[:title].inspect}" do
-          expect(described_class.junk_reason(example[:title])).to eq(example[:reason])
+          expect(described_class.junk_reason(example[:title],
+                                             vocabulary: Html2rss::Vocabulary[:all])).to eq(example[:reason])
         end
 
         # rubocop:disable-next RSpec/ExampleLength -- keep + reason tally contract
         it "keeps=#{example[:reason].nil?} for #{example[:title].inspect}", :aggregate_failures do
           article = instance_double(Html2rss::Article, valid?: true, title: example[:title],
                                                        url: Html2rss::Url.from_absolute("http://example.com/t#{index}"))
-          call_result = described_class.call([article], url:)
+          call_result = described_class.call([article], vocabulary:, url:)
           expect(call_result.articles.map(&:title).include?(example[:title])).to eq(example[:reason].nil?)
           next if example[:reason].nil?
 
@@ -609,11 +700,11 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
       end
 
       it 'has no junk reason for a missing title' do
-        expect(described_class.junk_reason(nil)).to be_nil
+        expect(described_class.junk_reason(nil, vocabulary: Html2rss::Vocabulary[:all])).to be_nil
       end
 
       it 'drops untitled page-derived items as blank_title', :aggregate_failures do
-        call_result = described_class.call(untitled, url:)
+        call_result = described_class.call(untitled, vocabulary:, url:)
         expect(call_result.articles).to be_empty
         expect(call_result.drop_tallies['blank_title']).to eq(3)
       end
@@ -625,7 +716,7 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
           Html2rss::Article.new(id:, description: 'A short microblog post body', scraper: source,
                                 url: Html2rss::Url.from_absolute("http://example.com/#{id}"))
         end
-        call_result = described_class.call([feed_post, card], url:)
+        call_result = described_class.call([feed_post, card], vocabulary:, url:)
         expect(call_result.articles).to eq([feed_post])
         expect(call_result.drop_tallies).to eq('blank_title' => 1)
       end
@@ -659,55 +750,7 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
     end
   end
 
-  describe '.audit_feed_items' do
-    it 'returns no warnings for a clean multi-item feed', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
-      items = [
-        rss_item(title: 'First Article Title Here', url: 'https://example.com/a'),
-        rss_item(title: 'Second Article Title Here', url: 'https://example.com/b')
-      ]
-      audit = described_class.audit_feed_items(items)
-
-      expect(audit.warnings).to be_empty
-      expect(audit.metrics).to include(item_count: 2, unique_url_count: 2, junk_title_count: 0)
-    end
-
-    it 'warns on duplicate URLs', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
-      items = [
-        rss_item(title: 'Story One Title Here', url: 'https://example.com/same'),
-        rss_item(title: 'Story Two Title Here', url: 'https://example.com/same')
-      ]
-      audit = described_class.audit_feed_items(items)
-
-      expect(audit.warnings).to include(:duplicate_urls)
-      expect(audit.metrics[:junk_title_count]).to eq(0)
-    end
-
-    it 'warns on duplicate URLs that differ only by scheme, tracking params, or trailing slash' do
-      items = %w[http://example.com/same https://example.com/same/?utm_source=x].map do |href|
-        rss_item(title: 'Story Title Words Here', url: href)
-      end
-
-      expect(described_class.audit_feed_items(items).warnings).to include(:duplicate_urls)
-    end
-
-    it 'warns on CTA titles', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
-      items = [
-        rss_item(title: 'Read More', url: 'https://example.com/a'),
-        rss_item(title: 'Valid Article Title Here', url: 'https://example.com/b')
-      ]
-      audit = described_class.audit_feed_items(items)
-
-      expect(audit.warnings).to include(:generic_titles)
-      expect(audit.metrics[:junk_title_count]).to eq(1)
-    end
-
-    it 'warns on short titles', :aggregate_failures do
-      audit = described_class.audit_feed_items([rss_item(title: 'Ok', url: 'https://example.com/a')])
-
-      expect(audit.warnings).to include(:short_titles, :low_word_count)
-      expect(audit.metrics[:junk_title_count]).to eq(0)
-    end
-
+  describe '.junk_reason table' do
     [
       { title: 'Read More', reason: :cta },
       { title: 'learn more', reason: :cta },
@@ -720,68 +763,25 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
       { title: 'Harbor ferry route returns', reason: nil }
     ].each do |example|
       it "returns junk_reason #{example[:reason].inspect} for #{example[:title].inspect}" do
-        expect(described_class.junk_reason(example[:title])).to eq(example[:reason])
+        expect(described_class.junk_reason(example[:title],
+                                           vocabulary: Html2rss::Vocabulary[:all])).to eq(example[:reason])
       end
-    end
-
-    it 'tallies duplicate, short and low-word violations with exact metrics', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
-      items = [
-        rss_item(title: 'Ok', url: 'https://example.com/a'),
-        rss_item(title: 'Story Two Title Here', url: 'https://example.com/a')
-      ]
-      audit = described_class.audit_feed_items(items)
-
-      expect(audit.warnings).to eq(%i[duplicate_urls short_titles low_word_count])
-      expect(audit.metrics).to eq(item_count: 2, unique_url_count: 1, junk_title_count: 0,
-                                  short_title_count: 1, low_word_count: 1)
-      expect(audit.violations).to eq(duplicate_urls: 1, short_title: 1, low_word_count: 1)
-      expect(audit.metrics).to be_frozen
-      expect(audit.violations).to be_frozen
-    end
-
-    it 'does not warn about duplicate URLs for a single item', :aggregate_failures do
-      audit = described_class.audit_feed_items([rss_item(title: 'Single Article Title', url: 'https://example.com/a')])
-
-      expect(audit.warnings).not_to include(:duplicate_urls)
-      expect(audit.metrics[:unique_url_count]).to eq(1)
-    end
-
-    it 'does not count items without a URL as unique', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
-      items = [
-        Html2rss::Article.new(title: 'First Article Title Here'),
-        Html2rss::Article.new(title: 'Second Article Title Here')
-      ]
-      audit = described_class.audit_feed_items(items)
-
-      expect(audit.metrics).to include(item_count: 2, unique_url_count: 0)
-      expect(audit.warnings).to include(:duplicate_urls)
-    end
-
-    it 'tallies a junk title and a low word count separately', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
-      items = [
-        rss_item(title: 'Read More', url: 'https://example.com/a'),
-        rss_item(title: 'Two Words', url: 'https://example.com/b')
-      ]
-      audit = described_class.audit_feed_items(items)
-
-      expect(audit.violations).to eq(cta: 1, low_word_count: 1)
-      expect(audit.metrics).to include(junk_title_count: 1, low_word_count: 1, short_title_count: 0)
-      expect(audit.warnings).to eq(%i[generic_titles low_word_count])
     end
   end
 
   describe '.junk_reason' do
     it 'returns nil for a missing or blank title', :aggregate_failures do
-      expect(described_class.junk_reason(nil)).to be_nil
-      expect(described_class.junk_reason("   \t ")).to be_nil
+      expect(described_class.junk_reason(nil, vocabulary: Html2rss::Vocabulary[:all])).to be_nil
+      expect(described_class.junk_reason("   \t ", vocabulary: Html2rss::Vocabulary[:all])).to be_nil
     end
 
     it 'normalizes whitespace before matching' do
-      expect(described_class.junk_reason("  Read \n more  ")).to eq(:cta)
+      expect(described_class.junk_reason("  Read \n more  ", vocabulary: Html2rss::Vocabulary[:all])).to eq(:cta)
     end
 
     it 'returns nil for an acceptable title' do
-      expect(described_class.junk_reason('A Perfectly Normal Headline')).to be_nil
+      expect(described_class.junk_reason('A Perfectly Normal Headline',
+                                         vocabulary: Html2rss::Vocabulary[:all])).to be_nil
     end
   end
 
@@ -799,35 +799,12 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
     end
 
     it 'keeps content paths and non-utility paths but drops high-confidence utility routes', :aggregate_failures do
-      kept = described_class.call(articles, url: base).articles.map { _1.url.path }
+      kept = described_class.call(articles, vocabulary:, url: base).articles.map { _1.url.path }
 
       expect(kept).to eq(%w[/news/login /store/item-slug-name-here /video/some-title-goes-here-now
                             /news/newsletters /press/newsletters/some-article-slug])
     end
   end
-
-  describe '.audit_feed_items URL diversity' do
-    it 'counts fragment-only variants of one URL as a duplicate', :aggregate_failures do
-      items = [rss_item(title: 'Story One Title Here', url: 'https://example.com/same#top'),
-               rss_item(title: 'Story Two Title Here', url: 'https://example.com/same')]
-      audit = described_class.audit_feed_items(items)
-
-      expect(audit.metrics[:unique_url_count]).to eq(1)
-      expect(audit.warnings).to include(:duplicate_urls)
-    end
-
-    it 'counts three identical URLs as one duplicate violation', :aggregate_failures do
-      items = Array.new(3) { |index| rss_item(title: "Story Number #{index} Title", url: 'https://example.com/same') }
-      audit = described_class.audit_feed_items(items)
-
-      expect(audit.metrics[:unique_url_count]).to eq(1)
-      expect(audit.violations).to eq(duplicate_urls: 1)
-    end
-
-    it 'does not warn for a single item' do
-      audit = described_class.audit_feed_items([rss_item(title: 'Only Story Title Here', url: 'https://example.com/a')])
-
-      expect(audit.warnings).not_to include(:duplicate_urls)
-    end
-  end
 end
+
+# rubocop:enable RSpec/MultipleMemoizedHelpers

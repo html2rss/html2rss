@@ -44,7 +44,7 @@ Config -> Request -> Extraction -> Processing -> Building -> Output
 | capture  | YAML draft config                                             |
 | validate | Schema only                                                   |
 | test     | Schema + live extraction (min items)                          |
-| apply    | Ship RSS from config or URL                                   |
+| apply    | Ship RSS from config (CLI and MCP fail on zero items)         |
 | scrape   | Articles now (one-shot auto-source)                           |
 
 Golden path: optional **inspect → recon → capture → test → apply**. Side door: **validate**. One-shot: **scrape**.
@@ -87,11 +87,11 @@ Historic CLI aliases: `feed` → `apply`, `auto` → `scrape`.
 
 Inspect follows redirects and reports the landing URL in `final_url`. CLI text shows a `Final:` line **only when** the landing URL differs from what you typed — that line means the redirect succeeded, not that inspect stopped early.
 
-Cross-host redirects (e.g. `https://apex.example/` → `https://www.example/`) set `Host` per hop via HTTPX; html2rss does not pin the entry hostname. When `final_url` differs and status is 4xx, retry on `final_url` or pass the site's canonical hostname. Details: [`lib/html2rss/page_recon/README.md`](lib/html2rss/page_recon/README.md).
+Cross-host redirects (e.g. `https://apex.example/` → `https://www.example/`) set `Host` per hop via HTTPX; html2rss does not pin the entry hostname. When `final_url` differs and status is 4xx, retry on `final_url` or pass the site's canonical hostname. Details: [`lib/html2rss/curation/page_probe/README.md`](lib/html2rss/curation/page_probe/README.md).
 
 ## Capture API
 
-`Html2rss.capture` returns a `Capture::CaptureResult`. Use `result.yaml` or `result.config`.
+`Html2rss.capture` returns a `Curation::Capture::CaptureResult`. Use `result.yaml` or `result.config`.
 
 ```ruby
 result = Html2rss.capture('https://example.com/articles')
@@ -99,7 +99,7 @@ File.write('my-feed.yml', result.yaml)
 # or: File.write('my-feed.yml', Html2rss::Config.to_yaml(result.config))
 ```
 
-The CLI alias `html2rss capture` prints the generated config as YAML to stdout. See [`lib/html2rss/capture/README.md`](lib/html2rss/capture/README.md) for detailed documentation.
+The CLI alias `html2rss capture` prints the generated config as YAML to stdout. See [`lib/html2rss/curation/capture/README.md`](lib/html2rss/curation/capture/README.md) for detailed documentation.
 
 ## MCP Server
 
@@ -153,7 +153,7 @@ Module guide: [`lib/html2rss/mcp/README.md`](lib/html2rss/mcp/README.md).
 | `batch_recon`   | Parallel recon across multiple URLs                                            |
 | `capture`       | YAML draft in `payload.yaml`; strive `enhance: true`                           |
 | `validate`      | Schema-check a `config` hash XOR `yaml` string (`isError` on failure)          |
-| `test`          | Schema + live extraction; `quality_report.enhance_gains` when enhance on; optional `compare_enhance` |
+| `test`          | Schema + live extraction; `quality_report.enhance_gains` when enhance on; optional `compare_enhance` (counts non-empty values only; reports `guids_changed`, `items_added`) |
 | `apply`         | RSS in `payload.rss`; `isError` when zero items; `quality_report` may include `enhance_gains`          |
 
 ### Resources

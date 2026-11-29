@@ -13,8 +13,8 @@ RSpec.describe Html2rss::Selectors::PostProcessors::Gsub do
       let(:step_config) { { replacement: 'world' } }
 
       it do
-        expect { subject }.to raise_error(Html2rss::Selectors::PostProcessors::MissingOption,
-                                          /The `pattern` option is missing in: {/)
+        expect { described_class.validate_options!(context) }
+          .to raise_error(Html2rss::Selectors::PostProcessors::MissingOption, /The `pattern` option is missing in: {/)
       end
     end
 
@@ -22,8 +22,9 @@ RSpec.describe Html2rss::Selectors::PostProcessors::Gsub do
       let(:step_config) { { pattern: 'world' } }
 
       it do
-        expect { subject }.to raise_error(Html2rss::Selectors::PostProcessors::MissingOption,
-                                          /The `replacement` option is missing in: {/)
+        expect { described_class.validate_options!(context) }
+          .to raise_error(Html2rss::Selectors::PostProcessors::MissingOption,
+                          /The `replacement` option is missing in: {/)
       end
     end
 
@@ -31,8 +32,9 @@ RSpec.describe Html2rss::Selectors::PostProcessors::Gsub do
       let(:step_config) { { pattern: 'world', replacement: [] } }
 
       it do
-        expect { subject }.to raise_error(Html2rss::Selectors::PostProcessors::InvalidType,
-                                          /The type of `replacement` must be String or Hash, but is: Array in: {/)
+        expect { described_class.validate_options!(context) }
+          .to raise_error(Html2rss::Selectors::PostProcessors::InvalidType,
+                          /The type of `replacement` must be String or Hash, but is: Array in: {/)
       end
     end
   end
@@ -103,6 +105,14 @@ RSpec.describe Html2rss::Selectors::PostProcessors::Gsub do
   # Ordinary YAML must stay valid. Nested quantifiers, the character cap, and unparsable
   # patterns are the rejects. Overlapping alternation stays accepted (star-height residual).
   describe '.compiled_pattern' do
+    let(:attempt) do
+      lambda do |&build|
+        build.call
+      rescue Html2rss::InvalidOption => error
+        error
+      end
+    end
+
     ordinary_patterns = [
       { label: 'literal replacement', pattern: 'boo', value: 'Foo bar and boo', replacement: 'baz',
         expected: 'Foo bar and baz' },
@@ -119,12 +129,31 @@ RSpec.describe Html2rss::Selectors::PostProcessors::Gsub do
       { label: 'quantifier inside a group', pattern: '(a+)b', value: 'aab', replacement: 'x', expected: 'x' }
     ].freeze
 
+    it 'compiles any string to a Regexp or raises InvalidOption, never a core error', :property do
+      forall(TextGenerators.regexp_soup) do |pattern|
+        outcome = attempt.call { described_class.compiled_pattern(pattern) }
+        expect(outcome).to be_a(Regexp).or be_a(Html2rss::InvalidOption)
+      end
+    end
+
+    it 'rejects every pattern that quantifies a group holding a quantified atom', :property do
+      forall(TextGenerators.nested_quantifier_pattern) do |pattern|
+        expect { described_class.compiled_pattern(pattern) }
+          .to raise_error(Html2rss::InvalidOption, /nested quantifiers/)
+      end
+    end
+
+    it 'raises InvalidOption for a pattern the parser accepts but Ruby rejects', :aggregate_failures do
+      expect { described_class.compiled_pattern('[]') }.to raise_error(Html2rss::InvalidOption)
+      expect { described_class.compiled_pattern('[z-a]') }.to raise_error(Html2rss::InvalidOption)
+    end
+
     it 'publishes a 256-character pattern cap' do
       expect(described_class::MAX_PATTERN_LENGTH).to eq(256)
     end
 
     it 'exports the gsub name, the pattern cap and the description', :aggregate_failures do
-      fragment = described_class.schema_export
+      fragment = Html2rss::Selectors::SchemaExport.for_post_processor(name: :gsub, klass: described_class)
 
       expect(fragment.fetch(:properties).fetch(:name)).to eq(type: 'string', const: 'gsub')
       expect(fragment.fetch(:properties).fetch(:pattern)).to eq(type: 'string', maxLength: 256)

@@ -33,7 +33,7 @@ RSpec.describe Html2rss::CLI::Validate do
       allow(Html2rss).to receive(:validate).and_return(success)
       files = ['spec/fixtures/single.test.yml', 'spec/fixtures/notitle.test.yml']
 
-      expect { described_class.run(files, params: {}, quiet: false) }
+      expect { described_class.run(files, params: {}) }
         .to output(%r{ok   spec/fixtures/single\.test\.yml}).to_stdout
     end
 
@@ -42,7 +42,7 @@ RSpec.describe Html2rss::CLI::Validate do
       allow($stdin).to receive(:read).and_return('yaml-from-stdin')
 
       expect do
-        described_class.run(['-'], params: {}, quiet: false)
+        described_class.run(['-'], params: {})
       end.to output("Configuration is valid\n").to_stdout
     end
 
@@ -50,7 +50,7 @@ RSpec.describe Html2rss::CLI::Validate do
       allow(Html2rss).to receive(:validate).and_return(failure)
 
       expect do
-        described_class.run(['bad.yml'], params: {}, quiet: false)
+        described_class.run(['bad.yml'], params: {})
       end.to raise_error(Thor::Error, /Invalid configuration/)
     end
 
@@ -59,7 +59,7 @@ RSpec.describe Html2rss::CLI::Validate do
       allow(Html2rss).to receive(:validate).with('bad.yml', params: {}).and_return(failure)
 
       expect do
-        described_class.run(%w[good.yml bad.yml], params: {}, quiet: false)
+        described_class.run(%w[good.yml bad.yml], params: {})
       end.to raise_error(Thor::Error, '1/2 configurations failed validation.')
     end
 
@@ -67,7 +67,7 @@ RSpec.describe Html2rss::CLI::Validate do
       allow(Html2rss).to receive(:validate).and_return(success)
 
       expect do
-        described_class.run(['good.yml'], params: {}, quiet: true)
+        described_class.run(['good.yml'], params: {}, out: StringIO.new)
       end.not_to output.to_stdout
     end
   end

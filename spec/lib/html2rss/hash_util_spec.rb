@@ -22,12 +22,32 @@ RSpec.describe Html2rss::HashUtil do
       expect(duplicate).not_to be_frozen
     end
 
+    it 'copies an equal tree', :property do
+      forall(TreeGenerators.string_keyed_tree) do |tree|
+        expect(described_class.deep_dup(tree)).to eq(tree)
+      end
+    end
+
+    it 'shares nothing with the original, even with frozen leaves', :property do
+      forall(TreeGenerators.string_keyed_tree) do |tree|
+        snapshot = Marshal.load(Marshal.dump(tree))
+        TreeGenerators.mutate!(described_class.deep_dup(tree))
+        expect(tree).to eq(snapshot)
+      end
+    end
+
     it 'returns the same immediate' do
       expect(described_class.deep_dup(1)).to be(1)
     end
   end
 
   describe '.deep_merge' do
+    it 'is the identity with an empty override and idempotent with itself', :property do
+      forall(TreeGenerators.string_keyed_tree) do |tree|
+        expect([described_class.deep_merge(tree, {}), described_class.deep_merge(tree, tree)]).to all(eq(tree))
+      end
+    end
+
     it 'recursively merges nested hashes while replacing scalar values' do
       merged = described_class.deep_merge(
         { channel: { title: 'Global', locale: 'en' }, retry: 1 },
@@ -69,6 +89,12 @@ RSpec.describe Html2rss::HashUtil do
   end
 
   describe '.deep_stringify_keys' do
+    it 'undoes deep_symbolize_keys on string-keyed trees', :property do
+      forall(TreeGenerators.string_keyed_tree) do |tree|
+        expect(described_class.deep_stringify_keys(described_class.deep_symbolize_keys(tree))).to eq(tree)
+      end
+    end
+
     it 'converts nested symbol keys and symbol values to strings' do
       input = { channel: { url: 'https://example.com' }, strategy: :default }
       expected = { 'channel' => { 'url' => 'https://example.com' }, 'strategy' => 'default' }
@@ -88,10 +114,10 @@ RSpec.describe Html2rss::HashUtil do
       expect(described_class.assert_symbol_keys!('nope')).to be_nil
     end
 
-    it 'accepts nested symbol keys' do
+    it 'accepts symbol keys' do
       hash = { key: 'value', nested: { ok: 1 } }
 
-      expect(described_class.assert_symbol_keys!(hash)).to be(hash)
+      expect(described_class.assert_symbol_keys!(hash)).to be_nil
     end
 
     it 'raises when a hash contains string keys' do
@@ -101,45 +127,10 @@ RSpec.describe Html2rss::HashUtil do
         .to raise_error(Html2rss::InvalidOption, 'hash must use symbol keys (found "bad")')
     end
 
-    it 'rejects nested string keys' do
-      expect { described_class.assert_symbol_keys!({ outer: { 'bad' => 1 } }) }
-        .to raise_error(Html2rss::InvalidOption, 'hash must use symbol keys (found "bad")')
-    end
-
-    it 'does not walk nested hashes when deep is false' do
+    it 'does not walk nested hashes' do
       hash = { outer: { 'bad' => 1 } }
 
-      expect(described_class.assert_symbol_keys!(hash, deep: false)).to be_nil
-    end
-  end
-
-  describe '.assert_string_keys!' do
-    it 'returns nil for a non-hash' do
-      expect(described_class.assert_string_keys!(:nope)).to be_nil
-    end
-
-    it 'accepts nested string keys' do
-      hash = { 'key' => :value, 'nested' => { 'ok' => 1 } }
-
-      expect(described_class.assert_string_keys!(hash)).to be(hash)
-    end
-
-    it 'raises when a hash contains symbol keys' do
-      hash = { 'ok' => 1, bad: 2, 'also' => 3 }
-
-      expect { described_class.assert_string_keys!(hash) }
-        .to raise_error(Html2rss::InvalidOption, 'hash must use string keys (found :bad)')
-    end
-
-    it 'rejects nested symbol keys' do
-      expect { described_class.assert_string_keys!({ 'outer' => { bad: 1 } }) }
-        .to raise_error(Html2rss::InvalidOption, 'hash must use string keys (found :bad)')
-    end
-
-    it 'does not walk nested hashes when deep is false' do
-      hash = { 'outer' => { bad: 1 } }
-
-      expect(described_class.assert_string_keys!(hash, deep: false)).to be_nil
+      expect(described_class.assert_symbol_keys!(hash)).to be_nil
     end
   end
 end

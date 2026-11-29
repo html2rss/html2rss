@@ -8,9 +8,7 @@ module Html2rss
     module Scraper
       ##
       # Scrapes OpenGraph meta tags and oEmbed JSON descriptors from HTML pages.
-      class MetaOembed # rubocop:disable Metrics/ClassLength -- request_slots + extractable? stay on the scraper
-        include Enumerable
-
+      class MetaOembed < Base # rubocop:disable Metrics/ClassLength -- request_slots + extractable? stay on the scraper
         # Selector for OpenGraph meta tags.
         OG_META_SELECTOR = 'meta[property^="og:"], meta[property^="article:"], meta[name^="twitter:"]'
         # Mapping of meta property names to article attribute keys.
@@ -39,8 +37,8 @@ module Html2rss
         def self.options_key = :meta_oembed
 
         # @param _opts [Hash] unused options
-        # @return [Integer]
-        def self.request_slots(_opts = {}) = 0
+        # @return [Integer] one slot for the optional oEmbed follow-up fetch
+        def self.request_slots(_opts = {}) = 1
 
         class << self
           # @param parsed_body [Nokogiri::HTML::Document, nil] parsed HTML document
@@ -62,13 +60,9 @@ module Html2rss
         # @param request_session [Html2rss::RequestSession, nil] shared request session for follow-up fetches
         # @return [void]
         def initialize(parsed_body, url:, request_session: nil)
-          @parsed_body = parsed_body
-          @url = Html2rss::Url.from_absolute(url)
+          super(parsed_body, url: Html2rss::Url.from_absolute(url))
           @request_session = request_session
         end
-
-        # @return [Boolean]
-        def extractable? = self.class.articles?(parsed_body)
 
         ##
         # Yields normalized article hash extracted from OpenGraph meta tags and optional oEmbed data.
@@ -84,7 +78,7 @@ module Html2rss
 
         private
 
-        attr_reader :parsed_body, :url, :request_session
+        attr_reader :request_session
 
         # @return [Hash{Symbol => Object}, nil] assembled article hash or nil
         def build_article
@@ -132,12 +126,12 @@ module Html2rss
         rescue Html2rss::ContractError
           raise
         rescue Html2rss::Error, RequestService::UnsupportedResponseContentType, JSON::ParserError => error
-          Log.warn({
-            event_name: 'meta_oembed.fetch_failed',
+          Log.event(
+            :warn, 'meta_oembed.fetch_failed',
             host: url.host,
             error_class: error.class.name,
             message: "#{self.class}: failed to fetch oEmbed payload (#{error.class}: #{error.message})"
-          }.to_json)
+          )
           {}
         end
 
@@ -188,7 +182,7 @@ module Html2rss
             type = meta_data[:"#{kind}_type"]
             next if type && !type.start_with?("#{kind}/")
 
-            Html2rss::Html::ArticleRules::Enclosure.from_media(meta_data[kind], type, url)
+            Html2rss::AutoSource::ArticleRules::Enclosure.from_media(meta_data[kind], type, url)
           end
           found unless found.empty?
         end

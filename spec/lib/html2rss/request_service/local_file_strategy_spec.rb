@@ -11,7 +11,7 @@ RSpec.describe Html2rss::RequestService::LocalFileStrategy do
     instance_double(
       Html2rss::RequestService::Budget,
       consume!: nil,
-      remaining_timeout_seconds: nil,
+      remaining_timeout_seconds: 30.0,
       effective_timeout_seconds: 30.0,
       elapsed_seconds: 0.0
     )
@@ -32,7 +32,7 @@ RSpec.describe Html2rss::RequestService::LocalFileStrategy do
       instance_double(
         Html2rss::RequestService::Policy,
         validate_request!: nil,
-        max_decompressed_bytes: 1_000_000,
+        max_decompressed_bytes_for: 1_000_000,
         total_timeout_seconds: 30
       )
     end
@@ -53,14 +53,21 @@ RSpec.describe Html2rss::RequestService::LocalFileStrategy do
       expect(response.url.to_s).to eq('https://example.com/')
     end
 
+    it 'reads the file as UTF-8 whatever the process locale' do
+      allow(File).to receive(:read).and_call_original
+      execute
+
+      expect(File).to have_received(:read).with(file_path, encoding: Encoding::UTF_8)
+    end
+
     it 'skips remote budget and policy preflight for CLI --input', :aggregate_failures do
-      allow(Html2rss::RequestService::ResponseGuard).to receive(:new).and_call_original
+      allow(Html2rss::RequestService::BlockedSurface).to receive(:interstitial_signature_for).and_call_original
 
       execute
 
       expect(budget).not_to have_received(:consume!)
       expect(policy).not_to have_received(:validate_request!)
-      expect(Html2rss::RequestService::ResponseGuard).not_to have_received(:new)
+      expect(Html2rss::RequestService::BlockedSurface).not_to have_received(:interstitial_signature_for)
     end
   end
 

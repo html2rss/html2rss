@@ -1,6 +1,6 @@
 # FeedPipeline — `auto` request strategy
 
-`:auto` is the default request plan for feed builds (`auto_source`, `auto_json_feed`, Capture, and MCP `scrape` / `capture`). `FeedPipeline::StrategyPlan` resolves it; `FeedPipeline::AutoFallback` executes `AutoFallback::CHAIN`.
+`:auto` is the default request plan for feed builds (`Html2rss.scrape`, Capture, and MCP `scrape` / `capture`). `FeedPipeline::StrategyPlan` resolves it; `FeedPipeline::AutoFallback` executes `AutoFallback::CHAIN`.
 
 Use `:auto` when you want `default` (HTTPX) first and a browser-backed hop only if that fetch fails or yields zero items. Pin a concrete strategy (`default`, `botasaurus`, `local_file`) when you need a single transport.
 
@@ -11,7 +11,7 @@ Use `:auto` when you want `default` (HTTPX) first and a browser-backed hop only 
 1. **Default (HTTPX)** — plain HTTP (faster, cheaper).
 2. **Botasaurus** — attempted when default raises a fallback-eligible error (for example `BlockedSurfaceDetected` or timeout) or extracts zero feed items.
 
-Before escalating default → Botasaurus on a **weak** auto-source extract (empty / below floor / high-entropy / app-shell / unsupported — not blocked), `FeedResolution` may probe up to five same-origin listing or native-feed candidates and rewrite the effective scrape URL via {ScrapeTarget}. Botasaurus then uses the resolved URL. Direct RSS/Atom/RDF entry URLs are parsed via `Syndication::Parser` without HTML AutoSource.
+Before escalating default → Botasaurus on a **weak** auto-source extract (empty / below floor / high-entropy / app-shell / unsupported — not blocked), `AutoSource::EntryResolution` may probe up to five same-origin listing or native-feed candidates and rewrite the effective scrape URL via {ScrapeTarget}. Botasaurus then uses the resolved URL. Direct RSS/Atom/RDF entry URLs are parsed via `Syndication::Parser` without HTML AutoSource.
 
 There is no Browserless / Puppeteer-in-gem tier. Pin `botasaurus` when you want browser rendering without default first. Botasaurus needs `BOTASAURUS_SCRAPER_URL`.
 
@@ -31,9 +31,11 @@ These typically hop to the next chain member (among other `StandardError`s `Auto
 - HTTPX connection / timeout errors
 - Empty extraction results when a later chain member may succeed
 
-These abort immediately (`AutoFallback::NON_FALLBACK_ERRORS`): unknown strategy, invalid URL, unsupported scheme, budget exceeded, private network denied, cross-origin follow-up denied, response too large.
+These abort immediately (`AutoFallback::NON_FALLBACK_ERRORS`): unknown strategy, invalid URL, unsupported scheme, budget exceeded, private network denied, cross-origin follow-up denied, response too large, deterministic entry HTTP status (400, 404, 410, 422, 451: raised before extraction and entry resolution, in the single-strategy path too). `RequestService.check_entry_status!` owns that gate; it also raises `BlockedSurfaceDetected` (with the status in diagnostics) for an entry 401, 403 or 429, which `:auto` treats as transient and may retry with Botasaurus.
 
 Retries share the feed's request/session policy. Pin a concrete strategy when you need a single-hop budget profile.
+
+`AutoFallback` owns the entry-resolution attempt: it hands `AutoSource::EntryResolution.call` the request slots left minus the initial fetch a later strategy needs, records the returned diagnostic, and extracts the winning probe's response without fetching it again. The resolved page's own scraper follow-ups draw on the same budget, so on a zero-item retry they can still spend the slot reserved for the next strategy.
 
 ### Terminal fallback outcome
 
@@ -45,4 +47,4 @@ A hop that returns zero items does **not** erase an earlier terminal transport f
 - `Html2rss::Status` records selected strategy and attempt tallies for MCP envelope payload / CLI `--explain`.
 - Fallback hops log at info/warn (`AutoFallback`).
 
-See also {Html2rss::AutoSource} for article scraping (a different pipeline) and {Html2rss::Capture} for durable configs that stamp the selected strategy.
+See also {Html2rss::AutoSource} for article scraping (a different pipeline) and {Html2rss::Curation::Capture} for durable configs that stamp the selected strategy.

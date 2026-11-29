@@ -18,6 +18,9 @@ module Html2rss
 
       private
 
+      # `scrape` guards each body itself so the cookie replay can fall back on a block.
+      def skip_postflight? = true
+
       # With a stored jar, tries the cheap HTTP tier first; cookies never reach the browser tier,
       # so a block falls back to a plain scrape without them.
       def fetch
@@ -43,7 +46,7 @@ module Html2rss
         raise_from_error!(parsed_response) if parsed_response.is_a?(BotasaurusContract::Error)
 
         response = build_response(parsed_response)
-        ResponseGuard.new(policy: ctx.policy).inspect_body!(response.body)
+        guard_body!(response)
         jar.refresh(stored, response.cookies)
         response
       end
@@ -77,9 +80,39 @@ module Html2rss
           url: response_url(parsed_response.final_url),
           status: parsed_response.status,
           transport_meta: parsed_response.transport_meta,
-          captured_responses: parsed_response.xhr_responses,
+          captured_responses: public_captures(parsed_response.xhr_responses),
           cookies: parsed_response.cookies
         )
+      end
+
+      # A capture feeds article extraction only when its URL passes the public-network check applied to the
+      # final URL. Cross-origin public hosts (APIs) are legitimate; anything else is dropped, not fatal.
+      def public_captures(captures)
+        denials = {}
+        captures.select { |capture| public_capture?(capture, denials) }
+      end
+
+      # +denials+ memoizes the verdict per host for one call, so a host costs a single DNS lookup.
+      def public_capture?(capture, denials)
+        url = Url.from_absolute_web(capture.fetch('url'))
+        reason = denials.fetch(url.host) { denials[url.host] = denial_reason(url) }
+        return true unless reason
+
+        log_dropped(reason, capture)
+        false
+      rescue Html2rss::Url::InvalidUrlError => error
+        log_dropped(error.class.name, capture)
+        false
+      end
+
+      def denial_reason(url)
+        ctx.policy.enforce_public_network!(url)
+      rescue PrivateNetworkDenied => error
+        error.class.name
+      end
+
+      def log_dropped(reason, capture)
+        Log.event(:warn, 'botasaurus.capture_dropped', reason:, endpoint: Response.redacted_endpoint(capture))
       end
 
       def raise_from_error!(error)
@@ -95,12 +128,20 @@ module Html2rss
         raise err
       end
 
+      # The remote browser follows redirects itself, so its final URL gets the same hop check HTTPX applies.
       def response_url(final_url)
-        return ctx.url if final_url.nil?
+        url = parse_final_url(final_url)
+        return ctx.url unless url
 
-        Html2rss::Url.from_absolute(final_url)
+        ctx.policy.validate_redirect!(from_url: ctx.url, to_url: url, origin_url: ctx.origin_url,
+                                      relation: ctx.relation, advertisement: ctx.advertisement)
+        url
+      end
+
+      def parse_final_url(final_url)
+        Html2rss::Url.from_absolute_web(final_url)
       rescue Html2rss::Url::InvalidUrlError
-        ctx.url
+        nil
       end
 
       def contract(stored, overrides)
@@ -126,7 +167,7 @@ module Html2rss
 
       def client_headers
         {
-          'User-Agent' => Config::RequestHeaders::DEFAULT_USER_AGENT,
+          'User-Agent' => RequestService::DEFAULT_USER_AGENT,
           'Accept' => TRANSPORT_ACCEPT,
           'Accept-Encoding' => TRANSPORT_ENCODING
         }
@@ -138,7 +179,7 @@ module Html2rss
 
       def attempt_timeout_seconds
         @attempt_timeout_seconds ||= begin
-          budget = ctx.budget.effective_timeout_seconds(fallback: ctx.policy.total_timeout_seconds)
+          budget = ctx.budget.effective_timeout_seconds
           [budget, BotasaurusContract::SCRAPE_TIMEOUT_SECONDS + BotasaurusContract::TRANSPORT_BUFFER_SECONDS].min
         end
       end
@@ -157,10 +198,6 @@ module Html2rss
       def translate_connection_error(error)
         raise BotasaurusConnectionFailed, "Botasaurus connection failed: #{error.message}"
       end
-
-      def timeout_error?(error) = error.is_a?(HTTPX::TimeoutError) || super
-
-      def connection_error?(error) = error.is_a?(HTTPX::ConnectionError) || error.is_a?(HTTPX::TLSError) || super
     end
   end
 end

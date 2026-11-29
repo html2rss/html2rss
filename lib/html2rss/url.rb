@@ -4,6 +4,7 @@ require 'addressable/uri'
 require 'cgi'
 require 'ipaddr'
 require 'nokogiri'
+require 'public_suffix'
 
 module Html2rss
   ##
@@ -18,16 +19,22 @@ module Html2rss
   #   url = Url.sanitize('https://example.com/  ')
   #   url.to_s # => "https://example.com/"
   #
-  # @example Getting titleized versions
+  # @example Getting the channel title
   #   url = Url.from_relative('/foo-bar/baz.txt', 'https://example.com')
-  #   url.titleized # => "Foo Bar Baz"
   #   url.channel_titleized # => "example.com: Foo Bar Baz"
   # rubocop:disable-next Metrics/ClassLength -- value object owns resolve/sanitize/titleize/identity
   class Url
     include Comparable
 
     # Closed set of query params that carry campaign or referrer data, never page identity.
-    TRACKING_PARAM = /\A(?:utm_.*|fbclid|gclid|msclkid|mc_cid|mc_eid|ref|ref_src)\z/i
+    # +at_*+ is the AT Internet family (+at_medium+, +at_campaign+, +at_source+, ...), prefix-matched like +utm_*+.
+    TRACKING_PARAM = /\A(?:utm_.*|at_.*|fbclid|gclid|msclkid|mc_cid|mc_eid|ref|ref_src)\z/i
+
+    # PublicSuffix's own default reads its bundled list with Encoding.default_external,
+    # which is US-ASCII when MCP hosts or cron spawn Ruby without a locale.
+    PUBLIC_SUFFIX_LIST = PublicSuffix::List.parse(
+      File.read(PublicSuffix::List::DEFAULT_LIST_PATH, encoding: Encoding::UTF_8)
+    )
 
     NO_PARAMS = [].freeze
     private_constant :NO_PARAMS
@@ -56,7 +63,17 @@ module Html2rss
     IPV4 = /\A(?:#{OCTET}\.){3}#{OCTET}\z/
     NUMERIC_LAST_LABEL = /(?:\A|\.)\d+\z/
     MAX_HOST_LENGTH = 253
-    private_constant :DNS_LABEL, :DNS_NAME, :OCTET, :IPV4, :NUMERIC_LAST_LABEL, :MAX_HOST_LENGTH
+    # A URL string +Addressable::URI#normalize+ returns unchanged (see {.normalized}); anything else is normalized.
+    NORMAL_FORM = %r{
+      \Ahttps?://(?![^/]*xn--)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?
+      (?:(?:/[A-Za-z0-9_~-]+(?:\.[A-Za-z0-9_~-]+)*)+/?|/)
+      (?:\?[A-Za-z0-9_=&/~-]+)?\z
+    }x
+    # A host Addressable keeps as +example.com:80+ for +http://example.com:80:+; normalizing would re-read it as
+    # a port. Only a bracketed IPv6 literal may contain a colon.
+    STRAY_COLON = /\A(?!\[[^\]]*\]\z)[^:]*:/
+    private_constant :STRAY_COLON, :NORMAL_FORM, :DNS_LABEL, :DNS_NAME, :OCTET, :IPV4, :NUMERIC_LAST_LABEL,
+                     :MAX_HOST_LENGTH
 
     ##
     # Creates a URL from a relative path and base URL.
@@ -66,8 +83,8 @@ module Html2rss
     # @return [Url] the resolved, normalized absolute URL
     # @raise [InvalidUrlError] if the URL cannot be parsed
     def self.from_relative(relative_url, base_url)
-      url = parse(relative_url.to_s.strip, base_url.to_s[SCHEME_PREFIX, 1])
-      return new(url.normalize) if url.absolute?
+      url = parse(text_of(relative_url).strip, text_of(base_url)[SCHEME_PREFIX, 1])
+      return new(normalized(url)) if url.absolute?
 
       join_parsed_base(base_url, url)
     rescue Addressable::URI::InvalidURIError
@@ -79,9 +96,39 @@ module Html2rss
     # @return [Url]
     def self.join_parsed_base(base_url, url)
       uri = Addressable::URI.parse(base_url.to_s)
-      new(uri.join(url).normalize)
+      new(normalized(uri.join(url)))
     end
     private_class_method :join_parsed_base
+
+    # @param value [#to_s] raw URL input
+    # @return [String] +value+ as text
+    # @raise [Addressable::URI::InvalidURIError] if the text is not valid in its encoding
+    def self.text_of(value)
+      value.to_s.tap do |text|
+        raise Addressable::URI::InvalidURIError unless text.valid_encoding?
+      end
+    end
+    private_class_method :text_of
+
+    # +uri.normalize+, skipped when +uri+ is already in the one shape normalization leaves alone: a lowercase
+    # http(s) host without port or userinfo, a path of unreserved characters without dot or empty segments,
+    # and an optional query of unreserved characters (no percent escape, no fragment).
+    #
+    # @param uri [Addressable::URI] an absolute URI
+    # @return [Addressable::URI]
+    # @raise [Addressable::URI::InvalidURIError] if the host has a stray colon, or a percent escape in it
+    #   decodes to invalid UTF-8
+    def self.normalized(uri)
+      return uri if NORMAL_FORM.match?(uri.to_s)
+      raise Addressable::URI::InvalidURIError if uri.host&.match?(STRAY_COLON)
+
+      begin
+        uri.normalize
+      rescue ArgumentError
+        raise Addressable::URI::InvalidURIError
+      end
+    end
+    private_class_method :normalized
 
     ##
     # The one parse entry. Like browsers (WHATWG URL), a backslash before the query or fragment of an
@@ -114,10 +161,10 @@ module Html2rss
     # @param raw_url [String] the raw URL string to sanitize
     # @return [Url, nil] the sanitized URL, or nil if no valid URL found
     def self.sanitize(raw_url)
-      match = raw_url.to_s.match(%r{(?:https?:[/\\]{2}|ftp://|mailto:)[^\s<>"]+})
+      match = text_of(raw_url).match(%r{(?:https?:[/\\]{2}|ftp://|mailto:)[^\s<>"]+})
       return unless match
 
-      new(parse(match[0]).normalize)
+      new(normalized(parse(match[0])))
     rescue Addressable::URI::InvalidURIError, InvalidUrlError
       nil
     end
@@ -131,7 +178,7 @@ module Html2rss
     def self.from_absolute(url_string)
       return url_string if url_string.is_a?(self)
 
-      new(parse(url_string.to_s.lstrip).normalize).tap do |url|
+      new(normalized(parse(text_of(url_string).lstrip))).tap do |url|
         raise InvalidUrlError, 'URL must be absolute' unless url.absolute?
       end
     rescue Addressable::URI::InvalidURIError
@@ -255,7 +302,7 @@ module Html2rss
     def domain
       return host if ip_address_host?
 
-      @uri.domain || host
+      PublicSuffix.domain(host, list: PUBLIC_SUFFIX_LIST, ignore_private: true) || host
     end
 
     # @return [Integer, nil] URI port component
@@ -294,7 +341,10 @@ module Html2rss
     #
     # @return [Array<String>] decoded path segments
     def decoded_path_segments
-      path_segments.map { Addressable::URI.unencode_component(_1).force_encoding(Encoding::UTF_8).scrub.unicode_normalize(:nfc) }
+      path_segments.map do |segment|
+        decoded = Addressable::URI.unencode_component(segment).force_encoding(Encoding::UTF_8).scrub
+        decoded.ascii_only? ? decoded : decoded.unicode_normalize(:nfc)
+      end
     end
 
     ##
@@ -318,10 +368,14 @@ module Html2rss
 
     ##
     # Returns a copy of the URL with {TRACKING_PARAM} query params removed; the remaining
-    # params keep their order.
+    # params keep their order. A fragment shaped +name=value+ with a tracking name (+#ref=rss+) goes too;
+    # a plain anchor (+#section+) stays.
     #
-    # @return [Url] this URL when it carries no tracking param; otherwise a new URL
-    def without_tracking_params = without_query_params { tracking_param?(_1) }
+    # @return [Url] this URL when it carries no tracking param or fragment; otherwise a new URL
+    def without_tracking_params
+      url = without_query_params { tracking_param?(_1) }
+      tracking_fragment? ? url.without_fragment : url
+    end
 
     ##
     # Returns a copy of the URL with the query params named in +names+ removed; the remaining
@@ -351,24 +405,6 @@ module Html2rss
       uri = @uri.dup
       uri.query_values = values.transform_keys(&:to_s).transform_values(&:to_s)
       self.class.from_absolute(uri)
-    end
-
-    ##
-    # Returns a titleized representation of the URL path.
-    # Converts the path to a human-readable title by cleaning and capitalizing words.
-    # Removes file extensions and special characters, then capitalizes each word.
-    #
-    # @return [String] the titleized path, or empty string if path is empty
-    # @example Basic titleization
-    #   url = Url.from_absolute('https://example.com/foo-bar/baz.txt')
-    #   url.titleized # => "Foo Bar Baz"
-    # @example With URL encoding
-    #   url = Url.from_absolute('https://example.com/hello%20world/article.html')
-    #   url.titleized # => "Hello World Article"
-    def titleized
-      nicer_path = CGI.unescapeURIComponent(path).gsub(/[^a-zA-Z0-9.]/, ' ').split
-      nicer_path.map!(&:capitalize)
-      File.basename(nicer_path.join(' '), '.*')
     end
 
     ##
@@ -430,15 +466,6 @@ module Html2rss
     def inspect = "#<#{self.class}:#{object_id} @uri=#{@uri.inspect}>"
 
     ##
-    # Resolves +relative_uri+ against this URL's already-parsed Addressable URI.
-    #
-    # @param relative_uri [Addressable::URI]
-    # @return [Url]
-    def join_uri(relative_uri)
-      self.class.new(@uri.join(relative_uri).normalize)
-    end
-
-    ##
     # "Same article" key: {#article_location} and the sorted query params minus {TRACKING_PARAM}
     # and +ignoring+. Scheme, fragment, trailing slash, tracking params, and param order are
     # ignored, so +http://example.com/a+ and +https://example.com/a/?utm_source=x#top+ share it;
@@ -481,6 +508,8 @@ module Html2rss
 
     # @return [Array<String>] raw +key=value+ query pairs, in source order
     def query_params = query ? query.split('&') : NO_PARAMS
+
+    def tracking_fragment? = fragment.to_s.include?('=') && tracking_param?(fragment)
 
     def tracking_param?(pair) = TRACKING_PARAM.match?(param_name(pair))
 

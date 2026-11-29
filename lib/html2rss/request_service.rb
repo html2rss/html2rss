@@ -21,8 +21,59 @@ module Html2rss
 
     # Raised when a URL uses an unsupported scheme.
     class UnsupportedUrlScheme < Html2rss::Error
+      # @return [String, nil] the https form of a downgraded redirect target, the URL to retry with
+      attr_reader :retry_url
+
+      ##
+      # @param message [String]
+      # @param retry_url [String, Html2rss::Url, nil] https form of the downgraded target
+      def initialize(message, retry_url: nil)
+        @retry_url = retry_url&.to_s
+        super(message)
+      end
+
       # @return [Symbol]
       def kind = :invalid_url
+
+      # @return [Hash{Symbol => Object}] sparse diagnostics including +retry_url+ when known
+      def diagnostics = { **super, retry_url: }.compact
+    end
+
+    # Raised when the entry response carries a permanent HTTP status (a missing or refused page),
+    # so no strategy, extraction or entry resolution can change the outcome.
+    class DeterministicHttpStatus < Html2rss::Error
+      # Statuses that mean the page is permanently unavailable rather than an anti-bot challenge.
+      STATUSES = Set[400, 404, 410, 422, 451].freeze
+
+      ##
+      # @param response [Response] the entry response
+      # @return [void]
+      # @raise [DeterministicHttpStatus] when the response status is in {STATUSES}
+      # @note Call {RequestService.check_entry_status!}, which also gates {BlockedSurfaceDetected::STATUSES}.
+      def self.check!(response)
+        return unless STATUSES.member?(response.status)
+
+        raise new("HTTP #{response.status} for #{response.url}", status: response.status, url: response.url)
+      end
+
+      # @return [Integer, nil] the HTTP status of the entry response
+      attr_reader :status
+
+      # @return [Html2rss::Url, nil] the entry URL
+      attr_reader :url
+
+      ##
+      # @param message [String]
+      # @param status [Integer, nil]
+      # @param url [Html2rss::Url, nil]
+      def initialize(message, status: nil, url: nil)
+        @status = status
+        @url = url
+        super(message)
+      end
+
+      # @return [Hash{Symbol => Object}] sparse diagnostics including the HTTP +status+
+      def diagnostics = { **super, status: }.compact
     end
 
     # Raised when a response type cannot be parsed.
@@ -60,8 +111,25 @@ module Html2rss
 
     # Raised when blocked content surfaces are detected.
     class BlockedSurfaceDetected < Html2rss::Error
+      # Entry statuses that mean the site refused us (auth wall, forbidden, rate limit): the body is never content.
+      STATUSES = Set[401, 403, 429].freeze
+
+      # @return [Integer, nil] the HTTP status of the entry response, when the block came from the status
+      attr_reader :status
+
+      ##
+      # @param message [String]
+      # @param status [Integer, nil]
+      def initialize(message, status: nil)
+        @status = status
+        super(message)
+      end
+
       # @return [Symbol]
       def kind = :blocked
+
+      # @return [Hash{Symbol => Object}] sparse diagnostics including the HTTP +status+
+      def diagnostics = { **super, status: }.compact
     end
 
     # Raised when the target connection fails before a response document exists.
@@ -89,7 +157,7 @@ module Html2rss
 
     # Raised when Botasaurus configuration is missing or invalid.
     class BotasaurusConfigurationError < Html2rss::Error
-      # Short empty-feed guidance owned once (composed by {Html2rss::NoFeedItemsExtracted}).
+      # Short empty-feed guidance owned once (composed by {Html2rss::FeedPipeline.empty_feed_error}).
       EMPTY_FEED_HINT = 'Configure BOTASAURUS_SCRAPER_URL to enable the Botasaurus request strategy.'
     end
 
@@ -132,7 +200,30 @@ module Html2rss
     COOKIE_STORE_MUTEX = Mutex.new
     private_constant :DEPRECATION_MUTEX, :COOKIE_STORE_MUTEX
 
+    # Default `User-Agent` sent by every transport.
+    DEFAULT_USER_AGENT = "html2rss/#{Html2rss::VERSION}".freeze
+
     class << self
+      ##
+      # The one gate for "the entry status decides the outcome": a permanent status raises
+      # {DeterministicHttpStatus}, a refusal status raises {BlockedSurfaceDetected}. Runs on the entry
+      # response before any extraction or entry resolution.
+      #
+      # @param response [Response] the entry response
+      # @return [void]
+      # @raise [DeterministicHttpStatus, BlockedSurfaceDetected]
+      def check_entry_status!(response)
+        DeterministicHttpStatus.check!(response)
+        return unless BlockedSurfaceDetected::STATUSES.member?(response.status)
+
+        raise BlockedSurfaceDetected.new("HTTP #{response.status} for #{response.url}", status: response.status)
+      end
+
+      # @return [Boolean] whether +BOTASAURUS_SCRAPER_URL+ carries a value in this process
+      def botasaurus_configured?
+        !ENV['BOTASAURUS_SCRAPER_URL'].to_s.strip.empty?
+      end
+
       # @param store [#fetch, #write, #evict, nil] replacement cookie store (nil restores the in-memory default)
       # @return [void]
       def cookie_store=(store)
@@ -209,13 +300,13 @@ module Html2rss
       def warn_migration_strategy(strategy, replacement, relation:, host:)
         return unless relation == :initial && claim_deprecation_warning?(strategy, host)
 
-        Log.warn({
-          event_name: 'strategy_deprecated',
+        Log.event(
+          :warn, 'strategy_deprecated',
           strategy: strategy.to_s,
           replacement: replacement.to_s,
           host:,
           message: "#{name}: strategy=#{strategy.inspect} is deprecated; using #{replacement.inspect} instead."
-        }.to_json)
+        )
       end
 
       def claim_deprecation_warning?(strategy, host)

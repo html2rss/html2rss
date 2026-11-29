@@ -36,11 +36,11 @@ module Html2rss
           feed = RSS::Parser.parse(body.to_s, false)
           Feed.new(articles: articles_from(feed, body, base_url:), channel: ChannelFacts.from(feed))
         rescue RSS::Error => error
-          Log.warn({
-            event_name: 'syndication.parse_failed',
+          Log.event(
+            :warn, 'syndication.parse_failed',
             error_class: error.class.name,
             message: "Syndication::Parser: failed to parse feed (#{error.class}: #{error.message})"
-          }.to_json)
+          )
           Feed::NONE
         end
 
@@ -73,7 +73,8 @@ module Html2rss
           article(
             Url.resolve_web(item.link, base_url), media,
             id: item.guid&.content, title: item.title, description: item.description,
-            published_at: item.pubDate, author: item.author, categories: item.categories.map(&:content)
+            published_at: item.pubDate, author: item.author || item.dc_creator,
+            categories: item.categories.map(&:content)
           )
         end
 
@@ -89,7 +90,7 @@ module Html2rss
           article(
             atom_link(entry, base_url:), media,
             id: entry.id&.content, title: entry.title&.content, description: atom_text(entry.content, entry.summary),
-            published_at: atom_text(entry.published, entry.updated),
+            published_at: atom_text(entry.published, entry.updated) || entry.dc_date,
             author: atom_author(entry), categories: entry.categories.map(&:term)
           )
         end
@@ -106,7 +107,7 @@ module Html2rss
           {
             id: present(id) || url.to_s,
             title: present(title),
-            description: present(description),
+            description: present(unwrap_leaked_cdata(present(description))),
             url:, published_at:,
             author: present(author),
             categories: categories.filter_map { |category| present(category) },
@@ -130,6 +131,14 @@ module Html2rss
           return unless author
 
           present(author.name&.content) || present(author.email&.content)
+        end
+
+        # Double-wrapped feeds (escaped markup around a literal CDATA section) decode to the CDATA markers;
+        # HTML parsing would drop the opener as a bogus comment and keep +]]>+ as text.
+        def unwrap_leaked_cdata(text)
+          return text unless text&.start_with?('<![CDATA[') && text.end_with?(']]>')
+
+          text.delete_prefix('<![CDATA[').delete_suffix(']]>')
         end
 
         def present(value)

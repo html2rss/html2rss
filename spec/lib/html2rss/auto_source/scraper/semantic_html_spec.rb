@@ -54,6 +54,18 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
       expect { described_class.new(parsed_body, url: 'https://example.com') }.not_to raise_error
     end
 
+    it 'reads a naive leftover date in the channel time zone', :aggregate_failures do
+      dated = Nokogiri::HTML.parse <<~HTML
+        <html><body><article><h2><a href="/news/dated">Dated story headline</a></h2>
+        <p>12 July 2024</p></article></body></html>
+      HTML
+      zones = [nil, 'Europe/Berlin'].map do |zone|
+        described_class.new(dated, url: 'https://example.com', time_zone: zone).to_a.first.published_at.zone
+      end
+
+      expect(zones).to eq(['+00:00', '+02:00'])
+    end
+
     it 'emits no page-fragment items for containers without a link' do
       anchorless = Nokogiri::HTML.parse <<~HTML
         <html><body><article><h2>No Link Article</h2><p>Description text</p></article></body></html>
@@ -69,7 +81,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
           <p>Useful context paragraph for readers this week.</p></article></body></html>
         HTML
       end
-      let(:provided_document) { Html2rss::SST::Normalizer.call(Nokogiri::HTML.parse(story_html)) }
+      let(:provided_document) { Html2rss::Html::SST::Normalizer.call(Nokogiri::HTML.parse(story_html), vocabulary: all_scope) }
 
       it 'resolves relative links against the given url' do
         articles = described_class.new(Nokogiri::HTML.parse(story_html), url: 'https://example.net/').to_a
@@ -84,7 +96,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
       end
 
       it 'uses a provided link resolver' do
-        resolver = Html2rss::Scoring::LinkResolver.new('https://example.com')
+        resolver = Html2rss::AutoSource::Scoring::LinkResolver.new('https://example.com')
         allow(resolver).to receive(:destination_facts).and_call_original
 
         described_class.new(Nokogiri::HTML.parse(story_html), url: 'https://example.com', link_resolver: resolver).to_a
@@ -96,7 +108,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
 
   describe '#document' do
     let(:provided_document) do
-      Html2rss::SST::Normalizer.call(Nokogiri::HTML.parse(<<~HTML))
+      Html2rss::Html::SST::Normalizer.call(Nokogiri::HTML.parse(<<~HTML), vocabulary: all_scope)
         <html><body><article><h2><a href="/news/provided">Provided story</a></h2>
         <p>Useful context paragraph for readers this week.</p></article></body></html>
       HTML
@@ -207,7 +219,8 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
       )
       expect(articles.first.image.to_s).to eq('https://img.example.net/harbor-story-1.jpg')
       expect(articles.first.description)
-        .to eq("Work on the pier moved ahead this week as crews closed out stage 1 of the repairs.\nBy Sam Writer")
+        .to eq('Work on the pier moved ahead this week as crews closed out stage 1 of the repairs.')
+      expect(articles.first.author).to eq('Sam Writer')
     end
 
     it 'keeps newsletter and author links out of the articles' do

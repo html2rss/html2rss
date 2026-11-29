@@ -22,12 +22,13 @@ Architecture and seam ownership map: `CONTEXT.md`.
 
 - Do not define methods inside `*_spec.rb` files; use helpers or shared examples when needed.
 - Never use `send(:method_name)` in specs.
+- Property tests (`prop_check`, tag `:property`, generators in `spec/support/*_generators.rb`) live inside the existing `describe`. `PROP_RUNS` sets runs per property (default 100); a failure prints the `PROP_SEED` that replays it, and `make` pins `PROP_SEED` for CI.
 - Tag multi-expectation examples with `:aggregate_failures` (`RSpec/MultipleExpectations`).
 - **Mutation testing (not a `make ready` gate: wall time is too long):** after adding or substantially changing `lib/` code, run `make mutant SUBJECT='Html2rss::X#method'` (per class or method, never the whole tree) and kill or justify survivors before the PR. Add examples inside the existing `describe` for that method; a new per-method `describe` can shadow stronger specs under expression selection, so compare alive counts before and after. Use `MUTANT_JOBS=4` on an idle machine. Prefer deleting dead defensive code over testing it. Cheap-model hands may do this with a disjoint file list.
 
 ## Description & HTML Processing
 
-- Preserve structural block newlines (`\n`, `\n\n`) and lists. Protect newlines with `__NEWLINE_PLACEHOLDER__` before horizontal whitespace collapsing (`gsub(/\s+/, ' ')`) and restore them afterward.
+- Preserve structural block newlines (`\n`, `\n\n`) and lists. Collapse horizontal whitespace only (`gsub(/[^\S\n]+/, ' ')`); never swap newlines for a text placeholder, because text that spells the placeholder would become a newline.
 - Collapse consecutive wrapping whitespace (including line breaks) inside raw HTML text nodes to a single space.
 - Exclude heading elements (`h1..h6`) and the selected read-more/permalink anchor (`a`) when extracting visible article description text.
 - New junk title patterns require a fixture with expected **reason**; prefer fixing extractor title provenance when a reason keeps firing.
@@ -36,7 +37,11 @@ Architecture and seam ownership map: `CONTEXT.md`.
 
 User/agent surfaces (CLI, MCP, `next_step`, contributor docs) share seven verbs (`inspect`, `recon`, `capture`, `validate`, `test`, `apply`, `scrape`) plus batch variants (`batch_inspect`, `batch_recon`, `batch_scrape`). Canonical contract: `CONTEXT.md` § Frozen contract. Module guide: `lib/html2rss/mcp/README.md`. When verbs change, update `CONTEXT.md` § Frozen contract, this section, `README.md`, and `lib/html2rss/mcp/README.md`.
 
-- **Enhance audit:** `selectors.items.enhance` enriches matched item nodes via `Html::ArticleExtractor`. `Test::EnhanceAudit` owns `quality_report.metrics.enhance_gains` and warn-only enhance warnings; `compare_enhance` on test is diagnostic only. Auto-source-only configs (no selectors) skip `enhance_gains`.
+- **Apply:** `Curation::Apply.call` / `Curation::Apply::Result` is the one result of the apply verb (feed, RSS, lazy `quality_report`, `empty?`); CLI and MCP render it. CLI `apply` exits 1 on zero items, MCP returns `isError`, `Html2rss.apply` returns the empty result without raising.
+- **Item rules:** item-level pipeline invariants live in `spec/integration/pipeline_path_invariants_spec.rb`; add a rule there, not in a per-path spec.
+- **Agent loop:** MCP guidance may only name `payload.<field>` keys its own outcome carries, and `next_step` must reach `done` or `stop` (`spec/integration/mcp_agent_loop_spec.rb`); add a world to that table when adding a next step.
+- **Reporter sites:** never put real reporter sites in specs, fixtures, commits or PR text; use `example.com`.
+- **Enhance audit:** `selectors.items.enhance` enriches matched item nodes via `Selectors::ItemEnhancer` (`AutoSource::ArticleExtractor::Item`). `Curation::Test::EnhanceAudit` owns `quality_report.metrics.enhance_gains` and warn-only enhance warnings; `compare_enhance` on test is diagnostic only. Auto-source-only configs (no selectors) skip `enhance_gains`.
 - **Default items selector:** `Selectors::DEFAULT_ITEMS_SELECTOR` expands to `Html::Navigator::MAIN_ANCHOR_SELECTOR` only for that spelling (or blank), applied by `Config.prepare_defaults` only when `selectors:` is present (`CONTEXT.md` § Default items selector).
 
 ## Operating Checklist
@@ -47,7 +52,7 @@ User/agent surfaces (CLI, MCP, `next_step`, contributor docs) share seven verbs 
 - Keep YARD lint clean without baseline/todo suppression files. `docs/` is generated YARD HTML only (`make docs` / `make clean`); never commit source markdown there.
 - `CHANGELOG.md` is the 0.19.x archive; release notes are GitHub Releases (release-drafter).
 - Keep living module guides at `lib/html2rss/{auto_source,capture,feed_pipeline,mcp,registry,selectors}/README.md`, wired via `{include:file:lib/.../README.md}` on the owning class. Never add them to `.yardopts --files` (all `README.md` extra files emit `file.README.html` and clobber the gem README).
-- Zeitwerk ignores `.md`. `lib/html2rss/capture/` may contain only `README.md`; do not add a nested `capture.rb`.
+- Zeitwerk ignores `.md`. `lib/html2rss/curation/capture.rb` owns the class; `lib/html2rss/curation/capture/` holds `README.md` and `selector_candidates.rb` (no nested `capture.rb`).
 
 ## Agent Efficiency
 

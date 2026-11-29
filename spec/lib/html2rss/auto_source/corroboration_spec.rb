@@ -4,12 +4,13 @@
 
 RSpec.describe Html2rss::AutoSource::Corroboration do
   subject(:corroboration) do
-    described_class.new do
+    described_class.new(vocabulary) do
       builds << true
       page_links
     end
   end
 
+  let(:vocabulary) { Html2rss::Vocabulary[nil] }
   let(:builds) { [] }
   let(:sparse) { false }
   let(:placements) { {} }
@@ -300,13 +301,6 @@ RSpec.describe Html2rss::AutoSource::Corroboration do
       items = %w[/x /c /a /y /f /b /e /d /z].map { build_article[_1] }
 
       expect(corroboration.page_order(items).map { _1.url.path }).to eq(%w[/a /b /c /d /e /f /x /y /z])
-    end
-
-    it 'puts media items first, then the other items, each in document order' do
-      items = [build_article['/a'], build_article['/f', media: true], build_article['/y', media: true],
-               build_article['/c'], build_article['/e', media: true], build_article['/b']]
-
-      expect(corroboration.page_order(items).map { _1.url.path }).to eq(%w[/e /f /y /a /b /c])
     end
   end
 

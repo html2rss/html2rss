@@ -17,8 +17,8 @@ module Html2rss
         end
 
         ##
-        # @param container [SST::Node]
-        # @return [SST::Node, nil]
+        # @param container [Html::SST::Node]
+        # @return [Html::SST::Node, nil]
         def select(container) # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
           winners = {}
 
@@ -78,6 +78,8 @@ module Html2rss
                   (heading_match ? 20 : 0) +
                   (meaningful ? 10 : 0) +
                   (content_like ? 10 : 0)
+          score = 0 if !heading_anchor && !content_like && !destination.strong_post_suffix &&
+                       !destination.segments.last.to_s.match?(/\d|-.*-/) && @link_resolver.list_more_text?(text)
 
           { anchor:, destination: destination.destination, score: }
         end

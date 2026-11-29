@@ -32,17 +32,17 @@ module Html2rss
         # Expected Ruby class for the extracted value before this post-processor runs.
         VALUE_TYPE = String
 
-        # Config-facing options contract (validator / SchemaExport / Base.validate_options!).
-        OPTIONS = [
-          OptionSpec.new(name: :pattern, type: String),
-          OptionSpec.new(name: :replacement, type: [String, Hash])
-        ].freeze
-
         # Character cap for the authored +pattern+ string (before slash stripping).
         # Same unit as JSON Schema +maxLength+.
         MAX_PATTERN_LENGTH = 256
 
-        # JSON Schema description exported via +schema_export+.
+        # Config-facing options contract (validator / SchemaExport / Base.validate_options!).
+        OPTIONS = [
+          OptionSpec.new(name: :pattern, type: String, max_length: MAX_PATTERN_LENGTH),
+          OptionSpec.new(name: :replacement, type: [String, Hash])
+        ].freeze
+
+        # JSON Schema description, exported by {SchemaExport}.
         DESCRIPTION = format(
           'Replace matches of `pattern` in the extracted string with `replacement` ' \
           '(Ruby String#gsub; pattern may be a regexp-like string). ' \
@@ -54,13 +54,6 @@ module Html2rss
         EXAMPLES = [
           { 'name' => 'gsub', 'pattern' => 'boo', 'replacement' => 'baz' }
         ].freeze
-
-        # @return [Hash{Symbol => Object}] JSON Schema fragment for this post-processor
-        def self.schema_export
-          fragment = SchemaExport.for_post_processor(name: :gsub, klass: self)
-          fragment.fetch(:properties).fetch(:pattern)[:maxLength] = MAX_PATTERN_LENGTH
-          fragment
-        end
 
         ##
         # Compiles and memoizes a gsub +pattern+ string as a Regexp.
@@ -89,7 +82,8 @@ module Html2rss
         # Length is the character count of the authored string (the JSON Schema
         # +maxLength+ unit), then the AST is walked for nested quantifiers,
         # then +to_re+. Parser errors are re-raised as InvalidOption so
-        # validation and execution share one path.
+        # validation and execution share one path. A pattern the parser accepts but Ruby rejects
+        # (an empty character class such as +[]+) raises +RegexpError+ from +to_re+ and is re-raised the same way.
         #
         # @param string [String]
         # @return [Regexp]
@@ -105,7 +99,7 @@ module Html2rss
           raise InvalidOption, 'pattern contains nested quantifiers' if nested_quantifiers?(expression)
 
           expression.to_re
-        rescue Regexp::Parser::Error => error
+        rescue Regexp::Parser::Error, RegexpError => error
           raise InvalidOption, error.message, [], cause: nil
         end
         private_class_method :compile_regexp_string

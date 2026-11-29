@@ -69,7 +69,7 @@ RSpec.describe Html2rss::Status do
     it 'names the rejected entry_resolution class' do
       expect { described_class.new(**base, entry_resolution: Object.new) }
         .to raise_error(Html2rss::Status::InvalidError,
-                        'entry_resolution must be a Hash or FeedResolution::Diag, got Object')
+                        'entry_resolution must be a Hash or AutoSource::EntryResolution::Diag, got Object')
     end
 
     it 'freezes copies of optional url strings', :aggregate_failures do
@@ -93,7 +93,7 @@ RSpec.describe Html2rss::Status do
   end
 
   describe '.build' do
-    let(:target) { Html2rss::ScrapeTarget.new(entry_url: 'https://example.com/e', effective_url: 'https://example.com/s') }
+    let(:target) { Html2rss::FeedPipeline::ScrapeTarget.new(entry_url: 'https://example.com/e', effective_url: 'https://example.com/s') }
 
     it 'defaults every optional member', :aggregate_failures do
       status = described_class.build(articles: [])

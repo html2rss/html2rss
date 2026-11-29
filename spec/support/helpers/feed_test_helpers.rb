@@ -22,7 +22,7 @@ module FeedTestHelpers
   # rubocop:disable-next Metrics/ParameterLists -- mock helper with default options
   def stub_outcome(response, articles:, admission_drops: {}, selected_strategy: nil, scrape_target: nil,
                    url: 'https://example.com/blog')
-    target = scrape_target || Html2rss::ScrapeTarget.new(entry_url: url, effective_url: url)
+    target = scrape_target || Html2rss::FeedPipeline::ScrapeTarget.new(entry_url: url, effective_url: url)
     outcome = instance_double(
       Html2rss::FeedPipeline::PipelineOutcome,
       response:, articles:, admission_drops:, selected_strategy:, scrape_target: target
@@ -33,30 +33,30 @@ module FeedTestHelpers
   end
 
   def assessment(surface_category:, articles_count:, admission_drops: {})
-    Html2rss::PageRecon::Assessment.new(
+    Html2rss::AutoSource::Assessment.new(
       surface_category:,
       articles_count:,
-      admission_drops:,
-      html_response: true
+      admission_drops:
     )
   end
 
   def scored_probe(url:, score:, articles_count:)
-    Html2rss::FeedResolution::Probe::Scored.new(
+    Html2rss::AutoSource::EntryResolution::Probe::Scored.new(
       url: Html2rss::Url.from_absolute(url),
       score:,
-      articles_count:
+      articles_count:,
+      response: nil
     )
   end
   alias scored scored_probe
 
   def rss_channel_item(title:, url:)
-    instance_double(RSS::Rss::Channel::Item, title:, link: url)
+    instance_double(RSS::Rss::Channel::Item, title:, link: url, description: nil)
   end
   alias rss_item rss_channel_item
 
   def classifier_for(*segments)
-    Html2rss::LinkDestination::PathClassifier.new(segments)
+    Html2rss::AutoSource::LinkDestination::PathClassifier.new(segments)
   end
 
   def mock_session(*xml_bodies)
@@ -72,13 +72,13 @@ module FeedTestHelpers
 
   def request_session_context(url: 'https://example.com/news', max_requests: 3)
     policy = Html2rss::RequestService::Policy.new(max_requests:)
-    budget = Html2rss::RequestService::Budget.new(max_requests: policy.max_requests)
+    budget = Html2rss::RequestService::Budget.new(max_requests: policy.max_requests, total_timeout_seconds: 60)
     Html2rss::RequestService::Context.new(url:, headers: { 'User-Agent' => 'RSpec' }, policy:, budget:)
   end
 
   def quality_report_with(**overrides)
     metrics = { item_count: 4, unique_url_count: 4, junk_title_count: 0, short_title_count: 0, low_word_count: 0 }
-    Html2rss::Test::QualityReport.new(
+    Html2rss::Curation::Test::QualityReport.new(
       warnings: [], metrics: metrics.merge(overrides), native_feed: nil, defer_reason: nil
     )
   end

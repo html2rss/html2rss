@@ -24,8 +24,9 @@ module Html2rss
                          'strategy "auto" triggers fallback chain (default → botasaurus) for JS-rendered sites.',
             input_schema: Contract::SCRAPE_INPUT_SCHEMA,
             annotations: Contract::ANNOTATIONS_OPEN_WORLD,
-            call: lambda { |url:, strategy: 'auto', limit: 25, items_selector: nil, **|
-              scrape_outcome(url:, strategy:, limit:, items_selector:)
+            call: lambda { |url:, strategy: 'auto', limit: AutoSource::DEFAULT_LIMIT, items_selector: nil,
+                            resolution_scope: nil, **|
+              scrape_outcome(url:, strategy:, limit:, items_selector:, resolution_scope:)
             }
           ),
           Tool.new(
@@ -37,9 +38,10 @@ module Html2rss
             annotations: Contract::ANNOTATIONS_OPEN_WORLD,
             call: lambda { |url:, strategy: 'auto', **|
               Outcome.inspect_report(
-                report: PageRecon::Diagnostics.call(
-                  url:, strategy: Option.strategy(strategy), deep: false
-                )
+                report: Curation::Inspect.call(
+                  url:, strategy: FeedPipeline::StrategyPlan.coerce(strategy), deep: false
+                ),
+                botasaurus_configured: RequestService.botasaurus_configured?
               )
             }
           ),
@@ -51,7 +53,7 @@ module Html2rss
             input_schema: Contract::RECON_INPUT_SCHEMA,
             annotations: Contract::ANNOTATIONS_OPEN_WORLD,
             call: lambda { |url:, strategy: 'auto', **|
-              Outcome.recon(result: Html2rss.recon(url, strategy: Option.strategy(strategy)))
+              Outcome.recon(result: Html2rss.recon(url, strategy: FeedPipeline::StrategyPlan.coerce(strategy)))
             }
           ),
           Tool.new(
@@ -61,9 +63,11 @@ module Html2rss
                          'Returns structured JSON Feed items and extraction counts.',
             input_schema: Contract::BATCH_SCRAPE_INPUT_SCHEMA,
             annotations: Contract::ANNOTATIONS_OPEN_WORLD,
-            call: lambda { |urls:, strategy: 'auto', concurrency: Batch::DEFAULT_CONCURRENCY, limit: 10, **|
+            call: lambda { |urls:, strategy: 'auto', concurrency: Curation::Batch::DEFAULT_CONCURRENCY, limit: 10,
+                            resolution_scope: nil, **|
               Outcome.batch_scrape(
-                Batch.batch_scrape(urls:, strategy: Option.strategy(strategy), concurrency:, limit:)
+                Curation::Batch.batch_scrape(urls:, strategy: FeedPipeline::StrategyPlan.coerce(strategy),
+                                             concurrency:, limit:, resolution_scope:)
               )
             }
           ),
@@ -74,9 +78,11 @@ module Html2rss
                          'Returns final redirected URLs, status codes, and rel="alternate" feeds.',
             input_schema: Contract::BATCH_INSPECT_INPUT_SCHEMA,
             annotations: Contract::ANNOTATIONS_OPEN_WORLD,
-            call: lambda { |urls:, strategy: 'auto', concurrency: Batch::DEFAULT_CONCURRENCY, **|
+            call: lambda { |urls:, strategy: 'auto', concurrency: Curation::Batch::DEFAULT_CONCURRENCY, **|
               Outcome.batch_inspect(
-                Batch.batch_inspect(urls:, strategy: Option.strategy(strategy), concurrency:)
+                Curation::Batch.batch_inspect(urls:, strategy: FeedPipeline::StrategyPlan.coerce(strategy),
+                                              concurrency:),
+                botasaurus_configured: RequestService.botasaurus_configured?
               )
             }
           ),
@@ -87,9 +93,9 @@ module Html2rss
                          'Returns verdict, native_feed, and surface classification per URL.',
             input_schema: Contract::BATCH_RECON_INPUT_SCHEMA,
             annotations: Contract::ANNOTATIONS_OPEN_WORLD,
-            call: lambda { |urls:, strategy: 'auto', concurrency: Batch::DEFAULT_CONCURRENCY, **|
+            call: lambda { |urls:, strategy: 'auto', concurrency: Curation::Batch::DEFAULT_CONCURRENCY, **|
               Outcome.batch_recon(
-                Batch.batch_recon(urls:, strategy: Option.strategy(strategy), concurrency:)
+                Curation::Batch.batch_recon(urls:, strategy: FeedPipeline::StrategyPlan.coerce(strategy), concurrency:)
               )
             }
           ),
@@ -100,14 +106,14 @@ module Html2rss
                          'Use when the goal is a durable YAML (then test → apply). ' \
                          'Returns YAML inside payload.yaml (same serializer as CLI capture). ' \
                          'Draft only — catalog feeds still need directory.topics and title/url; ' \
-                         'enhance defaults from admission evidence (false when chrome drops are high). ' \
+                         'enhance defaults to true: the YAML has only an items selector, ' \
+                         'and enhance fills title and url. ' \
                          'Full schema options live in resource html2rss://schema.',
             input_schema: Contract::CAPTURE_INPUT_SCHEMA,
             annotations: Contract::ANNOTATIONS_OPEN_WORLD,
-            call: lambda { |url:, strategy: 'auto', items_selector: nil, force: false, topics: nil, title: nil,
-                              summary: nil, enhance: nil, limit: nil, max_redirects: nil, max_requests: nil, **|
-              capture_outcome(url:, strategy:, items_selector:, force:, topics:, title:, summary:,
-                              enhance:, limit:, max_redirects:, max_requests:)
+            call: lambda { |url:, strategy: 'auto', **options|
+              # the input schema is the allowlist: it keeps local_file_path (and any file access) out of MCP
+              capture_outcome(url:, strategy:, **options.slice(*Contract::CAPTURE_INPUT_SCHEMA[:properties].keys))
             }
           ),
           Tool.new(
@@ -129,14 +135,16 @@ module Html2rss
                          'Call after capture or validate; on success next_step is apply. ' \
                          'Returns test summary in payload with sample items, timing, failure_kind, ' \
                          'and quality_report (warnings for duplicate URLs, junk titles, native feed). ' \
-                         'Set strict_quality to fail on duplicate URLs, >50% junk titles, or short titles.',
+                         'Set strict_quality to fail on duplicate URLs, >50% junk titles, or short titles. ' \
+                         'compare_enhance reports enhance on vs off: non-empty keys added, real descriptions ' \
+                         '(not blank or equal to the title), guids_changed and items_added.',
             input_schema: Contract::TEST_INPUT_SCHEMA,
             annotations: Contract::ANNOTATIONS_OPEN_WORLD,
             call: lambda { |config: nil, yaml: nil, min_items: 1, strict_quality: false,
                               compare_enhance: false, **kwargs|
               feed_config = ConfigArgument.parse(config:, yaml:).config
               test_args = { min_items:, strict_quality:, compare_enhance: }
-              test_args[:strategy] = Option.strategy(kwargs[:strategy]) if kwargs.key?(:strategy)
+              test_args[:strategy] = FeedPipeline::StrategyPlan.coerce(kwargs[:strategy]) if kwargs.key?(:strategy)
               Outcome.test(Html2rss.test(feed_config, **test_args))
             }
           ),
@@ -161,15 +169,18 @@ module Html2rss
           # @param strategy [String, Symbol]
           # @param limit [Integer]
           # @param items_selector [String, nil]
+          # @param resolution_scope [String, nil] +section+ or +site+
           # @return [Outcome]
-          def scrape_outcome(url:, strategy: 'auto', limit: 25, items_selector: nil)
-            wire = Batch.scrape_wire(url:, strategy: Option.strategy(strategy), limit:, items_selector:)
+          def scrape_outcome(url:, strategy: 'auto', limit: AutoSource::DEFAULT_LIMIT, items_selector: nil,
+                             resolution_scope: nil)
+            plan = FeedPipeline::StrategyPlan.coerce(strategy)
+            wire = Curation::Batch.scrape_wire(url:, strategy: plan, limit:, items_selector:, resolution_scope:)
             Outcome.scrape(
               items: wire[:items],
               requested_strategy: wire[:strategy],
               channel_title: wire[:channel_title],
-              admission_drops: wire[:admission_drops],
-              botasaurus_configured: Runtime.botasaurus_configured?
+              **wire.slice(:admission_drops, :scrape_url, :entry_resolution),
+              botasaurus_configured: RequestService.botasaurus_configured?
             )
           end
 
@@ -177,44 +188,12 @@ module Html2rss
           # @api private
           # @param url [String]
           # @param strategy [String, Symbol]
-          # @param items_selector [String, nil]
-          # @param force [Boolean]
-          # @param topics [Array<String>, nil]
-          # @param title [String, nil]
-          # @param summary [String, nil]
-          # @param enhance [Boolean, nil]
-          # @param limit [Integer, nil]
-          # @param max_redirects [Integer, nil]
-          # @param max_requests [Integer, nil]
+          # @option options [Object] :topics the {Html2rss::Curation::Capture.build} keywords
           # @return [Outcome]
-          def capture_outcome(url:, strategy: 'auto', items_selector: nil, force: false, topics: nil, title: nil, # rubocop:disable Metrics/MethodLength, Metrics/ParameterLists
-                              summary: nil, enhance: nil, limit: nil, max_redirects: nil, max_requests: nil)
-            plan = Option.strategy(strategy)
-            result = Html2rss::Capture.build(
-              url,
-              strategy: plan,
-              items_selector:,
-              force:,
-              topics:,
-              title:,
-              summary:,
-              enhance:,
-              limit:,
-              max_redirects:,
-              max_requests:
-            )
-            Outcome.capture(
-              yaml: result.yaml,
-              articles_count: result.articles_count,
-              has_selectors: result.has_selectors,
-              channel_title: result.channel_title,
-              requested_strategy: plan,
-              segment_strategy: result.segment_strategy,
-              selected_strategy: result.selected_strategy,
-              admission_drops: result.admission_drops,
-              native_feed: result.native_feed,
-              suggested_channel_url: result.suggested_channel_url
-            )
+          def capture_outcome(url:, strategy: 'auto', **)
+            plan = FeedPipeline::StrategyPlan.coerce(strategy)
+            result = Html2rss::Curation::Capture.build(url, strategy: plan, **)
+            Outcome.capture(result:, requested_strategy: plan)
           end
 
           ##
@@ -224,30 +203,15 @@ module Html2rss
           # @param yaml [String, nil]
           # @return [Outcome]
           def apply_outcome(url:, config: nil, yaml: nil)
-            feed_config = HashUtil.deep_dup(ConfigArgument.parse(config:, yaml:).config)
+            feed_config = ConfigArgument.parse(config:, yaml:).config
             feed_config[:channel] ||= {}
             feed_config[:channel][:url] ||= url
-            outcome, feed_result = FeedPipeline.new(feed_config).to_outcome_and_result
-            apply_feed_outcome(feed_config, feed_result, outcome)
-          end
-
-          private
-
-          def apply_feed_outcome(feed_config, feed_result, outcome) # rubocop:disable Metrics/MethodLength -- quality_report + RSS payload
-            rss = feed_result.to_rss
-            quality_report = Html2rss::Test.quality_report_for(
-              rss.items,
-              channel_url: feed_config.dig(:channel, :url).to_s,
-              config: Html2rss::Config.from_hash(feed_config),
-              feed_result:,
-              pipeline_outcome: outcome,
-              probe_native_feed: false
-            )
+            result = Html2rss.apply(feed_config)
             Outcome.apply(
-              rss: rss.to_s,
-              item_count: rss.items.size,
-              empty: feed_result.empty?,
-              quality_report: quality_report.to_h
+              rss: result.to_rss.to_s,
+              item_count: result.item_count,
+              empty: result.empty?,
+              quality_report: result.quality_report.to_h
             )
           end
         end

@@ -34,16 +34,13 @@ module Html2rss
         # Config-facing options contract (none).
         OPTIONS = [].freeze
 
-        # JSON Schema description exported via +schema_export+.
+        # JSON Schema description, exported by {SchemaExport}.
         DESCRIPTION = 'Parse a time string with Time.parse and return RFC822, using the channel `time_zone`.'
 
         # Example post-process objects for JSON Schema +examples+.
         EXAMPLES = [
           { 'name' => 'parse_time' }
         ].freeze
-
-        # @return [Hash{Symbol => Object}] JSON Schema fragment for this post-processor
-        def self.schema_export = SchemaExport.for_post_processor(name: :parse_time, klass: self)
 
         # @param identifier [String] IANA time zone name
         # @return [TZInfo::Timezone]
@@ -76,7 +73,7 @@ module Html2rss
         ##
         # Converts the provided time string to RFC822 format, taking into account the time_zone.
         #
-        # Uses in-memory {TZInfo::Timezone} conversion so parsing never mutates +ENV['TZ']+
+        # Uses in-memory +TZInfo::Timezone+ conversion so parsing never mutates +ENV['TZ']+
         # (which would invalidate libc +tzset+ and re-read zoneinfo from disk).
         #
         # @return [String] RFC822 formatted time

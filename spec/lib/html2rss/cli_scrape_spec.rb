@@ -16,7 +16,7 @@ RSpec.describe Html2rss::CLI, '#scrape' do
     expect(Html2rss).to have_received(:scrape).with(
       'https://a.test', strategy: :auto, items_selector: nil, max_redirects: nil, max_requests: nil,
                         local_file_path: nil, limit: nil, keep_different_domain: false,
-                        keep_sponsored: false
+                        keep_sponsored: false, resolution_scope: nil
     )
   end
 
@@ -25,13 +25,13 @@ RSpec.describe Html2rss::CLI, '#scrape' do
       run_scrape.call(
         ['https://a.test'],
         { strategy: 'default', items_selector: '.x', max_redirects: 2, max_requests: 3, limit: 4,
-          keep_different_domain: true, keep_sponsored: true }
+          keep_different_domain: true, keep_sponsored: true, resolution_scope: 'site' }
       )
     end.to output.to_stdout
     expect(Html2rss).to have_received(:scrape).with(
       'https://a.test', strategy: :default, items_selector: '.x', max_redirects: 2, max_requests: 3,
                         local_file_path: nil, limit: 4, keep_different_domain: true,
-                        keep_sponsored: true
+                        keep_sponsored: true, resolution_scope: 'site'
     )
   end
 
@@ -52,6 +52,23 @@ RSpec.describe Html2rss::CLI, '#scrape' do
       'https://a.test', hash_including(strategy: :local_file,
                                        local_file_path: File.expand_path('spec/fixtures/news_front_page.html'))
     )
+  end
+
+  describe 'log stream' do
+    before do
+      allow(Html2rss).to receive(:scrape) do
+        Html2rss.reset_defaults! # the logger binds $stderr at construction, after the matcher swaps it
+        Html2rss::Log.event(:warn, 'auto_source.no_scraper', host: 'a.test', message: 'no scraper matched')
+        feed_res
+      end
+    end
+
+    after { Html2rss.reset_defaults! }
+
+    it 'writes warn events to stderr so a redirected feed stays valid' do
+      expect { run_scrape.call(['https://a.test']) }
+        .to output("<rss/>\n").to_stdout.and output(/auto_source\.no_scraper/).to_stderr
+    end
   end
 
   describe 'request failures' do

@@ -56,7 +56,7 @@ RSpec.describe Html2rss::CLI do
             enhance: { type: :boolean, default: nil, enum: nil, aliases: [],
                        description: 'Force enhance: true on items selector' },
             force: { type: :boolean, default: false, enum: nil, aliases: [], description: 'Bypass native feed check' },
-            limit: { type: :numeric, default: nil, enum: nil, aliases: [], description: 'Article limit (default: 25)' },
+            limit: { type: :numeric, default: nil, enum: nil, aliases: [], description: 'Article limit (default: 50)' },
             explain: { type: :boolean, default: false, enum: nil, aliases: [],
                        description: 'Print capture diagnostics to stderr' }
           }
@@ -81,7 +81,8 @@ RSpec.describe Html2rss::CLI do
           }
         },
         'apply' => {
-          usage: 'apply [CONFIG_INPUT]', description: 'Print RSS built from YAML config to stdout',
+          usage: 'apply [CONFIG_INPUT]',
+          description: 'Print RSS built from YAML config to stdout (fails on 0 items)',
           options: {
             strategy: { type: :string, default: nil, enum: strategies, aliases: [], description: strategy_desc },
             max_redirects: { type: :numeric, default: nil, enum: nil, aliases: [],
@@ -113,7 +114,10 @@ RSpec.describe Html2rss::CLI do
                                                   'supplied by the source (no affiliation/safety check)' },
             keep_sponsored: { type: :boolean, default: false, enum: nil, aliases: [],
                               description: 'Keep items the page marks as sponsored ' \
-                                           '(rel="sponsored" or ad labels)' }
+                                           '(rel="sponsored" or ad labels)' },
+            resolution_scope: { type: :string, default: nil, enum: %w[section site], aliases: [],
+                                description: 'How far entry resolution may leave the requested URL ' \
+                                             '(default: section)' }
           }
         },
         'validate' => {

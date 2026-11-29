@@ -15,29 +15,7 @@ require 'html2rss/defaults'
 
 ##
 # The Html2rss namespace.
-module Html2rss # rubocop:disable Metrics/ModuleLength
-  ##
-  # Forwards debug/info/warn/error to {Html2rss.logger}.
-  module Log
-    class << self
-      ##
-      # @return [true]
-      def debug(...) = Html2rss.logger.debug(...)
-
-      ##
-      # @return [true]
-      def info(...) = Html2rss.logger.info(...)
-
-      ##
-      # @return [true]
-      def warn(...) = Html2rss.logger.warn(...)
-
-      ##
-      # @return [true]
-      def error(...) = Html2rss.logger.error(...)
-    end
-  end
-
+module Html2rss
   ##
   # Cheap diagnostics for a URL (final URL, status, alternates, surface).
   # Golden path step 1 (optional); use {.recon} for verdict and native_feed.
@@ -45,9 +23,9 @@ module Html2rss # rubocop:disable Metrics/ModuleLength
   # @param url [String] source page URL
   # @param strategy [Symbol] request strategy (:auto, :default, :botasaurus)
   # @param deep [Boolean] when true and strategy is :auto, one Botasaurus hop if configured
-  # @return [Html2rss::PageRecon::Diagnostics::Report]
+  # @return [Html2rss::Curation::Inspect::Report]
   def self.inspect(url, strategy: :auto, deep: false, **)
-    PageRecon::Diagnostics.call(url:, strategy:, deep:, **)
+    Curation::Inspect.call(url:, strategy:, deep:, **)
   end
 
   ##
@@ -56,9 +34,9 @@ module Html2rss # rubocop:disable Metrics/ModuleLength
   #
   # @param url [String, Html2rss::Url] source page URL
   # @param strategy [Symbol] request strategy (:auto, :default, :botasaurus)
-  # @return [Html2rss::Recon::Result]
+  # @return [Html2rss::Curation::Recon::Result]
   def self.recon(url, strategy: :auto, **)
-    Recon.call(url, strategy:, **)
+    Curation::Recon.call(url, strategy:, **)
   end
 
   ##
@@ -77,9 +55,9 @@ module Html2rss # rubocop:disable Metrics/ModuleLength
   # @option options [Integer, nil] :max_requests optional request budget override
   # @option options [Integer, nil] :limit max articles to keep
   # @option options [String, nil] :local_file_path optional local HTML file path
-  # @return [Html2rss::Capture::CaptureResult]
+  # @return [Html2rss::Curation::Capture::CaptureResult]
   def self.capture(url, strategy: :auto, **)
-    Capture.build(url, strategy:, **)
+    Curation::Capture.build(url, strategy:, **)
   end
 
   ##
@@ -105,50 +83,45 @@ module Html2rss # rubocop:disable Metrics/ModuleLength
   # @param strict_quality [Boolean] when true, fail on ship-quality audit thresholds
   # @param compare_enhance [Boolean] diagnostic enhance off vs on comparison on cached HTML
   # @param sample_limit [Integer] maximum number of +Result#items+, >= 0 (default: 3)
-  # @return [Html2rss::Test::Result]
+  # @return [Html2rss::Curation::Test::Result]
   def self.test(config_input, min_items: 1, params: {}, strategy: nil, strict_quality: false, # rubocop:disable Metrics/ParameterLists
                 compare_enhance: false, sample_limit: 3)
-    Option.integer(:min_items, min_items, min: 0)
-    Option.integer(:sample_limit, sample_limit, min: 0)
-    Test.call(config_input, min_items:, params:, strategy:, strict_quality:, compare_enhance:, sample_limit:)
+    Curation::Test.call(config_input, min_items:, params:, strategy:, strict_quality:, compare_enhance:,
+                                      sample_limit:)
   end
 
   ##
-  # Ships RSS from a validated config (user-facing verb for {.feed_result}).
-  # Golden path step 5.
+  # Ships RSS from a validated config. Golden path step 5.
+  #
+  # Returns the result even when the feed has no items (check {Curation::Apply::Result#empty?}); the CLI and
+  # MCP surfaces turn an empty result into a failure. The result is not cacheable: cache
+  # {.feed_result} instead.
   #
   # @param raw_config [Hash{Symbol => Object}] feed configuration
-  # @return [Html2rss::FeedResult]
+  # @return [Html2rss::Curation::Apply::Result] responds to +to_rss+, +to_json_feed+, +status+, +empty?+
   def self.apply(raw_config)
-    feed_result(raw_config)
+    Curation::Apply.call(raw_config)
   end
 
-  # rubocop:disable Metrics/ParameterLists
-
   ##
-  # One-shot auto-source scrape from a URL (user-facing verb for {.auto_feed_result}).
+  # One-shot auto-source scrape from a URL, without hand-written selectors.
+  # Builds an auto_source config; FeedPipeline runs structured scrapers and, when needed, the SST
+  # heuristic path (see lib/html2rss/auto_source/README.md).
   #
   # @param url [String] source page URL
   # @param strategy [Symbol] request strategy to use
-  # @param items_selector [String, nil] optional selector hint for item extraction
-  # @param max_redirects [Integer, nil] optional redirect limit override
-  # @param max_requests [Integer] optional request budget override (default: 4 for sitemap sub-fetches)
-  # @param local_file_path [String, nil] optional local HTML file path
-  # @param limit [Integer, nil] max articles to keep (default: {AutoSource::DEFAULT_LIMIT})
-  # @param keep_different_domain [Boolean, nil] when set, overrides cleanup.keep_different_domain
-  # @param keep_sponsored [Boolean, nil] when set, overrides cleanup.keep_sponsored
+  # @option options [String, nil] :items_selector optional selector hint for item extraction
+  # @option options [Integer, nil] :max_redirects optional redirect limit override
+  # @option options [Integer, nil] :max_requests optional request budget override (nil derives it, max 10)
+  # @option options [String, nil] :local_file_path optional local HTML file path
+  # @option options [Integer, nil] :limit max articles to keep (default: {AutoSource::DEFAULT_LIMIT})
+  # @option options [Boolean, nil] :keep_different_domain when set, overrides cleanup.keep_different_domain
+  # @option options [Boolean, nil] :keep_sponsored when set, overrides cleanup.keep_sponsored
+  # @option options [String, Symbol, nil] :resolution_scope +section+ (default) or +site+: how far entry resolution
+  #   may move from the requested URL
   # @return [Html2rss::FeedResult]
-  def self.scrape(url,
-                  strategy: :auto,
-                  items_selector: nil,
-                  max_redirects: nil,
-                  max_requests: 4,
-                  local_file_path: nil,
-                  limit: nil,
-                  keep_different_domain: nil,
-                  keep_sponsored: nil)
-    auto_feed_result(url, strategy:, items_selector:, max_redirects:, max_requests:,
-                          local_file_path:, limit:, keep_different_domain:, keep_sponsored:)
+  def self.scrape(url, strategy: :auto, **)
+    feed_result(Config::AutoSourceRequest.from_shortcut(url, strategy:, **).to_config)
   end
 
   ##
@@ -158,9 +131,9 @@ module Html2rss # rubocop:disable Metrics/ModuleLength
   # @param strategy [Symbol] request strategy (:auto, :default, :botasaurus)
   # @param limit [Integer] max articles to keep per URL (default: 10)
   # @param concurrency [Integer] max worker threads (default: 5)
-  # @return [Html2rss::Batch::BatchResult]
-  def self.batch_scrape(urls, strategy: :auto, limit: 10, concurrency: Batch::DEFAULT_CONCURRENCY)
-    Batch.batch_scrape(urls:, strategy:, limit:, concurrency:)
+  # @return [Html2rss::Curation::Batch::BatchResult]
+  def self.batch_scrape(urls, strategy: :auto, limit: 10, concurrency: Curation::Batch::DEFAULT_CONCURRENCY)
+    Curation::Batch.batch_scrape(urls:, strategy:, limit:, concurrency:)
   end
 
   ##
@@ -169,9 +142,9 @@ module Html2rss # rubocop:disable Metrics/ModuleLength
   # @param urls [Enumerable<String>] list of URLs to inspect
   # @param strategy [Symbol] request strategy (:auto, :default, :botasaurus)
   # @param concurrency [Integer] max worker threads (default: 5)
-  # @return [Html2rss::Batch::BatchResult]
-  def self.batch_inspect(urls, strategy: :auto, concurrency: Batch::DEFAULT_CONCURRENCY)
-    Batch.batch_inspect(urls:, strategy:, concurrency:)
+  # @return [Html2rss::Curation::Batch::BatchResult]
+  def self.batch_inspect(urls, strategy: :auto, concurrency: Curation::Batch::DEFAULT_CONCURRENCY)
+    Curation::Batch.batch_inspect(urls:, strategy:, concurrency:)
   end
 
   ##
@@ -181,12 +154,10 @@ module Html2rss # rubocop:disable Metrics/ModuleLength
   # @param strategy [Symbol] request strategy (:auto, :default, :botasaurus)
   # @param concurrency [Integer] max worker threads (default: 5)
   # @option options [String, nil] :cache_dir optional HTML cache directory
-  # @return [Html2rss::Batch::BatchResult]
-  def self.batch_recon(urls, strategy: :auto, concurrency: Batch::DEFAULT_CONCURRENCY, **)
-    Batch.batch_recon(urls:, strategy:, concurrency:, **)
+  # @return [Html2rss::Curation::Batch::BatchResult]
+  def self.batch_recon(urls, strategy: :auto, concurrency: Curation::Batch::DEFAULT_CONCURRENCY, **)
+    Curation::Batch.batch_recon(urls:, strategy:, concurrency:, **)
   end
-
-  # rubocop:enable Metrics/ParameterLists
 
   ##
   # Exports the configuration JSON Schema as JSON string.
@@ -228,97 +199,6 @@ module Html2rss # rubocop:disable Metrics/ModuleLength
     feed_result(raw_config).to_rss
   end
 
-  ##
-  # Returns a JSONFeed 1.1 hash generated from the provided configuration.
-  #
-  # @param raw_config [Hash{Symbol => Object}] feed configuration
-  # @param feed_url [String, nil] optional self URL for the feed (JSON Feed +feed_url+)
-  # @return [Hash] JSONFeed-compliant hash
-  def self.json_feed(raw_config, feed_url: nil)
-    feed_result(raw_config).to_json_feed(feed_url:)
-  end
-
-  # rubocop:disable Metrics/ParameterLists
-
-  ##
-  # Scrapes the provided URL without hand-written selectors and returns {FeedResult}.
-  #
-  # Prefer this when callers need {FeedResult#status} (MCP envelope payload, CLI +--explain+).
-  #
-  # @param url [String] source page URL
-  # @param strategy [Symbol] request strategy to use
-  # @param items_selector [String, nil] optional selector hint for item extraction
-  # @param max_redirects [Integer, nil] optional redirect limit override
-  # @param max_requests [Integer] optional request budget override (default: 4 for sitemap sub-fetches)
-  # @param local_file_path [String, nil] optional local HTML file path
-  # @param limit [Integer, nil] max articles to keep (default: {AutoSource::DEFAULT_LIMIT})
-  # @param keep_different_domain [Boolean, nil] when set, overrides cleanup.keep_different_domain
-  # @param keep_sponsored [Boolean, nil] when set, overrides cleanup.keep_sponsored
-  # @return [Html2rss::FeedResult]
-  def self.auto_feed_result(url,
-                            strategy: :auto,
-                            items_selector: nil,
-                            max_redirects: nil,
-                            max_requests: 4,
-                            local_file_path: nil,
-                            limit: nil,
-                            keep_different_domain: nil,
-                            keep_sponsored: nil)
-    feed_result(build_auto_source_config(url:, strategy:, items_selector:, max_redirects:, max_requests:,
-                                         local_file_path:, limit:, keep_different_domain:, keep_sponsored:))
-  end
-
-  ##
-  # Scrapes the provided URL without hand-written selectors and returns an RSS object.
-  #
-  # Builds an auto_source config, then FeedPipeline runs structured scrapers and
-  # (when needed) the SST heuristic path — see lib/html2rss/auto_source/README.md.
-  #
-  # @param url [String] source page URL
-  # @param strategy [Symbol] request strategy to use
-  # @param items_selector [String, nil] optional selector hint for item extraction
-  # @param max_redirects [Integer, nil] optional redirect limit override
-  # @param max_requests [Integer] optional request budget override (default: 4 for sitemap sub-fetches)
-  # @param local_file_path [String, nil] optional local HTML file path
-  # @param limit [Integer, nil] max articles to keep (default: {AutoSource::DEFAULT_LIMIT})
-  # @return [RSS::Rss] generated RSS feed
-  def self.auto_source(url,
-                       strategy: :auto,
-                       items_selector: nil,
-                       max_redirects: nil,
-                       max_requests: 4,
-                       local_file_path: nil,
-                       limit: nil)
-    auto_feed_result(url, strategy:, items_selector:, max_redirects:, max_requests:,
-                          local_file_path:, limit:).to_rss
-  end
-
-  ##
-  # Scrapes the provided URL without hand-written selectors and returns a JSONFeed 1.1 hash.
-  #
-  # Same auto_source pipeline as {.auto_source}; see lib/html2rss/auto_source/README.md.
-  #
-  # @param url [String] source page URL
-  # @param strategy [Symbol] request strategy to use
-  # @param items_selector [String, nil] optional selector hint for item extraction
-  # @param max_redirects [Integer, nil] optional redirect limit override
-  # @param max_requests [Integer] optional request budget override (default: 4 for sitemap sub-fetches)
-  # @param local_file_path [String, nil] optional local HTML file path
-  # @param limit [Integer, nil] max articles to keep (default: {AutoSource::DEFAULT_LIMIT})
-  # @return [Hash] JSONFeed-compliant hash
-  def self.auto_json_feed(url,
-                          strategy: :auto,
-                          items_selector: nil,
-                          max_redirects: nil,
-                          max_requests: 4,
-                          local_file_path: nil,
-                          limit: nil)
-    auto_feed_result(url, strategy:, items_selector:, max_redirects:, max_requests:,
-                          local_file_path:, limit:).to_json_feed
-  end
-
-  # rubocop:enable Metrics/ParameterLists
-
   # rubocop:disable-next ThreadSafety/ClassInstanceVariable
   class << self
     ##
@@ -357,29 +237,6 @@ module Html2rss # rubocop:disable Metrics/ModuleLength
     def reset_defaults!
       @defaults = nil
       logger.level = defaults.log_level
-    end
-  end
-
-  class << self
-    private
-
-    # rubocop:disable-next Metrics/ParameterLists, Metrics/MethodLength
-    def build_auto_source_config(url:, strategy:, items_selector:, max_redirects:, max_requests:,
-                                 local_file_path: nil, limit: nil, keep_different_domain: nil,
-                                 keep_sponsored: nil)
-      config = Config.auto_source_config(
-        url:,
-        items_selector:,
-        request_controls: Config::RequestControls.from_shortcut(strategy:, max_redirects:, max_requests:),
-        limit:,
-        keep_different_domain:,
-        keep_sponsored:
-      )
-      if local_file_path
-        config[:request] ||= {}
-        config[:request][:local_file_path] = local_file_path
-      end
-      config
     end
   end
 

@@ -6,6 +6,9 @@ module Html2rss
   #
   # {include:file:lib/html2rss/feed_pipeline/README.md}
   class FeedPipeline # rubocop:disable Metrics/ClassLength -- outcome + collect seams stay co-located
+    # Surface categories whose shared guidance is appended to the empty-feed message.
+    SURFACE_HINT_CATEGORIES = Set[:app_shell, :blocked_surface, :high_entropy_surface].freeze
+
     PipelineOutcome = Data.define(
       :response, :articles, :dedup_dropped, :selected_strategy, :attempt_count, :strategy_attempts,
       :admission_drops, :scrape_target, :entry_resolution, :feed_channel, :enrichment
@@ -18,7 +21,7 @@ module Html2rss
     # attempt_count: auto attempts attempted; 0 outside :auto.
     # strategy_attempts: auto attempt hashes (with optional transport_meta); empty outside :auto.
     # feed_channel: channel facts of the native feed followed ({Syndication::ChannelFacts}); nil without one.
-    # enrichment: {Article::Enrichment} tally (empty when enrichment is off).
+    # enrichment: {Enrichment} tally (empty when enrichment is off).
     class PipelineOutcome
       # @param enrichment [Hash{Symbol => Integer}] defaults to an empty tally (enrichment off)
       # @param fields [Hash{Symbol => Object}] the remaining members
@@ -30,13 +33,38 @@ module Html2rss
     # {PipelineOutcome} fields of the same names.
     # articles: unique articles. dedup_dropped: articles removed by deduplication.
     # admission_drops: Cleanup drop tallies. feed_channel: the followed native feed's channel facts
-    # ({Syndication::ChannelFacts}); nil without one. enrichment: {Article::Enrichment} tally (empty when off).
+    # ({Syndication::ChannelFacts}); nil without one. enrichment: {Enrichment} tally (empty when off).
     class Extraction
       # @param enrichment [Hash{Symbol => Integer}] defaults to an empty tally (enrichment off)
       # @param fields [Hash{Symbol => Object}] the remaining members
       # @option fields [Object] :articles the other members, as named above
       def initialize(enrichment: {}, **fields) = super
     end
+
+    ##
+    # Builds the empty-feed error with its guidance; the one owner of that composition rule.
+    #
+    # @param attempts [Array<Hash{Symbol => Object}>] tier attempt diagnostics
+    # @param surface_category [Symbol, nil] Scraper surface classification
+    # @return [NoFeedItemsExtracted]
+    def self.empty_feed_error(attempts:, surface_category: nil)
+      if SURFACE_HINT_CATEGORIES.include?(surface_category)
+        surface = AutoSource::SurfaceCategory::MESSAGES.fetch(surface_category)
+      end
+      guidance = [surface, botasaurus_hint(attempts, surface)].compact.join(' ')
+      NoFeedItemsExtracted.new(attempts:, surface_category:, guidance: guidance.empty? ? nil : guidance)
+    end
+
+    # @param attempts [Array<Hash{Symbol => Object}>]
+    # @param surface [String, nil] surface guidance already chosen
+    # @return [String, nil]
+    def self.botasaurus_hint(attempts, surface)
+      return if surface&.include?('BOTASAURUS_SCRAPER_URL')
+
+      name = RequestService::BotasaurusConfigurationError.name
+      RequestService::BotasaurusConfigurationError::EMPTY_FEED_HINT if attempts.any? { |a| a[:error_class] == name }
+    end
+    private_class_method :botasaurus_hint
 
     ##
     # @param raw_config [Hash{Symbol => Object}] user-provided feed config
@@ -46,7 +74,7 @@ module Html2rss
 
     ##
     # Runs the pipeline once and returns scrape-finished outcome (before Channel/Status).
-    # Used by {Capture} which needs the response body for SST selector derivation.
+    # Used by {Curation::Capture} which needs the response body for SST selector derivation.
     #
     # @return [PipelineOutcome]
     def to_outcome
@@ -97,7 +125,7 @@ module Html2rss
     # @return [Extraction] unique articles with their dedup and admission drops and feed channel facts
     def extract(config:, response:, request_session:)
       collected, admission_drops, feed_channel = collect_articles(config:, response:, request_session:)
-      deduped = Article::Deduplicator.new(collected).call
+      deduped = without_shared_categories(without_tracking(capped(Article::Deduplicator.new(collected).call, config)))
       enriched, enrichment = enrich(deduped, config:, request_session:)
       unique = with_url_dates(enriched, config.time_zone)
       Extraction.new(articles: unique, dedup_dropped: collected.size - deduped.size, admission_drops:, feed_channel:,
@@ -108,12 +136,39 @@ module Html2rss
 
     attr_reader :raw_config
 
+    # The one owner of +limit+ across paths: selector, auto-source and syndication articles are capped together.
+    def capped(articles, config)
+      limit = config.auto_source&.dig(:limit)
+      limit ? articles.first(limit) : articles
+    end
+
+    # The one owner of tracking-suffix removal on item URLs, for every path (HTML, selectors, feeds).
+    # The guid hashes the url, so an item that carried a suffix gets a new guid once.
+    def without_tracking(articles)
+      articles.map do |article|
+        url = article.url
+        clean = url&.without_tracking_params
+        clean.equal?(url) ? article : article.with_url(clean)
+      end
+    end
+
+    # The one owner of the item-wide category rule for every path: a category all items share is dropped.
+    # A publisher's native feed states its own categories, so its items are left as they are.
+    def without_shared_categories(articles)
+      return articles if articles.any? { |article| article.scraper == AutoSource::Scraper::NativeFeed }
+
+      kept = AutoSource::ArticleRules::Category.drop_shared(articles.map(&:categories))
+      articles.zip(kept).map do |article, categories|
+        categories == article.categories ? article : article.with_categories(categories)
+      end
+    end
+
     # Opt-in article-page metadata. Runs before {#with_url_dates} so a real article-page date wins over a URL date.
     def enrich(articles, config:, request_session:)
       return [articles, {}] unless (options = config.enrich)&.fetch(:article_metadata, false)
 
-      result = Article::Enrichment.call(
-        articles, request_session:, max_fetches: options.fetch(:max_fetches, Article::Enrichment::MAX_FETCHES)
+      result = Enrichment.call(
+        articles, request_session:, max_fetches: options.fetch(:max_fetches, Enrichment::MAX_FETCHES)
       )
       [result.articles, result.tally]
     end
@@ -124,7 +179,7 @@ module Html2rss
       articles.map do |article|
         next article if article.published_at
 
-        date = Html::ArticleRules::UrlDate.call(article.url, time_zone:)
+        date = AutoSource::ArticleRules::UrlDate.call(article.url, time_zone:)
         date ? article.with_published_at(date) : article
       end
     end
@@ -142,6 +197,7 @@ module Html2rss
     def run_pipeline_for_strategy(config, strategy:, resources:)
       request_session = request_session_for(config, strategy:, resources:)
       response = request_session.fetch_initial_response
+      RequestService.check_entry_status!(response)
       extraction = extract(config:, response:, request_session:)
       raise_empty_auto_source!(strategy:, response:) if config.auto_source && extraction.articles.empty?
 
@@ -152,14 +208,14 @@ module Html2rss
     end
 
     def raise_empty_auto_source!(strategy:, response:)
-      raise NoFeedItemsExtracted.new(
+      raise self.class.empty_feed_error(
         attempts: [{ strategy:, items_count: 0, error_class: nil }],
         surface_category: empty_auto_source_surface(response)
       )
     end
 
     def empty_auto_source_surface(response)
-      PageRecon.surface_category_for(response:, url: response.url)
+      AutoSource::Assessment.surface_category_for(response:)
     end
 
     def run_auto_pipeline(config, resources:)
@@ -187,8 +243,13 @@ module Html2rss
         response,
         pagination_config: selectors.dig(:items, :pagination)
       )
-      engines = page_responses.lazy.map { |page| Selectors.new(page, selectors:, time_zone: config.time_zone) }
-      collect_selector_pages(engines)
+      collect_selector_pages(selector_engines(page_responses, selectors, config, response))
+    end
+
+    # One page language for every page: the first response's, as the channel and auto-source read it.
+    def selector_engines(page_responses, selectors, config, first_response)
+      vocabulary = Vocabulary[Channel.language_for(first_response, config.channel)]
+      page_responses.lazy.map { |page| Selectors.new(page, selectors:, time_zone: config.time_zone, vocabulary:) }
     end
 
     # Stops at the first empty page after articles were found; drop tallies sum over the pages read.
@@ -210,10 +271,12 @@ module Html2rss
       return [[], {}, nil] unless (auto_source = config.auto_source)
       return syndication_articles(response) if response.feed_response?
 
-      source = AutoSource.new(response, auto_source, request_session:)
+      vocabulary = Vocabulary[Channel.language_for(response, config.channel)]
+      source = AutoSource.new(response, auto_source, request_session:, vocabulary:, time_zone: config.time_zone)
       [source.articles, source.admission_drops, source.feed_channel]
     end
 
+    # A feed response (direct feed URL or entry-resolved feed) skips {AutoSource}; {#extract} applies +limit+.
     def syndication_articles(response)
       feed = Syndication::Parser.parse_response(response)
       articles = feed.articles.map { |hash| Article.new(**hash, scraper: AutoSource::Scraper::NativeFeed) }

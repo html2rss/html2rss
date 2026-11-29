@@ -25,8 +25,12 @@ module Html2rss
       MIN_COHORT_SIZE = 3
 
       ##
+      # @param vocabulary [Vocabulary::Scope] the page language's scope, for the URL shape of each item
+      # @param facts [#call] URL to route facts; the page's memo ({Scoring::LinkResolver#facts_for}) in a run
       # @yieldreturn [PageLinks] the page's links; called at most once, on the first checked item
-      def initialize(&page_links)
+      def initialize(vocabulary, facts: ->(url) { LinkDestination::DestinationFacts.build(url, vocabulary:) },
+                     &page_links)
+        @facts = facts
         @page_links_source = page_links
         @cohesion = {}.compare_by_identity
         @rendered = {}.compare_by_identity
@@ -73,17 +77,14 @@ module Html2rss
       end
 
       ##
-      # A media page's order: its media items first, then the other items, each group in document
-      # order (the position of its content anchor), with items the page does not show in its
-      # content last in their given order.
+      # A media page's order: its items in document order (the position of its content anchor),
+      # with items the page does not show in its content last in their given order.
       #
       # @param articles [Array<Html2rss::Article>]
       # @return [Array<Html2rss::Article>]
       def page_order(articles)
-        articles.partition(&:media?).flat_map do |group|
-          placed, unplaced = group.partition { page_links.content_position(_1.url) }
-          placed.sort_by { page_links.content_position(_1.url) } + unplaced
-        end
+        placed, unplaced = articles.partition { page_links.content_position(_1.url) }
+        placed.sort_by { page_links.content_position(_1.url) } + unplaced
       end
 
       ##
@@ -112,22 +113,22 @@ module Html2rss
       def unrendered(article, cohort)
         return uncorroborated(:not_on_page, article, cohort) if page_links.sparse? || rendered?(cohort)
 
-        scored(article, cohort, absent: true)
+        scored(article, cohort, penalty: 1)
       end
 
-      def scored(article, cohort, absent: false)
-        likely?(article, cohort, absent:) ? :keep : :unlikely
+      def scored(article, cohort, penalty: 0)
+        likely?(article, cohort, penalty:) ? :keep : :unlikely
       end
 
       def page_links
         @page_links ||= @page_links_source.call
       end
 
-      def likely?(article, cohort, absent:)
+      def likely?(article, cohort, penalty:)
         score = [article.published_at, article.image, article.description].count(&:itself)
         score += url_shape(article.url)
         score += 1 if cohesive?(cohort)
-        score -= 1 if absent
+        score -= penalty
         score >= LIKELY_SCORE
       end
 
@@ -135,7 +136,7 @@ module Html2rss
       # ending in a post slug (+/harbor-ferry-route-returns+) is a root-level permalink, not a
       # section root.
       def url_shape(url)
-        facts = LinkDestination::DestinationFacts.build(url)
+        facts = @facts.call(url)
         return 1 if facts.content_path || facts.strong_post_suffix
         return 0 unless facts.shallow
 

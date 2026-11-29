@@ -10,19 +10,6 @@ RSpec.describe Html2rss::FeedBuilder::Rss do
                         generator: "html2rss V. #{Html2rss::VERSION} (scrapers: RSpec (1), AutoSource::Html (1))")
   end
 
-  let(:channel) do
-    instance_double(Html2rss::Channel,
-                    title: 'Test Channel',
-                    url: 'http://example.com',
-                    description: 'A test channel',
-                    language: 'en',
-                    image: 'http://example.com/image.jpg',
-                    author: 'Channel Author',
-                    categories: [],
-                    explicit: nil,
-                    ttl: 12,
-                    last_build_date: 'Tue, 01 Jan 2019 00:00:00 GMT')
-  end
   let(:articles) do
     [
       Html2rss::Article.new(url: 'http://example.com/1',
@@ -40,6 +27,53 @@ RSpec.describe Html2rss::FeedBuilder::Rss do
                             image: 'http://example.com/image2.jpg',
                             scraper: Html2rss::AutoSource::Scraper::Html)
     ]
+  end
+  let(:channel) do
+    instance_double(Html2rss::Channel,
+                    title: 'Test Channel',
+                    url: 'http://example.com',
+                    description: 'A test channel',
+                    language: 'en',
+                    image: 'http://example.com/image.jpg',
+                    author: 'Channel Author',
+                    categories: [],
+                    explicit: nil,
+                    ttl: 12,
+                    last_build_date: 'Tue, 01 Jan 2019 00:00:00 GMT')
+  end
+
+  describe 'an article with nothing to show' do
+    let(:articles) do
+      [Html2rss::Article.new(url: 'http://example.com/1', id: 1, title: 'Title 1'),
+       Html2rss::Article.new(url: 'http://example.com/2', id: 2)]
+    end
+
+    it 'is left out of the feed', :aggregate_failures do
+      items = instance.call.items
+
+      expect(items.size).to eq(1)
+      expect(items.first.link).to eq('http://example.com/1')
+    end
+
+    it 'hands only renderable articles to the item builder' do
+      allow(described_class).to receive(:add_item).and_call_original
+      instance.call
+
+      expect(described_class).to have_received(:add_item).once
+    end
+
+    context 'when the rest are podcast episodes' do
+      let(:articles) do
+        episode = { url: Html2rss::Url.from_absolute('https://example.com/e.mp3'), type: 'audio/mpeg',
+                    bytes_length: 1200, duration: 60 }
+        [Html2rss::Article.new(url: 'http://example.com/1', id: 1, title: 'Episode', enclosures: [episode]),
+         Html2rss::Article.new(url: 'http://example.com/2', id: 2)]
+      end
+
+      it 'counts the media majority over the rendered items only' do
+        expect(Nokogiri::XML(instance.call.to_s).at_xpath('//item/itunes:duration')&.text).to eq('00:01:00')
+      end
+    end
   end
 
   it { expect(described_class).to be_a Class }
@@ -70,6 +104,50 @@ RSpec.describe Html2rss::FeedBuilder::Rss do
   it 'builds without stylesheets when none are given' do
     rss = described_class.new(channel:, articles:, generator: 'html2rss').call
     expect(rss.to_s).not_to include('xml-stylesheet')
+  end
+
+  describe 'item authors' do
+    let(:author) { nil }
+    let(:articles) { [Html2rss::Article.new(id: 1, title: 'T', author:, description: 'D', scraper: RSpec)] }
+    let(:item) { Nokogiri::XML(instance.call.to_s).css('item').first }
+
+    ['jane@example.com (Jane Doe)', 'jane@example.com'].each do |email_author|
+      context "with the email author #{email_author}" do
+        let(:author) { email_author }
+
+        it 'emits <author> and no dc:creator', :aggregate_failures do
+          expect(item.at_css('author').text).to eq(email_author)
+          expect(item.xpath('*').map(&:name)).not_to include('creator')
+        end
+      end
+    end
+
+    ['By Jane (jane@example.com) Doe', 'Jane @ Example', 'jane@example.com and Bob'].each do |name_author|
+      context "with the name #{name_author}" do
+        let(:author) { name_author }
+
+        it 'emits dc:creator and no <author>', :aggregate_failures do
+          expect(item.at_css('author')).to be_nil
+          expect(item.at_xpath('dc:creator').text).to eq(name_author)
+        end
+      end
+    end
+
+    context 'with a name author' do
+      let(:author) { 'Jane Doe' }
+
+      it 'declares dc and parses back as RSS 2.0 with the creator', :aggregate_failures do
+        expect(instance.call.to_s).to include('xmlns:dc="http://purl.org/dc/elements/1.1/"')
+        expect(RSS::Parser.parse(instance.call.to_s).items.first.dc_creator).to eq('Jane Doe')
+      end
+    end
+
+    context 'without an author' do
+      it 'emits neither', :aggregate_failures do
+        expect(item.at_css('author')).to be_nil
+        expect(item.xpath('*').map(&:name)).not_to include('creator')
+      end
+    end
   end
 
   describe '#call' do
@@ -216,8 +294,9 @@ RSpec.describe Html2rss::FeedBuilder::Rss do
       end
       let(:item) { Nokogiri::XML(rss.to_s).css('item').first }
 
-      it 'emits author, trimmed categories, an isPermaLink="false" guid and no link', :aggregate_failures do
-        expect(item.at_css('author').text).to eq('Jane Doe')
+      it 'emits dc:creator, trimmed categories, an isPermaLink="false" guid and no link', :aggregate_failures do
+        expect(item.at_xpath('dc:creator').text).to eq('Jane Doe')
+        expect(item.at_css('author')).to be_nil
         expect(item.css('category').map(&:text)).to eq(%w[news tech])
         expect(item.at_css('guid')['isPermaLink']).to eq('false')
         expect(item.at_css('link')).to be_nil

@@ -33,7 +33,7 @@
             "null",
             "string"
           ],
-          "pattern": "\\A[a-z]{2}(-[A-Z]{2})?\\z"
+          "pattern": "\\A[a-z]{2}(-[A-Z][a-z]{3})?(-[A-Z]{2})?\\z"
         },
         "ttl": {
           "type": [
@@ -199,6 +199,14 @@
                 "type": "null"
               },
               "exclusiveMinimum": 0
+            },
+            "scope": {
+              "type": "string",
+              "minLength": 1,
+              "enum": [
+                "section",
+                "site"
+              ]
             }
           },
           "required": []
@@ -421,10 +429,11 @@
       },
       "required": [],
       "default": {
-        "limit": 25,
+        "limit": 50,
         "entry_resolution": {
           "enabled": true,
-          "max_probes": 5
+          "max_probes": 5,
+          "scope": "section"
         },
         "scraper": {
           "native_feed": {
@@ -500,7 +509,7 @@
               "not": {
                 "type": "null"
               },
-              "description": "Fills missing title, link, description, date, image and categories from each item's own markup via Html::ArticleExtractor. Explicit selectors win; no extra requests are made."
+              "description": "Fills missing title, link, description, date, image and categories from each item's own markup via Selectors::ItemEnhancer. Explicit selectors win; no extra requests are made."
             },
             "pagination": {
               "description": "Pagination configuration or maximum page count integer.",

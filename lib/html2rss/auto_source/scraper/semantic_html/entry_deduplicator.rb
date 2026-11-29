@@ -10,8 +10,10 @@ module Html2rss
           # @param url [String, Html2rss::Url] base url used to resolve relative hrefs
           # @param scraper [Class, nil] scraper class stamped onto extracted articles
           # @param link_resolver [Scoring::LinkResolver, nil] page-scoped destination facts cache
-          def initialize(url, scraper: nil, link_resolver: nil)
+          # @param time_zone [String, nil] channel time zone for naive leftover dates
+          def initialize(url, scraper: nil, link_resolver: nil, time_zone: nil)
             @url = url
+            @time_zone = time_zone
             @scraper = scraper
             @link_resolver = link_resolver || Scoring::LinkResolver.new(url)
             @article_cache = {}.compare_by_identity
@@ -34,7 +36,9 @@ module Html2rss
           def article_for(entry)
             @article_cache.fetch(entry) do
               @article_cache[entry] =
-                ::Html2rss::Html::SstArticleExtractor.call(entry, base_url: @url, scraper: @scraper)
+                ::Html2rss::AutoSource::ArticleExtractor.call(entry, base_url: @url, scraper: @scraper,
+                                                                     time_zone: @time_zone,
+                                                                     link_resolver: @link_resolver)
             end
           end
 
@@ -42,12 +46,9 @@ module Html2rss
           # @param left [Scoring::RankedSegment]
           # @param right [Scoring::RankedSegment]
           # @return [Boolean]
-          def stronger_entry?(left, right) # rubocop:disable Metrics/AbcSize
-            final_delta = left.final_score <=> right.final_score
-            return final_delta.positive? unless final_delta.zero?
-
-            quality_delta = left.quality_score <=> right.quality_score
-            return quality_delta.positive? unless quality_delta.zero?
+          def stronger_entry?(left, right)
+            decided = tie_break(left, right)
+            return decided unless decided.nil?
 
             left_article = article_for(left)
             right_article = article_for(right)
@@ -58,6 +59,39 @@ module Html2rss
           end
 
           private
+
+          # @return [Boolean, nil] the verdict of the scores, then of the nesting; nil when both tie
+          def tie_break(left, right)
+            delta = [left.final_score <=> right.final_score, left.quality_score <=> right.quality_score]
+                    .find { !_1.zero? }
+            delta ||= nesting_delta(left, right)
+            delta.positive? unless delta.zero?
+          end
+
+          # On a score tie the card inside the other is the tighter one: the container around it also holds
+          # its neighbours, whose text is no part of the story. A container that is strictly richer in date,
+          # image, categories or enclosures is the real card and stays in the race.
+          #
+          # @return [Integer] 1 when +left+ is the tighter card, -1 for the reverse, else 0
+          def nesting_delta(left, right)
+            return 0 if left.root_node.equal?(right.root_node)
+            return tighter(left, right) if Html2rss::Html::SST::Index.descendant_or_self?(left.root_node,
+                                                                                          right.root_node)
+            return -tighter(right, left) if Html2rss::Html::SST::Index.descendant_or_self?(right.root_node,
+                                                                                           left.root_node)
+
+            0
+          end
+
+          # @return [Integer] 1 unless +outer+ carries more structured fields than +inner+
+          def tighter(inner, outer)
+            (structure_signature(outer) <=> structure_signature(inner)).positive? ? 0 : 1
+          end
+
+          def structure_signature(entry)
+            article = article_for(entry)
+            article ? payload_richness_signature(article).values_at(0, 2, 3, 4) : [-1]
+          end
 
           def destination_groups(entries) = entries.group_by { entry_destination(_1) }.values
 

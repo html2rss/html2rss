@@ -22,6 +22,16 @@ module Html2rss
       FEED_BODY_MARKERS = ['<rss', '<feed xmlns', '<feed ', '<rdf:rdf'].freeze
       # Charset from Content-Type or a leading <meta charset>.
       CHARSET_PARAMETER = /charset\s*=\s*["']?([\w.:-]+)/i
+      # WHATWG gbk/big5 label families: encodings tried after the one Ruby resolves for the label (if any), so a page
+      # that decoded before decodes identically and only previously scrubbed pages are rescued. gbk labels fall back
+      # to GB18030 (a superset); big5 labels to Big5-HKSCS. Labels Ruby does not know start from GBK or Big5.
+      CHARSET_FALLBACK_ENCODINGS = {
+        **%w[chinese csgb2312 csiso58gb231280 gbk gb_2312 gb_2312-80 iso-ir-58 x-gbk].to_h do |label|
+          [label, [Encoding::GBK, Encoding::GB18030].freeze]
+        end,
+        'gb2312' => [Encoding::GBK, Encoding::GB18030].freeze,
+        **%w[big5 cn-big5 csbig5 x-x-big5].to_h { |label| [label, [Encoding::Big5, Encoding::Big5_HKSCS].freeze] }
+      }.freeze
       # Bytes scanned for a meta charset hint (HTML spec looks at the first 1024).
       META_CHARSET_BYTES = 2048
       # The element that sets the document base URL: the first +<base>+ with an +href+ in tree order, unless the
@@ -30,6 +40,20 @@ module Html2rss
       BASE_ELEMENT = '//base[@href][not(ancestor::template or ancestor::noscript or ancestor::iframe or ' \
                      'ancestor::textarea or ancestor::title or ancestor::svg)]'
       private_constant :BASE_ELEMENT, :CHARSET_PARAMETER, :META_CHARSET_BYTES, :FEED_CT_MARKERS, :FEED_BODY_MARKERS
+
+      ##
+      # @param capture [Hash] captured response hash (+'url'+ or +:url+)
+      # @return [String, nil] scheme, host and path only (no credentials, query or fragment)
+      def self.redacted_endpoint(capture)
+        raw = capture['url'] || capture[:url]
+        uri = URI.parse(raw.to_s)
+        return unless uri.scheme && uri.host
+
+        path = uri.path
+        "#{uri.scheme}://#{uri.host}#{"/#{path.delete_prefix('/')}" unless path.empty?}"
+      rescue URI::InvalidURIError
+        nil
+      end
 
       ##
       # @param body [String] the body of the response
@@ -97,6 +121,17 @@ module Html2rss
                        cache_age:)
       end
 
+      # @param name [String] header name, lowercase; an exact key wins over a differently cased one
+      # @return [Object, nil] header value when present
+      def header(name)
+        headers.fetch(name) do
+          headers.find { |key, _value| key.casecmp?(name) }&.last
+        end
+      end
+
+      # @return [Boolean] whether the status is unknown (local file, browser scrape) or 2xx
+      def successful? = status.nil? || status.between?(200, 299)
+
       # @return [String] normalized content type header value
       def content_type = header('content-type').to_s
 
@@ -141,14 +176,6 @@ module Html2rss
 
       def freeze_or(value, default) = value.nil? || value.empty? ? default : value.freeze
 
-      # @param name [String] canonical header name
-      # @return [Object, nil] header value when present
-      def header(name)
-        headers.fetch(name) do
-          headers.find { |key, _value| key.casecmp?(name) }&.last
-        end
-      end
-
       def parse_html_document
         Nokogiri::HTML(decoded_html_body).tap do |doc|
           doc.xpath('//comment()').each(&:remove)
@@ -161,20 +188,21 @@ module Html2rss
       end
 
       def transcode_html(bytes, charset)
-        encoding = html_encoding_for(charset)
-        return utf8_scrub(bytes) unless encoding
-
-        bytes.dup.force_encoding(encoding).encode(Encoding::UTF_8)
-      rescue Encoding::UndefinedConversionError, Encoding::InvalidByteSequenceError
+        html_encodings_for(charset).each do |encoding|
+          return bytes.dup.force_encoding(encoding).encode(Encoding::UTF_8)
+        rescue Encoding::UndefinedConversionError, Encoding::InvalidByteSequenceError,
+               Encoding::ConverterNotFoundError
+          # try the next candidate
+        end
         utf8_scrub(bytes)
       end
 
-      def html_encoding_for(charset)
-        return if charset.nil? || utf8_charset?(charset)
+      def html_encodings_for(charset)
+        return [] if charset.nil? || utf8_charset?(charset)
 
-        Encoding.find(charset)
+        [Encoding.find(charset), *CHARSET_FALLBACK_ENCODINGS[charset.downcase]].compact
       rescue ArgumentError
-        nil
+        CHARSET_FALLBACK_ENCODINGS.fetch(charset.downcase, [])
       end
 
       def utf8_charset?(charset) = charset.to_s.downcase.gsub(/[\s_-]/, '') == 'utf8'

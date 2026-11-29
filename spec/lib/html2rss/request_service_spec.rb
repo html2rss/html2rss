@@ -27,6 +27,42 @@ RSpec.describe Html2rss::RequestService do
     end
   end
 
+  describe '.check_entry_status!' do
+    let(:entry) do
+      lambda do |status|
+        described_class::Response.new(
+          body: '<html></html>', url: Html2rss::Url.from_absolute('https://example.com/'),
+          headers: { 'content-type' => 'text/html' }, status:
+        )
+      end
+    end
+
+    it 'raises DeterministicHttpStatus for permanent statuses', :aggregate_failures do
+      [400, 404, 410, 422, 451].each do |status|
+        expect { described_class.check_entry_status!(entry.call(status)) }
+          .to raise_error(described_class::DeterministicHttpStatus)
+      end
+    end
+
+    it 'raises BlockedSurfaceDetected carrying the status for refusal statuses', :aggregate_failures do
+      [401, 403, 429].each do |status|
+        expect { described_class.check_entry_status!(entry.call(status)) }
+          .to raise_error(described_class::BlockedSurfaceDetected, "HTTP #{status} for https://example.com/")
+      end
+    end
+
+    it 'carries the refusal status on the error', :aggregate_failures do
+      expect { described_class.check_entry_status!(entry.call(429)) }
+        .to raise_error(described_class::BlockedSurfaceDetected) { |error| expect(error.status).to eq(429) }
+    end
+
+    it 'passes every other status', :aggregate_failures do
+      [200, 204, 301, 304, 402, 500, 503].each do |status|
+        expect { described_class.check_entry_status!(entry.call(status)) }.not_to raise_error
+      end
+    end
+  end
+
   describe 'RequestTimedOut' do
     it 'exposes optional timeout_phase', :aggregate_failures do
       timed_out = described_class::RequestTimedOut.new('timed out', timeout_phase: 'work')
@@ -149,7 +185,7 @@ RSpec.describe Html2rss::RequestService do
     context 'when a follow-up context uses a deprecated strategy' do
       # rubocop:disable-next RSpec/ExampleLength -- builds initial+follow_up contexts to assert once-per-session
       it 'does not re-emit strategy_deprecated', :aggregate_failures do
-        budget = described_class::Budget.new(max_requests: 2)
+        budget = described_class::Budget.new(max_requests: 2, total_timeout_seconds: 60)
         initial = described_class::Context.new(url: 'https://example.com/news', budget:)
         follow_up = initial.follow_up(url: 'https://example.com/news?page=2', relation: :pagination)
         allow(described_class::HttpxStrategy).to receive(:new).and_return(strategy_instance)
@@ -329,7 +365,8 @@ RSpec.describe Html2rss::RequestService do
     let(:strategy_instance) { instance_double(described_class::HttpxStrategy) }
     let(:context) do
       Html2rss::RequestService::Context.new(
-        url: 'https://example.com/', budget: Html2rss::RequestService::Budget.new(max_requests: 1)
+        url: 'https://example.com/', budget: Html2rss::RequestService::Budget.new(max_requests: 1,
+                                                                                  total_timeout_seconds: 60)
       )
     end
 
@@ -356,6 +393,28 @@ RSpec.describe Html2rss::RequestService do
 
       expect(ages).to eq([])
       expect(Fiber[:html2rss_cache_hits]).to be_nil
+    end
+  end
+
+  describe '.botasaurus_configured?' do
+    before { allow(ENV).to receive(:[]).and_call_original }
+
+    it 'is true when BOTASAURUS_SCRAPER_URL carries a value' do
+      allow(ENV).to receive(:[]).with('BOTASAURUS_SCRAPER_URL').and_return('http://localhost:3000')
+
+      expect(described_class.botasaurus_configured?).to be(true)
+    end
+
+    it 'is false when BOTASAURUS_SCRAPER_URL is unset' do
+      allow(ENV).to receive(:[]).with('BOTASAURUS_SCRAPER_URL').and_return(nil)
+
+      expect(described_class.botasaurus_configured?).to be(false)
+    end
+
+    it 'is false when BOTASAURUS_SCRAPER_URL is blank after stripping whitespace' do
+      allow(ENV).to receive(:[]).with('BOTASAURUS_SCRAPER_URL').and_return("  \t ")
+
+      expect(described_class.botasaurus_configured?).to be(false)
     end
   end
 end

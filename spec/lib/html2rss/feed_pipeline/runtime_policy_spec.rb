@@ -22,7 +22,7 @@ RSpec.describe Html2rss::FeedPipeline::RuntimePolicy do
     }
   end
 
-  # Default auto_source reserves NativeFeed (+1) + entry_resolution (max_probes+1 retry)
+  # Default auto_source reserves NativeFeed (+1) + entry_resolution (one slot per probe)
   # on top of wordpress_api/sitemap/pagination; that baseline exceeds Policy::MAX_REQUESTS_CEILING.
   let(:request_ceiling) { Html2rss::RequestService::Policy::MAX_REQUESTS_CEILING }
 
@@ -43,15 +43,32 @@ RSpec.describe Html2rss::FeedPipeline::RuntimePolicy do
       it 'composes NativeFeed and entry_resolution slots then clamps to the ceiling', :aggregate_failures do
         baseline = described_class.baseline_request_budget_for(config)
         native_slots = Html2rss::AutoSource::Scraper::NativeFeed.request_slots
-        fr_opts = Html2rss::FeedResolution::Options.from_auto_source(config.auto_source)
-        fr_slots = Html2rss::FeedResolution.request_slots_for(config.auto_source)
+        fr_opts = Html2rss::AutoSource::EntryResolution::Options.from_auto_source(config.auto_source)
+        fr_slots = Html2rss::AutoSource::EntryResolution.request_slots_for(config.auto_source)
 
         expect(native_slots).to eq(1)
         expect(fr_opts.max_probes).to eq(5)
-        expect(fr_slots).to eq(fr_opts.max_probes + 1)
+        expect(fr_slots).to eq(fr_opts.max_probes)
         expect(baseline).to be >= (1 + native_slots + fr_slots)
         expect(runtime_policy.max_requests).to eq(request_ceiling)
         expect(runtime_policy.max_redirects).to eq(8)
+      end
+    end
+
+    context 'when meta_oembed is toggled and max_requests is omitted' do
+      let(:config) { Html2rss::Config.from_hash(raw_config) }
+      let(:without_oembed) do
+        scrapers = raw_config[:auto_source].fetch(:scraper).merge(meta_oembed: { enabled: false })
+        Html2rss::Config.from_hash(raw_config.merge(auto_source: raw_config[:auto_source].merge(scraper: scrapers)))
+      end
+
+      it 'grows the raw baseline by exactly one slot and keeps the effective clamp', :aggregate_failures do
+        with = described_class.baseline_request_budget_for(config)
+        without = described_class.baseline_request_budget_for(without_oembed)
+
+        expect(with - without).to eq(1)
+        expect(described_class.from_config(without_oembed).max_requests).to eq(request_ceiling)
+        expect(runtime_policy.max_requests).to eq(request_ceiling)
       end
     end
 
@@ -112,16 +129,6 @@ RSpec.describe Html2rss::FeedPipeline::RuntimePolicy do
       it 'passes the timeout to the policy' do
         expect(runtime_policy.total_timeout_seconds).to eq(42)
       end
-    end
-  end
-
-  describe '.budget_for' do
-    let(:config) { Html2rss::Config.from_hash(raw_config) }
-
-    it 'builds a Budget with request pools', :aggregate_failures do
-      budget = described_class.budget_for(config)
-
-      expect(budget.remaining_requests).to eq(request_ceiling)
     end
   end
 end

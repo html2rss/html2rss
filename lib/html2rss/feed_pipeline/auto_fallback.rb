@@ -12,9 +12,6 @@ module Html2rss
       # Ordered list of concrete request strategies attempted by the :auto plan.
       CHAIN = %i[default botasaurus].freeze
 
-      # Deterministic HTTP statuses that indicate permanent failure rather than anti-bot challenges.
-      DETERMINISTIC_HTTP_STATUSES = Set[400, 404, 410, 422, 451].freeze
-
       # Error classes that should abort auto fallback immediately.
       NON_FALLBACK_ERRORS = [
         RequestService::UnknownStrategy,
@@ -24,7 +21,8 @@ module Html2rss
         RequestService::PrivateNetworkDenied,
         RequestService::CrossOriginFollowUpDenied,
         RequestService::ResponseTooLarge,
-        RequestService::RedirectLimitReached
+        RequestService::RedirectLimitReached,
+        RequestService::DeterministicHttpStatus
       ].freeze
 
       # Transport failures preserved across a later hop that extracts zero items.
@@ -35,6 +33,9 @@ module Html2rss
         RequestService::BlockedSurfaceDetected,
         RequestService::ConnectionFailed
       ].freeze
+
+      # One strategy attempt: the strategy, its successor, its session and the chain's run state.
+      Hop = Data.define(:strategy, :next_strategy, :request_session, :state)
 
       ##
       # Mutable run state for one auto-fallback chain: attempts plus selected result.
@@ -67,15 +68,13 @@ module Html2rss
         # @return [Boolean] whether entry resolution already ran for this chain
         def resolution_tried? = @resolution_tried
 
-        # @return [void]
-        def mark_resolution_tried!
-          @resolution_tried = true
-        end
-
-        # @param result [Html2rss::FeedResolution::Result]
+        # Records the diagnostic and marks the tournament as run for this chain.
+        #
+        # @param result [Html2rss::AutoSource::EntryResolution::Result]
         # @return [void]
         def remember_entry_resolution(result)
-          @entry_resolution = FeedResolution::Diag.from_result(result)
+          @resolution_tried = true
+          @entry_resolution = AutoSource::EntryResolution::Diag.from_result(result)
         end
 
         # @param strategy [Symbol] strategy that raised
@@ -111,7 +110,7 @@ module Html2rss
         # @param extraction [Html2rss::FeedPipeline::Extraction] its articles, drops and feed channel facts
         # @param selected_strategy [Symbol] concrete strategy that produced items
         # @param attempt_count [Integer] number of attempts recorded for this chain
-        # @param scrape_target [Html2rss::ScrapeTarget]
+        # @param scrape_target [Html2rss::FeedPipeline::ScrapeTarget]
         # @return [void]
         def succeed!(response:, extraction:, selected_strategy:, attempt_count:, scrape_target:)
           @result = PipelineOutcome.new(
@@ -131,8 +130,8 @@ module Html2rss
           end
 
           response = @last_response
-          surface_category = PageRecon.surface_category_for(response:, url: response.url) if response
-          raise NoFeedItemsExtracted.new(attempts:, surface_category:)
+          surface_category = AutoSource::Assessment.surface_category_for(response:) if response
+          raise FeedPipeline.empty_feed_error(attempts:, surface_category:)
         end
 
         private
@@ -197,10 +196,10 @@ module Html2rss
           config, strategy:, resources:, scrape_url: scrape_target.effective_url
         )
         response = request_session.fetch_initial_response
-        process_response(
-          response:, strategy:, next_strategy:, request_session:, state:,
-          elapsed_ms: monotonic_ms - started_ms
-        )
+        RequestService.check_entry_status!(response)
+        # Everything after the entry fetch leaves the next strategy its initial request slot.
+        hop = Hop.new(strategy:, next_strategy:, request_session:, state:)
+        budget.holding(next_strategy ? 1 : 0) { process_response(hop, response, monotonic_ms - started_ms) }
       rescue *NON_FALLBACK_ERRORS => error
         state.record_error(strategy:, error:, elapsed_ms: monotonic_ms - started_ms)
         state.abort!
@@ -211,50 +210,97 @@ module Html2rss
         log_fallback_error(strategy:, next_strategy:, error:, request_session:) if next_strategy && request_session
       end
 
-      # rubocop:disable-next Metrics/MethodLength, Metrics/AbcSize, Metrics/ParameterLists -- extract + resolution delegate
-      def process_response(response:, strategy:, next_strategy:, request_session:, state:, elapsed_ms: nil)
-        extraction = pipeline.extract(config:, response:, request_session:)
-        state.remember_response(response)
-        items_count = extraction.articles.size
-        state.record_items(strategy:, items_count:, transport_meta: response.transport_meta, elapsed_ms:)
-        Log.debug("#{self.class}: strategy=#{strategy} items=#{items_count} " \
+      # rubocop:disable-next Metrics/AbcSize -- extract + resolution delegate
+      def process_response(hop, response, elapsed_ms)
+        extraction = pipeline.extract(config:, response:, request_session: hop.request_session)
+        record_extraction(hop, response, extraction, elapsed_ms)
+        Log.debug("#{self.class}: strategy=#{hop.strategy} items=#{extraction.articles.size} " \
                   "host=#{response.url.host} elapsed=#{format('%.3f', budget.elapsed_seconds)}s " \
                   "budget_remaining=#{budget_remaining_label}")
 
-        if (outcome = FeedResolution.try_apply!(
-          pipeline:, config:, response:, session: request_session, strategy:, resources:,
-          articles: extraction.articles, scrape_target:, state:, budget:
-        ))
-          @scrape_target = outcome.scrape_target
-          return
-        end
+        return if resolve_entry(hop, response, extraction)
+        return record_success(hop, response, extraction) if extraction.articles.any?
 
-        return record_success(response:, strategy:, extraction:, state:) if items_count.positive?
-
-        if DETERMINISTIC_HTTP_STATUSES.member?(response&.status)
-          state.abort!
-          Log.debug("#{self.class}: deterministic HTTP #{response.status}; aborting auto fallback")
-          return
-        end
-
-        log_info_fallback_zero_items(strategy:, next_strategy:, response:) if next_strategy
+        log_info_fallback_zero_items(hop, response) if hop.next_strategy
       end
 
-      # rubocop:disable-next Metrics/MethodLength -- success + structured selected log
-      def record_success(response:, strategy:, extraction:, state:)
-        attempt_count = state.attempts.size
-        state.succeed!(response:, extraction:, selected_strategy: strategy, attempt_count:, scrape_target:)
-        return unless attempt_count > 1
+      # The one record path for an extraction, whether it came from the entry fetch or the resolved retry.
+      def record_extraction(hop, response, extraction, elapsed_ms = nil)
+        hop.state.remember_response(response)
+        hop.state.record_items(strategy: hop.strategy, items_count: extraction.articles.size,
+                               transport_meta: response.transport_meta, elapsed_ms:)
+      end
 
-        Log.info({
-          event_name: 'auto_fallback.selected',
+      # Runs the entry-resolution tournament once per chain and retries the winner's page.
+      # The hold around the strategy's work keeps the later strategy's initial request slot from the tournament.
+      #
+      # @return [Boolean] true when the retry extraction yielded items and ended the chain
+      # rubocop:disable-next Metrics/MethodLength -- eligibility, record, retry, error policy
+      def resolve_entry(hop, response, extraction)
+        return false if hop.state.resolution_tried?
+
+        return false unless (resolution = run_tournament(hop, response, extraction))
+
+        hop.state.remember_entry_resolution(resolution)
+        resolution.applied && retry_succeeded?(hop, resolution)
+      rescue RequestService::RequestBudgetExceeded
+        log_resolution_failure('budget_exhausted', 'entry resolution skipped (request budget exhausted)')
+        false
+      rescue *NON_FALLBACK_ERRORS, Html2rss::ContractError
+        raise
+      rescue Html2rss::Error => error
+        log_resolution_failure('retry_failed', "entry resolution retry failed (#{error.class})",
+                               error_class: error.class.name)
+        false
+      end
+
+      def run_tournament(hop, response, extraction)
+        AutoSource::EntryResolution.call(
+          response:, session: hop.request_session, config:, articles: extraction.articles,
+          slots: budget.remaining_requests
+        )
+      end
+
+      # Extracts the winner's already fetched response; the target turns sticky only when it yields items.
+      def retry_succeeded?(hop, resolution)
+        target = scrape_target.with_effective(resolution.scrape_url)
+        extraction = extract_resolved(resolution:, strategy: hop.strategy, target:)
+        record_extraction(hop, resolution.response, extraction)
+        return false if extraction.articles.empty?
+
+        record_success(hop, resolution.response, extraction, scrape_target: target)
+        true
+      end
+
+      def extract_resolved(resolution:, strategy:, target:)
+        retry_session = pipeline.request_session_for(config, strategy:, resources:, scrape_url: target.effective_url)
+        retry_session.remember!(resolution.response.url)
+        pipeline.extract(config:, response: resolution.response, request_session: retry_session)
+      end
+
+      def log_resolution_failure(event, summary, error_class: nil)
+        fields = { host: Url.from_absolute(config.url).host, error_class:, message: "EntryResolution: #{summary}" }
+        Log.event(:warn, "entry_resolution.#{event}", **fields.compact)
+      end
+
+      def record_success(hop, response, extraction, scrape_target: self.scrape_target)
+        strategy = hop.strategy
+        attempt_count = hop.state.attempts.size
+        hop.state.succeed!(response:, extraction:, selected_strategy: strategy, attempt_count:, scrape_target:)
+        # Extra attempts under the first strategy are its entry-resolution retry, not a fallback hop.
+        log_selected(response:, strategy:, attempt_count:) unless strategy == strategies.first
+      end
+
+      def log_selected(response:, strategy:, attempt_count:)
+        Log.event(
+          :info, 'auto_fallback.selected',
           host: response.url.host,
           strategy: strategy.to_s,
           attempt_count:,
           message: "#{self.class}: auto selected strategy=#{strategy} after attempts=#{attempt_count} " \
                    "host=#{response.url.host} elapsed=#{format('%.3f', budget.elapsed_seconds)}s " \
                    "budget_remaining=#{budget_remaining_label}"
-        }.to_json)
+        )
       end
 
       def monotonic_ms = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
@@ -265,35 +311,31 @@ module Html2rss
         detail = "host=#{host} elapsed=#{format('%.3f', budget.elapsed_seconds)}s " \
                  "budget_remaining=#{budget_remaining_label}"
         timed_out = error.is_a?(RequestService::RequestTimedOut)
-        payload = {
-          event_name: timed_out ? 'auto_fallback.timeout' : 'auto_fallback.error',
+        Log.event(
+          timed_out ? :info : :warn, timed_out ? 'auto_fallback.timeout' : 'auto_fallback.error',
           host:,
           strategy: strategy.to_s,
           next_strategy: next_strategy.to_s,
           error_class: error.class.name,
           message: "#{self.class}: auto fallback #{strategy} -> #{next_strategy} " \
                    "after #{timed_out ? "timeout=#{error.class}" : "error=#{error.class}"} #{detail}"
-        }.to_json
-        timed_out ? Log.info(payload) : Log.warn(payload)
+        )
         Log.debug("#{self.class}: strategy=#{strategy} error=#{error.class}: #{error.message} #{detail}")
       end
 
-      def log_info_fallback_zero_items(strategy:, next_strategy:, response:)
+      def log_info_fallback_zero_items(hop, response)
         host = response.url.host
-        Log.info({
-          event_name: 'auto_fallback.zero_items',
-          host:,
-          strategy: strategy.to_s,
-          next_strategy: next_strategy.to_s,
-          message: "#{self.class}: auto fallback #{strategy} -> #{next_strategy} after zero extracted items " \
+        Log.event(
+          :info, 'auto_fallback.zero_items',
+          host:, strategy: hop.strategy, next_strategy: hop.next_strategy,
+          message: "#{self.class}: auto fallback #{hop.strategy} -> #{hop.next_strategy} after zero extracted items " \
                    "host=#{host} elapsed=#{format('%.3f', budget.elapsed_seconds)}s " \
                    "budget_remaining=#{budget_remaining_label}"
-        }.to_json)
+        )
       end
 
       def budget_remaining_label
-        remaining = budget.remaining_timeout_seconds
-        remaining.nil? ? 'untracked' : format('%.3f', remaining)
+        format('%.3f', budget.remaining_timeout_seconds)
       end
     end
   end

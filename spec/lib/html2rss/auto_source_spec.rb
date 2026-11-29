@@ -5,7 +5,7 @@
 require_relative '../../support/saved_responses'
 
 RSpec.describe Html2rss::AutoSource do
-  subject(:auto_source) { described_class.new(response, config, request_session:) }
+  subject(:auto_source) { described_class.new(response, config, request_session:, vocabulary: Html2rss::Vocabulary[nil]) }
 
   let(:config) { described_class::DEFAULT_CONFIG }
   let(:url) { Html2rss::Url.from_absolute('https://example.com') }
@@ -34,8 +34,8 @@ RSpec.describe Html2rss::AutoSource do
   end
 
   describe '::DEFAULT_LIMIT' do
-    it 'defaults to twenty-five articles' do
-      expect(described_class::DEFAULT_LIMIT).to eq(25)
+    it 'defaults to fifty articles' do
+      expect(described_class::DEFAULT_LIMIT).to eq(50)
     end
   end
 
@@ -97,6 +97,19 @@ RSpec.describe Html2rss::AutoSource do
     end
   end
 
+  describe '.request_slots_for' do
+    let(:scrapers) { described_class::DEFAULT_CONFIG.fetch(:scraper) }
+    let(:without_oembed) { { scraper: scrapers.merge(meta_oembed: { enabled: false }) } }
+
+    it 'reserves one slot for an enabled meta_oembed and none when disabled', :aggregate_failures do
+      enabled = described_class.request_slots_for(described_class::DEFAULT_CONFIG)
+      disabled = described_class.request_slots_for(without_oembed)
+
+      expect(enabled - disabled).to eq(1)
+      expect(described_class::Scraper::MetaOembed.request_slots).to eq(1)
+    end
+  end
+
   describe '#articles' do
     subject(:articles) { auto_source.articles }
 
@@ -118,6 +131,58 @@ RSpec.describe Html2rss::AutoSource do
       it 'sanitizes the article url' do
         expected_url = Html2rss::Url.from_absolute('https://example.com/article1')
         expect(article.url).to eq(expected_url)
+      end
+    end
+
+    context 'with a channel time zone' do
+      subject(:auto_source) do
+        described_class.new(response, config, request_session:, vocabulary: Html2rss::Vocabulary[nil],
+                                              time_zone: 'Europe/Berlin')
+      end
+
+      let(:body) do
+        '<html><body><article><h2><a href="/news/dated">Dated story headline</a></h2>' \
+          '<p>12 July 2024</p></article></body></html>'
+      end
+
+      it 'reads a naive leftover date in that zone' do
+        expect(articles.first.published_at.zone).to eq('+02:00')
+      end
+    end
+
+    context 'with a structured datePublished' do
+      subject(:auto_source) do
+        described_class.new(response, config, request_session:, vocabulary: Html2rss::Vocabulary[nil], time_zone:)
+      end
+
+      let(:time_zone) { 'Europe/Berlin' }
+      let(:date_published) { '2024-07-12T09:00:00' }
+      let(:body) do
+        <<~HTML
+          <html><head><script type="application/ld+json">
+          {"@context":"https://schema.org","@type":"NewsArticle","headline":"Structured story headline",
+           "url":"https://example.com/news/structured","datePublished":"#{date_published}"}
+          </script></head><body></body></html>
+        HTML
+      end
+
+      it 'reads a naive value in the channel time zone' do
+        expect(articles.first.published_at.iso8601).to eq('2024-07-12T09:00:00+02:00')
+      end
+
+      it 'leaves a value with an offset unchanged' do
+        allow(response).to receive(:body).and_return(body.sub(date_published, '2024-07-12T09:00:00+05:00'))
+        expect(articles.first.published_at.iso8601).to eq('2024-07-12T09:00:00+05:00')
+      end
+
+      it 'keeps the instant of a named zone' do
+        allow(response).to receive(:body).and_return(body.sub(date_published, 'Fri, 12 Jul 2024 10:00:00 GMT'))
+        expect(articles.first.published_at.iso8601).to eq('2024-07-12T10:00:00+00:00')
+      end
+
+      it 'reads a naive value as UTC without a time zone' do
+        zoneless = described_class.new(response, config, request_session:, vocabulary: Html2rss::Vocabulary[nil])
+        expect(zoneless.articles.first.published_at.iso8601).to eq('2024-07-12T09:00:00+00:00')
       end
     end
 
@@ -198,6 +263,23 @@ RSpec.describe Html2rss::AutoSource do
       end
     end
 
+    context 'when the page is a sitemap' do
+      let(:body) do
+        <<~XML
+          <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">
+            <url><loc>https://example.com/a</loc><news:news><news:title>Sitemap Story Title</news:title></news:news></url>
+          </urlset>
+        XML
+      end
+      let(:response) { Html2rss::RequestService::Response.new(body:, headers: { 'content-type' => 'text/html' }, url:) }
+
+      it 'keeps sitemap entries through Cleanup', :aggregate_failures do
+        articles = described_class.new(response, described_class::DEFAULT_CONFIG, vocabulary: Html2rss::Vocabulary[nil]).articles
+        expect(articles.map(&:scraper)).to eq([Html2rss::AutoSource::Scraper::Sitemap])
+        expect(articles.map(&:id)).to eq(['https://example.com/a'])
+      end
+    end
+
     context 'when structured scrapers already yield enough articles' do
       let(:schema_items) do
         Array.new(6) do |index|
@@ -237,7 +319,7 @@ RSpec.describe Html2rss::AutoSource do
       it 'never builds the heuristic tier, also when the items exactly fill the limit', :aggregate_failures do
         allow(Html2rss::AutoSource::Scraper::SemanticHtml).to receive(:new).and_call_original
         articles
-        described_class.new(response, config.merge(limit: schema_items.size)).articles
+        described_class.new(response, config.merge(limit: schema_items.size), vocabulary: Html2rss::Vocabulary[nil]).articles
         expect(Html2rss::AutoSource::Scraper::SemanticHtml).not_to have_received(:new)
       end
 
@@ -356,7 +438,8 @@ RSpec.describe Html2rss::AutoSource do
       end
 
       it 'admits the sponsored items when cleanup keeps them', :aggregate_failures do
-        kept = described_class.new(response, described_class::DEFAULT_CONFIG.merge(cleanup: { keep_sponsored: true }))
+        kept = described_class.new(response, described_class::DEFAULT_CONFIG.merge(cleanup: { keep_sponsored: true }),
+                                   vocabulary: Html2rss::Vocabulary[nil])
 
         expect(kept.articles.map { _1.url.path }).to include(*sponsored_paths)
         expect(kept.admission_drops).not_to have_key('sponsored')
@@ -383,13 +466,13 @@ RSpec.describe Html2rss::AutoSource do
       end
 
       before do
-        allow(Html2rss::SST::Normalizer).to receive(:call).and_wrap_original do |method, *args|
+        allow(Html2rss::Html::SST::Normalizer).to receive(:call).and_wrap_original do |method, *args, **kwargs|
           counts[:sst] += 1
-          method.call(*args)
+          method.call(*args, **kwargs)
         end
-        allow(Html2rss::Scoring::LinkResolver).to receive(:new).and_wrap_original do |method, *args|
+        allow(described_class::Scoring::LinkResolver).to receive(:new).and_wrap_original do |method, *args, **kwargs|
           counts[:resolver] += 1
-          method.call(*args)
+          method.call(*args, **kwargs)
         end
       end
 
@@ -401,7 +484,7 @@ RSpec.describe Html2rss::AutoSource do
 
       it 'builds the SST once to check a native feed that fills the limit for sponsorship', :aggregate_failures do
         allow(Html2rss::AutoSource::Scraper::NativeFeed).to receive(:new).and_return(native_feed)
-        limited = described_class.new(response, described_class::DEFAULT_CONFIG.merge(limit: 1)).articles
+        limited = described_class.new(response, described_class::DEFAULT_CONFIG.merge(limit: 1), vocabulary: Html2rss::Vocabulary[nil]).articles
 
         expect(limited.map { _1.url.path }).to eq(['/news/feed-1'])
         expect(counts[:sst]).to eq(1)
@@ -475,13 +558,19 @@ RSpec.describe Html2rss::AutoSource do
           %(<html><body><script type="application/ld+json">#{ld.to_json}</script><main>#{main}</main></body></html>)
         end
       end
-      let(:news_paths) { ->(count) { Array.new(count) { "/news/2026/11/story-#{_1}" } } }
       let(:media_paths) { ->(count) { Array.new(count) { "/media/item-#{_1}" } } }
 
-      it 'puts the media of a media page first, then the news, each in document order' do
+      it 'keeps only the media of a media page, in document order' do
         allow(response).to receive(:body).and_return(media_body.call(news: 8, media: 12, type: 'VideoObject',
                                                                      news_first: true))
-        expect(articles.map { _1.url.path }).to eq(media_paths[12] + news_paths[8])
+        expect(articles.map { _1.url.path }).to eq(media_paths[12])
+      end
+
+      it 'orders the media of a media page by the page, not by the structured data' do
+        body = media_body.call(news: 0, media: 4, type: 'VideoObject', news_first: true)
+        reversed = body.sub(%r{<ul>.*</ul>}) { |list| "<ul>#{list[4..-6].scan(%r{<li>.*?</li>}).reverse.join}</ul>" }
+        allow(response).to receive(:body).and_return(reversed)
+        expect(articles.map { _1.url.path }).to eq(media_paths[4].reverse)
       end
 
       it 'is a media page when the media are more than half of the shown cards, so media fill the limit' do
@@ -492,11 +581,22 @@ RSpec.describe Html2rss::AutoSource do
     end
 
     context 'with a podcast page of episodes and promo cards' do
+      let(:config) { described_class::DEFAULT_CONFIG.merge(limit: 25) }
       let(:body) { File.read('spec/fixtures/auto_source/corpus/t6_podcast_episode_page.html') }
       let(:url) { Html2rss::Url.from_absolute('https://example.com/podcasts/harbor-hour/') }
 
       it 'counts the episodes and keeps the first ones in page order' do
         expect(articles.map { _1.url.path }).to eq((1..25).map { "/podcasts/harbor-hour/episode-#{_1}" })
+      end
+    end
+
+    context 'with a podcast page whose episodes are fewer than the limit' do
+      let(:config) { described_class::DEFAULT_CONFIG.merge(limit: 50) }
+      let(:body) { File.read('spec/fixtures/auto_source/corpus/t6_podcast_episode_page.html') }
+      let(:url) { Html2rss::Url.from_absolute('https://example.com/podcasts/harbor-hour/') }
+
+      it 'keeps the episodes only: the other shows\' promo cards do not pad the feed' do
+        expect(articles.map { _1.url.path }).to eq((1..30).map { "/podcasts/harbor-hour/episode-#{_1}" })
       end
     end
 
@@ -612,6 +712,21 @@ RSpec.describe Html2rss::AutoSource do
           titles = articles.select { _1.scraper == klass }.map(&:title)
 
           expect(titles).to eq(['Overline: Headline one', 'Overline: Headline two', '– Headline three words'])
+        end
+
+        it 'composes the kicker with the page language scope', :aggregate_failures do
+          headline = '港口今天重新开放并恢复全部航线服务'
+          items.replace([{ title: headline, kicker: '独自', url: 'https://example.com/a', id: 'a' }])
+          read = ->(lang) { described_class.new(response, config, vocabulary: Html2rss::Vocabulary[lang]).articles }
+
+          expect(read.call('zh').find { _1.scraper == klass }.title).to eq("独自: #{headline}")
+          expect(read.call(nil).find { _1.scraper == klass }.title).to eq(headline)
+        end
+
+        it 'composes a kicker item that has no title key without raising' do
+          items.replace([{ kicker: 'Overline', url: 'https://example.com/a', id: 'a' }])
+
+          expect { articles }.not_to raise_error
         end
       end
 
@@ -1052,6 +1167,79 @@ RSpec.describe Html2rss::AutoSource do
     end
   end
 
+  describe 'page language' do
+    let(:body) do
+      <<~HTML
+        <html lang="sv-SE"><body>
+          <main>
+            <article><h2><a href="/nyheter/forsta-storyn">Forsta storyn om hamnen</a></h2></article>
+            <article><h2><a href="/nyheter/andra-storyn">Andra storyn om hamnen</a></h2></article>
+            <article><h2><a href="/nyheter/tredje-storyn">Tredje storyn om hamnen</a></h2></article>
+          </main>
+        </body></html>
+      HTML
+    end
+    let(:swedish) { Html2rss::Vocabulary[:sv] }
+
+    before do
+      allow(described_class::Scoring::LinkResolver).to receive(:new).and_call_original
+      allow(described_class::Cleanup).to receive(:call).and_call_original
+      allow(described_class::Corroboration).to receive(:new).and_call_original
+    end
+
+    it 'hands the one scope its caller resolved to every classifier', :aggregate_failures do
+      described_class.new(response, config, request_session:, vocabulary: swedish).articles
+
+      expect(described_class::Scoring::LinkResolver).to have_received(:new).once.with(anything, vocabulary: be(swedish))
+      expect(described_class::Cleanup).to have_received(:call).at_least(:once)
+                                                              .with(anything, hash_including(vocabulary: be(swedish)))
+      expect(described_class::Corroboration).to have_received(:new).once.with(be(swedish), facts: anything)
+    end
+
+    it 'takes the scope its caller resolved, such as one from a channel override', :aggregate_failures do
+      german = Html2rss::Vocabulary[:de]
+      described_class.new(response, config, request_session:, vocabulary: german).articles
+
+      expect(described_class::Scoring::LinkResolver).to have_received(:new).once.with(anything, vocabulary: be(german))
+      expect(described_class::Corroboration).to have_received(:new).once.with(be(german), facts: anything)
+    end
+
+    context 'with a Han type marker kicker on each card' do
+      let(:headline) { ->(id) { "政府が新しい港湾計画を発表した本日午後#{id}" } }
+      let(:titles_for) do
+        lambda do |lang, **options|
+          cards = %w[a b c].map do |id|
+            %(<article><span class="kicker">独自</span><h2><a href="/news/#{id}">#{headline.call(id)}</a></h2></article>)
+          end
+          page = %(<html lang="#{lang}"><body><main>#{cards.join}</main></body></html>)
+          headers = { 'content-type' => 'text/html' }
+          response = Html2rss::RequestService::Response.new(body: page, headers:, url:)
+          vocabulary = options.fetch(:vocabulary) { Html2rss::Vocabulary[Html2rss::Channel.language_for(response)] }
+          described_class.new(response, config, request_session:, vocabulary:).articles.map(&:title)
+        end
+      end
+
+      it 'reads the marker as kicker text on a Chinese page only', :aggregate_failures do
+        expect(titles_for.call('zh-Hant')).to eq(%w[a b c].map { "独自: #{headline.call(_1)}" })
+        expect(titles_for.call('zh-Hans-CN')).to eq(titles_for.call('zh-Hant'))
+        expect(titles_for.call('ja')).to eq(%w[a b c].map { headline.call(_1) })
+        expect(titles_for.call('')).to eq(titles_for.call('ja'))
+      end
+
+      it 'takes the scope its caller resolved, such as one from a channel override' do
+        expect(titles_for.call('ja', vocabulary: Html2rss::Vocabulary['zh'])).to eq(titles_for.call('zh'))
+      end
+    end
+
+    it 'reads every ambiguous term when the page states no language', :aggregate_failures do
+      described_class.new(Html2rss::RequestService::Response.new(body: '<html><body><main></main></body></html>',
+                                                                 headers: { 'content-type' => 'text/html' }, url:),
+                          config, request_session:, vocabulary: Html2rss::Vocabulary[nil]).articles
+
+      expect(described_class::Scoring::LinkResolver).to have_received(:new).once.with(anything, vocabulary: be(Html2rss::Vocabulary[nil]))
+    end
+  end
+
   describe 'URL identity cost (non-wall-clock regression guard)' do
     let(:body) { File.read('spec/fixtures/news_front_page.html') }
 
@@ -1073,7 +1261,7 @@ RSpec.describe Html2rss::AutoSource do
     end
 
     it 'normalizes each URL once and reuses one Cleanup result', :aggregate_failures do
-      expect(auto_source.articles.size).to eq(25)
+      expect(auto_source.articles.size).to eq(50)
       expect(counts[:cleanup]).to eq(1)
       expect(counts[:normalize]).to be <= 160 # measured: 139
     end

@@ -2,7 +2,7 @@
 # frozen_string_literal: true
 
 # Captures wall time + allocation baseline for the feed-building path: native-feed parsing, RSS and
-# JSON Feed rendering, and the item description (Html2rss::Html::Rendering::DescriptionBuilder).
+# JSON Feed rendering, and the item description (Html2rss::FeedBuilder::Rendering::DescriptionBuilder).
 # Budget rule: bin/lib/perf_baseline.rb.
 # Usage: mise exec -- bin/feed-perf-baseline [--write PATH] [--check PATH]
 
@@ -27,7 +27,8 @@ def news_case(root)
   body = File.read(File.join(root, NEWS_FIXTURE))
   response = response_for(body, 'text/html')
   response.instance_variable_set(:@parsed_body, Nokogiri::HTML(body))
-  [response, Html2rss::AutoSource.new(response).articles, nil]
+  vocabulary = Html2rss::Vocabulary[Html2rss::Channel.language_for(response)]
+  [response, Html2rss::AutoSource.new(response, vocabulary:).articles, nil]
 end
 
 def podcast_case(root)

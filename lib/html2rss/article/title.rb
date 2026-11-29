@@ -6,21 +6,24 @@ module Html2rss
     # Owns article title composition and the one title-noise vocabulary.
     #
     # Whitespace collapse ({.collapse}) is universal and also drops invisible characters ({INVISIBLE}).
-    # Composition ({.compose}) is opt-in per caller (see {Article#initialize}): configured selector titles
-    # and publisher feed titles stay verbatim.
+    # Composition ({.compose}) is opt-in per caller (callers compose before building the {Article}):
+    # configured selector titles and publisher feed titles stay verbatim.
     #
     # A composed title takes the form +Kicker: Headline+ (or just +Headline+, or the kicker alone when
     # the headline is blank). Both parts are whitespace-collapsed and trimmed of stray separators
     # ({SEPARATOR_MARK}). Only the kicker is noise-stripped by text: a leading clock time set off by a
     # separator (+10:00 | Topic+), screen-reader field labels (+Section:+) and type labels with their
     # marker (+Article type: Video+). The label and marker sets are small, closed and multilingual
-    # (en, de, fr, es, it, nl, pl, sv, ja), matching {LinkDestination::TextClassifier}.
+    # ({Vocabulary::LANGUAGES}), matching {AutoSource::LinkDestination::TextClassifier}.
     #
     # A Japanese headline may open with a bracket label (+【速報】+, +＜動画＞+): one naming a content type
     # ({TYPE_MARKERS}) is removed, any other leading bracket text becomes the kicker ({LEADING_BRACKET}).
     #
+    # Pieces and kickers are matched without bidi marks ({StringUtil.strip_bidi}); the
+    # title keeps its text.
+    #
     # Headline text is never noise-stripped: +20:15 Uhr: Neuer Krimi+ or +9:41 is the time+ is a real
-    # headline. Teaser noise in a headline is told apart by structure instead ({Html::TitlePieces}):
+    # headline. Teaser noise in a headline is told apart by structure instead ({AutoSource::ArticleExtractor::TitlePieces}):
     # date and time elements leave wherever they sit outside running text, elements that are only a
     # clock or a label ({.headline_noise_piece?}) only before the first headline word, and kicker
     # pieces are judged with {.noise_piece?}.
@@ -44,68 +47,94 @@ module Html2rss
       }ix
       # A whole piece that is only a Japanese calendar date (+11月12日+), optionally with a year and a clock time
       # (+11月12日 16:42+).
-      DATE_PIECE = /\A(?:\d{4}年)?\d{1,2}月\d{1,2}日(?:\s+#{CLOCK})?\z/
+      DATE_PIECE = /\A(?:#{Vocabulary.alternation(:date_piece)})(?:\s+#{CLOCK})?\z/
+      # The concepts a page-only language adds to the title rules, read through {Rules}.
+      OWN_CONCEPTS = %i[field_label type_label clock_suffix date_piece].freeze
       # Content-type markers (lowercase). Description drops them as whole leftover lines.
-      TYPE_MARKERS = Set[
-        'news', 'news article', 'press release', 'video', 'audio', 'podcast', 'gallery', 'live', 'live blog',
-        'full episode', 'bildergalerie', 'fotostrecke', 'liveticker', 'pressemitteilung', 'ganze folge',
-        'vidéo', 'diaporama', 'en direct', 'communiqué de presse', 'épisode complet',
-        'vídeo', 'galería', 'en directo', 'nota de prensa', 'episodio completo',
-        'diretta', 'in diretta', 'diretta streaming', 'fotogallery', 'galleria', 'comunicato stampa',
-        'puntata completa',
-        'liveblog', 'fotogalerij', 'persbericht', 'volledige aflevering',
-        'wideo', 'galeria', 'na żywo', 'relacja na żywo', 'komunikat prasowy', 'cały odcinek',
-        'bildspel', 'direkt', 'direktsändning', 'liverapport', 'livesändning', 'pressmeddelande', 'hela avsnittet',
-        '速報', '詳報', '独自', '動画', '写真', '中継', '生中継', 'ライブ', 'プレスリリース'
-      ].freeze
+      TYPE_MARKERS = Vocabulary.words(:type_marker)
       # The markers as one alternation, longest first so +live blog+ wins over +live+.
       MARKER_ALTERNATION = Regexp.union(TYPE_MARKERS.sort_by { -_1.length }).source
       # One separator between a kicker and its headline: +: | • · – — - / > » › →+, each only when
       # followed by whitespace, so a sign (+–5 Grad+), a path (+/e/+) or a German »quote« is not one, nor
       # a comparison before a number (+> 50 Prozent+).
       SEPARATOR_MARK = %r{(?:[:|•·–—/»›→-]|>(?![[:space:]]*\d))(?=[[:space:]]|\z)}
-      # Screen-reader field labels (+Section:+, +Artikel:+) and type labels with their marker
-      # (+Article type: Video+). Each field label needs its colon: a bare +Article+ is a word. A letter with
-      # an accented variant is an alternation, not a class: with +/i+, Ruby on Linux does not fold an
-      # uppercase accented letter (+Ä+) against a class that also holds its ASCII base (+[äa]+).
-      LABEL = /
-        (?:section|category|topic|rubrik|ressort|kategorie|thema|rubrique|cat(?:é|e)gorie|th(?:è|e)me|secci(?:ó|o)n
-          |categor(?:í|i)a|tema|sezione|categoria|argomento|rubrica|sectie|categorie|onderwerp|rubriek
-          |sekcja|kategoria|temat|dzia(?:ł|l)|sektion|kategori|(?:ä|a)mne
-          |article|artikel|art(?:í|i)culo|articolo|artyku(?:ł|l)
-          |セクション|カテゴリー?|ジャンル|分類|記事)\s*[:：]
-        | (?:article\s+type|content\s+type|artikeltyp|beitragstyp|inhaltstyp|type\s+d['’]article
-            |type\s+de\s+contenu|tipo\s+de\s+art(?:í|i)culo|tipo\s+de\s+contenido
-            |tipo\s+di\s+articolo|tipo\s+di\s+contenuto|artikeltype|inhoudstype|soort\s+artikel
-            |typ\s+artyku(?:ł|l)u|typ\s+tre(?:ś|s)ci|rodzaj\s+tre(?:ś|s)ci|innehållstyp
-            |記事の種類|記事タイプ|コンテンツの種類)\s*[:：]
-          (?:\s*(?:#{MARKER_ALTERNATION})(?![[:alnum:]]))?
-      /ix
-      # A whole piece that is only a label: a screen-reader label element, never headline text.
-      LABEL_PIECE = /\A(?:#{LABEL})\z/
       # Leading separators of a headline (+Kicker</span> – Headline+ leaves +– Headline+).
       LEADING_SEPARATORS = /\A(?:[[:space:]]|#{SEPARATOR_MARK})+/
       # A leading Japanese bracket (+【…】+ or +＜…＞+) of one to thirty characters, with headline text after it.
       LEADING_BRACKET = /\A[【＜][[:space:]]*([^】＞]{1,30}?)[[:space:]]*[】＞][[:space:]]*(?=\S)/
-      # A bracket naming a content type (+【速報】+): noise as a kicker.
-      BRACKET_LABEL = /[【＜][[:space:]]*(?:#{MARKER_ALTERNATION})[[:space:]]*[】＞]/i
-      # Leading kicker noise, repeated: separators, separated clocks, labels.
-      KICKER_NOISE = /
-        \A(?:
-          [[:space:]] | #{SEPARATOR_MARK} | #{LABEL} | #{BRACKET_LABEL}
-          | #{CLOCK}(?:\s*Uhr)?(?=[[:space:]]*(?:#{SEPARATOR_MARK}|\z))
-        )+
-      /x
+      Rules = Data.define(:markers, :kicker_noise, :label_piece, :own_date_piece, :bare)
+
+      # The page-language dependent reading of a kicker: the type markers that apply (lowercase) and the leading
+      # kicker noise built on them (separators, separated clocks, screen-reader field labels (+Section:+) and
+      # type labels with their marker (+Article type: Video+), a bracket naming a marker, repeated). Each field
+      # label needs its colon: a bare +Article+ is a word. A letter with an accented variant is an alternation,
+      # not a class: with +/i+, Ruby on Linux does not fold an uppercase accented letter (+Ä+) against a class
+      # that also holds its ASCII base (+[äa]+).
+      #
+      # One {Rules} per distinct marker set and own-term set of {Vocabulary::SCOPES} is built at load, never per
+      # page; a scope without own terms reads exactly the shared terms. Labels and type labels read every marker
+      # whatever the page language: a type label (+記事の種類：独自+) is Japanese itself. The own terms of a
+      # {Vocabulary::PAGE_ONLY} language widen the label, clock-suffix and date readings; +bare+ is the reading
+      # without them (nil when there are none), the fallback that keeps a title from becoming empty.
+      class Rules
+        # @param markers [Set<String>] the type markers that apply
+        # @param own [Hash{Symbol => String}] the own alternatives per {OWN_CONCEPTS}
+        # @return [Rules]
+        def self.build(markers, own)
+          rules = assemble(markers, own)
+          own.each_value.all?(&:empty?) ? rules : rules.with(bare: assemble(markers, OWN_NONE))
+        end
+
+        def self.assemble(markers, own)
+          union = ->(concept) { Vocabulary.union(concept, own) }
+          label = label(union)
+          date = own.fetch(:date_piece)
+          new(markers:, label_piece: /\A(?:#{label})\z/, bare: nil, kicker_noise: kicker_noise(label, markers, union),
+              own_date_piece: (/\A(?:#{date})(?:\s+#{CLOCK})?\z/ unless date.empty?))
+        end
+
+        def self.label(union)
+          /
+            (?:#{union.call(:field_label)})\s*[:：]
+            | (?:#{union.call(:type_label)})\s*[:：]
+              (?:\s*(?:#{MARKER_ALTERNATION})(?![[:alnum:]]))?
+          /ix
+        end
+
+        def self.kicker_noise(label, markers, union)
+          bracket = /[【＜][[:space:]]*(?:#{Regexp.union(markers.to_a).source})[[:space:]]*[】＞]/i
+          /
+            \A(?:
+              [[:space:]] | #{SEPARATOR_MARK} | #{label} | #{bracket}
+              | #{CLOCK}(?:\s*(?:#{union.call(:clock_suffix)}))?(?=[[:space:]]*(?:#{SEPARATOR_MARK}|\z))
+            )+
+          /x
+        end
+        private_class_method :assemble, :label, :kicker_noise
+
+        # @return [Boolean] whether the scope has own terms
+        def own? = !bare.nil?
+      end
+
+      OWN_NONE = OWN_CONCEPTS.to_h { [_1, ''] }.freeze
+
+      # The {Rules} of each page language scope, shared where the marker sets and own terms are equal.
+      RULES_BY_SCOPE = Vocabulary.by_own_terms(OWN_CONCEPTS, key: :type_markers.to_proc) do |own, scope|
+        Rules.build(scope.type_markers, own)
+      end
       # Trailing stray separators (+Kicker :+, +Kicker -+, +Kicker ›+). A trailing +»+ closes a French
       # quote, so it stays.
       TRAILING_SEPARATORS = %r{(?:[[:space:]]|[:|•·–—]|(?<=[[:space:]])[-/>›→])+\z}
       # The inline kicker boundary of +Kicker : Headline+: a whitespace-preceded colon after at most
       # eight words ending in a letter or closing quote/bracket, so a score (+16 : 9+) keeps its colon.
       SPACED_COLON = /\A((?:[^[:space:]]+[[:space:]]+){0,7}?[^[:space:]]*[\p{L}"'“”’»›)\]])[[:space:]]+:[[:space:]]*/
+      # The page language whose typography sets a space before a colon, so its titles keep it.
+      FRENCH = :fr
       # A kicker that already ends a sentence (+Kicker?+) joins its headline with a space, not a colon.
       TERMINAL_PUNCTUATION = /[?!…‽]\z/
-      private_constant :MARKER_ALTERNATION, :LEADING_BRACKET, :BRACKET_LABEL, :LABEL, :LABEL_PIECE,
-                       :LEADING_SEPARATORS, :KICKER_NOISE, :TRAILING_SEPARATORS, :SPACED_COLON, :TERMINAL_PUNCTUATION
+      private_constant :MARKER_ALTERNATION, :LEADING_BRACKET, :OWN_NONE,
+                       :LEADING_SEPARATORS, :RULES_BY_SCOPE, :TRAILING_SEPARATORS, :SPACED_COLON, :TERMINAL_PUNCTUATION,
+                       :FRENCH
 
       class << self
         ##
@@ -122,15 +151,16 @@ module Html2rss
         ##
         # @param headline [String, nil] headline text as extracted; kept verbatim apart from separators
         # @param kicker [String, nil] kicker / eyebrow text, when the source exposes one
+        # @param vocabulary [Vocabulary::Scope] the page language's scope: a Han marker that is an ordinary
+        #   word of that language (+独自+ on a Chinese page) is no type marker; every marker by default
         # @return [String, nil] +Kicker: Headline+, the headline, the kicker when the headline is blank,
         #   or nil when both are blank
-        def compose(headline, kicker: nil)
-          head, top = peel_bracket(trim(headline, LEADING_SEPARATORS), trim(kicker, KICKER_NOISE))
-          return head if top.nil? || noise_kicker?(top)
-          return top unless head
-          return head if prefixed?(head, top)
-
-          "#{top}#{top.match?(TERMINAL_PUNCTUATION) ? ' ' : SEPARATOR}#{head}"
+        def compose(headline, vocabulary:, kicker: nil)
+          rules = RULES_BY_SCOPE.fetch(vocabulary.code)
+          tidy = vocabulary.code != FRENCH
+          composed = join(headline, kicker, rules, tidy)
+          # An own term never empties a title: without it, the kicker text would have stayed.
+          composed.nil? && rules.own? ? join(nil, kicker, rules.bare, tidy) : composed
         end
 
         ##
@@ -138,60 +168,115 @@ module Html2rss
         #
         # @param text [String, nil] visible text of one element or chip
         # @return [Boolean]
-        def clock_piece?(text) = collapse(text).to_s.match?(CLOCK_PIECE)
+        def clock_piece?(text) = read(text).to_s.match?(CLOCK_PIECE)
 
         ##
         # Whether a piece of text is only a calendar date or a date with a clock time (+11月12日 16:42+).
-        # {Html::TitlePieces} drops such elements at either edge of the headline.
+        # {AutoSource::ArticleExtractor::TitlePieces} drops such elements at either edge of the headline.
         #
         # @param text [String, nil] visible text of one headline descendant element
+        # @param vocabulary [Vocabulary::Scope] the page language's scope
+        # @param date_element [Boolean] whether the element is a standalone date chip (a date or time element set
+        #   apart from the headline words,
+        #   {AutoSource::ArticleExtractor::TitlePieces::Nodes#dropped_date?}): only there an own date term
+        #   of a page-only language counts
         # @return [Boolean]
-        def date_piece?(text) = collapse(text).to_s.match?(DATE_PIECE)
+        def date_piece?(text, vocabulary:, date_element:)
+          piece = read(text).to_s
+          piece.match?(DATE_PIECE) || own_date_piece?(RULES_BY_SCOPE.fetch(vocabulary.code), piece, date_element)
+        end
 
         ##
         # Whether one element inside a headline is teaser noise on its own: only a clock time or only a
-        # label (+Section:+, +Article type: Video+). {Html::TitlePieces} drops such elements when they open
-        # the headline; the headline text itself is never noise-stripped.
+        # label (+Section:+, +Article type: Video+). {AutoSource::ArticleExtractor::TitlePieces} drops such elements
+        # when they open the headline; the headline text itself is never noise-stripped.
         #
         # @param text [String, nil] visible text of one headline descendant element
+        # @param vocabulary [Vocabulary::Scope] the page language's scope
+        # @param date_element [Boolean] whether the element is a standalone date chip (see {.date_piece?})
         # @return [Boolean]
-        def headline_noise_piece?(text)
-          piece = collapse(text).to_s
-          piece.match?(CLOCK_PIECE) || piece.match?(DATE_PIECE) || piece.match?(LABEL_PIECE)
+        def headline_noise_piece?(text, vocabulary:, date_element:)
+          rules = RULES_BY_SCOPE.fetch(vocabulary.code)
+          piece = read(text).to_s
+          shared_noise?(piece) || piece.match?(rules.label_piece) || own_date_piece?(rules, piece, date_element)
+        end
+
+        ##
+        # Whether {.headline_noise_piece?} holds only through a term of a page-only language, so the caller can
+        # keep the headline when dropping the element would leave it without words.
+        #
+        # @param text [String, nil] visible text of one headline descendant element
+        # @param vocabulary [Vocabulary::Scope] the page language's scope
+        # @param date_element [Boolean] whether the element is a standalone date chip (see {.date_piece?})
+        # @return [Boolean]
+        def own_noise_piece?(text, vocabulary:, date_element:)
+          rules = RULES_BY_SCOPE.fetch(vocabulary.code)
+          return false unless rules.own?
+
+          piece = read(text).to_s
+          return false if shared_noise?(piece) || piece.match?(rules.bare.label_piece)
+
+          piece.match?(rules.label_piece) || own_date_piece?(rules, piece, date_element)
         end
 
         ##
         # Whether one child element of a kicker is noise on its own: blank, a clock time, a closed field
         # label (+Thema:+, +Section:+) or a type marker. Any other piece ending in a colon is kicker text
-        # (+Conflict:+); {.compose} trims that colon. {Html::TitlePieces} drops noise kicker pieces.
+        # (+Conflict:+); {.compose} trims that colon.
+        # {AutoSource::ArticleExtractor::TitlePieces} drops noise kicker pieces.
         #
         # @param text [String, nil] visible text of one kicker child element
+        # @param vocabulary [Vocabulary::Scope] the page language's scope (see {.compose})
         # @return [Boolean]
-        def noise_piece?(text)
-          piece = collapse(text)
-          piece.nil? || piece.match?(LABEL_PIECE) || piece.match?(CLOCK_PIECE) || TYPE_MARKERS.include?(piece.downcase)
+        def noise_piece?(text, vocabulary:)
+          rules = RULES_BY_SCOPE.fetch(vocabulary.code)
+          piece = read(text)
+          piece.nil? || piece.match?(rules.label_piece) || piece.match?(CLOCK_PIECE) ||
+            rules.markers.include?(piece.downcase)
         end
 
         private
 
-        def trim(text, prefix)
+        def join(headline, kicker, rules, tidy)
+          head, top = peel_bracket(trim(headline, LEADING_SEPARATORS, tidy), trim(kicker, rules.kicker_noise, tidy),
+                                   rules.markers)
+          return head if top.nil? || rules.markers.include?(read(top).to_s.downcase)
+          return top unless head
+          return head if prefixed?(head, top)
+
+          "#{top}#{top.match?(TERMINAL_PUNCTUATION) ? ' ' : SEPARATOR}#{head}"
+        end
+
+        def shared_noise?(piece) = piece.match?(CLOCK_PIECE) || piece.match?(DATE_PIECE)
+
+        # An own date term counts on a standalone date chip only.
+        def own_date_piece?(rules, piece, date_element)
+          date_element && !rules.own_date_piece.nil? && rules.own_date_piece.match?(piece)
+        end
+
+        # The text as matching reads it: bidi marks gone first, so marks set off by spaces collapse away too
+        # ({.collapse} keeps them in a title). A marks-only text reads as blank.
+        def read(text) = collapse(StringUtil.strip_bidi(text.to_s))
+
+        # +tidy+ closes a spaced colon (+Kicker : Headline+ to +Kicker: Headline+); French sets the space before
+        # a colon, so a French page keeps it.
+        def trim(text, prefix, tidy)
           return unless (collapsed = collapse(text))
 
-          trimmed = collapsed.sub(prefix, '').sub(TRAILING_SEPARATORS, '').sub(SPACED_COLON, "\\1#{SEPARATOR}")
+          trimmed = collapsed.sub(prefix, '').sub(TRAILING_SEPARATORS, '')
+          trimmed = trimmed.sub(SPACED_COLON, "\\1#{SEPARATOR}") if tidy
           trimmed unless trimmed.empty?
         end
 
         # A leading bracket naming a content type leaves the headline; any other bracket text is the kicker
         # unless the source already gave one (then the headline stays whole).
-        def peel_bracket(head, top)
+        def peel_bracket(head, top, markers)
           return [head, top] unless (bracket = head&.match(LEADING_BRACKET))
-          return [bracket.post_match, top] if TYPE_MARKERS.include?(bracket[1].downcase)
+          return [bracket.post_match, top] if markers.include?(bracket[1].downcase)
           return [head, top] if top
 
           [bracket.post_match, bracket[1]]
         end
-
-        def noise_kicker?(kicker) = TYPE_MARKERS.include?(kicker.downcase)
 
         # Whether the headline already opens with the kicker as a whole word.
         def prefixed?(head, kicker)

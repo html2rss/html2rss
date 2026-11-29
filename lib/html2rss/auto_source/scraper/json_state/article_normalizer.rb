@@ -34,6 +34,8 @@ module Html2rss
           SCALAR_KEYS = %i[rendered value text].freeze
           # Snake `_at`/`_on` or camel `At`/`On` suffix after a closed published-at miss.
           DATE_KEY_SUFFIX = /_at\z|_on\z|[a-z]At\z|[a-z]On\z/
+          # Keys of person or attribution objects (a name and URL, never the article); never article nodes.
+          ATTRIBUTION_KEYS = %i[author authors byline creator contributor publisher].freeze
           # Levels below a wrapper entry searched for its article node.
           MAX_NODE_DEPTH = 2
 
@@ -74,8 +76,9 @@ module Html2rss
             # source (e.g. an envelope's sibling +links+). A wrapper entry with its own URL is the
             # link: it delegates only to the only nested Hash carrying an article title (never a bare
             # +name+), and its URL wins over the node's. An entry whose only URL is +links+ is not that
-            # link: the node leads and +links+ stays a fallback. Competing nested nodes skip the entry, so an
-            # author object holding a name and URL never becomes the article.
+            # link: the node leads and +links+ stays a fallback. Nodes under an {ATTRIBUTION_KEYS} key
+            # (an author object holding a name and URL) never compete; if more than one other node remains
+            # the entry is skipped.
             #
             # @param entry [Object] raw article entry candidate
             # @return [Array<Hash>, nil] field sources in lookup order; nil when not a Hash or ambiguous
@@ -100,11 +103,8 @@ module Html2rss
             # @param value [Object] candidate scalar, or Hash wrapping +rendered+/+value+/+text+
             # @return [String, nil] normalized non-empty string (HTML preserved for descriptions)
             def string(value)
-              value = unwrap_scalar(value)
-              return unless value.is_a?(String) || value.is_a?(Numeric)
-
-              trimmed = value.to_s.strip
-              trimmed unless trimmed.empty?
+              scalar = unwrap_scalar(value)
+              StringUtil.stripped(scalar) if scalar in String | Numeric
             end
 
             # @param value [Object] candidate scalar or nested Hash
@@ -159,12 +159,10 @@ module Html2rss
             # @return [Object, nil] first string or numeric value whose key matches {DATE_KEY_SUFFIX}
             def suffix_date_value(sources)
               case sources
-              when Hash
-                sources.each do |key, value|
-                  return value if date_suffix_key?(key) && (value.is_a?(String) || value.is_a?(Numeric))
-                end
-                nil
-              when Array then sources.filter_map { suffix_date_value(_1) }.first
+              in Hash
+                sources.find { |key, value| date_suffix_key?(key) && (value in String | Numeric) }&.last
+              in Array then sources.filter_map { suffix_date_value(_1) }.first
+              else nil
               end
             end
 
@@ -180,15 +178,15 @@ module Html2rss
             def categories(sources)
               raw = ValueFinder.fetch(sources, CATEGORY_KEYS)
               names = case raw
-                      when Array then raw
-                      when Hash then raw.values
-                      when String then [raw]
+                      in Array then raw
+                      in Hash then raw.values
+                      in String then [raw]
                       else []
                       end
 
               result = names.flat_map do |value|
                 case value
-                when Hash
+                in Hash
                   string(ValueFinder.fetch(value, %i[name title label]))
                 else
                   string(value)
@@ -241,8 +239,8 @@ module Html2rss
             def titled_nodes(hash, depth)
               return [] if depth.zero?
 
-              hash.each_value.flat_map do |value|
-                next [] unless value.is_a?(Hash)
+              hash.flat_map do |key, value|
+                next [] if !value.is_a?(Hash) || ATTRIBUTION_KEYS.include?(key)
                 next value if title?(value)
 
                 titled_nodes(value, depth - 1)

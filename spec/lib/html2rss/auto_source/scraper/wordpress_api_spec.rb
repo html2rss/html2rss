@@ -99,6 +99,17 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
       end
     end
 
+    context 'when a post has String title, content and excerpt fields' do
+      let(:malformed) { post.merge('title' => 'Plain', 'content' => '<p>Raw</p>', 'excerpt' => 'Lead') }
+      let(:posts) { [malformed, post] }
+
+      it 'keeps the malformed post without those fields and extracts the well-formed post', :aggregate_failures do
+        expect(articles.map { _1.fetch(:id) }).to eq(['/hello/', '/hello/'])
+        expect(articles.first).not_to include(:title, :description)
+        expect(articles.last).to include(title: 'Hello', description: '<p>Body</p>')
+      end
+    end
+
     context 'when a post has an empty or unparseable link' do
       let(:posts) { [post.merge('link' => ''), post.merge('link' => '://bad url'), post] }
 
@@ -118,6 +129,30 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
       end
     end
 
+    context 'when the post carries date_gmt' do
+      let(:post) { super().merge('date' => '2024-01-02T04:04:05', 'date_gmt' => '2024-01-02T03:04:05') }
+
+      it 'marks date_gmt as UTC' do
+        expect(articles.first).to include(published_at: '2024-01-02T03:04:05Z')
+      end
+    end
+
+    context 'when date_gmt is the unset zero date' do
+      let(:post) { super().merge('date' => '2024-01-02T04:04:05', 'date_gmt' => '0000-00-00T00:00:00') }
+
+      it 'falls back to the site-local date' do
+        expect(articles.first).to include(published_at: '2024-01-02T04:04:05')
+      end
+    end
+
+    context 'when date_gmt is blank' do
+      let(:post) { super().merge('date' => '2024-01-02T04:04:05', 'date_gmt' => '  ') }
+
+      it 'falls back to the site-local date' do
+        expect(articles.first).to include(published_at: '2024-01-02T04:04:05')
+      end
+    end
+
     context 'when optional fields are blank' do
       let(:post) do
         {
@@ -134,6 +169,25 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
         expect(articles.first).not_to have_key(:title)
         expect(articles.first).not_to have_key(:published_at)
         expect(articles.first).to include(description: '<p>Lead</p>', categories: %w[3 news])
+      end
+    end
+
+    context 'when the title holds markup' do
+      let(:post) { { 'link' => 'https://example.com/hello/', 'title' => { 'rendered' => '<b>Hi</b> &amp; <i>bye</i>' } } }
+
+      it 'strips tags and unescapes entities' do
+        expect(articles.first).to include(title: 'Hi & bye')
+      end
+    end
+
+    context 'when the title is a long run of unterminated tag openers' do
+      let(:post) { { 'link' => 'https://example.com/hello/', 'title' => { 'rendered' => "#{'<' * 50_000}x" } } }
+
+      it 'finishes quickly and keeps the text', :aggregate_failures do
+        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        title = articles.first[:title]
+        expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 0.5
+        expect(title).to end_with('x')
       end
     end
 
@@ -217,7 +271,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
       Html2rss::RequestService::Response.new(
         body: posts_json,
         url: Html2rss::Url.from_absolute(
-          'https://example.com/wp-json/wp/v2/posts?_fields=id,title,excerpt,content,link,date,categories&per_page=100'
+          'https://example.com/wp-json/wp/v2/posts?_fields=id,title,excerpt,content,link,date,date_gmt,categories&per_page=100'
         ),
         headers: { 'content-type' => 'application/json' }
       )
@@ -284,7 +338,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
         Html2rss::RequestService::Response.new(
           body: posts_with_markup,
           url: Html2rss::Url.from_absolute(
-            'https://example.com/wp-json/wp/v2/posts?_fields=id,title,excerpt,content,link,date,categories&per_page=100'
+            'https://example.com/wp-json/wp/v2/posts?_fields=id,title,excerpt,content,link,date,date_gmt,categories&per_page=100'
           ),
           headers: { 'content-type' => 'application/json' }
         )
@@ -343,7 +397,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
           body: posts_json,
           url: Html2rss::Url.from_absolute(
             'https://example.com/wp-json/wp/v2/posts?' \
-            '_fields=id,title,excerpt,content,link,date,categories&' \
+            '_fields=id,title,excerpt,content,link,date,date_gmt,categories&' \
             'after=2024-04-01T00%3A00%3A00Z&before=2024-05-01T00%3A00%3A00Z&page=2&per_page=100'
           ),
           headers: { 'content-type' => 'application/json' }

@@ -4,7 +4,6 @@ module Html2rss
   class AutoSource
     ##
     # Cleanup is responsible for cleaning up the extracted articles.
-    # :reek:MissingSafeMethod { enabled: false }
     # It applies various strategies to filter and refine the article list.
     # Producer of the auto-source admission drop tallies for {Html2rss::Status}; {Html2rss::Selectors} tallies
     # its own +missing_url+ drops.
@@ -54,18 +53,11 @@ module Html2rss
       ].freeze
       private_constant :JUNK_TITLE_RULES
 
-      # Owner of the read-more vocabulary ("Read more", "More about X" in nine languages): a +:cta+ title.
-      TEXT_CLASSIFIER = LinkDestination::TextClassifier.new
-      private_constant :TEXT_CLASSIFIER
-
-      # Minimum present-title length before short-title warnings.
-      MIN_TITLE_LENGTH = 4
+      # Owner of the read-more vocabulary ("Read more", "More about X" in every {Vocabulary::LANGUAGES}
+      # language): a +:cta+ title.
 
       # Admitted articles plus reason → count tallies for drops.
       Result = Data.define(:articles, :drop_tallies)
-
-      # Read-only ship-quality audit on RSS/article-like items (no mutation).
-      AuditResult = Data.define(:warnings, :metrics, :violations)
 
       # Config key / CLI flag named when different_domain drops emptied admission.
       # Opt-in trusts the remote source for off-domain link targets (no affiliation check).
@@ -94,6 +86,7 @@ module Html2rss
 
         # @param articles [Array<Article>] extracted article candidates
         # @param url [Html2rss::Url] feed source URL used for same-host filtering
+        # @param vocabulary [Vocabulary::Scope] the page language's scope, for the destination rules
         # @param keep_different_domain [Boolean] when true, keep items whose URLs are on a
         #   different domain than +url+ (source-controlled off-domain links; default false)
         # @param feed_url [Html2rss::Url, nil] the native feed the page advertises and that was read
@@ -103,151 +96,37 @@ module Html2rss
         #   (default false)
         # @param corroboration [Corroboration, nil] page check for structured-tier items, run
         #   before dedupe so a dropped structured copy leaves the URL to a later tier
+        # @param classifier [LinkDestination::TextClassifier] the page's label reader, shared across the run
+        # @param facts [#call] URL to route facts; the page's memo ({Scoring::LinkResolver#facts_for}) in a run
         # @param page_links [#call, nil] lazy source of the page's {PageLinks}: the one article identity
         #   ({PageLinks#identity}), the placement params dropped from item URLs, and the sponsorship check
         # @return [Result] cleaned articles and frozen drop tallies
-        # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength, Metrics/ParameterLists -- ordered reject pipeline
-        def call(articles, url:, keep_different_domain: DEFAULT_CONFIG.fetch(:keep_different_domain),
+        # rubocop:disable-next Metrics/ParameterLists -- the admission inputs stay explicit
+        def call(articles, url:, vocabulary:, keep_different_domain: DEFAULT_CONFIG.fetch(:keep_different_domain),
                  keep_sponsored: DEFAULT_CONFIG.fetch(:keep_sponsored), corroboration: nil, page_links: nil,
-                 feed_url: nil)
-          Log.debug "Cleanup: start with #{articles.size} articles"
-          tallies = Hash.new(0)
-
-          reject_invalid!(articles, tallies)
-          if corroboration
-            reject_uncorroborated!(articles, corroboration, tallies)
-            canonicalize_urls!(articles, corroboration)
-          end
-          identity = page_identity(page_links)
-          drop_placement_params!(articles, page_links)
-          deduplicate_by_url!(articles, tallies, identity)
-          reject_sponsored!(articles, page_links, tallies) unless keep_sponsored
-          keep_only_http_urls!(articles, tallies)
-          reject_self_links!(articles, url, tallies, identity)
-          reject_different_domain!(articles, url, feed_url, tallies) unless keep_different_domain
-          reject_excluded_destinations!(articles, tallies)
-          reject_low_quality_titles!(articles, tallies)
-
-          Log.debug "Cleanup: end with #{articles.size} articles"
-          Result.new(articles:, drop_tallies: tallies.freeze)
+                 feed_url: nil, classifier: LinkDestination::TextClassifier.for(vocabulary),
+                 facts: ->(url) { LinkDestination::DestinationFacts.build(url, vocabulary:) })
+          new(articles, identity: page_identity(page_links), vocabulary:, classifier:, facts:)
+            .admit(url:, feed_url:, corroboration:, page_links:, keep_different_domain:, keep_sponsored:)
         end
 
         # First matching junk reason for a title, or nil when the title is acceptable.
         #
         # @param title [String, nil] candidate title text
+        # @param vocabulary [Vocabulary::Scope] the page language's scope, for the read-more labels
+        # @param classifier [LinkDestination::TextClassifier] the page's label reader
         # @return [Symbol, nil]
-        def junk_reason(title)
+        def junk_reason(title, vocabulary:, classifier: LinkDestination::TextClassifier.for(vocabulary))
           return if title.nil?
 
           normalized = normalize_title(title)
           return if normalized.empty?
 
           JUNK_TITLE_RULES.find { |_, pattern| pattern.match?(normalized) }&.first ||
-            (:cta if TEXT_CLASSIFIER.read_more?(normalized))
-        end
-
-        # @param items [Array<Html2rss::Article, RSS::Rss::Channel::Item>]
-        # @return [AuditResult]
-        def audit_feed_items(items)
-          articles = items.map { |item| feed_item_as_article(item) }
-          metrics = initial_audit_metrics(articles.size)
-          violations = Hash.new(0)
-          warnings = audit_url_diversity(articles, metrics, violations)
-          audit_item_titles(articles, metrics, violations)
-          warnings = finalize_audit_warnings(warnings, metrics)
-          log_audit(metrics, warnings, violations)
-          AuditResult.new(warnings:, metrics: metrics.freeze, violations: violations.freeze)
+            (:cta if classifier.read_more?(normalized))
         end
 
         private
-
-        def initial_audit_metrics(item_count)
-          {
-            item_count:,
-            unique_url_count: 0,
-            junk_title_count: 0,
-            short_title_count: 0,
-            low_word_count: 0
-          }
-        end
-
-        def audit_url_diversity(items, metrics, violations)
-          unique_urls = items.filter_map { |item| item_url(item)&.article_identity }.uniq
-          metrics[:unique_url_count] = unique_urls.size
-          return [] unless items.size >= 2 && unique_urls.size < 2
-
-          violations[:duplicate_urls] += 1
-          [:duplicate_urls]
-        end
-
-        def audit_item_titles(items, metrics, violations)
-          items.each do |item|
-            title = normalize_title(item.title)
-            next if title.empty?
-
-            audit_short_title(title, metrics, violations)
-            audit_title_quality(title, metrics, violations)
-          end
-        end
-
-        def audit_short_title(title, metrics, violations)
-          return unless title.length < MIN_TITLE_LENGTH
-
-          metrics[:short_title_count] += 1
-          violations[:short_title] += 1
-        end
-
-        def audit_title_quality(title, metrics, violations)
-          reason = junk_reason(title)
-          if reason
-            metrics[:junk_title_count] += 1
-            violations[reason] += 1
-          elsif !WordCount.at_least?(title, MIN_WORDS)
-            metrics[:low_word_count] += 1
-            violations[:low_word_count] += 1
-          end
-        end
-
-        def finalize_audit_warnings(warnings, metrics)
-          warnings = warnings.dup
-          warnings << :generic_titles if metrics[:junk_title_count].positive?
-          warnings << :short_titles if metrics[:short_title_count].positive?
-          warnings << :low_word_count if metrics[:low_word_count].positive?
-          warnings.freeze
-        end
-
-        def log_audit(metrics, warnings, violations)
-          Log.debug(
-            'Cleanup.audit_feed_items: ' \
-            "item_count=#{metrics[:item_count]} unique_urls=#{metrics[:unique_url_count]} " \
-            "warnings=#{warnings.join(',')} violations=#{violations.keys.join(',')}"
-          )
-        end
-
-        def reject_invalid!(articles, tallies)
-          tally_reject!(articles, tallies, 'invalid') { |article| !article.valid? }
-        end
-
-        # Tallies each non-keep verdict (+chrome_only+, +not_on_page+, +unlikely+) as its reason;
-        # the truthy tally count rejects the item.
-        def reject_uncorroborated!(articles, corroboration, tallies)
-          cohorts = articles.group_by(&:scraper)
-          articles.reject! do |article|
-            verdict = corroboration.verdict(article, cohort: cohorts.fetch(article.scraper))
-            next if verdict == :keep
-
-            tallies[verdict.to_s] += 1
-          end
-        end
-
-        # Kept structured items take the rendered anchor's URL, so dedupe merges them with the
-        # heuristic copy and the feed links the page's canonical form.
-        def canonicalize_urls!(articles, corroboration)
-          articles.map! do |article|
-            canonical = corroboration.canonical_url(article)
-            canonical ? article.with_url(canonical) : article
-          end
-        end
 
         # The page's one article key ({PageLinks#identity}, which ignores the page's placement params);
         # the plain {Url#article_identity} without a page.
@@ -255,145 +134,208 @@ module Html2rss
           ->(url) { page_links ? page_links.call.identity(url) : url.article_identity }
         end
 
-        # Items carry the page's form of their URL, without the placement params that put one story in
-        # several slots, so the item guid stays one stable form.
-        def drop_placement_params!(articles, page_links)
-          return unless page_links
-
-          articles.map! do |article|
-            url = page_links.call.without_placement(article.url)
-            url.equal?(article.url) ? article : article.with_url(url)
-          end
-        end
-
-        # One item per article identity: the first copy wins and later copies fill only the fields it
-        # lacks ({Article#merge}), so a native feed item keeps its date, guid and title and takes the
-        # page card's image. A read-more titled copy always loses to a copy with a real title: the
-        # link text is chrome, the other copy carries the headline.
-        def deduplicate_by_url!(articles, tallies, identity)
-          reject_read_more_copies!(articles, tallies, identity)
-          kept = articles.each_with_object({}) do |article, by_identity|
-            key = identity.call(article.url)
-            by_identity[key] = by_identity[key]&.merge(article) || article
-          end
-          folded = articles.size - kept.size
-          tallies['duplicate_url'] += folded if folded.positive?
-          articles.replace(kept.values)
-        end
-
-        # Items the page marks as sponsored ({PageLinks#sponsored?}), whatever their source: a paid
-        # post in the site's own feed is as sponsored as its card. Item text and URL paths are never read.
-        def reject_sponsored!(articles, page_links, tallies)
-          return unless page_links
-
-          tally_reject!(articles, tallies, 'sponsored') { |article| page_links.call.sponsored?(article.url) }
-        end
-
-        def keep_only_http_urls!(articles, tallies)
-          tally_reject!(articles, tallies, 'bad_scheme') do |article|
-            !VALID_SCHEMES.include?(article.url&.scheme)
-          end
-        end
-
-        def reject_self_links!(articles, base_url, tallies, identity)
-          source_identity = identity.call(base_url)
-          tally_reject!(articles, tallies, 'self_link') do |article|
-            identity.call(article.url) == source_identity
-          end
-        end
-
-        # Items link to the page's domain. A followed native feed's own items may also link to the feed's
-        # domain (a podcast platform's episode pages) or be their own audio/video file, which hosted podcasts
-        # serve from a third-party CDN; every other item keeps the rule.
-        def reject_different_domain!(articles, base_url, feed_url, tallies)
-          page_domain = base_url.domain
-          tally_reject!(articles, tallies, 'different_domain') do |article|
-            article.url.domain != page_domain && !followed_feed_exempt?(article, feed_url)
-          end
-        end
-
-        # A followed feed's item is exempt when it links to the feed's domain, or when its URL is its own
-        # audio/video file on any domain, whether the feed linked that file or the item is a link-less episode
-        # that took the file as its URL ({Syndication::Parser#article}).
-        def followed_feed_exempt?(article, feed_url)
-          return false unless feed_url && article.scraper == Scraper::NativeFeed
-
-          article.url.domain == feed_url.domain ||
-            article.enclosures.any? { |enclosure| enclosure.media? && enclosure.url == article.url }
-        end
-
-        # Hard-exclude non-article destination classes (commerce/affiliate/utility chrome).
-        # PathClassifier owns route facts; Cleanup owns feed-item admission.
-        def reject_excluded_destinations!(articles, tallies)
-          tally_reject!(articles, tallies, 'excluded_destination') do |article|
-            excluded_destination?(article.url)
-          end
-        end
-
-        def excluded_destination?(url)
-          facts = LinkDestination::DestinationFacts.build(url)
-          return true if facts.high_confidence_junk_path || facts.high_confidence_utility_destination
-
-          facts.utility_path && !facts.content_path && !facts.strong_post_suffix
-        end
-
-        # Drops untitled page-derived items and junk/unnatural titles — blanking a bad title would
-        # hide bad extraction as "unknown" and admit empty items. A publisher-declared item may be
-        # untitled (microblog feed posts) and is kept. {Article} collapses a blank title to nil.
-        def reject_low_quality_titles!(articles, tallies)
-          articles.reject! do |article|
-            reason = title_reject_reason(article)
-            tallies[reason] += 1 if reason
-            reason
-          end
-        end
-
-        def title_reject_reason(article)
-          title = article.title
-          if title.nil?
-            'blank_title' if Scraper::PAGE_SCRAPERS.include?(article.scraper)
-          else
-            junk_reason(title)&.to_s || ('low_word_count' unless WordCount.at_least?(title, MIN_WORDS))
-          end
-        end
-
-        def reject_read_more_copies!(articles, tallies, identity)
-          titled = articles.reject { |article| read_more_title?(article) }.to_set { |a| identity.call(a.url) }
-          tally_reject!(articles, tallies, 'duplicate_url') do |article|
-            read_more_title?(article) && titled.include?(identity.call(article.url))
-          end
-        end
-
-        def read_more_title?(article)
-          article.title && junk_reason(article.title) == :cta
-        end
-
-        def tally_reject!(articles, tallies, reason)
-          articles.reject! do |article|
-            next false unless yield(article)
-
-            tallies[reason] += 1
-            true
-          end
-        end
-
-        def feed_item_as_article(item)
-          case item
-          when Article then item
-          else
-            Article.new(title: item.title, url: item.link)
-          end
-        end
-
-        def item_url(item)
-          raw = item.url
-          raw.nil? || raw.to_s.empty? ? nil : Html2rss::Url.from_absolute(raw.to_s)
-        rescue Html2rss::Url::InvalidUrlError
-          nil
-        end
-
         def normalize_title(title)
-          title.to_s.strip.gsub(/\s+/, ' ')
+          StringUtil.squish(title)
+        end
+      end
+
+      private_class_method :new
+
+      # @param articles [Array<Article>] the candidates, filtered in place
+      # @param identity [#call] the page's one article key for a URL
+      # @param vocabulary [Vocabulary::Scope] the page language's scope
+      # @param classifier [LinkDestination::TextClassifier] the page's label reader
+      # @param facts [#call] URL to route facts
+      def initialize(articles, identity:, vocabulary:, classifier:, facts:)
+        @articles = articles
+        @identity = identity
+        @vocabulary = vocabulary
+        @classifier = classifier
+        @facts = facts
+        @tallies = Hash.new(0)
+      end
+
+      # Runs the ordered reject pipeline once; see {.call} for each input.
+      #
+      # @param url [Html2rss::Url]
+      # @param feed_url [Html2rss::Url, nil]
+      # @param corroboration [Corroboration, nil]
+      # @param page_links [#call, nil]
+      # @param keep_different_domain [Boolean]
+      # @param keep_sponsored [Boolean]
+      # @return [Result] cleaned articles and frozen drop tallies
+      # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength, Metrics/ParameterLists -- ordered reject pipeline
+      def admit(url:, feed_url:, corroboration:, page_links:, keep_different_domain:, keep_sponsored:)
+        Log.debug "Cleanup: start with #{articles.size} articles"
+
+        reject_invalid!
+        if corroboration
+          reject_uncorroborated!(corroboration)
+          canonicalize_urls!(corroboration)
+        end
+        drop_placement_params!(page_links)
+        deduplicate_by_url!
+        reject_sponsored!(page_links) unless keep_sponsored
+        keep_only_http_urls!
+        reject_self_links!(url)
+        reject_different_domain!(url, feed_url) unless keep_different_domain
+        reject_excluded_destinations!
+        reject_low_quality_titles!
+
+        Log.debug "Cleanup: end with #{articles.size} articles"
+        Result.new(articles:, drop_tallies: tallies.freeze)
+      end
+
+      private
+
+      attr_reader :articles, :identity, :tallies, :vocabulary, :classifier, :facts
+
+      def junk_reason(title) = self.class.junk_reason(title, vocabulary:, classifier:)
+
+      def reject_invalid!
+        tally_reject!('invalid') { |article| !article.valid? }
+      end
+
+      # Tallies each non-keep verdict (+chrome_only+, +not_on_page+, +unlikely+) as its reason;
+      # the truthy tally count rejects the item.
+      def reject_uncorroborated!(corroboration)
+        cohorts = articles.group_by(&:scraper)
+        articles.reject! do |article|
+          verdict = corroboration.verdict(article, cohort: cohorts.fetch(article.scraper))
+          next if verdict == :keep
+
+          tallies[verdict.to_s] += 1
+        end
+      end
+
+      # Kept structured items take the rendered anchor's URL, so dedupe merges them with the
+      # heuristic copy and the feed links the page's canonical form.
+      def canonicalize_urls!(corroboration)
+        articles.map! do |article|
+          canonical = corroboration.canonical_url(article)
+          canonical ? article.with_url(canonical) : article
+        end
+      end
+
+      # Items carry the page's form of their URL, without the placement params that put one story in
+      # several slots, so the item guid stays one stable form.
+      def drop_placement_params!(page_links)
+        return unless page_links
+
+        articles.map! do |article|
+          url = page_links.call.without_placement(article.url)
+          url.equal?(article.url) ? article : article.with_url(url)
+        end
+      end
+
+      # One item per article identity: the first copy wins and later copies fill only the fields it
+      # lacks ({Article#merge}), so a native feed item keeps its date, guid and title and takes the
+      # page card's image. A read-more titled copy always loses to a copy with a real title: the
+      # link text is chrome, the other copy carries the headline. A lone read-more copy still fills
+      # what the headline copy lacks, such as the card's summary; several are ambiguous and fold away.
+      def deduplicate_by_url!
+        kept = merged_copies
+        folded = articles.size - kept.size
+        tallies['duplicate_url'] += folded if folded.positive?
+        articles.replace(kept)
+      end
+
+      def merged_copies
+        titled = by_identity(articles.reject { read_more_title?(_1) })
+        folded, rest = articles.partition { read_more_title?(_1) && titled.key?(identity.call(_1.url)) }
+        fold_lone(by_identity(rest), by_identity(folded))
+      end
+
+      def by_identity(list) = list.group_by { identity.call(_1.url) }
+
+      def fold_lone(groups, read_more)
+        groups.map do |key, copies|
+          merged = copies.reduce(:merge)
+          lone = read_more[key]
+          lone&.one? ? merged.merge(lone.first) : merged
+        end
+      end
+
+      # Items the page marks as sponsored ({PageLinks#sponsored?}), whatever their source: a paid
+      # post in the site's own feed is as sponsored as its card. Item text and URL paths are never read.
+      def reject_sponsored!(page_links)
+        return unless page_links
+
+        tally_reject!('sponsored') { |article| page_links.call.sponsored?(article.url) }
+      end
+
+      def keep_only_http_urls!
+        tally_reject!('bad_scheme') { |article| !VALID_SCHEMES.include?(article.url&.scheme) }
+      end
+
+      def reject_self_links!(base_url)
+        source_identity = identity.call(base_url)
+        tally_reject!('self_link') { |article| identity.call(article.url) == source_identity }
+      end
+
+      # Items link to the page's domain. A followed native feed's own items may also link to the feed's
+      # domain (a podcast platform's episode pages) or be their own audio/video file, which hosted podcasts
+      # serve from a third-party CDN; every other item keeps the rule.
+      def reject_different_domain!(base_url, feed_url)
+        page_domain = base_url.domain
+        tally_reject!('different_domain') do |article|
+          article.url.domain != page_domain && !followed_feed_exempt?(article, feed_url)
+        end
+      end
+
+      # A followed feed's item is exempt when it links to the feed's domain, or when its URL is its own
+      # audio/video file on any domain, whether the feed linked that file or the item is a link-less episode
+      # that took the file as its URL ({Syndication::Parser#article}).
+      def followed_feed_exempt?(article, feed_url)
+        return false unless feed_url && article.scraper == Scraper::NativeFeed
+
+        article.url.domain == feed_url.domain ||
+          article.enclosures.any? { |enclosure| enclosure.media? && enclosure.url == article.url }
+      end
+
+      # Hard-exclude non-article destination classes (commerce/affiliate/utility chrome).
+      # PathClassifier owns route facts; Cleanup owns feed-item admission.
+      def reject_excluded_destinations!
+        tally_reject!('excluded_destination') { |article| excluded_destination?(article.url) }
+      end
+
+      def excluded_destination?(url)
+        facts = self.facts.call(url)
+        return true if facts.high_confidence_junk_path || facts.high_confidence_utility_destination
+
+        facts.utility_path && !facts.content_path && !facts.strong_post_suffix
+      end
+
+      # Drops untitled page-derived items and junk/unnatural titles — blanking a bad title would
+      # hide bad extraction as "unknown" and admit empty items. A publisher-declared item may be
+      # untitled (microblog feed posts) and is kept. {Article} collapses a blank title to nil.
+      def reject_low_quality_titles!
+        articles.reject! do |article|
+          reason = title_reject_reason(article)
+          tallies[reason] += 1 if reason
+          reason
+        end
+      end
+
+      def title_reject_reason(article)
+        title = article.title
+        if title.nil?
+          'blank_title' if Scraper::PAGE_SCRAPERS.include?(article.scraper)
+        else
+          junk_reason(title)&.to_s || ('low_word_count' unless WordCount.at_least?(title, MIN_WORDS))
+        end
+      end
+
+      def read_more_title?(article)
+        article.title && junk_reason(article.title) == :cta
+      end
+
+      def tally_reject!(reason)
+        articles.reject! do |article|
+          next false unless yield(article)
+
+          tallies[reason] += 1
+          true
         end
       end
     end

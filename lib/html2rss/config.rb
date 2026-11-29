@@ -107,53 +107,21 @@ module Html2rss
       end
 
       ##
-      # Builds a top-level auto-source feed config for the public shortcut APIs.
-      #
-      # @param url [String] source page URL
-      # @param items_selector [String, nil] optional selector hint for item extraction
-      # @param request_controls [Html2rss::Config::RequestControls, nil] explicit request controls to write
-      # @param limit [Integer, nil] max articles to keep in the auto-sourced feed
-      # @param keep_different_domain [Boolean, nil] when set, overrides cleanup.keep_different_domain
-      # @param keep_sponsored [Boolean, nil] when set, overrides cleanup.keep_sponsored
-      # @return [Hash{Symbol => Object}] feed config hash ready for {from_hash}
-      # rubocop:disable-next Metrics/MethodLength, Metrics/ParameterLists -- cleanup overrides stay co-located
-      def auto_source_config(url:, items_selector: nil, request_controls: nil, limit: nil,
-                             keep_different_domain: nil, keep_sponsored: nil)
-        auto_source = AutoSource::DEFAULT_CONFIG
-        auto_source = auto_source.merge(limit: Option.integer(:limit, limit, min: 1)) unless limit.nil?
-        cleanup = { keep_different_domain:, keep_sponsored: }.compact
-        auto_source = auto_source.merge(cleanup: auto_source[:cleanup].merge(cleanup)) unless cleanup.empty?
-
-        config = {
-          channel: default_config[:channel].merge(url:),
-          auto_source:
-        }
-
-        request_controls ||= RequestControls.new
-        request_controls.apply_to(config)
-
-        config[:selectors] = { items: { selector: items_selector, enhance: true } } if items_selector
-        config
-      end
-
-      ##
       # Provides a default configuration.
       #
       # @return [Hash{Symbol => Object}] a hash with default configuration values.
       def default_config
         {
           strategy: default_strategy_name,
-          request: default_request_config,
+          request: RequestService::Policy::DEFAULTS.slice(:max_redirects, :max_requests, :total_timeout_seconds),
           channel: { time_zone: 'UTC' },
           headers: RequestHeaders.browser_defaults,
           stylesheets: Html2rss.defaults.stylesheets || []
         }
       end
 
-      # @return [Symbol] the default feed-level strategy plan (+:auto+ or concrete)
-      def default_strategy_name
-        Html2rss.defaults.default_strategy || :auto
-      end
+      # @return [Symbol] the default feed-level strategy plan
+      def default_strategy_name = :auto
 
       ##
       # Normalizes raw config input with defaults.
@@ -170,14 +138,6 @@ module Html2rss
       end
 
       private
-
-      def default_request_config
-        {
-          max_redirects: RequestService::Policy::DEFAULTS[:max_redirects],
-          max_requests: RequestService::Policy::DEFAULTS[:max_requests],
-          total_timeout_seconds: RequestService::Policy::DEFAULTS[:total_timeout_seconds]
-        }
-      end
 
       def resolve_effective_config(config, params:)
         cfg = HashUtil.deep_symbolize_keys(config, context: 'config')
@@ -212,7 +172,6 @@ module Html2rss
           from_yaml(config_input.to_s)
         end
       end
-      private :resolve_raw_hash
 
       def read_yaml_mapping(file)
         yaml = YAML.safe_load_file(file)
@@ -222,7 +181,6 @@ module Html2rss
       rescue Psych::Exception => error
         raise InvalidConfig, "File '#{file}' could not be parsed: #{error.message}"
       end
-      private :read_yaml_mapping
 
       # Loaded config keys that cannot be symbolized (non-string, non-symbol) are a config-load failure.
       def symbolize_config(parsed)
@@ -230,7 +188,6 @@ module Html2rss
       rescue InvalidOption => error
         raise InvalidConfig, error.message
       end
-      private :symbolize_config
     end
 
     ##

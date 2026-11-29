@@ -29,7 +29,7 @@ module Html2rss
           OptionSpec.new(name: :attribute, type: String)
         ].freeze
 
-        # JSON Schema description exported via +schema_export+.
+        # JSON Schema description, exported by {SchemaExport}.
         DESCRIPTION = 'Return the value of an HTML attribute on the selected element. ' \
                       'Requires sibling selector option `attribute` (attribute name).'
 
@@ -37,9 +37,6 @@ module Html2rss
         EXAMPLES = [
           'attribute'
         ].freeze
-
-        # @return [Hash{Symbol => Object}] JSON Schema fragment for this extractor name
-        def self.schema_export = SchemaExport.for_extractor(name: :attribute, klass: self)
 
         ##
         # Initializes the Attribute extractor.
@@ -49,7 +46,7 @@ module Html2rss
         # @param selector [String, nil] CSS selector used to find the element
         def initialize(xml, attribute: nil, selector: nil, **)
           @attribute = attribute
-          @element = Extractors.element(xml, selector, first: true)
+          @element = Extractors.first_element(xml, selector)
         end
 
         ##

@@ -12,9 +12,7 @@ module Html2rss
       #
       # @see https://schema.org/docs/full.html
       # @see https://developers.google.com/search/docs/appearance/structured-data/article#microdata
-      class Schema # rubocop:disable Metrics/ClassLength -- scraper + structured warn paths
-        include Enumerable
-
+      class Schema < Base # rubocop:disable Metrics/ClassLength -- scraper + structured warn paths
         # Matches a leading schema.org URL prefix on @type values (http or https).
         SCHEMA_ORG_PREFIX_RE = %r{\Ahttps?://schema\.org/}i
 
@@ -78,7 +76,6 @@ module Html2rss
           #
           # @param object [Hash, Array, Nokogiri::XML::Element]
           # @return [Array<Hash>] the schema_objects, or an empty array
-          # :reek:DuplicateMethodCall
           def from(object)
             case object
             when Nokogiri::XML::Element then from(parse_script_tag(object))
@@ -203,24 +200,14 @@ module Html2rss
           def parse_script_tag(script_tag)
             JSON.parse(script_tag.text, symbolize_names: true)
           rescue JSON::ParserError => error
-            Log.warn({
-              event_name: 'schema.parse_failed',
+            Log.event(
+              :warn, 'schema.parse_failed',
               error_class: error.class.name,
               message: "#{name}: failed to parse JSON (#{error.message})"
-            }.to_json)
+            )
             []
           end
         end
-
-        # @param parsed_body [Nokogiri::HTML::Document] parsed HTML document
-        # @param url [String, Html2rss::Url] base page URL
-        def initialize(parsed_body, url:)
-          @parsed_body = parsed_body
-          @url = url
-        end
-
-        # @return [Boolean]
-        def extractable? = self.class.articles?(parsed_body)
 
         ##
         # @yield [Hash] Each scraped article_hash
@@ -243,11 +230,9 @@ module Html2rss
         private
 
         def schema_objects
-          ::Html2rss::Html::Probe.scripts(@parsed_body, ::Html2rss::Html::Probe::APPLICATION_LD_JSON)
+          ::Html2rss::Html::Probe.scripts(parsed_body, ::Html2rss::Html::Probe::APPLICATION_LD_JSON)
                                  .flat_map { |tag| Schema.from_script(tag) }
         end
-
-        attr_reader :parsed_body, :url
       end
     end
   end

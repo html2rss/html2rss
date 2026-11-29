@@ -1,21 +1,19 @@
 # frozen_string_literal: true
 
-require 'cgi'
+require 'cgi/escape'
 require 'date'
 
 module Html2rss
   class AutoSource
     module Scraper
       # Scrapes WordPress sites through their REST API instead of parsing article HTML.
-      class WordpressApi # rubocop:disable Metrics/ClassLength
-        include Enumerable
-
+      class WordpressApi < Base # rubocop:disable Metrics/ClassLength
         # Selector for WordPress API discovery link tags.
         API_LINK_SELECTOR = 'link[rel="https://api.w.org/"][href]'
         # Selector for canonical link tags used for scope normalization.
         CANONICAL_LINK_SELECTOR = 'link[rel="canonical"][href]'
         # Fields requested from the WordPress posts endpoint.
-        POSTS_FIELDS = %w[id title excerpt content link date categories].freeze
+        POSTS_FIELDS = %w[id title excerpt content link date date_gmt categories].freeze
         # Baseline query sent to WordPress posts API follow-ups.
         POSTS_QUERY_DEFAULTS = {
           '_fields' => POSTS_FIELDS.join(','),
@@ -48,14 +46,10 @@ module Html2rss
         # @param request_session [Html2rss::RequestSession, nil] shared request session for follow-up fetches
         # @return [void]
         def initialize(parsed_body, url:, request_session: nil)
-          @parsed_body = parsed_body
-          @url = Html2rss::Url.from_absolute(url)
+          super(parsed_body, url: Html2rss::Url.from_absolute(url))
           @request_session = request_session
-          @page_scope = PageScope.from(parsed_body:, url: @url)
+          @page_scope = PageScope.from(parsed_body:, url:)
         end
-
-        # @return [Boolean]
-        def extractable? = self.class.articles?(parsed_body)
 
         ##
         # Yields article hashes from the WordPress posts API.
@@ -71,7 +65,7 @@ module Html2rss
 
         private
 
-        attr_reader :parsed_body, :url, :request_session, :page_scope
+        attr_reader :request_session, :page_scope
 
         # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- structured rescue logs
         def fetch_posts
@@ -80,20 +74,20 @@ module Html2rss
 
           Array(response.parsed_body)
         rescue RequestService::UnsupportedResponseContentType => error
-          Log.warn({
-            event_name: 'wordpress_api.unsupported_content_type',
+          Log.event(
+            :warn, 'wordpress_api.unsupported_content_type',
             host: url.host,
             error_class: error.class.name,
             message: "#{self.class}: unsupported WordPress API posts content type (#{error.message})"
-          }.to_json)
+          )
           nil
         rescue JSON::ParserError => error
-          Log.warn({
-            event_name: 'wordpress_api.parse_failed',
+          Log.event(
+            :warn, 'wordpress_api.parse_failed',
             host: url.host,
             error_class: error.class.name,
             message: "#{self.class}: failed to parse WordPress API posts JSON (#{error.message})"
-          }.to_json)
+          )
           nil
         end
 
@@ -110,12 +104,12 @@ module Html2rss
         rescue Html2rss::ContractError
           raise
         rescue Html2rss::Error => error
-          Log.warn({
-            event_name: 'wordpress_api.fetch_failed',
+          Log.event(
+            :warn, 'wordpress_api.fetch_failed',
             host: url.host,
             error_class: error.class.name,
             message: "#{self.class}: failed to fetch WordPress API posts (#{error.class}: #{error.message})"
-          }.to_json)
+          )
           nil
         end
 
@@ -133,23 +127,33 @@ module Html2rss
         end
 
         def article_id(article_url)
-          root_path_query_id(article_url) || present_string(article_url.path)
+          root_path_query_id(article_url) || StringUtil.stripped(article_url.path)
         end
 
         def article_title(post)
-          rendered_text(post.dig(:title, :rendered))
+          rendered_text(rendered_field(post, :title))
         end
 
         def article_description(post)
-          rendered_html(post.dig(:content, :rendered)) || rendered_html(post.dig(:excerpt, :rendered))
+          %i[content excerpt].filter_map { StringUtil.stripped(rendered_field(post, _1)) }.first
+        end
+
+        # Only Hash fields carry `rendered`; a String or other malformed field yields nil.
+        def rendered_field(post, key)
+          case post[key]
+          in { rendered: } then rendered
+          else nil
+          end
         end
 
         def article_published_at(post)
-          present_string(post[:date])
+          gmt = StringUtil.stripped(post[:date_gmt])
+          # WordPress reports unset GMT dates (drafts, imports) as 0000-00-00.
+          gmt && !gmt.start_with?('0000') ? "#{gmt}Z" : StringUtil.stripped(post[:date])
         end
 
         def article_categories(post)
-          Array(post[:categories]).filter_map { |value| present_string(value) }
+          Array(post[:categories]).filter_map { |value| StringUtil.stripped(value) }
         end
 
         def article_attributes(post, article_url)
@@ -164,7 +168,7 @@ module Html2rss
         end
 
         def absolute_link(link)
-          value = present_string(link)
+          value = StringUtil.stripped(link)
           return unless value
 
           Html2rss::Url.from_relative(value, url)
@@ -173,25 +177,15 @@ module Html2rss
         end
 
         def rendered_text(value)
-          html = rendered_html(value)
+          html = StringUtil.stripped(value)
           return unless html
 
-          text = CGI.unescapeHTML(html.gsub(/<[^>]*>/m, ' ')).gsub(/\s+/, ' ').strip
-          text unless text.empty?
-        end
-
-        def rendered_html(value)
-          text = present_string(value)
-          text unless text.nil?
-        end
-
-        def present_string(value)
-          text = value.to_s.strip
+          text = StringUtil.squish(CGI.unescapeHTML(html.gsub(/<[^<>]*>/, ' ')))
           text unless text.empty?
         end
 
         def root_path_query_id(article_url)
-          query = present_string(article_url.query)
+          query = StringUtil.stripped(article_url.query)
           return unless query
 
           path = article_url.path.to_s
@@ -209,8 +203,7 @@ module Html2rss
             parsed_body:,
             page_url: url,
             page_scope:,
-            posts_query:,
-            logger: Log
+            posts_query:
           )
         end
       end

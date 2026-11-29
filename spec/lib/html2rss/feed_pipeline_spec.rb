@@ -61,7 +61,7 @@ RSpec.describe Html2rss::FeedPipeline do
         outcome, result = pipeline.to_outcome_and_result
 
         expect(outcome.articles.map(&:title)).to eq(['default'])
-        expect(outcome.scrape_target).to eq(Html2rss::ScrapeTarget.from_config(Html2rss::Config.from_hash(config)))
+        expect(outcome.scrape_target).to eq(Html2rss::FeedPipeline::ScrapeTarget.from_config(Html2rss::Config.from_hash(config)))
         expect(result.to_rss.items.map(&:title)).to eq(['default'])
       end
 
@@ -184,7 +184,7 @@ RSpec.describe Html2rss::FeedPipeline do
 
       context 'when the empty page is a dense high-entropy hub' do # rubocop:disable RSpec/NestedGroups, RSpec/MultipleMemoizedHelpers
         let(:empty_response) do
-          links = Array.new(Html2rss::AutoSource::Scraper::HIGH_ENTROPY_MIN_ANCHORS) do |index|
+          links = Array.new(Html2rss::AutoSource::SurfaceCategory::HIGH_ENTROPY_MIN_ANCHORS) do |index|
             %(<a href="/dating/pad-#{index}">Pad #{index} Extra Words</a>)
           end.join
           build_response.call(body: "<html><body>#{links}</body></html>")
@@ -196,6 +196,39 @@ RSpec.describe Html2rss::FeedPipeline do
             expect(error.message).to include('high-entropy surface')
             expect(error.message).to include('listing/update URL')
           end
+        end
+      end
+    end
+
+    context 'when strategy is non-auto and the entry response is HTTP 404' do
+      let(:pipeline) { described_class.new(config) }
+      let(:not_found) do
+        Html2rss::RequestService::Response.new(
+          body: '<html><body><article><h1>Home</h1></article></body></html>',
+          url: Html2rss::Url.from_absolute('https://example.com/news'),
+          headers: { 'content-type' => 'text/html' },
+          status: 404
+        )
+      end
+
+      before { allow(Html2rss::RequestService).to receive(:execute).and_return(not_found) }
+
+      context 'with selectors' do # rubocop:disable RSpec/NestedGroups, RSpec/MultipleMemoizedHelpers
+        let(:config) { base_config.merge(strategy: :default) }
+
+        it 'raises DeterministicHttpStatus instead of extracting', :aggregate_failures do
+          expect { pipeline.to_result }.to raise_error(Html2rss::RequestService::DeterministicHttpStatus) do |error|
+            expect(error.status).to eq(404)
+            expect(error.url.to_s).to eq('https://example.com/news')
+          end
+        end
+      end
+
+      context 'with auto_source' do # rubocop:disable RSpec/NestedGroups, RSpec/MultipleMemoizedHelpers
+        let(:config) { { channel: { url: 'https://example.com/news' }, strategy: :default, auto_source: {} } }
+
+        it 'raises DeterministicHttpStatus instead of NoFeedItemsExtracted' do
+          expect { pipeline.to_result }.to raise_error(Html2rss::RequestService::DeterministicHttpStatus)
         end
       end
     end
@@ -228,6 +261,25 @@ RSpec.describe Html2rss::FeedPipeline do
           default: empty_response,
           botasaurus: item_response
         }
+      end
+
+      let(:extractions) { [] }
+      let(:count_extractions) do
+        lambda do
+          allow(Html2rss::AutoSource).to receive(:new).and_wrap_original do |original, *args, **kwargs|
+            original.call(*args, **kwargs).tap do |source|
+              allow(source).to receive(:articles).and_wrap_original do |articles|
+                extractions << source
+                articles.call
+              end
+            end
+          end
+        end
+      end
+      let(:auto_source_config) do
+        base_config.except(:selectors).merge(
+          strategy: :auto, auto_source: { entry_resolution: { enabled: false } }, request: { max_requests: 8 }
+        )
       end
 
       before do
@@ -277,6 +329,23 @@ RSpec.describe Html2rss::FeedPipeline do
 
         expect(Html2rss::RequestService).to have_received(:execute).with(anything, strategy: :default).once
         expect(Html2rss::RequestService).not_to have_received(:execute).with(anything, strategy: :botasaurus)
+      end
+
+      it 'extracts an auto_source feed request once', :aggregate_failures do
+        stub_first_strategy_success.call(build_response.call(body: File.read('spec/fixtures/news_front_page.html')))
+        count_extractions.call
+
+        expect(described_class.new(auto_source_config).to_result.to_rss.items).not_to be_empty
+        expect(extractions.size).to eq(1)
+      end
+
+      it 'does not extract a selectors-only feed request with AutoSource', :aggregate_failures do
+        stub_first_strategy_success.call(item_response)
+        count_extractions.call
+
+        expect(described_class.new(config.merge(request: { max_requests: 8 })).to_result.to_rss.items.map(&:title))
+          .to eq(['bota'])
+        expect(extractions).to be_empty
       end
 
       it 'does not emit fallback info when first strategy succeeds' do
@@ -402,11 +471,12 @@ RSpec.describe Html2rss::FeedPipeline do
           }
         end
 
-        # rubocop:disable-next RSpec/ExampleLength
-        it 'aborts auto fallback immediately without attempting Botasaurus', :aggregate_failures do
-          expect { pipeline.to_result }.to raise_error(Html2rss::NoFeedItemsExtracted) do |error|
-            expect(error.attempts.size).to eq(1)
-            expect(error.attempts.first[:strategy]).to eq(:default)
+        # rubocop:disable-next RSpec/ExampleLength -- error payload + no next hop
+        it 'raises DeterministicHttpStatus without attempting Botasaurus', :aggregate_failures do
+          expect { pipeline.to_result }.to raise_error(Html2rss::RequestService::DeterministicHttpStatus) do |error|
+            expect(error.status).to eq(404)
+            expect(error.diagnostics).to include(status: 404)
+            expect(error.attempts).to include(hash_including(strategy: :default))
           end
           expect(Html2rss::RequestService).to have_received(:execute).with(anything, strategy: :default).once
           expect(Html2rss::RequestService).not_to have_received(:execute).with(anything, strategy: :botasaurus)
@@ -643,6 +713,21 @@ RSpec.describe Html2rss::FeedPipeline do
         expect(extraction.articles).to eq([])
       end
 
+      it 'scopes auto-source by the channel language, the config override first', :aggregate_failures do
+        config = Html2rss::Config.from_hash(
+          { channel: { url: 'https://example.com/news', language: 'sv', time_zone: 'Europe/Berlin' }, auto_source: {} }
+        )
+        allow(Html2rss::AutoSource).to receive(:new).and_return(
+          instance_double(Html2rss::AutoSource, articles: [], admission_drops: {}, feed_channel: nil)
+        )
+        described_class.new({}).extract(config:, response: build_response.call(body: '<html lang="de"></html>'),
+                                        request_session: session)
+
+        expect(Html2rss::AutoSource).to have_received(:new)
+          .with(anything, anything, request_session: session, vocabulary: be(Html2rss::Vocabulary[:sv]),
+                                    time_zone: 'Europe/Berlin')
+      end
+
       it 'builds the selectors with the configured time zone' do
         response = build_response.call(body: html)
         allow(session).to receive(:page_responses).and_return([response])
@@ -650,7 +735,35 @@ RSpec.describe Html2rss::FeedPipeline do
         described_class.new({}).extract(config: selector_config, response:, request_session: session)
 
         expect(Html2rss::Selectors).to have_received(:new).with(response, selectors: selector_config.selectors,
-                                                                          time_zone: 'Europe/Berlin')
+                                                                          time_zone: 'Europe/Berlin',
+                                                                          vocabulary: be(Html2rss::Vocabulary[nil]))
+      end
+
+      it 'reads every selector page under the language of the first response', :aggregate_failures do
+        first = build_response.call(body: "<html lang=\"zh\"><body>#{html}</body></html>")
+        second = build_response.call(body: '<article><h1>Page two</h1></article>')
+        allow(session).to receive(:page_responses).and_return([first, second])
+        allow(Html2rss::Selectors).to receive(:new).and_call_original
+        described_class.new({}).extract(config: selector_config, response: first, request_session: session)
+
+        expect(Html2rss::Selectors).to have_received(:new)
+          .with(first, hash_including(vocabulary: be(Html2rss::Vocabulary[:zh])))
+        expect(Html2rss::Selectors).to have_received(:new)
+          .with(second, hash_including(vocabulary: be(Html2rss::Vocabulary[:zh])))
+      end
+
+      it 'lets the channel language override the page language of every selector page', :aggregate_failures do
+        override = Html2rss::Config.from_hash(
+          { channel: { url: 'https://example.com/news', language: 'zh-Hant' }, strategy: :default,
+            selectors: { items: { selector: 'article' }, title: { selector: 'h1' }, url: { selector: 'a' } } }
+        )
+        first = build_response.call(body: html)
+        allow(session).to receive(:page_responses).and_return([first])
+        allow(Html2rss::Selectors).to receive(:new).and_call_original
+        described_class.new({}).extract(config: override, response: first, request_session: session)
+
+        expect(Html2rss::Selectors).to have_received(:new)
+          .with(first, hash_including(vocabulary: be(Html2rss::Vocabulary[:zh])))
       end
     end
 
@@ -798,6 +911,36 @@ RSpec.describe Html2rss::FeedPipeline do
       end
     end
 
+    context 'when a syndication feed holds more items than the auto_source limit' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+      let(:config) do
+        {
+          strategy: :default,
+          channel: { url: 'https://example.com/feed.xml', title: 'Feed' },
+          auto_source: { limit: 1 }
+        }
+      end
+      let(:pipeline) { described_class.new(config) }
+      let(:feed_response) do
+        build_response.call(
+          body: <<~XML,
+            <?xml version="1.0"?>
+            <rss version="2.0"><channel><title>Feed</title><link>https://example.com/</link><description>d</description>
+              <item><title>First item</title><link>https://example.com/posts/1</link></item>
+              <item><title>Second item</title><link>https://example.com/posts/2</link></item>
+            </channel></rss>
+          XML
+          url: 'https://example.com/feed.xml',
+          headers: { 'content-type' => 'application/rss+xml' }
+        )
+      end
+
+      before { stub_first_strategy_success.call(feed_response) }
+
+      it 'keeps only the first limit feed items' do
+        expect(pipeline.to_result.to_rss.items.map(&:title)).to eq(['First item'])
+      end
+    end
+
     # A feed's files are untrusted: only an http(s) one becomes an enclosure, player, attachment or item URL.
     feed_entries = { 'a direct feed URL' => 'https://example.com/news/feed.xml',
                      'the page following its native feed' => 'https://example.com/news/' }
@@ -935,6 +1078,68 @@ RSpec.describe Html2rss::FeedPipeline do
       end
     end
 
+    context 'when every card carries the same category' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+      let(:html) do
+        cards = [['harbor-ferry-route-returns', 'Harbor ferry route returns'],
+                 ['city-park-opens', 'City park opens today'],
+                 ['library-hours-change', 'Library hours change soon']]
+        items = cards.map do |slug, title|
+          "<li><span class=\"category\">News</span><a href=\"/#{slug}\">#{title}</a></li>"
+        end
+        "<html><body><main><ul>#{items.join}</ul></main></body></html>"
+      end
+
+      it 'drops the shared category from every item' do
+        expect(articles.flat_map(&:categories)).to be_empty
+      end
+    end
+
+    context 'when only two cards carry the same category' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+      let(:html) do
+        cards = [['harbor-ferry-route-returns', 'Harbor ferry route returns'],
+                 ['city-park-opens', 'City park opens today']]
+        items = cards.map do |slug, title|
+          "<li><span class=\"category\">News</span><a href=\"/#{slug}\">#{title}</a></li>"
+        end
+        "<html><body><main><ul>#{items.join}</ul></main></body></html>"
+      end
+
+      it 'keeps it' do
+        expect(articles.flat_map(&:categories)).to eq(%w[News News])
+      end
+    end
+
+    context 'when a native feed carries the same category on every item' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+      let(:html) do
+        items = %w[one two three].map do |slug|
+          "<item><title>Story #{slug}</title><link>https://example.com/#{slug}</link>" \
+            "<guid>https://example.com/#{slug}</guid><category>News</category></item>"
+        end
+        '<rss version="2.0"><channel><title>Feed</title><link>https://example.com/</link>' \
+          "<description>d</description>#{items.join}</channel></rss>"
+      end
+      let(:articles) do
+        response = build_response.call(body: html, headers: { 'content-type' => 'application/rss+xml' })
+        allow(Html2rss::RequestService).to receive(:execute) { |ctx, **| ctx.budget.consume! && response }
+        described_class.new(config).to_outcome.articles
+      end
+
+      it 'keeps the publisher categories' do
+        expect(articles.flat_map(&:categories)).to eq(%w[News News News])
+      end
+    end
+
+    context 'when a single card carries a category' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+      let(:html) do
+        '<html><body><main><ul><li><span class="category">News</span>' \
+          '<a href="/harbor-ferry-route-returns">Harbor ferry route returns</a></li></ul></main></body></html>'
+      end
+
+      it 'keeps it' do
+        expect(articles.flat_map(&:categories)).to eq(['News'])
+      end
+    end
+
     context 'with a markup date and a parent summary (card-walk shape)' do # rubocop:disable RSpec/MultipleMemoizedHelpers
       let(:html) do
         '<html><body><main><ul><li><a href="/2024/05/03/some-story">Headline of the story</a>' \
@@ -968,6 +1173,124 @@ RSpec.describe Html2rss::FeedPipeline do
         article = articles.find { _1.url.to_s.include?('harbor') }
 
         expect(article.published_at.to_s).to eq('2026-10-21T08:30:00+00:00')
+      end
+    end
+  end
+
+  describe 'an advertised feed' do
+    let(:page) do
+      '<html><head><title>Blog</title><link rel="alternate" type="application/rss+xml" href="/feed.xml"></head>' \
+        '<body><a href="/a">A</a></body></html>'
+    end
+    let(:rss) do
+      items = (1..3).map do |i|
+        "<item><title>Post #{i}</title><link>https://example.com/p#{i}</link><guid>p#{i}</guid>" \
+          "<description>Body #{i} text</description></item>"
+      end
+      '<?xml version="1.0"?><rss version="2.0"><channel><title>T</title><link>https://example.com/</link>' \
+        "<description>d</description>#{items.join}</channel></rss>"
+    end
+
+    before do
+      stub_request(:get, %r{\Ahttps://example\.com/(?!feed\.xml\z)}).to_return(
+        status: 200, body: page, headers: { 'Content-Type' => 'text/html' }
+      )
+      stub_request(:get, 'https://example.com/feed.xml').to_return(
+        status: 200, body: rss, headers: { 'Content-Type' => 'application/rss+xml' }
+      )
+    end
+
+    it 'is fetched once per build', :aggregate_failures do
+      feed = Html2rss.feed(channel: { url: 'https://example.com/' }, auto_source: {})
+
+      expect(feed.items.size).to eq(3)
+      expect(a_request(:get, 'https://example.com/feed.xml')).to have_been_made.once
+    end
+  end
+
+  describe 'empty-feed guidance' do
+    let(:attempts) { [{ strategy: :default, items_count: 0, error_class: nil }] }
+    let(:botasaurus_hint) { Html2rss::RequestService::BotasaurusConfigurationError::EMPTY_FEED_HINT }
+
+    it 'separates surface guidance with a space' do
+      error = described_class.empty_feed_error(attempts:, surface_category: :app_shell)
+      guidance = Html2rss::AutoSource::SurfaceCategory::MESSAGES.fetch(:app_shell)
+
+      expect(error.message).to end_with("selectors. #{guidance}")
+    end
+
+    it 'does not append guidance for unsupported_surface' do
+      error = described_class.empty_feed_error(attempts:, surface_category: :unsupported_surface)
+      guidance = Html2rss::AutoSource::SurfaceCategory::MESSAGES.fetch(:unsupported_surface)
+
+      expect(error.message).not_to include(guidance)
+    end
+
+    it 'keeps the base empty-feed message without a surface hint', :aggregate_failures do
+      error = described_class.empty_feed_error(attempts:)
+
+      expect(error.message).to include('No feed items extracted after auto fallback')
+      expect(error.message).not_to include('app-shell surface detected')
+      expect(error.message).not_to include(botasaurus_hint)
+      expect(error.message).not_to end_with(' ')
+    end
+
+    it 'appends shared Scraper guidance for app_shell', :aggregate_failures do
+      error = described_class.empty_feed_error(attempts:, surface_category: :app_shell)
+      guidance = Html2rss::AutoSource::SurfaceCategory::MESSAGES.fetch(:app_shell)
+
+      expect(error.surface_category).to eq(:app_shell)
+      expect(error.message).to include(guidance)
+      expect(error.message).not_to include('No scrapers found:')
+    end
+
+    it 'appends shared Scraper guidance for high_entropy_surface', :aggregate_failures do
+      error = described_class.empty_feed_error(attempts:, surface_category: :high_entropy_surface)
+      guidance = Html2rss::AutoSource::SurfaceCategory::MESSAGES.fetch(:high_entropy_surface)
+
+      expect(error.surface_category).to eq(:high_entropy_surface)
+      expect(error.message).to include(guidance)
+      expect(error.message).to include('listing/update URL')
+    end
+
+    context 'when a BotasaurusConfigurationError attempt is present' do
+      let(:attempts) do
+        [
+          { strategy: :default, items_count: 0, error_class: nil },
+          {
+            strategy: :botasaurus,
+            items_count: nil,
+            error_class: 'Html2rss::RequestService::BotasaurusConfigurationError'
+          }
+        ]
+      end
+
+      it 'appends the owned Botasaurus config hint once', :aggregate_failures do
+        error = described_class.empty_feed_error(attempts:)
+
+        expect(error.message).to include(botasaurus_hint)
+        expect(error.message.scan('BOTASAURUS_SCRAPER_URL').size).to eq(1)
+      end
+
+      # rubocop:disable-next RSpec/ExampleLength -- guidance + hint + no twin BOTASAURUS assert
+      it 'appends the Botasaurus config hint beside app_shell guidance', :aggregate_failures do
+        error = described_class.empty_feed_error(attempts:, surface_category: :app_shell)
+        guidance = Html2rss::AutoSource::SurfaceCategory::MESSAGES.fetch(:app_shell)
+
+        expect(error.message).to include(guidance)
+        expect(error.message).to include(botasaurus_hint)
+        expect(guidance).not_to include('BOTASAURUS_SCRAPER_URL')
+        expect(error.message).to end_with("#{guidance} #{botasaurus_hint}")
+        expect(error.message.scan('BOTASAURUS_SCRAPER_URL').size).to eq(1)
+      end
+
+      it 'does not twin Botasaurus prose when blocked_surface already covers it', :aggregate_failures do
+        error = described_class.empty_feed_error(attempts:, surface_category: :blocked_surface)
+        guidance = Html2rss::AutoSource::SurfaceCategory::MESSAGES.fetch(:blocked_surface)
+
+        expect(error.message).to include(guidance)
+        expect(error.message).not_to include(botasaurus_hint)
+        expect(error.message.scan('BOTASAURUS_SCRAPER_URL').size).to eq(1)
       end
     end
   end

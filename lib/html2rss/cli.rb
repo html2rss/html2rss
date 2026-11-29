@@ -2,12 +2,15 @@
 
 require 'fileutils'
 require 'json'
+require 'stringio'
 require 'thor'
 
 module Html2rss
   ##
   # The Html2rss command line interface.
   class CLI < Thor # rubocop:disable Metrics/ClassLength
+    include ErrorReporting
+
     check_unknown_options!
 
     map 'feed' => 'apply'
@@ -15,6 +18,8 @@ module Html2rss
 
     # Supported CLI strategy names.
     STRATEGY_OPTION_ENUM = Html2rss::FeedPipeline::StrategyPlan.accepted_names.map(&:to_s).freeze
+    # Ship-gate failure for +apply+ on a feed with zero items.
+    EMPTY_FEED_MESSAGE = 'Feed has no items; nothing printed. Run `html2rss test` to diagnose.'
     # CLI strategy option description text.
     STRATEGY_OPTION_DESC =
       'Optional request strategy (defaults to auto; ' \
@@ -22,6 +27,15 @@ module Html2rss
 
     # CLI `--file` description for inspect/recon candidate lists.
     RECON_FILE_DESC = 'Candidate list file (one URL or slug\turl per line)'
+
+    ReconTargets = Data.define(:urls, :batch)
+
+    # Recon/inspect targets; +payload+ is the list for batch targets, else its only entry.
+    class ReconTargets
+      # @param results [Array]
+      # @return [Array, Object] the list for batch targets, else its only entry
+      def payload(results) = batch ? results : results.first
+    end
 
     ##
     # @return [Boolean] whether Thor should exit on command failure
@@ -56,14 +70,15 @@ module Html2rss
                          desc: 'Single Botasaurus diagnostic hop when BOTASAURUS_SCRAPER_URL is set'
     # @param target [String, nil] URL, file, or '-' for stdin
     # @return [void]
-    def inspect(target = nil)
-      with_recon_targets(target) do |urls, batch_mode|
-        results = if batch_mode
-                    Html2rss.batch_inspect(urls, strategy: current_strategy).results
+    def inspect(target = nil) # rubocop:disable Metrics/AbcSize
+      with_recon_targets(target) do |targets|
+        results = if targets.batch
+                    Html2rss.batch_inspect(targets.urls, strategy: current_strategy).results
                   else
-                    [Html2rss.inspect(urls.first, strategy: current_strategy, deep: options[:deep]).to_wire_h]
+                    [Html2rss.inspect(targets.urls.first, strategy: current_strategy, deep: options[:deep]).to_wire_h]
                   end
-        Render.inspect_output(results, format: options[:format], batch_mode:)
+        json = options[:format] == 'json'
+        json ? Render.json(targets.payload(results)) : Render.inspect_cards(results)
       end
     end
 
@@ -76,23 +91,18 @@ module Html2rss
     # @param target [String, nil] URL, file, or '-' for stdin
     # @return [void]
     def recon(target = nil) # rubocop:disable Metrics/MethodLength, Metrics/AbcSize
-      with_recon_targets(target) do |urls, batch_mode|
-        results = Html2rss::Recon.batch(
-          urls,
+      with_recon_targets(target) do |targets|
+        results = Html2rss::Curation::Recon.batch(
+          targets.urls,
           strategy: current_strategy,
           cache_dir: options[:cache_dir]
         )
         filtered = filter_recon_results(results, options[:verdict])
-        assert_recon_verdict_match!(filtered, results, batch_mode:)
+        assert_recon_verdict_match!(filtered, results) unless targets.batch
 
-        Render.recon_output(
-          filtered,
-          format: options[:format],
-          batch_mode:,
-          url_only: options[:url_only]
-        )
+        render_recon(filtered, targets)
 
-        return if batch_mode || filtered.empty?
+        return if targets.batch || filtered.empty?
 
         exit(3) if filtered.first.defer?
         exit(1) if filtered.first.drop?
@@ -110,30 +120,15 @@ module Html2rss
     method_option :summary, type: :string, desc: 'Directory summary override'
     method_option :enhance, type: :boolean, desc: 'Force enhance: true on items selector'
     method_option :force, type: :boolean, desc: 'Bypass native feed check', default: false
-    method_option :limit, type: :numeric, desc: 'Article limit (default: 25)'
+    method_option :limit, type: :numeric, desc: 'Article limit (default: 50)'
     method_option :explain, type: :boolean, desc: 'Print capture diagnostics to stderr', default: false
     # @param target [String, nil] URL or local HTML file
     # @return [void]
-    def capture(target = nil) # rubocop:disable Metrics/AbcSize, Metrics/MethodLength
+    def capture(target = nil) # rubocop:disable Metrics/AbcSize
       strategy, local_file_path, url = prepare_auto_inputs(target, options[:input])
       topics = options[:topics]&.split(',')&.map(&:strip)
 
-      result = execute_feed do
-        Html2rss::Capture.build(
-          url,
-          strategy:,
-          items_selector: options[:items_selector],
-          topics:,
-          title: options[:title],
-          summary: options[:summary],
-          force: options[:force],
-          enhance: options[:enhance],
-          limit: options[:limit],
-          max_redirects: options[:max_redirects],
-          max_requests: options[:max_requests],
-          local_file_path:
-        )
-      end
+      result = Html2rss::Curation::Capture.build(url, strategy:, local_file_path:, topics:, **capture_options)
 
       if result.native_feed? && !options[:force]
         $stderr.puts "First-party RSS/Atom/RDF feed detected at #{result.native_feed}. Use --force to capture anyway." # rubocop:disable Style/StderrPuts
@@ -159,16 +154,12 @@ module Html2rss
     # @return [void]
     def test(config_input = nil) # rubocop:disable Metrics/AbcSize, Metrics/MethodLength, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
       raw_content, input_source = read_config_input(config_input)
-      result = execute_feed do
-        Html2rss.test(
-          raw_content,
-          min_items: options.fetch(:min_items, 1),
-          params: options[:params] || {},
-          strategy: options[:strategy],
-          strict_quality: options.fetch(:strict_quality, false),
-          compare_enhance: options.fetch(:compare_enhance, false)
-        )
-      end
+      result = Html2rss.test(
+        raw_content,
+        params: options[:params] || {},
+        strategy: options[:strategy],
+        **options.to_h.transform_keys(&:to_sym).slice(:min_items, :strict_quality, :compare_enhance)
+      )
 
       if options[:json]
         puts JSON.pretty_generate(result.to_h)
@@ -191,17 +182,17 @@ module Html2rss
 
     feed_transport_options
     feed_emit_options
-    desc 'apply [CONFIG_INPUT]', 'Print RSS built from YAML config to stdout'
+    desc 'apply [CONFIG_INPUT]', 'Print RSS built from YAML config to stdout (fails on 0 items)'
     method_option :params, type: :hash, default: {}
     # @param source [String, nil] YAML file path or '-'
     # @return [void]
     def apply(source = nil)
-      config = execute_feed { load_apply_config(source) }
+      config = load_apply_config(source)
       config[:params] = options[:params] || {}
-      execute_feed { apply_runtime_request_overrides!(config) }
+      apply_runtime_request_overrides!(config)
       apply_local_file_input!(config, options[:input]) if options[:input]
 
-      run_feed_command { Html2rss.apply(config) }
+      print_feed(Html2rss.apply(config)) { |feed_res| raise Thor::Error, EMPTY_FEED_MESSAGE if feed_res.empty? }
     end
 
     feed_transport_options
@@ -214,11 +205,13 @@ module Html2rss
                                                 'supplied by the source (no affiliation/safety check)'
     method_option :keep_sponsored, type: :boolean, default: false,
                                    desc: 'Keep items the page marks as sponsored (rel="sponsored" or ad labels)'
+    method_option :resolution_scope, type: :string, enum: %w[section site],
+                                     desc: 'How far entry resolution may leave the requested URL (default: section)'
     # @param url [String, nil]
     # @return [void]
     def scrape(url = nil)
       strategy, local_file_path, url = prepare_auto_inputs(url, options[:input])
-      run_feed_command { scrape_feed_result_for(url, strategy, local_file_path) }
+      print_feed(scrape_feed_result_for(url, strategy, local_file_path))
     end
 
     desc 'validate [CONFIG_FILES...]', 'Validate one or more YAML configs against the JSON Schema'
@@ -227,7 +220,7 @@ module Html2rss
     # @param files [Array<String>] file paths or globs
     # @return [void]
     def validate(*files)
-      Validate.run(files, params: options[:params] || {}, quiet: options[:quiet])
+      Validate.run(files, params: options[:params] || {}, out: options[:quiet] ? StringIO.new : $stdout)
     end
 
     desc 'schema', 'Print or export the configuration JSON Schema'
@@ -262,7 +255,7 @@ module Html2rss
     def doctor(type = 'botasaurus')
       case type.to_s
       when 'botasaurus'
-        result = Html2rss::Doctor::Botasaurus.call(sample_url: options[:sample])
+        result = Html2rss::CLI::Doctor::Botasaurus.call(sample_url: options[:sample])
         explain_json!(result.to_h)
         raise Thor::Error, result.message unless result.ok
       else
@@ -273,21 +266,19 @@ module Html2rss
     private
 
     def with_recon_targets(target)
-      urls, batch_mode = resolve_recon_targets(target, options[:file])
-      raise Thor::Error, 'A target URL, --file, or stdin (-) is required' if urls.empty?
+      targets = resolve_recon_targets(target, options[:file])
+      raise Thor::Error, 'A target URL, --file, or stdin (-) is required' if targets.urls.empty?
 
-      yield urls, batch_mode
+      yield targets
     end
 
     def resolve_recon_targets(target, file_opt)
       if file_opt
-        [parse_recon_lines(File.readlines(file_opt, chomp: true)), true]
+        ReconTargets.new(parse_recon_lines(File.readlines(file_opt, chomp: true)), true)
       elsif target == '-'
-        [parse_recon_lines($stdin.readlines.map(&:chomp)), true]
-      elsif target
-        [Array(target), false]
+        ReconTargets.new(parse_recon_lines($stdin.readlines.map(&:chomp)), true)
       else
-        [[], false]
+        ReconTargets.new(Array(target), false)
       end
     end
 
@@ -303,27 +294,33 @@ module Html2rss
     def filter_recon_results(results, verdict_filter)
       return results unless verdict_filter
 
-      expected = Recon::Verdict[verdict_filter.downcase]
+      expected = Curation::Recon::Verdict[verdict_filter.downcase]
       results.select { |r| r.verdict == expected }
     rescue InvalidOption => error
       raise Thor::Error, error.message
     end
 
-    def assert_recon_verdict_match!(filtered, results, batch_mode:)
-      return if batch_mode || !options[:verdict] || !filtered.empty? || results.empty?
+    def assert_recon_verdict_match!(filtered, results)
+      return if !options[:verdict] || !filtered.empty? || results.empty?
 
       raise Thor::Error, "No results matched verdict #{options[:verdict].upcase}"
     end
 
-    def run_feed_command(&)
-      feed_res = execute_feed(&)
-      explain_json!(feed_res.status.to_h) if options[:explain]
-      emit_feed_result(feed_res, options.fetch(:format, 'rss'))
+    def render_recon(results, targets)
+      return Render.recon_urls(results) if options[:url_only]
+
+      case options[:format]
+      when 'json' then Render.json(targets.payload(results.map(&:to_h)))
+      when 'tsv' then Render.recon_tsv(results)
+      else Render.recon_cards(results)
+      end
     end
 
-    def emit_feed_result(feed_res, format)
-      payload = format == 'jsonfeed' ? JSON.pretty_generate(feed_res.to_json_feed) : feed_res.to_rss
-      puts payload
+    def print_feed(feed_res)
+      explain_json!(feed_res.status.to_h) if options[:explain]
+      yield feed_res if block_given?
+      jsonfeed = options[:format] == 'jsonfeed'
+      puts(jsonfeed ? JSON.pretty_generate(feed_res.to_json_feed) : feed_res.to_rss)
     end
 
     def handle_capture_output(result, url) # rubocop:disable Metrics/AbcSize, Metrics/MethodLength
@@ -415,26 +412,6 @@ module Html2rss
       Config.from_yaml(raw_content)
     end
 
-    def execute_feed # rubocop:disable Metrics/MethodLength
-      yield
-    rescue Html2rss::RequestService::RedirectLimitReached => error
-      raise Thor::Error,
-            "#{error.message}. already retried the last redirect hop once; " \
-            'retry with higher --max-redirects or use the final URL directly.'
-    rescue Html2rss::RequestService::RequestBudgetExceeded => error
-      raise Thor::Error,
-            "#{error.message}. retry with higher --max-requests or increase request.max_requests in config."
-    rescue Html2rss::RequestService::BotasaurusConfigurationError,
-           Html2rss::RequestService::BotasaurusConnectionFailed,
-           Html2rss::RequestService::BotasaurusServiceError,
-           Html2rss::RequestService::BlockedSurfaceDetected,
-           Html2rss::NoFeedItemsExtracted,
-           Html2rss::InvalidOption,
-           Html2rss::Config::InvalidConfig,
-           Html2rss::Url::InvalidUrlError => error
-      raise Thor::Error, error.message
-    end
-
     def scrape_feed_result_for(url, strategy, local_file_path)
       Html2rss.scrape(
         url,
@@ -444,12 +421,21 @@ module Html2rss
         max_requests: options[:max_requests],
         local_file_path:,
         limit: options[:limit],
-        **cleanup_overrides
+        **scrape_overrides
       )
     end
 
-    def cleanup_overrides
-      { keep_different_domain: options[:keep_different_domain], keep_sponsored: options[:keep_sponsored] }
+    def capture_options
+      {
+        items_selector: options[:items_selector], title: options[:title], summary: options[:summary],
+        force: options[:force], enhance: options[:enhance], limit: options[:limit],
+        max_redirects: options[:max_redirects], max_requests: options[:max_requests]
+      }
+    end
+
+    def scrape_overrides
+      { keep_different_domain: options[:keep_different_domain], keep_sponsored: options[:keep_sponsored],
+        resolution_scope: options[:resolution_scope] }
     end
 
     def explain_json!(payload)
@@ -457,15 +443,8 @@ module Html2rss
     end
 
     def capture_explain_payload(result)
-      {
-        articles_count: result.articles_count,
-        channel_title: result.channel_title,
-        has_selectors: result.has_selectors,
-        segment_strategy: result.segment_strategy,
-        selected_strategy: result.selected_strategy,
-        inferred_topics: result.inferred_topics,
-        admission_drops: result.admission_drops
-      }.compact
+      result.to_h.slice(:articles_count, :channel_title, :has_selectors, :segment_strategy, :selected_strategy,
+                        :inferred_topics, :admission_drops).compact
     end
 
     def check_file_exists!(path)
