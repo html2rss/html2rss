@@ -89,7 +89,7 @@ module Html2rss
         def capture(result:, requested_strategy:)
           next_step, reason = capture_decision(articles_count: result.articles_count,
                                                has_selectors: result.has_selectors, native_feed: result.native_feed)
-          new(ok: true, next_step:, guidance: Playbook.guidance(next_step, reason),
+          new(ok: true, next_step:, guidance: capture_guidance(result, next_step, reason),
               payload: capture_payload(result, requested_strategy))
         end
 
@@ -303,6 +303,21 @@ module Html2rss
           ' Items were dropped for having no URL: fix the selectors.url selector (it must match a link on each item).'
         end
 
+        def capture_guidance(result, next_step, reason)
+          base = Playbook.guidance(next_step, reason)
+          id = result.config.dig(:registry, :id)
+          return base unless id && query_url?(result.config.dig(:channel, :url))
+
+          "#{base} The URL has a query string that payload.registry_id (#{id}) drops: pass `id` to capture " \
+            'when another feed from this site shares that path.'
+        end
+
+        def query_url?(url)
+          !URI.parse(url.to_s).query.to_s.empty?
+        rescue URI::InvalidURIError
+          false
+        end
+
         def capture_payload(result, requested_strategy)
           {
             yaml: result.yaml, articles_count: result.articles_count, has_selectors: result.has_selectors,
@@ -313,6 +328,7 @@ module Html2rss
 
         def optional_capture_fields(result)
           {
+            registry_id: result.config.dig(:registry, :id),
             native_feed: result.native_feed&.to_s,
             suggested_channel_url: result.suggested_channel_url&.to_s,
             segment_strategy: result.segment_strategy&.to_s,

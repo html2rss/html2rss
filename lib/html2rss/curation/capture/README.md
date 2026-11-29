@@ -45,6 +45,16 @@ Html2rss.capture('https://example.com', total_timeout_seconds: 20)
 
 `total_timeout_seconds:` (positive Integer, default 30) bounds the **whole** request chain: the `:auto` fallback hops (`default` → `botasaurus`) share one budget, so the bound is not per hop. When it elapses, capture raises `RequestService::RequestTimedOut`. Use it to stay under a host's own request deadline.
 
+### Identity and directory metadata
+
+Capture decides the feed identity up front, so a configs repo (`registry-build`), `LocalBundle#import` and `apply save` all read the same id. Every capture emits `registry.id` (`Registry::LocalBundle::FeedId.default(url)`: host plus path, lowercased, query dropped; omitted when the URL has no host) and `directory.title` (the channel title, else the id). `id:` overrides it and must match `REGISTRY_ID_FORMAT`, else `Registry::LocalBundle::InvalidIdError`. Two URLs that differ only by query string (`/list?page=2`, `/list`) share the default id, so pass `id:`; MCP guidance says so and `payload.registry_id` names the default.
+
+`directory.topics` and `directory.summary` are opt-in: `directory: true` (CLI `--directory`) infers them, and passing `topics:` or `summary:` implies it. Unknown topics raise `InvalidOption`.
+
+```ruby
+Html2rss.capture('https://example.com/news', id: 'example.com/news-en', directory: true)
+```
+
 `strategy: :auto` uses the same AutoFallback chain as scrape (`default` → `botasaurus`). When AutoFallback selects a concrete strategy (or you pin one), Capture **stamps** `strategy:` into the emitted config so later `Html2rss.apply(config)` replays the same transport.
 
 ## CLI

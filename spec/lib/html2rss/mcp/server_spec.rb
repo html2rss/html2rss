@@ -278,6 +278,13 @@ RSpec.describe Html2rss::MCP::Server do
         expect(envelope.dig(:payload, :yaml)).to include('yaml-language-server')
       end
 
+      it 'forwards id and directory to the capture', :aggregate_failures do
+        call_tool.call('capture', { url: 'https://example.com', id: 'example.com/news-en', directory: true })
+
+        expect(Html2rss::Curation::Capture).to have_received(:build)
+          .with('https://example.com', strategy: :auto, id: 'example.com/news-en', directory: true)
+      end
+
       it 'keeps local_file_path out of the schema and drops it when passed', :aggregate_failures do
         call_tool.call('capture', { url: 'https://example.com', local_file_path: '/etc/passwd' })
 
@@ -853,7 +860,7 @@ RSpec.describe Html2rss::MCP::Server do
       result = prompt.template({ url: 'https://example.com' }, server_context: nil)
       text = result.to_h.dig(:messages, 0, :content, :text)
 
-      expect(text).to include('enhance defaults to true').and include('directory.topics')
+      expect(text).to include('enhance defaults to true').and include('directory: true')
       expect(text).to include('payload.yaml').and include('payload.item_count')
       expect(text).not_to include('_meta')
     end

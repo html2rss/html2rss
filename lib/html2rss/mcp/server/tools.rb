@@ -105,7 +105,10 @@ module Html2rss
             description: 'Derive a reusable html2rss feed config from a URL. ' \
                          'Use when the goal is a durable YAML (then test → apply). ' \
                          'Returns YAML inside payload.yaml (same serializer as CLI capture). ' \
-                         'Draft only — catalog feeds still need directory.topics and title/url; ' \
+                         'The YAML carries registry.id and directory.title; pass id to override the id ' \
+                         '(a URL query string is dropped from the default) and directory: true for ' \
+                         'directory.topics and directory.summary (html2rss-configs catalog feeds). ' \
+                         'Draft only — catalog feeds still need explicit title/url; ' \
                          'enhance defaults to true: the YAML has only an items selector, ' \
                          'and enhance fills title and url. ' \
                          'Full schema options live in resource html2rss://schema.',

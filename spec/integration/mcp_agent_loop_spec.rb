@@ -195,7 +195,8 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
       always_failing.call(error).map { |tool, failure| [tool, failure] }
     end
     saved_apply = outcome.apply(rss: '<rss/>', item_count: 2, saved: saved_feed.merge(directory: '/srv/bundle'))
-    extras = [[:scrape, resolved_scrape], [:inspect, outcome.from_error(errors.first)], [:apply, saved_apply],
+    extras = [[:scrape, resolved_scrape], [:capture, queried], [:inspect, outcome.from_error(errors.first)],
+              [:apply, saved_apply],
               [:test, outcome.test(test_result(success: true, quality_report: warned_report))],
               [:validate, outcome.validate(report: Html2rss::Config::ValidationReport.failure([]))]]
     from_worlds + from_errors + extras + %i[scrape inspect recon].zip(batch_failures)
@@ -208,6 +209,12 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
   let(:warned_report) do
     Html2rss::Curation::Test::QualityReport.new(warnings: [:duplicate_urls], metrics: {}, native_feed: nil,
                                                 defer_reason: nil)
+  end
+
+  let(:queried) do
+    config = { registry: { id: 'example.com/list' }, channel: { url: 'https://example.com/list?page=2' } }
+    outcome.capture(result: Html2rss::Curation::Capture::CaptureResult.new(**capture_base, config:),
+                    requested_strategy: :auto)
   end
 
   # rubocop:disable-next RSpec/ExampleLength -- one walk over a table
@@ -228,6 +235,21 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
         expect(walk.call(start, table)).not_to eq(:cycle), "#{error.class}: #{start.next_step.name} never terminates"
       end
     end
+  end
+
+  it 'names payload.registry_id and `id` when the captured URL has a query string', :aggregate_failures do
+    expect(queried.payload[:registry_id]).to eq('example.com/list')
+    expect(queried.guidance).to include('payload.registry_id (example.com/list)', 'pass `id`')
+    expect(walk.call(queried, healthy)).not_to eq(:cycle)
+  end
+
+  it 'leaves the id out of capture guidance when the URL has no query string', :aggregate_failures do
+    config = { registry: { id: 'example.com/list' }, channel: { url: 'https://example.com/list' } }
+    plain = outcome.capture(result: Html2rss::Curation::Capture::CaptureResult.new(**capture_base, config:),
+                            requested_strategy: :auto)
+
+    expect(plain.payload[:registry_id]).to eq('example.com/list')
+    expect(plain.guidance).not_to include('pass `id`')
   end
 
   it 'tells a saved apply where the bundle is and ends the loop', :aggregate_failures do
