@@ -64,6 +64,11 @@ module Html2rss
         # Appended to {GUIDANCE}+[:stop]+ on error envelopes, whose payload always has these fields.
         ERROR_STOP_GUIDANCE = 'Report payload.class and payload.message.'
 
+        # Appended to the guidance of a zero-item outcome whose payload carries +dom_outline+.
+        OUTLINE_GUIDANCE = 'Zero items: payload.dom_outline lists the repeated containers on the page ' \
+                           '(selector, count, sample, href); derive the items selector from it ' \
+                           'instead of fetching the page.'
+
         class << self
           ##
           # Published MCP server instructions (decision tree for agents).

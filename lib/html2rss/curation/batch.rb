@@ -68,19 +68,19 @@ module Html2rss
         # @param items_selector [String, nil]
         # @param resolution_scope [String, Symbol, nil] +section+ or +site+
         # @return [Hash{Symbol => Object}] +:strategy+, +:items+, +:channel_title+, +:admission_drops+,
-        #   +:scrape_url+ and, only when entry resolution was applied or kept the entry for lack of an in-scope
-        #   winner, +:entry_resolution+
+        #   +:dom_outline+ (empty unless zero items on an HTML page), +:scrape_url+ and, only when entry resolution
+        #   was applied or kept the entry for lack of an in-scope winner, +:entry_resolution+
         def scrape_wire(url:, strategy:, limit:, items_selector: nil, resolution_scope: nil)
           plan = FeedPipeline::StrategyPlan.coerce(strategy)
-          feed_result = Html2rss.scrape(url, strategy: plan, limit:, **{ items_selector:, resolution_scope: }.compact)
+          request = Config::AutoSourceRequest.from_shortcut(url, strategy: plan, limit:,
+                                                                 **{ items_selector:, resolution_scope: }.compact)
+          outcome, feed_result = FeedPipeline.new(request.to_config).to_outcome_and_result
           feed = feed_result.to_json_feed
-          {
-            strategy: plan,
-            items: feed[:items] || [],
-            channel_title: feed[:title],
-            admission_drops: feed_result.status.admission_drops,
-            **page_wire(feed_result.status, url)
-          }
+          items = feed[:items] || []
+          status = feed_result.status
+          { strategy: plan, items:, channel_title: feed[:title],
+            admission_drops: status.admission_drops, **page_wire(status, url),
+            dom_outline: DomOutline.for_response(outcome.response, empty: items.empty?) }
         end
 
         ##

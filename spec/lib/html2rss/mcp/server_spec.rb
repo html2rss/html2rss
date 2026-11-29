@@ -95,7 +95,7 @@ RSpec.describe Html2rss::MCP::Server do
           to_json_feed: { title: 'Channel', items: [{ title: 'A', url: 'https://example.com/a' }] },
           status:
         )
-        allow(Html2rss).to receive(:scrape).and_return(feed_result)
+        stub_scrape_pipeline(nil, feed_result)
       end
 
       # rubocop:disable-next RSpec/ExampleLength -- tools/call envelope contract
@@ -103,10 +103,7 @@ RSpec.describe Html2rss::MCP::Server do
         result = call_tool.call('scrape', { url: 'https://example.com', strategy: 'auto' })
         envelope = JSON.parse(result.dig(:result, :content, 0, :text), symbolize_names: true)
 
-        expect(Html2rss).to have_received(:scrape).with(
-          'https://example.com',
-          hash_including(strategy: :auto)
-        )
+        expect(Html2rss::FeedPipeline).to have_received(:new).with(hash_including(channel: hash_including(url: 'https://example.com')))
         expect(result.dig(:result, :isError)).to be(false)
         expect(result.dig(:result, :_meta)).to be_nil
         expect(result.dig(:result, :structuredContent)).to eq(envelope)
@@ -148,7 +145,7 @@ RSpec.describe Html2rss::MCP::Server do
           to_json_feed: { title: 'Channel', items: [] },
           status: Html2rss::Status.build(articles: [], dedup_dropped: 0, admission_drops: {})
         )
-        allow(Html2rss).to receive(:scrape).and_return(feed_result)
+        stub_scrape_pipeline(nil, feed_result)
 
         result = call_tool.call('scrape', { url: 'https://example.com' })
 
@@ -161,7 +158,7 @@ RSpec.describe Html2rss::MCP::Server do
           to_json_feed: { title: 'Channel', items: [] },
           status: Html2rss::Status.build(articles: [], dedup_dropped: 0, admission_drops: {})
         )
-        allow(Html2rss).to receive(:scrape).and_return(feed_result)
+        stub_scrape_pipeline(nil, feed_result)
 
         ClimateControl.modify(BOTASAURUS_SCRAPER_URL: nil) do
           result = call_tool.call('scrape', { url: 'https://example.com' })
@@ -690,7 +687,7 @@ RSpec.describe Html2rss::MCP::Server do
       end
 
       it 'marks scrape failures as isError', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- envelope error shape
-        allow(Html2rss).to receive(:scrape).and_raise(StandardError, 'scrape boom')
+        stub_scrape_pipeline(nil, error: StandardError.new('scrape boom'))
         result = call_tool.call('scrape', { url: 'https://example.com' })
         envelope = JSON.parse(result.dig(:result, :content, 0, :text), symbolize_names: true)
 
@@ -700,7 +697,7 @@ RSpec.describe Html2rss::MCP::Server do
       end
 
       it 'puts the input url in the error payload', :aggregate_failures do
-        allow(Html2rss).to receive(:scrape).and_raise(Html2rss::RequestService::RequestTimedOut, 'slow')
+        stub_scrape_pipeline(nil, error: Html2rss::RequestService::RequestTimedOut.new('slow'))
         result = call_tool.call('scrape', { url: 'https://example.com/a' })
         envelope = JSON.parse(result.dig(:result, :content, 0, :text), symbolize_names: true)
 
@@ -710,9 +707,10 @@ RSpec.describe Html2rss::MCP::Server do
 
       it 'keeps Botasaurus configuration failure envelope and logs free of the env URL value', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- leak contract
         secret = 'http://127.0.0.1:4010/secret-token'
-        allow(Html2rss).to receive(:scrape).and_raise(
-          Html2rss::RequestService::BotasaurusConfigurationError,
-          'BOTASAURUS_SCRAPER_URL is required for strategy=botasaurus.'
+        stub_scrape_pipeline(
+          nil, error: Html2rss::RequestService::BotasaurusConfigurationError.new(
+            'BOTASAURUS_SCRAPER_URL is required for strategy=botasaurus.'
+          )
         )
 
         ClimateControl.modify(BOTASAURUS_SCRAPER_URL: secret) do
@@ -732,14 +730,14 @@ RSpec.describe Html2rss::MCP::Server do
       end
 
       it 'surfaces a ContractError as a JSON-RPC internal error, not a tool error envelope' do
-        allow(Html2rss).to receive(:scrape).and_raise(Html2rss::RequestService::Context::InvalidError, 'bug')
+        stub_scrape_pipeline(nil, error: Html2rss::RequestService::Context::InvalidError.new('bug'))
 
         result = call_tool.call('scrape', { url: 'https://example.com' })
         expect(result).to include(error: include(code: -32_603, message: 'Internal error'))
       end
 
       it 'logs tool exceptions to the gem logger' do
-        allow(Html2rss).to receive(:scrape).and_raise(StandardError, 'scrape boom')
+        stub_scrape_pipeline(nil, error: StandardError.new('scrape boom'))
 
         call_tool.call('scrape', { url: 'https://example.com' })
 

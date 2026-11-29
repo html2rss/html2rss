@@ -96,7 +96,8 @@ module Html2rss
         :rss,
         :quality_report,
         :enhance_compare,
-        :response_body
+        :response_body,
+        :dom_outline
       )
 
       ##
@@ -121,9 +122,11 @@ module Html2rss
         # @param quality_report [QualityReport, nil]
         # @param enhance_compare [Hash, nil]
         # @param response_body [String, nil] fetched page HTML copied from the pipeline response
+        # @param dom_outline [Array<Hash>] {DomOutline} of the page; empty unless the run rendered zero items
         def initialize(success:, item_count:, sample_items:, channel_title:, channel_url:, # rubocop:disable Metrics/ParameterLists
                        strategy_used:, duration_seconds:, validation_issues:, error_message:,
-                       failure_kind:, rss:, items: [], quality_report: nil, enhance_compare: nil, response_body: nil)
+                       failure_kind:, rss:, items: [], quality_report: nil, enhance_compare: nil, response_body: nil,
+                       dom_outline: [])
           super
         end
 
@@ -144,7 +147,8 @@ module Html2rss
             failure_kind: failure_kind&.to_sym,
             rss:,
             quality_report: quality_report&.to_h,
-            enhance_compare:
+            enhance_compare:,
+            dom_outline: (dom_outline unless dom_outline.empty?)
           }.compact
         end
       end
@@ -248,10 +252,16 @@ module Html2rss
           rss: outcome.passed ? rss_doc.to_s : nil,
           quality_report:,
           enhance_compare:,
-          response_body: pipeline_outcome.response.body
+          response_body: pipeline_outcome.response.body,
+          dom_outline: dom_outline_for(rss_doc.items.size, pipeline_outcome.response)
         )
       end
       private_class_method :build_test_result
+
+      def self.dom_outline_for(item_count, response)
+        DomOutline.for_response(response, empty: item_count.zero?)
+      end
+      private_class_method :dom_outline_for
 
       def self.extract_samples(articles, limit: 3)
         articles.first(limit).map do |article|

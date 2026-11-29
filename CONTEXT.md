@@ -54,7 +54,7 @@ Pipeline internals keep existing names — do not rename `Html2rss.feed` / `feed
 | ------------------------------- | -------------------- | ------------------- |
 | `Html2rss.feed` / `feed_result` | Pipeline entrypoints | called by **apply** |
 
-**`apply`** is owned by `Curation::Apply.call` → `Curation::Apply::Result` (feed result, RSS, lazy memoized `quality_report`, `empty?` ship gate); CLI and MCP only render it. **`scrape`** builds an auto-source config and calls **`feed_result`**. Facades delegate — they are not renames of pipeline entrypoints.
+**`apply`** is owned by `Curation::Apply.call` → `Curation::Apply::Result` (feed result, RSS, lazy memoized `quality_report`, `empty?` ship gate); CLI and MCP only render it. **`scrape`** builds an auto-source config and runs `FeedPipeline#to_outcome_and_result`. `Curation::DomOutline` is the one owner of the zero-item `dom_outline` (`payload.dom_outline` of `test` and `scrape`). Facades delegate — they are not renames of pipeline entrypoints.
 
 ### File ownership matrix
 

@@ -72,6 +72,24 @@ RSpec.describe Html2rss::MCP::Outcome do
   describe '.scrape' do
     let(:items) { [{ title: 'A', url: 'https://example.com/a' }] }
 
+    it 'carries a non-empty dom_outline with guidance', :aggregate_failures do
+      outcome = described_class.scrape(items: [], requested_strategy: :auto, channel_title: 'C',
+                                       scrape_url: 'https://example.com/', botasaurus_configured: false,
+                                       dom_outline: [{ selector: 'div.entry-header', count: 4 }])
+
+      expect(outcome.payload[:dom_outline]).to eq([{ selector: 'div.entry-header', count: 4 }])
+      expect(outcome.guidance).to include('payload.dom_outline')
+    end
+
+    it 'omits an empty dom_outline', :aggregate_failures do
+      outcome = described_class.scrape(items: [], requested_strategy: :auto, channel_title: 'C',
+                                       scrape_url: 'https://example.com/', botasaurus_configured: false,
+                                       dom_outline: [])
+
+      expect(outcome.payload).not_to have_key(:dom_outline)
+      expect(outcome.guidance).not_to include('dom_outline')
+    end
+
     it 'succeeds with next_step done when articles are present', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- payload keys are one story
       outcome = described_class.scrape(
         items:, requested_strategy: :auto, channel_title: 'Channel', scrape_url: 'https://example.com/',
@@ -481,6 +499,24 @@ RSpec.describe Html2rss::MCP::Outcome do
   end
 
   describe '.test' do
+    let(:outline) { [{ selector: 'div.entry-header', count: 4, sample: 'Post 1', href: '/blog/post-1' }] }
+
+    let(:min_items) { Html2rss::Curation::Test::FailureKind[:min_items] }
+
+    it 'carries dom_outline and names it in guidance', :aggregate_failures do
+      result = described_class.test(test_result(failure_kind: min_items, dom_outline: outline))
+
+      expect(result.payload[:dom_outline]).to eq(outline)
+      expect(result.guidance).to include('payload.dom_outline')
+    end
+
+    it 'leaves dom_outline out of payload and guidance when the run found none', :aggregate_failures do
+      result = described_class.test(test_result(failure_kind: min_items))
+
+      expect(result.payload).not_to have_key(:dom_outline)
+      expect(result.guidance).not_to include('dom_outline')
+    end
+
     it 'points at apply on success' do
       expect(described_class.test(test_result(success: true)).next_step.name).to eq(:apply)
     end

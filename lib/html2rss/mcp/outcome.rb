@@ -60,8 +60,8 @@ module Html2rss
         # @return [Outcome]
         def scrape(items:, requested_strategy:, channel_title:, botasaurus_configured:, **wire)
           next_step, reason = scrape_decision(items.empty?, requested_strategy, botasaurus_configured)
-          new(ok: true, next_step:, guidance: Playbook.guidance(next_step, reason),
-              payload: scrape_payload(items:, requested_strategy:, channel_title:, wire:))
+          payload = scrape_payload(items:, requested_strategy:, channel_title:, wire:)
+          new(ok: true, next_step:, guidance: outline_guidance(Playbook.guidance(next_step, reason), payload), payload:)
         end
 
         ##
@@ -111,7 +111,7 @@ module Html2rss
           new(
             ok: test_result.success,
             next_step:,
-            guidance: test_guidance(test_result, next_step, reason),
+            guidance: outline_guidance(test_guidance(test_result, next_step, reason), test_result.to_h),
             payload: test_result.to_h
           )
         end
@@ -207,11 +207,15 @@ module Html2rss
           [NextStep[:inspect]]
         end
 
+        def outline_guidance(guidance, payload)
+          payload.key?(:dom_outline) ? "#{guidance} #{Playbook::OUTLINE_GUIDANCE}" : guidance
+        end
+
         def scrape_payload(items:, requested_strategy:, channel_title:, wire:)
           {
             items:, total: items.size, requested_strategy: requested_strategy.to_s, channel_title:,
             scrape_url: wire.fetch(:scrape_url), **wire.slice(:entry_resolution),
-            **wire.slice(:admission_drops).reject { |_, drops| drops.empty? }
+            **wire.slice(:admission_drops, :dom_outline).reject { |_, value| value.empty? }
           }
         end
 

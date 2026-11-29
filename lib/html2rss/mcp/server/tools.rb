@@ -179,7 +179,7 @@ module Html2rss
               items: wire[:items],
               requested_strategy: wire[:strategy],
               channel_title: wire[:channel_title],
-              **wire.slice(:admission_drops, :scrape_url, :entry_resolution),
+              **wire.slice(:admission_drops, :scrape_url, :entry_resolution, :dom_outline),
               botasaurus_configured: RequestService.botasaurus_configured?
             )
           end

@@ -183,8 +183,16 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
     end
     extras = [[:scrape, resolved_scrape], [:inspect, outcome.from_error(errors.first)],
               [:test, outcome.test(test_result(success: true, quality_report: warned_report))],
+              [:test, outcome.test(test_result(failure_kind: min_items_kind, dom_outline: outline))],
+              [:scrape, outlined_scrape],
               [:validate, outcome.validate(report: Html2rss::Config::ValidationReport.failure([]))]]
     from_worlds + from_errors + extras + %i[scrape inspect recon].zip(batch_failures)
+  end
+  let(:outline) { [{ selector: 'div.entry-header', count: 4, sample: 'Post 1', href: '/blog/post-1' }] }
+  let(:min_items_kind) { Html2rss::Curation::Test::FailureKind[:min_items] }
+  let(:outlined_scrape) do
+    outcome.scrape(items: [], requested_strategy: :auto, channel_title: 'C', scrape_url:,
+                   botasaurus_configured: false, dom_outline: outline)
   end
   let(:resolved_scrape) do
     outcome.scrape(items: [{ title: 'A' }], requested_strategy: :auto, channel_title: 'C', scrape_url:,
