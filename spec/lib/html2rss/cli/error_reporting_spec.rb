@@ -31,6 +31,23 @@ RSpec.describe Html2rss::CLI::ErrorReporting do
     }
   end
 
+  it 'prints the repeated containers of an empty extraction after the message' do
+    outline = [{ selector: 'div.entry-header', count: 4, sample: 'Post 1' }]
+
+    expect { report(Html2rss::NoFeedItemsExtracted.new(attempts: [], dom_outline: outline)) }
+      .to raise_error(Thor::Error, /selectors\.\nRepeated containers on the page:\n  div\.entry-header x4 Post 1\z/)
+  end
+
+  it 'prints at most ten outline lines' do
+    outline = (1..12).map { |i| { selector: "div.g-#{i}", count: 2, sample: 'x' } }
+
+    expect(described_class.with_outline('boom', outline).lines.size).to eq(12)
+  end
+
+  it 'adds no outline block to an error without one' do
+    expect(described_class.with_outline('boom', [])).to eq('boom')
+  end
+
   it 'hints at --max-redirects for RedirectLimitReached' do
     expect { report(Html2rss::RequestService::RedirectLimitReached.new('too many')) }
       .to raise_error(Thor::Error, 'too many. already retried the last redirect hop once; ' \
