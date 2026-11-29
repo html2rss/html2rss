@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
 module Html2rss
-  module Curation
-    class Inventory
+  module Registry
+    class LocalBundle
       ##
-      # Owns what an inventory feed id is: the derived default and the usable shape.
+      # Owns what a local bundle feed id is: the derived default and the usable shape.
       module FeedId
         module_function
 
@@ -14,7 +14,7 @@ module Html2rss
         # @param url [String, nil]
         # @return [String] empty when the URL has no host
         def default(url)
-          uri = URI.parse(url.to_s)
+          uri = URI.parse(url)
           slug = "#{uri.host}#{uri.path}".downcase.gsub(%r{[^a-z0-9._/-]+}, '-').squeeze('/')
           slug.gsub(%r{\A[/.-]+|[/.-]+\z}, '')
         rescue URI::InvalidURIError

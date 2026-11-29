@@ -5,61 +5,36 @@ require 'time'
 require 'yaml'
 
 module Html2rss
-  module Curation
+  module Registry
     ##
-    # The local feed inventory: the feeds an agent shipped with +apply(save: true)+, kept in
-    # +$HTML2RSS_REGISTRY_DIR+ as a registry.v1 bundle (YAML files under +configs/+ plus an unsigned +manifest.json+
-    # built by {Registry::Manifest}) that a later +:integrity_only+ load can mount.
+    # A writable local registry.v1 bundle: YAML feed files under +configs/+ plus an unsigned +manifest.json+
+    # built by {Manifest}, which a later +:integrity_only+ load can mount.
     #
     # CLI and MCP render the same {Entry} values; the manifest is the list of record. A save writes the
     # config, then the manifest; a remove rewrites the manifest first, so a crash leaves at most an unlisted
-    # file, never a manifest naming a missing one. An empty inventory has no +manifest.json+ (a registry.v1
+    # file, never a manifest naming a missing one. An empty bundle has no +manifest.json+ (a registry.v1
     # manifest must list a file).
-    class Inventory
-      # Environment variable naming the inventory directory.
-      ENV_KEY = 'HTML2RSS_REGISTRY_DIR'
+    class LocalBundle
       # +registry_id+ written into the manifest.
       REGISTRY_ID = 'local'
       # +public_key_id+ of the unsigned manifest (+:integrity_only+ never looks the key up).
-      PUBLIC_KEY_ID = 'local-unsigned'
-
-      # Raised when +HTML2RSS_REGISTRY_DIR+ is unset: an environment problem, not a caller option.
-      class NotConfiguredError < Html2rss::Error; end
-
-      # Raised on an inventory call the caller's input cannot satisfy.
-      class Error < Html2rss::InvalidOption; end
+      PUBLIC_KEY_ID = 'local'
+      # +strftime+ format of the manifest +version+: UTC, sortable, readable, millisecond resolution.
+      VERSION_FORMAT = '%Y%m%d%H%M%S%L'
 
       # Raised when a feed id is not a usable +registry.id+.
-      class InvalidIdError < Error; end
+      class InvalidIdError < Html2rss::InvalidOption; end
 
       # Raised when saving over an existing feed id without +force+.
-      class IdCollisionError < Error; end
+      class IdCollisionError < Html2rss::InvalidOption; end
 
-      # Raised when removing an id the inventory does not list.
-      class UnknownIdError < Error; end
+      # Raised when removing an id the bundle does not list.
+      class UnknownIdError < Html2rss::InvalidOption; end
 
       # Raised when the config to save does not validate.
-      class InvalidFeedError < Error; end
+      class InvalidFeedError < Html2rss::InvalidOption; end
 
-      class << self
-        ##
-        # @return [Boolean] whether the inventory directory is configured (never its path)
-        def configured? = !ENV.fetch(ENV_KEY, '').strip.empty?
-
-        ##
-        # @return [Inventory] the inventory in +HTML2RSS_REGISTRY_DIR+
-        # @raise [NotConfiguredError] when it is unset
-        def from_env
-          unless configured?
-            raise NotConfiguredError,
-                  "Set #{ENV_KEY} to a writable directory to keep a feed inventory."
-          end
-
-          new(ENV.fetch(ENV_KEY).strip)
-        end
-      end
-
-      # @param directory [String] inventory root
+      # @param directory [String] bundle root
       def initialize(directory)
         @directory = File.expand_path(directory)
       end
@@ -133,17 +108,17 @@ module Html2rss
       end
 
       def relative_path(id)
-        Registry::BundleRelativePath.validate_config_path!("configs/#{valid_id!(id)}.yml")
+        "configs/#{valid_id!(id)}.yml"
       end
 
-      def absolute(path) = Registry::BundleRelativePath.resolve_config!(@directory, path)
+      def absolute(path) = BundleRelativePath.resolve_config!(@directory, path)
 
       def taken?(path) = listed_paths.include?(path) || File.exist?(absolute(path))
 
-      def manifest_path = File.join(@directory, Registry::Manifest::MANIFEST_FILE)
+      def manifest_path = File.join(@directory, Manifest::MANIFEST_FILE)
 
       def manifest
-        Registry::Manifest.parse(File.read(manifest_path)) if File.file?(manifest_path)
+        Manifest.parse(File.read(manifest_path)) if File.file?(manifest_path)
       end
 
       def listed_paths = manifest&.files&.keys || []
@@ -157,13 +132,13 @@ module Html2rss
                   digest: manifest.files.fetch(path))
       end
 
-      # Digests come from {Registry::Manifest.file_index}; an empty list leaves no manifest.
+      # Digests come from {Manifest.file_index}; an empty list leaves no manifest.
       def write_manifest(paths)
         return FileUtils.rm_f(manifest_path) if paths.empty?
 
-        built = Registry::Manifest.build(
-          file_index: Registry::Manifest.file_index(@directory, paths.sort),
-          registry_id: REGISTRY_ID, version: (Time.now.to_f * 1000).to_i.to_s, public_key_id: PUBLIC_KEY_ID
+        built = Manifest.build(
+          file_index: Manifest.file_index(@directory, paths),
+          registry_id: REGISTRY_ID, version: Time.now.utc.strftime(VERSION_FORMAT), public_key_id: PUBLIC_KEY_ID
         )
         write_atomic(manifest_path, built.to_json)
       end

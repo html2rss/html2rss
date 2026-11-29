@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-RSpec.describe Html2rss::Curation::Inventory::Entry do
+RSpec.describe Html2rss::Registry::LocalBundle::Entry do
   describe '#to_h' do
     it 'is the wire shape with an ISO 8601 UTC saved_at' do
       entry = described_class.new(id: 'a', url: 'https://example.com', title: 'T',

@@ -13,7 +13,7 @@ MCP exposes the same nine user-facing verbs as the CLI and gem facades. Full con
 | test     | `test`     | Schema + live extraction                                     |
 | apply    | `apply`    | Ship RSS from config (`Curation::Apply::Result`; zero items = isError) |
 | scrape   | `scrape`   | Articles now (one-shot)                                      |
-| feeds    | `feeds`    | List saved feeds (`Curation::Inventory`; needs `HTML2RSS_REGISTRY_DIR`) |
+| feeds    | `feeds`    | List saved feeds (`Registry::LocalBundle`; needs `HTML2RSS_REGISTRY_DIR`) |
 | remove   | `remove`   | Remove a saved feed by id                                    |
 
 Batch: `batch_inspect`, `batch_recon`, `batch_scrape`.
@@ -47,7 +47,7 @@ Every tool result is one JSON object (text body and `structuredContent`):
 
 `Contract.response` builds the wire body; `Outcome` owns `next_step` policy.
 
-Error envelopes (`ok: false`) carry `payload.class`, `payload.message`, `payload.url` (single-URL tools only) and the error's sparse `diagnostics` (`strategy_attempts`, `request_id`, `timeout_phase`, `surface_category`, ...) when present; never `final_url` or `status`. `next_step` is `stop` (do not call `inspect` again) for empty extractions no strategy can read (`unsupported_surface`, `high_entropy_surface`) or where Botasaurus already ran, internal bugs (non-`Html2rss::Error`) rejected caller options (`InvalidOption`), an unset inventory directory (`Inventory::NotConfiguredError`) and deterministic rejections (`FeedPipeline::AutoFallback::NON_FALLBACK_ERRORS`); `read_runtime` / `validate` for their config errors; `inspect` for everything else, except that an error never names the tool that just failed (that is `stop`) (timeouts, connection failures, blocked surface, empty extraction, other `Html2rss::Error`).
+Error envelopes (`ok: false`) carry `payload.class`, `payload.message`, `payload.url` (single-URL tools only) and the error's sparse `diagnostics` (`strategy_attempts`, `request_id`, `timeout_phase`, `surface_category`, ...) when present; never `final_url` or `status`. `next_step` is `stop` (do not call `inspect` again) for empty extractions no strategy can read (`unsupported_surface`, `high_entropy_surface`) or where Botasaurus already ran, internal bugs (non-`Html2rss::Error`) rejected caller options (`InvalidOption`), an unset inventory directory (`LocalFeeds::NotConfiguredError`) and deterministic rejections (`FeedPipeline::AutoFallback::NON_FALLBACK_ERRORS`); `read_runtime` / `validate` for their config errors; `inspect` for everything else, except that an error never names the tool that just failed (that is `stop`) (timeouts, connection failures, blocked surface, empty extraction, other `Html2rss::Error`).
 
 Missing or schema-breaking tool arguments (any tool) come back as the same error envelope with `next_step: validate`, built by `Server::ArgumentGate` before the SDK's plain-text rejection; the published input schemas are unchanged.
 

@@ -56,3 +56,12 @@ Signatures cover deterministic JSON bytes:
 2. Serialize with `JSON.generate` (compact, UTF-8, no trailing newline).
 
 Implementations must sign and verify the same byte sequence. Pretty-printed `manifest.json` on disk may differ visually but must represent the same object.
+
+## Local bundle (writable)
+
+`Html2rss::Registry::LocalBundle.new(dir)` is the one writer of a local, unsigned registry.v1 bundle: `save(raw_config, id:, force:)`, `list`, `remove(id)`.
+
+- Feeds live at `configs/<registry.id>.yml`; `manifest.json` (built only through `Manifest`) is the list of record. A save writes the config, then the manifest; a remove rewrites the manifest first. Writes are temp file plus rename. Removing the last feed deletes `manifest.json`.
+- Manifest values are constants on the class: `REGISTRY_ID` and `PUBLIC_KEY_ID` (both `local`), and `version` stamped with `VERSION_FORMAT` (UTC `%Y%m%d%H%M%S%L`, sortable).
+- The id is the explicit `id`, else the config's `registry.id`, else `FeedId.default(channel.url)` (host plus path). A collision raises `IdCollisionError` unless `force`. Caller-input errors (`InvalidIdError`, `IdCollisionError`, `UnknownIdError`, `InvalidFeedError`) are `Html2rss::InvalidOption`.
+- The class takes an explicit directory and reads no environment. `Curation::LocalFeeds` resolves `HTML2RSS_REGISTRY_DIR` for the CLI, MCP and `Html2rss.feeds`/`remove`.

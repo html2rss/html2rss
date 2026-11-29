@@ -12,8 +12,8 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
     { id: 'example.com/news', url: scrape_url, title: 'C', saved_at: '2026-01-01T00:00:00Z', digest: 'a' * 64 }
   end
   let(:inventory_entry) do
-    Html2rss::Curation::Inventory::Entry.new(id: 'example.com/news', url: scrape_url, title: 'C',
-                                             saved_at: Time.utc(2026), digest: 'a' * 64)
+    Html2rss::Registry::LocalBundle::Entry.new(id: 'example.com/news', url: scrape_url, title: 'C',
+                                               saved_at: Time.utc(2026), digest: 'a' * 64)
   end
   let(:capture_base) do
     { config: {}, yaml: "channel:\n  url: https://example.com\n", articles_count: 3, has_selectors: true,
@@ -136,9 +136,9 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
       request_service::BlockedSurfaceDetected.new('blocked'),
       request_service::BotasaurusConfigurationError.new('unset'),
       Html2rss::InvalidOption.new('bad option'),
-      Html2rss::Curation::Inventory::NotConfiguredError.new('Set HTML2RSS_REGISTRY_DIR to a writable directory.'),
-      Html2rss::Curation::Inventory::IdCollisionError.new('Feed x already exists; pass force to replace it.'),
-      Html2rss::Curation::Inventory::UnknownIdError.new('No saved feed x.'),
+      Html2rss::Curation::LocalFeeds::NotConfiguredError.new('Set HTML2RSS_REGISTRY_DIR to a writable directory.'),
+      Html2rss::Registry::LocalBundle::IdCollisionError.new('Feed x already exists; pass force to replace it.'),
+      Html2rss::Registry::LocalBundle::UnknownIdError.new('No saved feed x.'),
       Html2rss::MCP::Contract::InvalidArgumentsError.new('Missing required arguments: url'),
       Html2rss::MCP::Contract::UnpublishedRequestError.new('unpublished'),
       no_feed_items.call(:unsupported_surface, :default),

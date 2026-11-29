@@ -111,16 +111,16 @@ module Html2rss
   ##
   # Lists the feeds saved with +apply(save: true)+ in +HTML2RSS_REGISTRY_DIR+.
   #
-  # @return [Array<Html2rss::Curation::Inventory::Entry>]
-  # @raise [Html2rss::Curation::Inventory::NotConfiguredError] when the directory is unset
-  def self.feeds = Curation::Inventory.from_env.list
+  # @return [Array<Html2rss::Registry::LocalBundle::Entry>]
+  # @raise [Html2rss::Curation::LocalFeeds::NotConfiguredError] when the directory is unset
+  def self.feeds = Curation::LocalFeeds.bundle.list
 
   ##
   # Removes a saved feed from the local inventory.
   #
   # @param id [String] feed id as listed by {.feeds}
-  # @return [Html2rss::Curation::Inventory::Entry] the removed feed
-  def self.remove(id) = Curation::Inventory.from_env.remove(id)
+  # @return [Html2rss::Registry::LocalBundle::Entry] the removed feed
+  def self.remove(id) = Curation::LocalFeeds.bundle.remove(id)
 
   ##
   # One-shot auto-source scrape from a URL, without hand-written selectors.

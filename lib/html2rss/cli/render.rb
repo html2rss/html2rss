@@ -12,7 +12,7 @@ module Html2rss
 
       class << self
         ##
-        # @param entries [Array<Html2rss::Curation::Inventory::Entry>]
+        # @param entries [Array<Html2rss::Registry::LocalBundle::Entry>]
         # @return [void]
         def feeds(entries)
           return puts('No saved feeds.') if entries.empty?

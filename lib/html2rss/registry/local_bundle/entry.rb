@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 module Html2rss
-  module Curation
-    class Inventory
+  module Registry
+    class LocalBundle
       Entry = Data.define(:id, :url, :title, :saved_at, :digest)
 
       ##

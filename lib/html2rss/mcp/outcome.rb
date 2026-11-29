@@ -162,7 +162,7 @@ module Html2rss
         end
 
         ##
-        # @param entries [Array<Curation::Inventory::Entry>]
+        # @param entries [Array<Registry::LocalBundle::Entry>]
         # @return [Outcome]
         def feeds(entries:)
           new(ok: true, next_step: NextStep[:done], guidance: Playbook.guidance(NextStep[:done]),
@@ -170,7 +170,7 @@ module Html2rss
         end
 
         ##
-        # @param entry [Curation::Inventory::Entry] the removed feed
+        # @param entry [Registry::LocalBundle::Entry] the removed feed
         # @return [Outcome]
         def remove(entry:)
           new(ok: true, next_step: NextStep[:done], guidance: Playbook.guidance(NextStep[:done]),
@@ -353,7 +353,7 @@ module Html2rss
           return true unless error.is_a?(Error)
           return true if exhausted_extraction?(error)
 
-          [InvalidOption, Curation::Inventory::NotConfiguredError, *FeedPipeline::AutoFallback::NON_FALLBACK_ERRORS].any? { |klass| error.is_a?(klass) }
+          [InvalidOption, Curation::LocalFeeds::NotConfiguredError, *FeedPipeline::AutoFallback::NON_FALLBACK_ERRORS].any? { |klass| error.is_a?(klass) }
         end
 
         # An empty extraction that no strategy can read, or one where Botasaurus already ran: inspect finds nothing new.

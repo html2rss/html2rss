@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-RSpec.describe Html2rss::Curation::Inventory::FeedId do
+RSpec.describe Html2rss::Registry::LocalBundle::FeedId do
   describe '.default' do
     {
       'https://example.com/news' => 'example.com/news',
@@ -10,6 +10,8 @@ RSpec.describe Html2rss::Curation::Inventory::FeedId do
       'https://example.com/a//b+c++d/' => 'example.com/a/b-c-d',
       'https://example.com/news/-' => 'example.com/news',
       'https://example.com/aab' => 'example.com/aab',
+      'https://-a.com/x/-' => 'a.com/x',
+      'https://--a.com/x' => 'a.com/x',
       'not a url' => '',
       nil => ''
     }.each do |url, expected|
