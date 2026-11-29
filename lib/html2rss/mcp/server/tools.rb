@@ -154,7 +154,8 @@ module Html2rss
             description: 'Apply a validated feed config (hash XOR yaml) and return RSS XML in payload.rss. ' \
                          'isError when the feed has zero items (ship gate). payload.item_count is RSS item count. ' \
                          'Use after test succeeds. save: true keeps the config of a non-empty feed in the ' \
-                         'local inventory (needs HTML2RSS_REGISTRY_DIR on the MCP process); payload.saved names it. ' \
+                         'local unsigned bundle for your own instance, not for html2rss-configs contributions ' \
+                         '(needs HTML2RSS_REGISTRY_DIR on the MCP process); payload.saved names it. ' \
                          'id defaults to URL host and path; force replaces an existing id.',
             input_schema: Contract::APPLY_INPUT_SCHEMA,
             annotations: Contract::ANNOTATIONS_WRITE,
@@ -166,7 +167,8 @@ module Html2rss
             name: 'feeds',
             title: 'Feeds',
             description: 'List the feeds saved with apply save: true (payload.feeds: id, url, title, saved_at, ' \
-                         'digest). isError when HTML2RSS_REGISTRY_DIR is unset on the MCP process.',
+                         'digest) in a local unsigned bundle for your own instance, not for html2rss-configs ' \
+                         'contributions. isError when HTML2RSS_REGISTRY_DIR is unset on the MCP process.',
             input_schema: Contract::FEEDS_INPUT_SCHEMA,
             annotations: Contract::ANNOTATIONS_FEEDS,
             call: ->(**) { Outcome.feeds(entries: Html2rss.feeds) }
@@ -174,7 +176,8 @@ module Html2rss
           Tool.new(
             name: 'remove',
             title: 'Remove',
-            description: 'Remove a saved feed by id (payload.removed). isError for an unknown id or when ' \
+            description: 'Remove a saved feed by id (payload.removed) from the local unsigned bundle for your own ' \
+                         'instance, not for html2rss-configs contributions. isError for an unknown id or when ' \
                          'HTML2RSS_REGISTRY_DIR is unset on the MCP process.',
             input_schema: Contract::REMOVE_INPUT_SCHEMA,
             annotations: Contract::ANNOTATIONS_REMOVE,
@@ -218,6 +221,12 @@ module Html2rss
 
           ##
           # @api private
+          # @param result [Html2rss::Curation::Apply::Result]
+          # @return [Hash, nil] the saved entry wire hash with the bundle +directory+
+          def saved_wire(result) = result.saved&.to_h&.merge(directory: result.saved_directory)
+
+          ##
+          # @api private
           # @param url [String]
           # @param config [Hash, nil]
           # @param yaml [String, nil]
@@ -231,7 +240,7 @@ module Html2rss
             feed_config[:channel][:url] ||= url
             result = Html2rss.apply(feed_config, **inventory)
             Outcome.apply(rss: result.to_rss.to_s, item_count: result.item_count, empty: result.empty?,
-                          quality_report: result.quality_report.to_h, saved: result.saved&.to_h)
+                          quality_report: result.quality_report.to_h, saved: saved_wire(result))
           end
         end
       end

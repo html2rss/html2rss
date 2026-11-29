@@ -48,6 +48,10 @@ module Html2rss
                        '(title or description must match) before applying again.'
         }.freeze
 
+        # Guidance of a successful apply that saved the feed.
+        SAVED_GUIDANCE = 'Done: the feed is stored in the local unsigned bundle at payload.saved.directory; ' \
+                         'an html2rss-web instance serves it when its local registry path is that directory.'
+
         # Error envelopes carry class, message, the input url and sparse error diagnostics only.
         ERROR_DIAGNOSTICS_HINT = 'Call inspect on payload.url (when present) for diagnostics; this error payload ' \
                                  'carries only class, message, url and sparse transport diagnostics.'
@@ -87,7 +91,7 @@ module Html2rss
                  - runtime publishes version, mcp_contract_version, catalog_fingerprint, tools, botasaurus_configured, registry_configured.
                  - Refresh tools/list when catalog_fingerprint differs from your cache.
 
-              6. Keep track of shipped feeds? → apply with save true (needs HTML2RSS_REGISTRY_DIR on this process; registry_configured in html2rss://runtime), then feeds to list and remove to delete by id. payload.saved names the saved feed; an existing id needs force.
+              6. Keep track of shipped feeds? → apply with save true (needs HTML2RSS_REGISTRY_DIR on this process; registry_configured in html2rss://runtime), then feeds to list and remove to delete by id. payload.saved names the saved feed and its local unsigned bundle directory (for your own instance, not for html2rss-configs contributions); an existing id needs force.
 
               Prefer capture for durable config; scrape / batch_scrape for one-shot extraction.
               Follow envelope next_step and guidance. Botasaurus needs BOTASAURUS_SCRAPER_URL in this process env (read html2rss://runtime; the URL is never returned).

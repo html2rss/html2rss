@@ -63,7 +63,7 @@ Implementations must sign and verify the same byte sequence. Pretty-printed `man
 
 Entry points:
 
-- `save(raw_config, id:, force:)` is the agent path. It derives the id (explicit `id`, else `registry.id`, else `FeedId.default(channel.url)`), defaults `directory.title` to the channel title, serializes the config, and returns an `Entry`.
+- `save(raw_config, id:, force:, title:)` is the agent path. It derives the id (explicit `id`, else `registry.id`, else `FeedId.default(channel.url)`), defaults `directory.title` to the channel title, else `title` (the built feed's channel title from `apply`), else the id, serializes the config, and returns an `Entry`.
 - `import(yaml_texts, force: true)` is the operator path. Each YAML text is stored byte for byte (its manifest digest is the digest of the source), needs its own `registry.id` and `directory.title` (nothing is derived or injected), and must not repeat an id within the set. The call returns the sorted ids. Walking files and directories stays with the caller.
 - `list` and `remove(id)` read and shrink the bundle.
 

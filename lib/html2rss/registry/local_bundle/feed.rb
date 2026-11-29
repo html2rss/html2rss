@@ -34,6 +34,29 @@ module Html2rss
         def id_of(path) = path.delete_prefix('configs/').delete_suffix('.yml')
 
         ##
+        # @param file [String] absolute config path
+        # @return [Array(Hash, Time)] the saved config and its mtime; +[{}, nil]+ when the file is gone
+        def read(file)
+          [YAML.safe_load_file(file, symbolize_names: true), File.mtime(file)]
+        rescue Errno::ENOENT
+          [{}, nil]
+        end
+
+        ##
+        # Removes the emptied directories above a deleted config, up to but never including +configs/+.
+        #
+        # @param directory [String] bundle root
+        # @param path [String] the deleted config's bundle-relative path
+        # @return [void]
+        def prune_empty_dirs(directory, path)
+          dir = File.dirname(File.join(directory, path))
+          while dir.start_with?(File.join(directory, 'configs/')) && Dir.empty?(dir)
+            Dir.rmdir(dir)
+            dir = File.dirname(dir)
+          end
+        end
+
+        ##
         # @param config [Hash{Symbol => Object}]
         # @return [void]
         # @raise [InvalidFeedError] unless the config fetches its url, names a directory title and validates
@@ -53,12 +76,25 @@ module Html2rss
         def parse_all!(yaml_texts)
           yaml_texts.each_with_object({}) do |text, files|
             config = parse!(text)
+            require_identity!(config)
             path = path(config.dig(:registry, :id))
             raise InvalidFeedError, "Duplicate registry.id #{id_of(path)} in the import." if files.key?(path)
 
             validate!(config)
             files[path] = text
           end
+        end
+
+        ##
+        # @param config [Hash{Symbol => Object}]
+        # @return [void]
+        # @raise [InvalidFeedError] naming each of +registry.id+ and +directory.title+ the config lacks
+        def require_identity!(config)
+          missing = { 'registry.id' => %i[registry id], 'directory.title' => %i[directory title] }
+                    .select { |_, keys| config.dig(*keys).to_s.empty? }.keys
+          return if missing.empty?
+
+          raise InvalidFeedError, "An imported feed needs #{missing.join(' and ')}."
         end
 
         ##

@@ -155,10 +155,11 @@ module Html2rss
         def apply(rss:, item_count:, empty: item_count.zero?, quality_report: nil, saved: nil)
           ok = !empty
           next_step, reason = ok ? [NextStep[:done]] : [NextStep[:stop], :apply_empty]
+          guidance = saved && ok ? Playbook::SAVED_GUIDANCE : Playbook.guidance(next_step, reason)
           payload = { rss:, item_count: }
           payload[:quality_report] = quality_report if quality_report
           payload[:saved] = saved if saved
-          new(ok:, next_step:, guidance: Playbook.guidance(next_step, reason), payload:)
+          new(ok:, next_step:, guidance:, payload:)
         end
 
         ##
@@ -185,7 +186,7 @@ module Html2rss
         def from_error(error, url: nil, tool: nil)
           next_step = next_step_for_error(error, tool)
           payload = error_payload(error, url)
-          new(ok: false, next_step:, guidance: error_guidance(next_step, error, payload), payload:)
+          new(ok: false, next_step:, guidance: error_guidance(next_step, error, payload, tool), payload:)
         end
 
         private
@@ -327,7 +328,10 @@ module Html2rss
           payload
         end
 
-        def error_guidance(next_step, error, payload)
+        def error_guidance(next_step, error, payload, tool)
+          specific = BundleErrors.guidance(error, tool)
+          return specific if specific
+
           case next_step.name
           when :inspect then inspect_guidance(error)
           when :stop then stop_guidance(next_step, payload)

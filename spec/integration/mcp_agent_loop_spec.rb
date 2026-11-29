@@ -139,6 +139,7 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
       Html2rss::Curation::LocalFeeds::NotConfiguredError.new('Set HTML2RSS_REGISTRY_DIR to a writable directory.'),
       Html2rss::Registry::LocalBundle::IdCollisionError.new('Feed x already exists; pass force to replace it.'),
       Html2rss::Registry::LocalBundle::UnknownIdError.new('No saved feed x.'),
+      Html2rss::Registry::LocalBundle::InvalidIdError.new('Feed id "" must match.'),
       Html2rss::MCP::Contract::InvalidArgumentsError.new('Missing required arguments: url'),
       Html2rss::MCP::Contract::UnpublishedRequestError.new('unpublished'),
       no_feed_items.call(:unsupported_surface, :default),
@@ -193,7 +194,7 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
     from_errors = errors.flat_map do |error|
       always_failing.call(error).map { |tool, failure| [tool, failure] }
     end
-    saved_apply = outcome.apply(rss: '<rss/>', item_count: 2, saved: saved_feed)
+    saved_apply = outcome.apply(rss: '<rss/>', item_count: 2, saved: saved_feed.merge(directory: '/srv/bundle'))
     extras = [[:scrape, resolved_scrape], [:inspect, outcome.from_error(errors.first)], [:apply, saved_apply],
               [:test, outcome.test(test_result(success: true, quality_report: warned_report))],
               [:validate, outcome.validate(report: Html2rss::Config::ValidationReport.failure([]))]]
@@ -226,6 +227,31 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
       table.each_value do |start|
         expect(walk.call(start, table)).not_to eq(:cycle), "#{error.class}: #{start.next_step.name} never terminates"
       end
+    end
+  end
+
+  it 'tells a saved apply where the bundle is and ends the loop', :aggregate_failures do
+    saved = outcome.apply(rss: '<rss/>', item_count: 2, saved: saved_feed.merge(directory: '/srv/bundle'))
+    expect(saved.next_step.name).to eq(:done)
+    expect(saved.guidance).to include('payload.saved.directory', 'local unsigned bundle')
+    expect(saved.payload.dig(:saved, :directory)).to eq('/srv/bundle')
+  end
+
+  # rubocop:disable-next RSpec/ExampleLength -- one table of error => fix
+  it 'gives each bundle error its own fix, never a URL', :aggregate_failures do
+    bundle = Html2rss::Registry::LocalBundle
+    not_configured = Html2rss::Curation::LocalFeeds::NotConfiguredError.new('unset')
+    {
+      [bundle::IdCollisionError.new('x'), 'apply'] => 'pass a different `id` or `force: true`',
+      [bundle::InvalidIdError.new('x'), 'apply'] => Html2rss::Config::Validator::REGISTRY_ID_FORMAT.inspect,
+      [bundle::UnknownIdError.new('x'), 'remove'] => 'call `feeds` to list ids',
+      [not_configured, 'apply'] => 'set HTML2RSS_REGISTRY_DIR, or retry without `save`',
+      [not_configured, 'feeds'] => 'Set HTML2RSS_REGISTRY_DIR to the bundle directory'
+    }.each do |(error, tool), fix|
+      failure = outcome.from_error(error, tool:)
+      expect(failure.next_step.name).to eq(:stop)
+      expect(failure.guidance.downcase).to include(fix.downcase)
+      expect(failure.guidance).not_to include('this URL')
     end
   end
 

@@ -41,6 +41,9 @@ module Html2rss
       # Raised when the config to save does not validate.
       class InvalidFeedError < Html2rss::InvalidOption; end
 
+      # @return [String] the absolute bundle root
+      attr_reader :directory
+
       # @param directory [String] bundle root
       def initialize(directory)
         @directory = File.expand_path(directory)
@@ -52,9 +55,10 @@ module Html2rss
       # @param raw_config [Hash{Symbol => Object}] a config that built a non-empty feed
       # @param id [String, nil] defaults to the config's +registry.id+, then {FeedId.default} of +channel.url+
       # @param force [Boolean] replace an existing feed with the same id
+      # @param title [String, nil] fallback +directory.title+ when the config names no channel title
       # @return [Entry]
-      def save(raw_config, id: nil, force: false)
-        config = identified(raw_config, id)
+      def save(raw_config, id: nil, force: false, title: nil)
+        config = identified(raw_config, id, title)
         path = Feed.path(config.dig(:registry, :id))
         locked do
           ensure_free!([path], force)
@@ -117,6 +121,7 @@ module Html2rss
       def drop(path)
         write_manifest(listed_paths - [path])
         FileUtils.rm_f(absolute(path))
+        Feed.prune_empty_dirs(@directory, path)
       end
 
       def manifest_files = manifest&.files || {}
@@ -126,23 +131,18 @@ module Html2rss
       # A listed file that was deleted by hand (or vanishes while reading) still lists, with no url, title or
       # time. +files+ is one read of the manifest's path => digest map.
       def entry_for(path, files)
-        config, saved_at = read_config(absolute(path))
-        Entry.new(id: Feed.id_of(path), url: config.dig(:channel, :url), title: config.dig(:channel, :title),
+        config, saved_at = Feed.read(absolute(path))
+        Entry.new(id: Feed.id_of(path), url: config.dig(:channel, :url),
+                  title: config.dig(:channel, :title) || config.dig(:directory, :title),
                   saved_at:, digest: files.fetch(path))
-      end
-
-      def read_config(file)
-        [YAML.safe_load_file(file, symbolize_names: true), File.mtime(file)]
-      rescue Errno::ENOENT
-        [{}, nil]
       end
 
       # The config as saved: +registry.id+ and +directory.title+ (channel title, else the id) are what a
       # registry.v1 catalog load requires of every feed.
-      def identified(raw_config, explicit)
+      def identified(raw_config, explicit, title = nil)
         id = Feed.valid_id!(explicit || raw_config.dig(:registry,
                                                        :id) || FeedId.default(raw_config.dig(:channel, :url)))
-        directory = { title: raw_config.dig(:channel, :title) || id }.merge(raw_config.fetch(:directory, {}))
+        directory = { title: raw_config.dig(:channel, :title) || title || id }.merge(raw_config.fetch(:directory, {}))
         raw_config.merge(registry: raw_config.fetch(:registry, {}).merge(id:), directory:).tap { Feed.validate!(_1) }
       end
 

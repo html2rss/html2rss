@@ -32,12 +32,13 @@ RSpec.describe Html2rss::MCP::Server::Tools, '.feeds' do
   it 'saves on apply and lists the saved wire shape', :aggregate_failures do
     applied = apply.call(save: true)
 
-    expect(applied.payload[:saved]).to include(id: 'example.com/news', url: 'https://example.com/news')
-    expect(tools.fetch('feeds').call.payload).to eq(feeds: [applied.payload[:saved]], total: 1)
+    saved = applied.payload[:saved]
+    expect(saved).to include(id: 'example.com/news', url: 'https://example.com/news', directory: File.expand_path(dir))
+    expect(tools.fetch('feeds').call.payload).to eq(feeds: [saved.except(:directory)], total: 1)
   end
 
   it 'removes a saved feed and lists nothing after', :aggregate_failures do
-    saved = apply.call(save: true).payload[:saved]
+    saved = apply.call(save: true).payload[:saved].except(:directory)
 
     expect(tools.fetch('remove').call(id: 'example.com/news')).to have_attributes(ok: true, payload: { removed: saved })
     expect(tools.fetch('feeds').call.payload).to eq(feeds: [], total: 0)

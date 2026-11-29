@@ -110,6 +110,14 @@ RSpec.describe Html2rss::Registry::LocalBundle do
       expect(entry.to_h).to include(digest:, saved_at: match(/\A\d{4}-\d\d-\d\dT.*Z\z/))
     end
 
+    it 'falls back to the given title, then the id, for the entry title', :aggregate_failures do
+      untitled = config.merge(channel: { url: 'https://example.com/news' })
+
+      expect(bundle.save(untitled, title: 'Built Title')).to have_attributes(title: 'Built Title')
+      expect(bundle.save(untitled, id: 'other')).to have_attributes(title: 'other')
+      expect(bundle.list.map(&:title)).to eq(['Built Title', 'other'])
+    end
+
     it 'keeps a registry.id and aliases the config already carries', :aggregate_failures do
       expect(bundle.save(config.merge(registry: { id: 'mine', aliases: ['m'] })).id).to eq('mine')
       expect(YAML.safe_load_file("#{dir}/configs/mine.yml")['registry']).to eq('id' => 'mine', 'aliases' => ['m'])
@@ -283,6 +291,8 @@ RSpec.describe Html2rss::Registry::LocalBundle do
       { a: yaml.call(registry: { id: 'a' }, directory: { title: 'A' }),
         b: "# kept verbatim\n#{yaml.call(registry: { id: 'b/c' }, directory: { title: 'B' })}",
         no_id: yaml.call(directory: { title: 'A' }),
+        alias_only: yaml.call(registry: { aliases: ['x'] }, directory: { title: 'A' }),
+        neither: yaml.call({}),
         blank_dir: yaml.call(registry: { id: 'a' }, directory: { summary: 's' }),
         no_title: yaml.call(registry: { id: 'a' }),
         local: yaml.call(registry: { id: 'z' }, directory: { title: 'Z' }, strategy: 'local_file') }
@@ -304,14 +314,19 @@ RSpec.describe Html2rss::Registry::LocalBundle do
       expect { bundle.import([texts[:a]], force: false) }.to raise_error(described_class::IdCollisionError)
     end
 
-    it 'derives no id' do
-      expect { bundle.import([texts[:no_id]]) }.to raise_error(described_class::InvalidIdError)
+    {
+      no_id: 'registry.id', alias_only: 'registry.id', neither: 'registry.id and directory.title'
+    }.each do |key, missing|
+      it "derives no id and names what is missing (#{key})" do
+        expect { bundle.import([texts[key]]) }
+          .to raise_error(described_class::InvalidFeedError, "An imported feed needs #{missing}.")
+      end
     end
 
     %i[no_title blank_dir].each do |key|
       it "injects no directory.title (#{key})" do
         expect { bundle.import([texts[key]]) }
-          .to raise_error(described_class::InvalidFeedError, /\AA saved feed needs directory.title/)
+          .to raise_error(described_class::InvalidFeedError, 'An imported feed needs directory.title.')
       end
     end
 
@@ -361,6 +376,22 @@ RSpec.describe Html2rss::Registry::LocalBundle do
       expect(bundle.remove('example.com/news')).to eq(saved)
       expect(File.exist?(File.join(dir, 'configs/example.com/news.yml'))).to be(false)
       expect(File.exist?(File.join(dir, 'configs/blog.yml'))).to be(true)
+    end
+
+    it 'deletes emptied host directories but never configs/' do
+      bundle.save(config, id: 'example.com/sub/two')
+      bundle.remove('example.com/sub/two')
+      bundle.remove('blog')
+
+      expect(Dir.children(File.join(dir, 'configs'))).to eq([])
+    end
+
+    it 'keeps a host directory that still holds a feed' do
+      bundle.save(config)
+      bundle.save(config, id: 'example.com/two')
+      bundle.remove('example.com/two')
+
+      expect(Dir.children(File.join(dir, 'configs/example.com'))).to eq(%w[news.yml])
     end
 
     it 'rewrites the manifest without the feed', :aggregate_failures do
@@ -415,6 +446,13 @@ RSpec.describe Html2rss::Registry::LocalBundle do
       expect(Html2rss.feeds.map(&:id)).to eq(['example.com/news'])
       expect(integrity_only_ok.call).to eq([true, true, true, true])
       expect(Html2rss.remove('example.com/news').id).to eq('example.com/news')
+    end
+
+    it 'titles a saved feed with the built channel title when the config has none', :aggregate_failures do
+      saved = Html2rss.apply(config.merge(channel: { url: 'https://example.com/news' }), save: true).saved
+
+      expect(saved.title).to be_a(String).and(satisfy { !_1.empty? })
+      expect(saved.title).to eq(Html2rss.feeds.first.title)
     end
 
     it 'rejects id or force without save', :aggregate_failures do

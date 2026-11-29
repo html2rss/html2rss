@@ -187,7 +187,8 @@ module Html2rss
     desc 'apply [CONFIG_INPUT] [feed_name]', 'Print RSS built from YAML config to stdout (fails on 0 items)'
     method_option :params, type: :hash, default: {}
     method_option :save, type: :boolean, default: false,
-                         desc: 'Keep the config in the feed inventory (needs HTML2RSS_REGISTRY_DIR)'
+                         desc: 'Keep the config in a local unsigned bundle for your own instance, not ' \
+                               'html2rss-configs (needs HTML2RSS_REGISTRY_DIR)'
     method_option :id, type: :string, desc: 'Inventory id with --save (default: URL host and path)'
     method_option :force, type: :boolean, default: false, desc: 'Replace an existing inventory id with --save'
     # @param source [String, nil] YAML file path or '-'
@@ -202,7 +203,8 @@ module Html2rss
       ship(Html2rss.apply(config, **save_options))
     end
 
-    desc 'feeds', 'List the feeds saved with apply --save (needs HTML2RSS_REGISTRY_DIR)'
+    desc 'feeds', 'List the feeds saved with apply --save in your local unsigned bundle, ' \
+                  'not html2rss-configs (needs HTML2RSS_REGISTRY_DIR)'
     method_option :json, type: :boolean, default: false, desc: 'Output the list as JSON'
     # @return [void]
     def feeds
@@ -215,7 +217,8 @@ module Html2rss
       end
     end
 
-    desc 'remove ID', 'Remove a feed saved with apply --save (needs HTML2RSS_REGISTRY_DIR)'
+    desc 'remove ID', 'Remove a feed saved with apply --save from your local unsigned bundle, ' \
+                      'not html2rss-configs (needs HTML2RSS_REGISTRY_DIR)'
     # @param id [String] feed id as listed by `feeds`
     # @return [void]
     def remove(id)
