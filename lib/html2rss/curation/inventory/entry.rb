@@ -10,7 +10,7 @@ module Html2rss
       class Entry
         ##
         # @return [Hash{Symbol => String, nil}] +saved_at+ is the file mtime in ISO 8601 (UTC)
-        def to_h = { id:, url:, title:, saved_at: saved_at.utc.iso8601, digest: }
+        def to_h = { id:, url:, title:, saved_at: saved_at&.utc&.iso8601, digest: }
       end
     end
   end

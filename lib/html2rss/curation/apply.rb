@@ -85,8 +85,11 @@ module Html2rss
       # @param id [String, nil] inventory id (see {Inventory#save})
       # @param force [Boolean] replace an existing inventory feed with the same id
       # @return [Result]
+      # @raise [InvalidOption] when +id+ or +force+ is given without +save+
       # @raise [Inventory::NotConfiguredError] when +save+ is set and the inventory directory is unset
       def self.call(raw_config, save: false, id: nil, force: false)
+        raise InvalidOption, 'id and force need save: true (--save)' if !save && (id || force)
+
         inventory = Inventory.from_env if save
         outcome, feed_result = FeedPipeline.new(raw_config).to_outcome_and_result
         result = Result.new(raw_config:, pipeline_outcome: outcome, feed_result:)

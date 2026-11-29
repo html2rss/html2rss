@@ -353,7 +353,7 @@ module Html2rss
           return true unless error.is_a?(Error)
           return true if exhausted_extraction?(error)
 
-          [InvalidOption, *FeedPipeline::AutoFallback::NON_FALLBACK_ERRORS].any? { |klass| error.is_a?(klass) }
+          [InvalidOption, Curation::Inventory::NotConfiguredError, *FeedPipeline::AutoFallback::NON_FALLBACK_ERRORS].any? { |klass| error.is_a?(klass) }
         end
 
         # An empty extraction that no strategy can read, or one where Botasaurus already ran: inspect finds nothing new.

@@ -9,5 +9,11 @@ RSpec.describe Html2rss::Curation::Inventory::Entry do
       expect(entry.to_h).to eq(id: 'a', url: 'https://example.com', title: 'T', saved_at: '2026-01-02T03:04:05Z',
                                digest: 'd')
     end
+
+    it 'leaves saved_at nil for a listed file that is gone' do
+      entry = described_class.new(id: 'a', url: nil, title: nil, saved_at: nil, digest: 'd')
+
+      expect(entry.to_h).to include(saved_at: nil)
+    end
   end
 end

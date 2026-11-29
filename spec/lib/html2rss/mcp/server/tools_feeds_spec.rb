@@ -64,6 +64,14 @@ RSpec.describe Html2rss::MCP::Server::Tools, '.feeds' do
     end
   end
 
+  it 'maps the unset-directory error to a stop envelope', :aggregate_failures do
+    error = Html2rss::Curation::Inventory::NotConfiguredError.new('Set HTML2RSS_REGISTRY_DIR.')
+    failure = Html2rss::MCP::Outcome.from_error(error, tool: 'feeds')
+
+    expect(failure).to have_attributes(ok: false, next_step: have_attributes(name: :stop))
+    expect(failure.payload[:message]).to include('HTML2RSS_REGISTRY_DIR')
+  end
+
   it 'maps an inventory error to a stop envelope that carries the message', :aggregate_failures do
     error = Html2rss::Curation::Inventory::IdCollisionError.new('Feed x already exists; pass force to replace it.')
     failure = Html2rss::MCP::Outcome.from_error(error, tool: 'apply')

@@ -23,11 +23,11 @@ module Html2rss
       # +public_key_id+ of the unsigned manifest (+:integrity_only+ never looks the key up).
       PUBLIC_KEY_ID = 'local-unsigned'
 
-      # Raised on an inventory call that cannot proceed; a terminal input problem for the caller.
-      class Error < Html2rss::InvalidOption; end
+      # Raised when +HTML2RSS_REGISTRY_DIR+ is unset: an environment problem, not a caller option.
+      class NotConfiguredError < Html2rss::Error; end
 
-      # Raised when +HTML2RSS_REGISTRY_DIR+ is unset.
-      class NotConfiguredError < Error; end
+      # Raised on an inventory call the caller's input cannot satisfy.
+      class Error < Html2rss::InvalidOption; end
 
       # Raised when a feed id is not a usable +registry.id+.
       class InvalidIdError < Error; end
@@ -57,19 +57,6 @@ module Html2rss
 
           new(ENV.fetch(ENV_KEY).strip)
         end
-
-        ##
-        # The default feed id: URL host plus path, lowercased, e.g. +example.com/news+.
-        #
-        # @param url [String]
-        # @return [String]
-        def default_id(url)
-          uri = URI.parse(url.to_s)
-          slug = "#{uri.host}#{uri.path}".downcase.gsub(%r{[^a-z0-9._/-]+}, '-').squeeze('/')
-          slug.gsub(%r{\A[/.-]+|[/.-]+\z}, '')
-        rescue URI::InvalidURIError
-          ''
-        end
       end
 
       # @param directory [String] inventory root
@@ -86,13 +73,8 @@ module Html2rss
       # @return [Entry]
       def save(raw_config, id: nil, force: false)
         config = identified(raw_config, id)
-        id = config.dig(:registry, :id)
-        path = relative_path(id)
-        if !force && taken?(path)
-          raise IdCollisionError,
-                "Feed #{config.dig(:registry, :id)} already exists; pass force."
-        end
-
+        path = relative_path(config.dig(:registry, :id))
+        ensure_free!(path, force)
         write_atomic(absolute(path), Config.to_yaml(config))
         write_manifest(listed_paths | [path])
         entry_for(path)
@@ -118,15 +100,25 @@ module Html2rss
 
       private
 
+      # The config as saved: +registry.id+ and +directory.title+ (channel title, else the id) are what a
+      # registry.v1 catalog load requires of every feed.
       def identified(raw_config, explicit)
-        id = explicit || raw_config.dig(:registry, :id) || self.class.default_id(raw_config.dig(:channel, :url))
-        raw_config.merge(registry: raw_config.fetch(:registry, {}).merge(id: valid_id!(id))).tap { validate!(_1) }
+        id = valid_id!(explicit || raw_config.dig(:registry,
+                                                  :id) || FeedId.default(raw_config.dig(:channel, :url)))
+        directory = { title: raw_config.dig(:channel, :title) || id }.merge(raw_config.fetch(:directory, {}))
+        raw_config.merge(registry: raw_config.fetch(:registry, {}).merge(id:), directory:).tap { validate!(_1) }
+      end
+
+      def ensure_free!(path, force)
+        return if force || !taken?(path)
+
+        raise IdCollisionError,
+              "Feed #{path.delete_prefix('configs/').delete_suffix('.yml')} already exists; pass force."
       end
 
       def valid_id!(candidate)
         id = candidate.to_s
-        usable = id.match?(Config::Validator::REGISTRY_ID_FORMAT) && id.split('/', -1).none? { _1.match?(/\A\.*\z/) }
-        return id if usable
+        return id if FeedId.usable?(id)
 
         raise InvalidIdError, "Feed id #{id.inspect} must match #{Config::Validator::REGISTRY_ID_FORMAT.inspect} " \
                               'with no empty or dot-only path segment.'
@@ -156,10 +148,13 @@ module Html2rss
 
       def listed_paths = manifest&.files&.keys || []
 
+      # A listed file that was deleted by hand still lists, with no url, title or time.
       def entry_for(path)
-        config = YAML.safe_load_file(absolute(path), symbolize_names: true)
-        Entry.new(id: config.dig(:registry, :id), url: config.dig(:channel, :url), title: config.dig(:channel, :title),
-                  saved_at: File.mtime(absolute(path)), digest: manifest.files.fetch(path))
+        file = absolute(path)
+        config = File.file?(file) ? YAML.safe_load_file(file, symbolize_names: true) : {}
+        Entry.new(id: path.delete_prefix('configs/').delete_suffix('.yml'), url: config.dig(:channel, :url),
+                  title: config.dig(:channel, :title), saved_at: (File.mtime(file) if File.file?(file)),
+                  digest: manifest.files.fetch(path))
       end
 
       # Digests come from {Registry::Manifest.file_index}; an empty list leaves no manifest.

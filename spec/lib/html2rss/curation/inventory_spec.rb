@@ -23,29 +23,17 @@ RSpec.describe Html2rss::Curation::Inventory do
       configs = paths.values.map { YAML.safe_load_file(_1, symbolize_names: true) }
       ids = configs.map { _1.dig(:registry, :id) }
       [paths.map { |path, file| Digest::SHA256.file(file).hexdigest == manifest.files.fetch(path) }.all?,
-       configs.all? { Html2rss::Config.validate(_1).success? }, ids == ids.uniq]
+       configs.all? { Html2rss::Config.validate(_1).success? }, ids == ids.uniq,
+       # CatalogBuilder.assemble_entry: directory.title, registry.id and channel.url must be present
+       configs.all? do |c|
+         c.values_at(:directory, :registry, :channel).zip(%i[title id url]).none? do |h, k|
+           h&.dig(k).to_s.strip.empty?
+         end
+       end]
     end
   end
 
   after { FileUtils.remove_entry(dir) }
-
-  describe '.default_id' do
-    {
-      'https://example.com/news' => 'example.com/news',
-      'https://Example.com/News/?page=2' => 'example.com/news',
-      'https://example.com/' => 'example.com',
-      'https://example.com/a+b/c' => 'example.com/a-b/c',
-      'https://example.com/a//b+c++d/' => 'example.com/a/b-c-d',
-      'https://example.com/news/-' => 'example.com/news',
-      'https://example.com/aab' => 'example.com/aab',
-      'not a url' => '',
-      nil => ''
-    }.each do |url, expected|
-      it "slugs #{url.inspect} to #{expected.inspect}" do
-        expect(described_class.default_id(url)).to eq(expected)
-      end
-    end
-  end
 
   describe '.configured?' do
     it 'ignores an unset or blank value', :aggregate_failures do
@@ -63,6 +51,10 @@ RSpec.describe Html2rss::Curation::Inventory do
       end
     end
 
+    it 'is an environment error, not a caller option' do
+      expect(described_class::NotConfiguredError.ancestors).not_to include(Html2rss::InvalidOption)
+    end
+
     it 'reads the directory from the environment' do
       ClimateControl.modify(HTML2RSS_REGISTRY_DIR: dir) do
         expect(described_class.from_env.save(config).id).to eq('example.com/news')
@@ -75,9 +67,21 @@ RSpec.describe Html2rss::Curation::Inventory do
       inventory.save(config, id: 'blog')
 
       expect(inventory.save(config)).to have_attributes(id: 'example.com/news', title: 'Example News')
-      expect(integrity_only_ok.call).to eq([true, true, true])
+      expect(integrity_only_ok.call).to eq([true, true, true, true])
       expect(inventory.list.map(&:id)).to eq(%w[blog example.com/news])
       expect(File.file?(File.join(dir, 'manifest.sig'))).to be(false)
+    end
+
+    {
+      'the channel title' => [{}, 'Example News'],
+      'the config directory title' => [{ directory: { title: 'Mine' } }, 'Mine'],
+      'the id without a channel title' => [{ channel: { url: 'https://example.com/x' } }, 'f']
+    }.each do |source, (override, expected)|
+      it "writes directory.title from #{source}" do
+        inventory.save(config.merge(override), id: 'f')
+
+        expect(YAML.safe_load_file("#{dir}/configs/f.yml").dig('directory', 'title')).to eq(expected)
+      end
     end
 
     it 'rejects a local-file config', :aggregate_failures do
@@ -102,8 +106,9 @@ RSpec.describe Html2rss::Curation::Inventory do
       expect(entry.to_h).to include(digest:, saved_at: match(/\A\d{4}-\d\d-\d\dT.*Z\z/))
     end
 
-    it 'keeps a registry.id the config already carries' do
+    it 'keeps a registry.id and aliases the config already carries', :aggregate_failures do
       expect(inventory.save(config.merge(registry: { id: 'mine', aliases: ['m'] })).id).to eq('mine')
+      expect(YAML.safe_load_file("#{dir}/configs/mine.yml")['registry']).to eq('id' => 'mine', 'aliases' => ['m'])
     end
 
     it 'raises a monotonically growing version' do
@@ -154,10 +159,10 @@ RSpec.describe Html2rss::Curation::Inventory do
 
   describe '#list' do
     it 'lists every saved feed sorted by id with its config facts', :aggregate_failures do
-      inventory.save(config, id: 'zeta')
-      inventory.save(config.merge(channel: { url: 'https://example.com/a', title: 'A' }), id: 'alpha')
+      inventory.save(config, id: 'a-b')
+      inventory.save(config.merge(channel: { url: 'https://example.com/a', title: 'A' }), id: 'a')
 
-      expect(inventory.list.map(&:id)).to eq(%w[alpha zeta])
+      expect(inventory.list.map(&:id)).to eq(%w[a a-b])
       expect(inventory.list.first).to have_attributes(url: 'https://example.com/a', title: 'A', saved_at: be_a(Time))
     end
 
@@ -168,6 +173,14 @@ RSpec.describe Html2rss::Curation::Inventory do
 
   describe '#remove' do
     before { inventory.save(config, id: 'blog') }
+
+    it 'lists and removes a feed whose file was deleted by hand', :aggregate_failures do
+      File.delete(File.join(dir, 'configs/blog.yml'))
+
+      expect(inventory.list).to match([have_attributes(id: 'blog', url: nil, title: nil, saved_at: nil)])
+      expect(inventory.remove('blog')).to have_attributes(id: 'blog', url: nil)
+      expect(File.exist?(File.join(dir, 'manifest.json'))).to be(false)
+    end
 
     it 'returns the removed entry and deletes only its file', :aggregate_failures do
       saved = inventory.save(config)
@@ -182,7 +195,7 @@ RSpec.describe Html2rss::Curation::Inventory do
       inventory.remove('example.com/news')
 
       expect(JSON.parse(File.read(File.join(dir, 'manifest.json')))['files'].keys).to eq(%w[configs/blog.yml])
-      expect(integrity_only_ok.call).to eq([true, true, true])
+      expect(integrity_only_ok.call).to eq([true, true, true, true])
     end
 
     it 'leaves no manifest once the last feed is removed' do
@@ -214,8 +227,13 @@ RSpec.describe Html2rss::Curation::Inventory do
 
       expect(result.saved.id).to eq('example.com/news')
       expect(Html2rss.feeds.map(&:id)).to eq(['example.com/news'])
-      expect(integrity_only_ok.call).to eq([true, true, true])
+      expect(integrity_only_ok.call).to eq([true, true, true, true])
       expect(Html2rss.remove('example.com/news').id).to eq('example.com/news')
+    end
+
+    it 'rejects id or force without save', :aggregate_failures do
+      expect { Html2rss.apply(config, id: 'x') }.to raise_error(Html2rss::InvalidOption, /need save/)
+      expect { Html2rss.apply(config, force: true) }.to raise_error(Html2rss::InvalidOption, /need save/)
     end
 
     it 'does not save without save: true' do
