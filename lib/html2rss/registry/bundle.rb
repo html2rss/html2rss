@@ -43,7 +43,7 @@ module Html2rss
           primary_id = CatalogBuilder.entry_id(config, relative_path)
           register_entry_id!(configs, primary_id, config, label: 'registry.id')
 
-          Array(config.dig(:registry, :aliases)).map(&:to_s).reject(&:empty?).each do |alias_id|
+          Array(config.dig(:registry, :aliases)).each do |alias_id|
             register_entry_id!(configs, alias_id, config, label: 'alias')
           end
         end

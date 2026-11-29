@@ -117,7 +117,8 @@ module RegistryTestSupport
     FileUtils.mkdir_p(File.dirname(config_path))
     File.write(
       config_path,
-      "registry:\n  id: example.com/bad\nchannel:\n  url: not-a-url\nselectors:\n  items:\n    selector: li\n"
+      "registry:\n  id: example.com/bad\nchannel:\n  url: not-a-url\n  ttl: x\n  language: 5\n" \
+      "selectors:\n  items:\n    selector: li\n"
     )
   end
 

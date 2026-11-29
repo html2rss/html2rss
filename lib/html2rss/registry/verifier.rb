@@ -8,14 +8,12 @@ module Html2rss
     ##
     # Verifies registry bundle integrity and optional Ed25519 signatures.
     module Verifier
-      module_function
-
       ##
       # @param bundle_dir [String]
       # @param trust [Symbol] +:signed+ or +:integrity_only+
       # @param public_keys [Hash{String => OpenSSL::PKey::PKey}] key id => public key
       # @return [Manifest] verified manifest
-      def verify!(bundle_dir, trust:, public_keys: {})
+      def self.verify!(bundle_dir, trust:, public_keys: {})
         manifest = load_manifest(bundle_dir)
         verify_signature!(bundle_dir, manifest, trust:, public_keys:)
         verify_files!(bundle_dir, manifest)
@@ -25,7 +23,7 @@ module Html2rss
       ##
       # @param bundle_dir [String]
       # @return [Manifest]
-      def load_manifest(bundle_dir)
+      def self.load_manifest(bundle_dir)
         path = File.join(bundle_dir, Manifest::MANIFEST_FILE)
         raise VerificationError, "Missing #{Manifest::MANIFEST_FILE}" unless File.file?(path)
 
@@ -38,7 +36,7 @@ module Html2rss
       # @param trust [Symbol]
       # @param public_keys [Hash{String => OpenSSL::PKey::PKey}]
       # @return [void]
-      def verify_signature!(bundle_dir, manifest, trust:, public_keys:)
+      def self.verify_signature!(bundle_dir, manifest, trust:, public_keys:)
         case trust
         in :integrity_only
           nil
@@ -54,7 +52,7 @@ module Html2rss
       # @param manifest [Manifest]
       # @param public_keys [Hash{String => OpenSSL::PKey::PKey}]
       # @return [void]
-      def verify_ed25519_signature!(bundle_dir, manifest, public_keys:)
+      def self.verify_ed25519_signature!(bundle_dir, manifest, public_keys:)
         public_key = public_keys.fetch(manifest.public_key_id) do
           raise VerificationError, "Unknown public_key_id: #{manifest.public_key_id}"
         end
@@ -67,7 +65,7 @@ module Html2rss
       ##
       # @param bundle_dir [String]
       # @return [String] decoded signature bytes
-      def read_signature!(bundle_dir)
+      def self.read_signature!(bundle_dir)
         signature_path = File.join(bundle_dir, Manifest::SIGNATURE_FILE)
         raise VerificationError, "Missing #{Manifest::SIGNATURE_FILE}" unless File.file?(signature_path)
 
@@ -80,7 +78,7 @@ module Html2rss
       # @param bundle_dir [String]
       # @param manifest [Manifest]
       # @return [void]
-      def verify_files!(bundle_dir, manifest)
+      def self.verify_files!(bundle_dir, manifest)
         manifest.files.each do |relative_path, expected_digest|
           absolute_path = BundleRelativePath.resolve_config!(bundle_dir, relative_path)
           raise VerificationError, "Missing file #{relative_path}" unless File.file?(absolute_path)
@@ -95,7 +93,7 @@ module Html2rss
       ##
       # @param public_key [OpenSSL::PKey::PKey]
       # @return [void]
-      def ensure_ed25519_public_key!(public_key)
+      def self.ensure_ed25519_public_key!(public_key)
         return if ed25519_key?(public_key)
 
         raise VerificationError, 'Public key must be Ed25519'
@@ -104,11 +102,11 @@ module Html2rss
       ##
       # @param key [OpenSSL::PKey::PKey]
       # @return [Boolean]
-      def ed25519_key?(key)
+      def self.ed25519_key?(key)
         key.is_a?(OpenSSL::PKey::PKey) && key.oid == 'ED25519'
       end
-      module_function :ed25519_key?
-      private_class_method :ensure_ed25519_public_key!
+      private_class_method :load_manifest, :verify_signature!, :verify_ed25519_signature!, :read_signature!,
+                           :verify_files!, :ensure_ed25519_public_key!
     end
   end
 end

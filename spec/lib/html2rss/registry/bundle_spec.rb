@@ -48,8 +48,19 @@ RSpec.describe Html2rss::Registry::Bundle do
     it 'validates every bundled config' do
       with_invalid_bundle do |invalid_dir|
         expect { described_class.load(invalid_dir, trust: :integrity_only, public_keys:) }
-          .to raise_error(conflict, /Invalid config/)
+          .to raise_error(conflict, %r{\AInvalid config configs/example.com/bad.yml: channel\.\w+ .+; channel\.\w+ .+})
       end
+    end
+
+    it 'names the alias when an alias collides with an alias' do
+      alias_news_config!(bundle_dir, %w[dup dup])
+
+      expect { bundle }.to raise_error(conflict, 'Duplicate or conflicting alias: dup')
+    end
+
+    it 'keys configs by registry id mapped to the loaded hash', :aggregate_failures do
+      expect(bundle.configs['example.org/section_sub']).to include(registry: { id: 'example.org/section_sub' })
+      expect(bundle.configs.fetch('example.com/news').dig(:channel, :url)).to eq('https://www.example.com/news')
     end
   end
 end
