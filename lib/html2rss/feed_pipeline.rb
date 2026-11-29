@@ -272,8 +272,21 @@ module Html2rss
       return syndication_articles(response) if response.feed_response?
 
       vocabulary = Vocabulary[Channel.language_for(response, config.channel)]
-      source = AutoSource.new(response, auto_source, request_session:, vocabulary:, time_zone: config.time_zone)
-      [source.articles, source.admission_drops, source.feed_channel]
+      sources = auto_source_pages(response, auto_source, request_session).map do |page|
+        AutoSource.new(page, auto_source, request_session:, vocabulary:, time_zone: config.time_zone)
+      end
+      [sources.flat_map(&:articles), sum_drops(sources), sources.first.feed_channel]
+    end
+
+    # Page 1 alone unless +auto_source.max_pages+ asks for more; the one pager walks the rel=next chain.
+    def auto_source_pages(response, auto_source, request_session)
+      return [response] unless (max_pages = auto_source[:max_pages])
+
+      request_session.page_responses(response, pagination_config: { max_pages: }).to_a
+    end
+
+    def sum_drops(sources)
+      sources.map(&:admission_drops).reduce { |left, right| left.merge(right) { |_reason, a, b| a + b } }
     end
 
     # A feed response (direct feed URL or entry-resolved feed) skips {AutoSource}; {#extract} applies +limit+.

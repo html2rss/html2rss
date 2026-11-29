@@ -23,6 +23,12 @@ RSpec.describe Html2rss::Config::AutoSourceRequest do
       expect(config[:selectors]).to eq(items: { selector: '.post', enhance: true })
     end
 
+    it 'writes max_pages into the auto-source config only when given', :aggregate_failures do
+      expect(described_class.new(url: 'https://example.com/blog', max_pages: 3).to_config[:auto_source])
+        .to include(max_pages: 3)
+      expect(described_class.new(url: 'https://example.com/blog').to_config[:auto_source]).not_to have_key(:max_pages)
+    end
+
     it 'writes the resolution scope into the entry-resolution config', :aggregate_failures do
       config = described_class.new(url: 'https://example.com/blog', resolution_scope: :site).to_config
 

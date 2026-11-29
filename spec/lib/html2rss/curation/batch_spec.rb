@@ -315,6 +315,14 @@ RSpec.describe Html2rss::Curation::Batch do
         expect(Html2rss).to have_received(:scrape).with('https://example.com', hash_including(resolution_scope: 'site'))
       end
 
+      it 'passes max_pages to the scrape' do
+        allow(Html2rss).to receive(:scrape).and_return(feed_result)
+
+        described_class.scrape_wire(url: 'https://example.com', strategy: :auto, limit: 1, max_pages: 2)
+
+        expect(Html2rss).to have_received(:scrape).with('https://example.com', hash_including(max_pages: 2))
+      end
+
       it 'falls back to the requested url and omits an unapplied resolution', :aggregate_failures do
         allow(feed_result).to receive(:status).and_return(
           Html2rss::Status.build(articles: [], entry_resolution: { applied: false, reason: :no_winner })

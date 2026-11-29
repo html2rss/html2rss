@@ -511,6 +511,57 @@ RSpec.describe Html2rss do
       expect(budget.call(described_class.scrape('https://example.com', max_requests: 4))).to eq(4)
     end
 
+    it 'writes max_pages and reserves its follow-up request slots', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+      allow(described_class).to receive(:feed_result) { |config| config }
+      budget = lambda do |**options|
+        config = Html2rss::Config.from_hash(described_class.scrape('https://example.com', **options))
+        Html2rss::FeedPipeline::RuntimePolicy.baseline_request_budget_for(config)
+      end
+
+      expect(described_class.scrape('https://example.com', max_pages: 3).dig(:auto_source, :max_pages)).to eq(3)
+      expect(budget.call(max_pages: 3) - budget.call).to eq(Html2rss::RequestSession::Pager.request_slots_for(3))
+    end
+
+    it 'leaves max_pages out by default' do
+      allow(described_class).to receive(:feed_result) { |config| config }
+
+      expect(described_class.scrape('https://example.com').fetch(:auto_source)).not_to have_key(:max_pages)
+    end
+
+    context 'when the listing links rel=next' do
+      let(:pages) do
+        { '/news' => [%w[Alpha Bravo Charlie], '/news?page=2'], '/news?page=2' => [%w[Delta Echo Foxtrot], nil] }
+      end
+      let(:titles) do
+        lambda do |**options|
+          result = described_class.scrape('https://example.com/news', strategy: :default, **options)
+          result.to_json_feed[:items].map { |item| item[:title] }
+        end
+      end
+
+      before do
+        allow(Html2rss::RequestService).to receive(:execute).and_wrap_original do |_original, ctx, **_kwargs|
+          ctx.budget.consume!
+          names, next_path = pages.fetch(ctx.url.path + (ctx.url.query ? "?#{ctx.url.query}" : ''))
+          link = next_path ? %(<link rel="next" href="#{next_path}">) : ''
+          cards = names.map do |name|
+            "<article><h2><a href=\"/#{name.downcase}\">#{name} story headline</a></h2>" \
+              '<p>Summary text of the story that is long enough to count as a description.</p></article>'
+          end
+          Html2rss::RequestService::Response.new(
+            body: "<html><head>#{link}</head><body><main>#{cards.join}</main></body></html>",
+            url: ctx.url, headers: { 'content-type' => 'text/html' }
+          )
+        end
+      end
+
+      it 'reads page 2 only when max_pages asks for it', :aggregate_failures do
+        expect(titles.call).to include('Alpha story headline')
+        expect(titles.call).not_to include('Delta story headline')
+        expect(titles.call(max_pages: 2)).to include('Alpha story headline', 'Delta story headline')
+      end
+    end
+
     it 'returns the feed result from the pipeline' do
       feed_result = instance_double(Html2rss::FeedResult)
       allow(described_class).to receive(:feed_result).and_return(feed_result)

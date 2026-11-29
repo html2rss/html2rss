@@ -39,7 +39,9 @@ module Html2rss
       }.freeze
 
       # Request keys {Capture.build} forwards to {Config::AutoSourceRequest}.
-      REQUEST_KEYS = %i[items_selector limit local_file_path max_redirects max_requests total_timeout_seconds].freeze
+      REQUEST_KEYS = %i[
+        items_selector limit max_pages local_file_path max_redirects max_requests total_timeout_seconds
+      ].freeze
       private_constant :REQUEST_KEYS
 
       Options = Data.define(:topics, :title, :summary, :force, :enhance)
@@ -132,6 +134,7 @@ module Html2rss
         # @option options [Integer, nil] :total_timeout_seconds optional wall-clock bound (seconds) for the whole
         #   request chain, including every +:auto+ fallback hop (shared budget, not per hop)
         # @option options [Integer, nil] :limit max articles to keep
+        # @option options [Integer, nil] :max_pages rel=next pages the capture run reads, first included
         # @option options [String, nil] :local_file_path optional local HTML file path
         # @return [CaptureResult]
         def build(url, strategy: :auto, **)

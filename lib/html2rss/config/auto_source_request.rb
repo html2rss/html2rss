@@ -4,7 +4,7 @@ module Html2rss
   class Config
     AutoSourceRequest = Data.define(
       :url, :items_selector, :request_controls, :limit, :keep_different_domain, :keep_sponsored, :local_file_path,
-      :resolution_scope
+      :resolution_scope, :max_pages
     )
 
     ##
@@ -14,7 +14,8 @@ module Html2rss
       # Optional members and their defaults.
       DEFAULTS = {
         items_selector: nil, request_controls: nil, limit: nil,
-        keep_different_domain: nil, keep_sponsored: nil, local_file_path: nil, resolution_scope: nil
+        keep_different_domain: nil, keep_sponsored: nil, local_file_path: nil, resolution_scope: nil,
+        max_pages: nil
       }.freeze
       private_constant :DEFAULTS
 
@@ -26,7 +27,8 @@ module Html2rss
       # @option options [Integer, nil] :max_redirects redirect limit override
       # @option options [Integer, nil] :max_requests request budget override
       # @option options [Integer, nil] :total_timeout_seconds wall-clock bound for the request chain
-      # @option options [Object] :items_selector, :limit, :keep_different_domain, :keep_sponsored, :local_file_path,
+      # @option options [Object] :items_selector, :limit, :max_pages, :keep_different_domain, :keep_sponsored,
+      #   :local_file_path,
       #   :resolution_scope
       #   see {#initialize}
       # @return [AutoSourceRequest]
@@ -48,6 +50,7 @@ module Html2rss
       # @option optional [String, nil] :local_file_path local HTML file path
       # @option optional [String, Symbol, nil] :resolution_scope +section+ or +site+, overrides
       #   auto_source.entry_resolution.scope
+      # @option optional [Integer, nil] :max_pages rel=next pages to read, first included (default: 1)
       def initialize(url:, **optional)
         super(url:, **DEFAULTS, **optional)
       end
@@ -64,11 +67,14 @@ module Html2rss
 
       private
 
+      def integer_overrides
+        { limit:, max_pages: }.compact.to_h { |name, value| [name, Option.integer(name, value, min: 1)] }
+      end
+
       def resolution_config = AutoSource::DEFAULT_CONFIG[:entry_resolution].merge(scope: resolution_scope.to_s)
 
       def auto_source
-        base = AutoSource::DEFAULT_CONFIG
-        base = base.merge(limit: Option.integer(:limit, limit, min: 1)) unless limit.nil?
+        base = AutoSource::DEFAULT_CONFIG.merge(integer_overrides)
         base = base.merge(entry_resolution: resolution_config) if resolution_scope
         cleanup = { keep_different_domain:, keep_sponsored: }.compact
         cleanup.empty? ? base : base.merge(cleanup: base[:cleanup].merge(cleanup))

@@ -25,8 +25,8 @@ module Html2rss
             input_schema: Contract::SCRAPE_INPUT_SCHEMA,
             annotations: Contract::ANNOTATIONS_OPEN_WORLD,
             call: lambda { |url:, strategy: 'auto', limit: AutoSource::DEFAULT_LIMIT, items_selector: nil,
-                            resolution_scope: nil, **|
-              scrape_outcome(url:, strategy:, limit:, items_selector:, resolution_scope:)
+                            resolution_scope: nil, max_pages: nil, **|
+              scrape_outcome(url:, strategy:, limit:, items_selector:, resolution_scope:, max_pages:)
             }
           ),
           Tool.new(
@@ -168,13 +168,13 @@ module Html2rss
           # @param url [String]
           # @param strategy [String, Symbol]
           # @param limit [Integer]
-          # @param items_selector [String, nil]
-          # @param resolution_scope [String, nil] +section+ or +site+
+          # @option options [String, nil] :items_selector
+          # @option options [String, nil] :resolution_scope +section+ or +site+
+          # @option options [Integer, nil] :max_pages rel=next pages to read, first included
           # @return [Outcome]
-          def scrape_outcome(url:, strategy: 'auto', limit: AutoSource::DEFAULT_LIMIT, items_selector: nil,
-                             resolution_scope: nil)
+          def scrape_outcome(url:, strategy: 'auto', limit: AutoSource::DEFAULT_LIMIT, **)
             plan = FeedPipeline::StrategyPlan.coerce(strategy)
-            wire = Curation::Batch.scrape_wire(url:, strategy: plan, limit:, items_selector:, resolution_scope:)
+            wire = Curation::Batch.scrape_wire(url:, strategy: plan, limit:, **)
             Outcome.scrape(
               items: wire[:items],
               requested_strategy: wire[:strategy],

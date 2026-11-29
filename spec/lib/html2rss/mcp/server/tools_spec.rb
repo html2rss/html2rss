@@ -21,6 +21,14 @@ RSpec.describe Html2rss::MCP::Server::Tools do
       )
     end
 
+    it 'forwards max_pages from scrape to the scrape wire' do
+      allow(Html2rss::Curation::Batch).to receive(:scrape_wire).and_return({ items: [], strategy: :auto })
+
+      tools_by_name.fetch('scrape').call.call(url: 'https://example.com/a', max_pages: 2)
+
+      expect(Html2rss::Curation::Batch).to have_received(:scrape_wire).with(hash_including(max_pages: 2))
+    end
+
     it 'forwards the resolution scope to batch_scrape' do
       tools_by_name.fetch('batch_scrape').call.call(urls: ['https://example.com/a'], resolution_scope: 'site')
 
