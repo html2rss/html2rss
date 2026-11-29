@@ -73,6 +73,8 @@ Publish a new `public_key_id` and public key in the web image (or operator confi
 
 ## Trust modes
 
+The verifier ignores files not listed in the manifest, and `Bundle.load` reads only listed paths.
+
 | Mode | When | Checks |
 | --- | --- | --- |
 | `:signed` | Network sync, release CI, embedded image bundles | Ed25519 signature + file digests |

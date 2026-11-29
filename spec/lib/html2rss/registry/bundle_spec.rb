@@ -52,6 +52,15 @@ RSpec.describe Html2rss::Registry::Bundle do
       end
     end
 
+    it 'rejects configs that are not a mapping', :aggregate_failures do
+      ['', "- a\n- b\n"].each do |body|
+        File.write(File.join(bundle_dir, 'configs/example.com/news.yml'), body)
+        write_manifest!(bundle_dir, build_fixture_manifest(bundle_dir:))
+
+        expect { bundle }.to raise_error(conflict, 'Invalid config configs/example.com/news.yml: expected a mapping')
+      end
+    end
+
     it 'names the alias when an alias collides with an alias' do
       alias_news_config!(bundle_dir, %w[dup dup])
 

@@ -14,6 +14,8 @@ module Html2rss
       MAX_DOWNLOAD_BYTES = 52_428_800
       # Maximum decompressed bytes written during extraction.
       MAX_EXTRACT_BYTES = 52_428_800
+      # Tar header and padding allowance (two 512-byte blocks per entry) on top of the extract cap.
+      TAR_OVERHEAD_BYTES = 10_000 * 1024
       # Maximum number of tar entries accepted during extraction.
       MAX_FILES = 10_000
       # Maximum bytes written for a single extracted file.
@@ -46,9 +48,12 @@ module Html2rss
         def extract!(tar_io, into:)
           FileUtils.mkdir_p(into)
           state = { download_bytes: 0, extract_bytes: 0, files: 0 }
-          counting_io = CountingIO.new(tar_io, limit: MAX_DOWNLOAD_BYTES, label: 'download')
+          counting_io = CountingStream.new(tar_io, limit: MAX_DOWNLOAD_BYTES, label: 'download', seekable: true)
           with_tar_reader(counting_io) { |tar| extract_tar!(tar, into:, state:) }
           into
+        rescue Errno::EEXIST, Errno::EISDIR, Errno::ENOTDIR, Zlib::GzipFile::Error,
+               Gem::Package::TarInvalidError => error
+          raise ArchiveError, "Invalid archive: #{error.message}"
         end
 
         private
@@ -62,11 +67,15 @@ module Html2rss
           raise ArchiveError, "Archive exceeds max files (#{MAX_FILES})" if state[:files] > MAX_FILES
 
           BundleRelativePath.validate_archive_entry!(entry.full_name)
+          EntryType.reject_unsupported!(entry)
           return if entry.directory?
 
           destination = File.join(into, BundleRelativePath.normalize(entry.full_name))
           FileUtils.mkdir_p(File.dirname(destination))
-          written = write_entry!(entry, destination)
+          track_extracted!(state, write_entry!(entry, destination))
+        end
+
+        def track_extracted!(state, written)
           state[:extract_bytes] += written
           return unless state[:extract_bytes] > MAX_EXTRACT_BYTES
 
@@ -75,22 +84,23 @@ module Html2rss
 
         def with_tar_reader(io, &)
           io.rewind
-          reader_io = gzip?(io) ? Zlib::GzipReader.new(io) : io
-          Gem::Package::TarReader.new(reader_io, &)
+          gzip = Zlib::GzipReader.new(io) if gzip?(io)
+          limit = MAX_EXTRACT_BYTES + TAR_OVERHEAD_BYTES
+          Gem::Package::TarReader.new(
+            CountingStream.new(gzip || io, limit:, label: 'decompressed', seekable: gzip.nil?), &
+          )
         ensure
-          reader_io.close if reader_io.is_a?(Zlib::GzipReader)
+          gzip&.close
         end
 
         def gzip?(io)
           io.rewind
           magic = io.read(2)
           io.rewind
-          magic == "\x1F\x8B".b
+          magic == [0x1f, 0x8b].pack('C*')
         end
 
         def write_entry!(entry, destination)
-          reject_special_entry!(entry)
-
           written = 0
           File.open(destination, 'wb') do |file|
             while (chunk = entry.read(16_384))
@@ -100,16 +110,6 @@ module Html2rss
             end
           end
           written
-        end
-
-        def reject_special_entry!(entry)
-          case entry.header.typeflag
-          when '1' then raise ArchiveError, "Hard link not allowed: #{entry.full_name}"
-          when '2' then raise ArchiveError, "Symlink not allowed: #{entry.full_name}"
-          when '3' then raise ArchiveError, "Character device not allowed: #{entry.full_name}"
-          when '4' then raise ArchiveError, "Block device not allowed: #{entry.full_name}"
-          when '6' then raise ArchiveError, "FIFO not allowed: #{entry.full_name}"
-          end
         end
 
         def enforce_file_limit!(entry, written)
@@ -131,60 +131,6 @@ module Html2rss
           end
         end
       end
-
-      # IO wrapper enforcing a byte limit while reading archive input.
-      class CountingIO
-        # @param io [IO]
-        # @param limit [Integer]
-        # @param label [String]
-        def initialize(io, limit:, label:)
-          @io = io
-          @limit = limit
-          @label = label
-          @bytes = 0
-        end
-
-        ##
-        # @param length [Integer, nil]
-        # @param outbuf [String, nil]
-        # @return [String, nil]
-        def read(length = nil, outbuf = nil)
-          chunk = @io.read(length, outbuf)
-          track!(chunk)
-          chunk
-        end
-
-        ##
-        # @return [Integer]
-        def rewind
-          @bytes = 0
-          @io.rewind
-        end
-
-        # @return [Integer]
-        def pos = @io.pos
-
-        # @return [Integer]
-        def seek(...) = @io.seek(...)
-
-        # @return [Boolean]
-        def eof? = @io.eof?
-
-        # @return [void]
-        def close = @io.close
-
-        private
-
-        def track!(chunk)
-          return if chunk.nil?
-
-          @bytes += chunk.bytesize
-          return unless @bytes > @limit
-
-          raise ArchiveError, "Archive exceeds max #{@label} bytes (#{@limit})"
-        end
-      end
-      private_constant :CountingIO
     end
   end
 end

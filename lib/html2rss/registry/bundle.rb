@@ -69,6 +69,8 @@ module Html2rss
       def self.load_config!(directory, relative_path)
         absolute_path = BundleRelativePath.resolve_config!(directory, relative_path)
         config = YAML.safe_load_file(absolute_path, symbolize_names: true)
+        raise InvalidConfig, "Invalid config #{relative_path}: expected a mapping" unless config.is_a?(Hash)
+
         validate_config!(relative_path, config)
         config
       end

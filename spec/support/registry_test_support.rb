@@ -145,9 +145,28 @@ module RegistryArchiveTestSupport
     end
   end
 
+  def pack_source_tree(io)
+    Dir.mktmpdir do |dir|
+      FileUtils.mkdir_p(File.join(dir, 'configs/a/empty'))
+      File.write(File.join(dir, 'configs/a/.hidden.yml'), 'hidden')
+      File.write(File.join(dir, 'configs/a/b.yml'), 'visible')
+      Html2rss::Registry::Archive.pack_dir(dir, io:)
+    end
+  end
+
+  def extracted_files(dir)
+    Dir.glob('**/*', File::FNM_DOTMATCH, base: dir).select { |path| File.file?(File.join(dir, path)) }
+  end
+
   def tar_gz_with_entry(name, body)
     tar_data = StringIO.new
     Gem::Package::TarWriter.new(tar_data) { |tar| tar.add_file(name, 0o644) { |io| io.write(body) } }
+    gzip_tar(StringIO.new(tar_data.string))
+  end
+
+  def tar_gz_with_files(*names)
+    tar_data = StringIO.new
+    Gem::Package::TarWriter.new(tar_data) { |tar| names.each { |name| tar.add_file(name, 0o644) { |io| io.write('x') } } }
     gzip_tar(StringIO.new(tar_data.string))
   end
 
@@ -157,11 +176,11 @@ module RegistryArchiveTestSupport
     gzip_tar(StringIO.new(tar_data.string))
   end
 
-  def tar_gz_with_header(typeflag:, name:, linkname: nil)
+  def tar_gz_with_header(typeflag:, name:, linkname: nil, size: 0)
     header = Gem::Package::TarHeader.new(
       name:,
       mode: 0o644,
-      size: 0,
+      size:,
       prefix: '',
       typeflag:,
       linkname: linkname.to_s
