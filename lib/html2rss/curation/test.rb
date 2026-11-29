@@ -177,16 +177,15 @@ module Html2rss
       # +sample_limit+ (3).
       #
       # @param config_input [Hash, String] config hash, YAML string, or file path
-      # @param feed_name [String, nil] optional feed name for multi-feed files
       # @param params [Hash] optional dynamic feed parameters
       # @param strategy [Symbol, nil] optional strategy override
       # @return [Html2rss::Curation::Test::Result]
-      def self.call(config_input, feed_name = nil, params: {}, strategy: nil, **)
-        run(config_input, feed_name, params, strategy, Options.build(**))
+      def self.call(config_input, params: {}, strategy: nil, **)
+        run(config_input, params, strategy, Options.build(**))
       end
 
-      def self.run(config_input, feed_name, params, strategy, settings)
-        raw_config, validation = Config.resolve_and_validate(config_input, feed_name:, params:)
+      def self.run(config_input, params, strategy, settings)
+        raw_config, validation = Config.resolve_and_validate(config_input, params:)
         return validation_failure_result(validation, raw_config) unless validation.success?
 
         started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
