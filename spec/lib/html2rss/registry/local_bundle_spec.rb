@@ -41,11 +41,15 @@ RSpec.describe Html2rss::Registry::LocalBundle do
         manifest = File.join(dir, 'manifest.json')
         File.open(File.join(dir, '.lock'), File::CREAT | File::RDWR) do |lock|
           lock.flock(File::LOCK_EX)
-          pid = fork { run.call && exit!(0) }
+          pid = fork { begin run.call ensure exit!(0) end }
           sleep 0.3
           held = File.read(manifest)
           lock.flock(File::LOCK_UN)
-          Process.wait(pid)
+          now = -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }
+          deadline = now.call + 10
+          sleep 0.05 until (finished = Process.wait2(pid, Process::WNOHANG)) || now.call > deadline
+          Process.kill('KILL', pid) && Process.wait(pid) && raise('the forked write did not finish') unless finished
+
           [held, File.read(manifest)]
         end
       end
@@ -194,6 +198,28 @@ RSpec.describe Html2rss::Registry::LocalBundle do
 
       expect { bundle.save(config, force: true) }.to raise_error(Errno::EIO)
       expect([File.binread(File.join(dir, 'manifest.json')), bundle.list.map(&:id)]).to eq([live, %w[example.com/news]])
+    end
+
+    it 'returns an entry even when the saved file vanishes before it is read', :aggregate_failures do
+      allow(YAML).to receive(:safe_load_file).and_raise(Errno::ENOENT)
+
+      expect(bundle.save(config)).to have_attributes(id: 'example.com/news', url: nil, saved_at: nil)
+      expect(bundle.list.first).to have_attributes(url: nil, digest: match(/\A\h{64}\z/))
+    end
+
+    context 'with a corrupt manifest' do
+      before { File.write(File.join(dir, 'manifest.json'), '{nope') }
+
+      it 'raises the manifest error on list and save', :aggregate_failures do
+        expect { bundle.list }.to raise_error(Html2rss::Registry::ManifestError)
+        expect { bundle.save(config, force: true) }.to raise_error(Html2rss::Registry::ManifestError)
+      end
+
+      it 'recovers once the manifest is deleted' do
+        File.delete(File.join(dir, 'manifest.json'))
+
+        expect(bundle.save(config).id).to eq('example.com/news')
+      end
     end
 
     it 'prunes a listed file that was deleted by hand instead of failing', :aggregate_failures do

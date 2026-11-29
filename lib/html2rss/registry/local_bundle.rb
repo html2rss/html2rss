@@ -11,12 +11,14 @@ module Html2rss
     # built by {Manifest}, which a later +:integrity_only+ load can mount.
     #
     # CLI and MCP render the same {Entry} values. The manifest is the list of record and the commit point.
-    # Every write holds an exclusive +flock+ on +<dir>/.lock+, validates first, writes each config to a temp
-    # file beside its target and renames it over it, and writes the manifest last the same way; a +remove+
-    # rewrites the manifest first, then deletes the file. A crash leaves at most an unlisted file, never a
-    # manifest naming a missing one. Overwriting a listed file with +force+ is the one transient case: a
-    # concurrent verifying reader can see a digest mismatch until the manifest lands. An empty bundle has no
-    # +manifest.json+ (a registry.v1 manifest must list a file).
+    # Every write holds an exclusive +flock+ on +<dir>/.lock+, validates everything first (all or nothing),
+    # writes each config to a temp file beside its target and renames it over it, and writes the manifest last
+    # the same way. An IO error in the middle of a write can leave force-overwritten configs with stale digests
+    # and new files unlisted until the next successful write. A +remove+ rewrites the manifest first, then
+    # deletes the file, so a crash leaves at most an unlisted file. A concurrent verifying reader can also see
+    # a digest mismatch while a force-overwrite waits for its manifest. An empty bundle has no +manifest.json+
+    # (a registry.v1 manifest must list a file). A corrupt +manifest.json+ raises {ManifestError}; delete it and
+    # save again to recover.
     class LocalBundle
       # Lock file inside the bundle directory (never listed in the manifest).
       LOCK_FILE = '.lock'
@@ -55,10 +57,10 @@ module Html2rss
         config = identified(raw_config, id)
         path = Feed.path(config.dig(:registry, :id))
         locked do
-          ensure_free!(path, force)
+          ensure_free!([path], force)
           put(path => Config.to_yaml(config))
+          entry_for(path, manifest_files)
         end
-        entry_for(path)
       end
 
       ##
@@ -73,7 +75,7 @@ module Html2rss
       def import(yaml_texts, force: true)
         files = Feed.parse_all!(yaml_texts)
         locked do
-          files.each_key { ensure_free!(_1, force) }
+          ensure_free!(files.keys, force)
           put(files)
         end
         files.keys.map { Feed.id_of(_1) }.sort
@@ -81,7 +83,7 @@ module Html2rss
 
       ##
       # @return [Array<Entry>] the listed feeds, sorted by id
-      def list = listed_paths.map { |path| entry_for(path) }.sort_by(&:id)
+      def list = manifest_files.then { |files| files.keys.map { entry_for(_1, files) } }.sort_by(&:id)
 
       ##
       # @param id [String]
@@ -89,22 +91,22 @@ module Html2rss
       # @raise [UnknownIdError] when the id is not listed
       def remove(id)
         path = Feed.path(id)
-        removed = nil
         locked do
-          raise UnknownIdError, "No saved feed #{id}." unless listed_paths.include?(path)
+          files = manifest_files
+          raise UnknownIdError, "No saved feed #{id}." unless files.key?(path)
 
-          removed = entry_for(path)
-          drop(path)
+          entry_for(path, files).tap { drop(path) }
         end
-        removed
       end
 
       private
 
-      def ensure_free!(path, force)
-        return if force || !taken?(path)
+      def ensure_free!(paths, force)
+        return if force
 
-        raise IdCollisionError, "Feed #{Feed.id_of(path)} already exists; pass force."
+        listed = listed_paths
+        taken = paths.find { listed.include?(_1) || File.exist?(absolute(_1)) }
+        raise IdCollisionError, "Feed #{Feed.id_of(taken)} already exists; pass force." if taken
       end
 
       def put(files)
@@ -117,15 +119,22 @@ module Html2rss
         FileUtils.rm_f(absolute(path))
       end
 
-      def listed_paths = manifest&.files&.keys || []
+      def manifest_files = manifest&.files || {}
 
-      # A listed file that was deleted by hand still lists, with no url, title or time.
-      def entry_for(path)
-        file = absolute(path)
-        config = File.file?(file) ? YAML.safe_load_file(file, symbolize_names: true) : {}
-        Entry.new(id: Feed.id_of(path), url: config.dig(:channel, :url),
-                  title: config.dig(:channel, :title), saved_at: (File.mtime(file) if File.file?(file)),
-                  digest: manifest.files.fetch(path))
+      def listed_paths = manifest_files.keys
+
+      # A listed file that was deleted by hand (or vanishes while reading) still lists, with no url, title or
+      # time. +files+ is one read of the manifest's path => digest map.
+      def entry_for(path, files)
+        config, saved_at = read_config(absolute(path))
+        Entry.new(id: Feed.id_of(path), url: config.dig(:channel, :url), title: config.dig(:channel, :title),
+                  saved_at:, digest: files.fetch(path))
+      end
+
+      def read_config(file)
+        [YAML.safe_load_file(file, symbolize_names: true), File.mtime(file)]
+      rescue Errno::ENOENT
+        [{}, nil]
       end
 
       # The config as saved: +registry.id+ and +directory.title+ (channel title, else the id) are what a
@@ -138,8 +147,6 @@ module Html2rss
       end
 
       def absolute(path) = BundleRelativePath.resolve_config!(@directory, path)
-
-      def taken?(path) = listed_paths.include?(path) || File.exist?(absolute(path))
 
       def manifest_path = File.join(@directory, Manifest::MANIFEST_FILE)
 
