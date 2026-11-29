@@ -132,13 +132,16 @@ RSpec.describe Html2rss::Curation::Inventory do
         expect { inventory.save(config, id:) }.to raise_error(described_class::InvalidIdError)
       end
 
-      it 'names the rejected id in the error and accepts a symbol id', :aggregate_failures do
-        expect { inventory.save(config, id: 'Bad Id') }
-          .to raise_error(described_class::InvalidIdError, /"Bad Id" must match .*dot-only path segment/)
-        expect(inventory.save(config, id: :sym).id).to eq('sym')
-      end
-
       expect(Dir.children(dir)).to be_empty
+    end
+
+    it 'names the rejected id in the error', :aggregate_failures do
+      expect { inventory.save(config, id: 'Bad Id') }
+        .to raise_error(described_class::InvalidIdError, /"Bad Id" must match .*dot-only path segment/)
+    end
+
+    it 'accepts a symbol id' do
+      expect(inventory.save(config, id: :sym).id).to eq('sym')
     end
 
     it 'rejects a config that does not validate' do
