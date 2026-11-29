@@ -1,0 +1,10 @@
+{
+  "format": "registry.v1",
+  "registry_id": "test",
+  "version": "1.0.0",
+  "public_key_id": "test-key",
+  "files": {
+    "configs/example.com/news.yml": "15a1b9be466dbaa7092ef7009aebb014ef1172387be5d477ac32b6edb6970db0",
+    "configs/example.org/section_sub.yml": "8d649b092c6276c0e3d0e3b65b8f63fc8b63659dbcb889500399c18737e48618"
+  }
+}
