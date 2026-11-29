@@ -77,6 +77,27 @@ RSpec.describe Html2rss::Curation::DomOutline do
       expect(described_class.call(html).first[:sample]).to eq('one two')
     end
 
+    it 'ranks page content ahead of larger nav and footer lists', :aggregate_failures do
+      html = "<body><nav>#{rows.call(8, tag: 'li', css: 'menu-item')}</nav><main>#{rows.call(5, css: 'entry-header')}" \
+             "</main><footer>#{rows.call(3, css: 'legal')}</footer></body>"
+      selectors = described_class.call(html).map { _1[:selector] }
+
+      expect(selectors).to eq(%w[div.entry-header li.menu-item div.legal])
+    end
+
+    it 'returns nothing for a body above the size cap' do
+      body = "<body>#{rows.call(2)}#{' ' * described_class::MAX_BODY_BYTES}</body>"
+
+      expect(described_class.call(body)).to eq([])
+    end
+
+    it 'outlines a body at the size cap' do
+      body = "<body>#{rows.call(2)}</body>"
+      body += ' ' * (described_class::MAX_BODY_BYTES - body.bytesize)
+
+      expect(described_class.call(body).size).to eq(1)
+    end
+
     it 'returns nothing for a blank page' do
       expect(described_class.call('')).to eq([])
     end
