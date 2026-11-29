@@ -98,6 +98,12 @@ RSpec.describe Html2rss::Curation::DomOutline do
       expect(described_class.call(body).size).to eq(1)
     end
 
+    it 'gives a repeated node without text an empty sample' do
+      html = "<body>#{"<div class='pic'><img src='/a.png'></div>" * 2}</body>"
+
+      expect(described_class.call(html)).to eq([{ selector: 'div.pic', count: 2, sample: '' }])
+    end
+
     it 'returns nothing for a blank page' do
       expect(described_class.call('')).to eq([])
     end
