@@ -511,15 +511,17 @@ RSpec.describe Html2rss do
       expect(budget.call(described_class.scrape('https://example.com', max_requests: 4))).to eq(4)
     end
 
-    it 'writes max_pages and reserves its follow-up request slots', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+    it 'writes max_pages into the auto-source config' do
       allow(described_class).to receive(:feed_result) { |config| config }
-      budget = lambda do |**options|
-        config = Html2rss::Config.from_hash(described_class.scrape('https://example.com', **options))
-        Html2rss::FeedPipeline::RuntimePolicy.baseline_request_budget_for(config)
-      end
 
       expect(described_class.scrape('https://example.com', max_pages: 3).dig(:auto_source, :max_pages)).to eq(3)
-      expect(budget.call(max_pages: 3) - budget.call).to eq(Html2rss::RequestSession::Pager.request_slots_for(3))
+    end
+
+    it 'reserves the follow-up request slots of max_pages' do
+      allow(described_class).to receive(:feed_result) { |config| config }
+      slots = [{}, { max_pages: 3 }].map { |options| baseline_request_slots(described_class.scrape('https://example.com', **options)) }
+
+      expect(slots.last - slots.first).to eq(Html2rss::RequestSession::Pager.request_slots_for(3))
     end
 
     it 'leaves max_pages out by default' do
