@@ -17,11 +17,13 @@ module Html2rss
       # Elements too generic to be a container candidate on their own.
       SKIPPED_TAGS = %i[html body head a img span br].freeze
       private_constant :SKIPPED_TAGS
+      # Largest page body, in bytes, that is outlined; a bigger page returns no outline.
+      MAX_BODY_BYTES = 2 * 1024 * 1024
       # Class tokens that are plain CSS identifiers; anything else would need escaping in a selector.
       PLAIN_CLASS = /\A[A-Za-z_][\w-]*\z/
       private_constant :PLAIN_CLASS
 
-      Group = Struct.new(:selector, :nodes)
+      Group = Struct.new(:selector, :nodes, :chrome)
       private_constant :Group
 
       class << self
@@ -40,21 +42,29 @@ module Html2rss
         ##
         # @param body [String] fetched page HTML
         # @return [Array<Hash>] up to {MAX_CANDIDATES} entries with +:selector+, +:count+, +:sample+ and
-        #   +:href+, best first (groups whose nodes carry a link, then by repeat count); empty when the page has
-        #   no repeated container
+        #   +:href+, best first (page content before chrome, then groups whose nodes carry a link, then by
+        #   repeat count); empty when the page has no repeated container
         def call(body)
+          return [] if body.bytesize > MAX_BODY_BYTES
+
           document = Html::SST::Normalizer.call(body, vocabulary: Vocabulary[nil])
           return [] unless document
 
-          fit(rank(groups(document.root)).first(MAX_CANDIDATES).map { |group| candidate(group) })
+          fit(rank(groups(document)).first(MAX_CANDIDATES).map { |group| candidate(group) })
         end
 
         private
 
-        def groups(root)
-          root.each_node.reject { |node| SKIPPED_TAGS.include?(node.name) }
-              .group_by { |node| selector_for(node) }
-              .filter_map { |selector, nodes| Group.new(selector, nodes) if nodes.size > 1 }
+        def groups(document)
+          document.root.each_node.reject { |node| SKIPPED_TAGS.include?(node.name) }
+                  .group_by { |node| selector_for(node) }
+                  .filter_map { |selector, nodes| group(selector, nodes, document.index) if nodes.size > 1 }
+        end
+
+        # A group is chrome when its first node sits in page chrome or a utility landmark (nav, aside, footer,
+        # menu): the scopes the SST normalizer already assigns each node.
+        def group(selector, nodes, index)
+          Group.new(selector, nodes, index.ignored_chrome?(nodes.first) || index.peripheral?(nodes.first))
         end
 
         def selector_for(node)
@@ -62,7 +72,9 @@ module Html2rss
         end
 
         def rank(groups)
-          groups.sort_by { |group| [group.nodes.first.find(&:link?) ? 0 : 1, -group.nodes.size, group.selector] }
+          groups.sort_by do |group|
+            [group.chrome ? 1 : 0, group.nodes.first.find(&:link?) ? 0 : 1, -group.nodes.size, group.selector]
+          end
         end
 
         def candidate(group)
@@ -72,7 +84,7 @@ module Html2rss
             href: link && snippet(link.attrs.href) }.compact
         end
 
-        def snippet(text) = text.to_s[0, MAX_SNIPPET]
+        def snippet(text) = text[0, MAX_SNIPPET]
 
         def fit(candidates)
           candidates.pop while JSON.generate(candidates).bytesize > MAX_BYTES
