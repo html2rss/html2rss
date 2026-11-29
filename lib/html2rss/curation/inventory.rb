@@ -86,7 +86,8 @@ module Html2rss
       # @return [Entry]
       def save(raw_config, id: nil, force: false)
         config = identified(raw_config, id)
-        path = relative_path(config.dig(:registry, :id))
+        id = config.dig(:registry, :id)
+        path = relative_path(id)
         if !force && taken?(path)
           raise IdCollisionError,
                 "Feed #{config.dig(:registry, :id)} already exists; pass force."
@@ -134,6 +135,9 @@ module Html2rss
       end
 
       def validate!(config)
+        local = config[:strategy].to_s == 'local_file' || config.dig(:request, :local_file_path)
+        raise InvalidFeedError, "A saved feed must fetch its url; local-file configs can't be saved." if local
+
         report = Config.validate(config)
         raise InvalidFeedError, "Config does not validate: #{report.issues.join('; ')}" unless report.success?
       end

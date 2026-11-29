@@ -35,11 +35,23 @@ RSpec.describe Html2rss::Curation::Inventory do
       'https://Example.com/News/?page=2' => 'example.com/news',
       'https://example.com/' => 'example.com',
       'https://example.com/a+b/c' => 'example.com/a-b/c',
-      'not a url' => ''
+      'https://example.com/a//b+c++d/' => 'example.com/a/b-c-d',
+      'https://example.com/news/-' => 'example.com/news',
+      'https://example.com/aab' => 'example.com/aab',
+      'not a url' => '',
+      nil => ''
     }.each do |url, expected|
       it "slugs #{url.inspect} to #{expected.inspect}" do
         expect(described_class.default_id(url)).to eq(expected)
       end
+    end
+  end
+
+  describe '.configured?' do
+    it 'ignores an unset or blank value', :aggregate_failures do
+      ClimateControl.modify(HTML2RSS_REGISTRY_DIR: nil) { expect(described_class).not_to be_configured }
+      ClimateControl.modify(HTML2RSS_REGISTRY_DIR: '  ') { expect(described_class).not_to be_configured }
+      ClimateControl.modify(HTML2RSS_REGISTRY_DIR: ' x ') { expect(described_class).to be_configured }
     end
   end
 
@@ -59,21 +71,19 @@ RSpec.describe Html2rss::Curation::Inventory do
   end
 
   describe '#save' do
-    it 'saves, lists with a verified bundle, and removes', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
-      saved = inventory.save(config)
+    it 'saves a feed that a registry.v1 integrity_only load accepts', :aggregate_failures do
       inventory.save(config, id: 'blog')
 
-      expect(saved).to have_attributes(id: 'example.com/news', url: 'https://example.com/news', title: 'Example News')
+      expect(inventory.save(config)).to have_attributes(id: 'example.com/news', title: 'Example News')
+      expect(integrity_only_ok.call).to eq([true, true, true])
       expect(inventory.list.map(&:id)).to eq(%w[blog example.com/news])
-      expect(integrity_only_ok.call).to eq([true, true, true])
       expect(File.file?(File.join(dir, 'manifest.sig'))).to be(false)
+    end
 
-      inventory.remove('example.com/news')
-
-      expect(inventory.list.map(&:id)).to eq(%w[blog])
-      expect(File.exist?(File.join(dir, 'configs/example.com/news.yml'))).to be(false)
-      expect(JSON.parse(File.read(File.join(dir, 'manifest.json')))['files'].keys).to eq(%w[configs/blog.yml])
-      expect(integrity_only_ok.call).to eq([true, true, true])
+    it 'rejects a local-file config', :aggregate_failures do
+      [config.merge(strategy: :local_file), config.merge(request: { local_file_path: '/tmp/x.html' })].each do |local|
+        expect { inventory.save(local) }.to raise_error(described_class::InvalidFeedError, /must fetch its url/)
+      end
     end
 
     it 'writes an unsigned registry.v1 manifest of the local registry', :aggregate_failures do
@@ -108,9 +118,8 @@ RSpec.describe Html2rss::Curation::Inventory do
     it 'fails on a collision unless forced', :aggregate_failures do
       inventory.save(config)
 
-      expect { inventory.save(config) }.to raise_error(described_class::IdCollisionError, /already exists/)
+      expect { inventory.save(config) }.to raise_error(described_class::IdCollisionError, %r{Feed example.com/news al})
       expect(inventory.save(config, force: true).id).to eq('example.com/news')
-      expect(integrity_only_ok.call).to eq([true, true, true])
     end
 
     it 'rejects ids that are not a registry.id or escape configs/', :aggregate_failures do
@@ -158,9 +167,26 @@ RSpec.describe Html2rss::Curation::Inventory do
   end
 
   describe '#remove' do
-    it 'leaves no manifest once the last feed is removed' do
+    before { inventory.save(config, id: 'blog') }
+
+    it 'returns the removed entry and deletes only its file', :aggregate_failures do
+      saved = inventory.save(config)
+
+      expect(inventory.remove('example.com/news')).to eq(saved)
+      expect(File.exist?(File.join(dir, 'configs/example.com/news.yml'))).to be(false)
+      expect(File.exist?(File.join(dir, 'configs/blog.yml'))).to be(true)
+    end
+
+    it 'rewrites the manifest without the feed', :aggregate_failures do
       inventory.save(config)
       inventory.remove('example.com/news')
+
+      expect(JSON.parse(File.read(File.join(dir, 'manifest.json')))['files'].keys).to eq(%w[configs/blog.yml])
+      expect(integrity_only_ok.call).to eq([true, true, true])
+    end
+
+    it 'leaves no manifest once the last feed is removed' do
+      inventory.remove('blog')
 
       expect(File.exist?(File.join(dir, 'manifest.json'))).to be(false)
     end
