@@ -47,7 +47,7 @@ Html2rss.capture('https://example.com', total_timeout_seconds: 20)
 
 ### Identity and directory metadata
 
-Capture decides the feed identity up front, so a configs repo (`registry-build`), `LocalBundle#import` and `apply save` all read the same id. Every capture emits `registry.id` (`Registry::LocalBundle::FeedId.default(url)`: host plus path, lowercased, query dropped; omitted when the URL has no host) and `directory.title` (the channel title, else the id). `id:` overrides it and must match `REGISTRY_ID_FORMAT`, else `Registry::LocalBundle::InvalidIdError`. Two URLs that differ only by query string (`/list?page=2`, `/list`) share the default id, so pass `id:`; MCP guidance says so and `payload.registry_id` names the default.
+Capture decides the feed identity up front, so a configs repo (`registry-build`), `LocalBundle#import` and `apply save` all read the same id. Every capture emits `registry.id` (`Registry::LocalBundle::FeedId.default(url)`: host plus path, lowercased, query dropped; omitted when the URL has no host or the default is unusable, e.g. dot segments like `/a/../b`) and `directory.title` (the channel title, else the id). `id:` overrides it and must match `REGISTRY_ID_FORMAT`, else `Registry::LocalBundle::InvalidIdError`. Two URLs that differ only by query string (`/list?page=2`, `/list`) share the default id, so pass `id:`; MCP guidance says so and `payload.registry_id` names the default.
 
 `directory.topics` and `directory.summary` are opt-in: `directory: true` (CLI `--directory`) infers them, and passing `topics:` or `summary:` implies it. Unknown topics raise `InvalidOption`.
 

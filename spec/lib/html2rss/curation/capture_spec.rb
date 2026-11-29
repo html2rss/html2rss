@@ -93,6 +93,13 @@ RSpec.describe Html2rss::Curation::Capture do
       expect(config[:directory]).to eq(title: 'example.com: Blog')
     end
 
+    it 'omits registry when the derived default id is unusable', :aggregate_failures do
+      stub_outcome(html_response('<html></html>'), articles: [])
+      %w[https://example.com/a/../b https://example.com/a/./b].each do |dotted|
+        expect(described_class.build(dotted).config).not_to have_key(:registry)
+      end
+    end
+
     it 'keeps valid topics' do
       stub_outcome(html_response('<html></html>'), articles: [])
       expect(described_class.build(url, topics: %w[tech]).config.dig(:directory, :topics)).to eq(%w[tech])

@@ -243,6 +243,14 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
     expect(walk.call(queried, healthy)).not_to eq(:cycle)
   end
 
+  it 'skips the default-id hint when the caller supplied the id' do
+    config = { registry: { id: 'example.com/mine' }, channel: { url: 'https://example.com/list?page=2' } }
+    supplied = outcome.capture(result: Html2rss::Curation::Capture::CaptureResult.new(**capture_base, config:),
+                               requested_strategy: :auto, id_supplied: true)
+
+    expect(supplied.guidance).not_to include('pass `id`')
+  end
+
   it 'leaves the id out of capture guidance when the URL has no query string', :aggregate_failures do
     config = { registry: { id: 'example.com/list' }, channel: { url: 'https://example.com/list' } }
     plain = outcome.capture(result: Html2rss::Curation::Capture::CaptureResult.new(**capture_base, config:),

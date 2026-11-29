@@ -221,10 +221,12 @@ module Html2rss
       private
 
       # Identity is decided here, so every destination (configs repo, local bundle, apply save) shares one id.
-      # @return [String, nil] nil when the url has no host to derive an id from
+      # @return [String, nil] nil when the url yields no usable default id (no host, dot segments)
       def feed_id
-        id = @options.id || Registry::LocalBundle::FeedId.default(@url)
-        id unless id.empty?
+        return @options.id if @options.id
+
+        id = Registry::LocalBundle::FeedId.default(@url)
+        id if Registry::LocalBundle::FeedId.usable?(id)
       end
 
       def directory_topics(title)
