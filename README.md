@@ -137,7 +137,9 @@ Cursor / Claude Desktop `mcp.json` must put Botasaurus on the **MCP process** (n
 }
 ```
 
-Read `html2rss://runtime` for `version`, `mcp_contract_version`, `catalog_fingerprint`, `tools`, and `botasaurus_configured` (the scraper URL is never returned). Refresh `tools/list` when `catalog_fingerprint` differs from your cache. Every tool result is a JSON envelope (`ok`, `next_step`, `guidance`, `payload`) in both the text body and `structuredContent`. Follow `next_step` / `guidance`; do not parse scrape text as a raw item array.
+Read `html2rss://runtime` for `version`, `mcp_contract_version`, `catalog_fingerprint`, `tools`, `botasaurus_configured` (the scraper URL is never returned), and `private_networks_allowed`.
+
+Private, loopback and link-local targets (LAN, tailnet, localhost) are denied by default, including redirect hops and Botasaurus captures. The operator opts in with `HTML2RSS_ALLOW_PRIVATE_NETWORKS=1` (or `true`) in the process environment; it applies to any process embedding html2rss, including html2rss-web, and no tool argument or config can set it. Refresh `tools/list` when `catalog_fingerprint` differs from your cache. Every tool result is a JSON envelope (`ok`, `next_step`, `guidance`, `payload`) in both the text body and `structuredContent`. Follow `next_step` / `guidance`; do not parse scrape text as a raw item array.
 
 Module guide: [`lib/html2rss/mcp/README.md`](lib/html2rss/mcp/README.md).
 

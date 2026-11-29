@@ -127,7 +127,7 @@ module Html2rss
           Log.debug("#{self.class}: transport timeout message=#{error.message}")
           raise RequestTimedOut, error.message
         elsif ssrf_error?(error)
-          raise PrivateNetworkDenied, error.message
+          raise PrivateNetworkDenied, "#{error.message}. #{PrivateNetworkDenied::POLICY}"
         elsif response_too_large_error?(error)
           raise ResponseTooLarge, "Response exceeded #{ctx.policy.max_stream_bytes} bytes"
         elsif connection_error?(error)

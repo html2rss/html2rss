@@ -18,6 +18,7 @@ module Html2rss
         RequestService::Policy.new(
           max_requests: effective_max_requests_for(config),
           max_redirects: config.max_redirects,
+          allow_private_networks: RequestService.private_networks_allowed?,
           total_timeout_seconds: config.total_timeout_seconds || RequestService::Policy::DEFAULTS[:total_timeout_seconds]
         )
       end

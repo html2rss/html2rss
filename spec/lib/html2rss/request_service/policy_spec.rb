@@ -475,6 +475,25 @@ RSpec.describe Html2rss::RequestService::Policy do
       end
     end
 
+    context 'when a public page redirects to a private address' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+      let(:to_url) { Html2rss::Url.from_absolute('https://192.168.0.5/feed') }
+
+      it 'denies the hop by default and names the opt-in', :aggregate_failures do
+        expect { validate_redirect! }.to raise_error(
+          Html2rss::RequestService::PrivateNetworkDenied, /HTML2RSS_ALLOW_PRIVATE_NETWORKS=1/
+        )
+      end
+    end
+
+    context 'when a public page redirects to a private address and the operator allows it' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+      let(:to_url) { Html2rss::Url.from_absolute('https://192.168.0.5/feed') }
+      let(:options) { { allow_private_networks: true } }
+
+      it 'follows the hop' do
+        expect { validate_redirect! }.not_to raise_error
+      end
+    end
+
     context 'when a plain http redirect stays on http' do # rubocop:disable RSpec/MultipleMemoizedHelpers
       let(:from_url) { Html2rss::Url.from_absolute('http://example.com/feed') }
       let(:to_url) { Html2rss::Url.from_absolute('http://example.com/other') }

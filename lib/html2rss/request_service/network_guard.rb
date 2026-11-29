@@ -74,12 +74,12 @@ module Html2rss
       def enforce_public_network!(url)
         host = url.host
         return if allow_private_networks?
-        raise PrivateNetworkDenied, "Private network target denied for #{url}" if blocked_host?(host)
+        raise PrivateNetworkDenied, denial_message(url) if blocked_host?(host)
 
         addresses = resolved_ip_addresses(host)
         return unless addresses.empty? || addresses.any? { |address| blocked_ip?(address) }
 
-        raise PrivateNetworkDenied, "Private network target denied for #{url}"
+        raise PrivateNetworkDenied, denial_message(url)
       end
 
       ##
@@ -110,6 +110,8 @@ module Html2rss
       private
 
       attr_reader :resolver
+
+      def denial_message(url) = "Private network target denied for #{url}. #{PrivateNetworkDenied::POLICY}"
 
       def allow_private_networks?
         @allow_private_networks
