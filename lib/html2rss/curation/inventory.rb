@@ -119,16 +119,14 @@ module Html2rss
       private
 
       def identified(raw_config, explicit)
-        id = valid_id!(explicit || raw_config.dig(:registry,
-                                                  :id) || self.class.default_id(raw_config.dig(:channel, :url)))
-        raw_config.merge(registry: raw_config.fetch(:registry, {}).merge(id:)).tap { validate!(_1) }
+        id = explicit || raw_config.dig(:registry, :id) || self.class.default_id(raw_config.dig(:channel, :url))
+        raw_config.merge(registry: raw_config.fetch(:registry, {}).merge(id: valid_id!(id))).tap { validate!(_1) }
       end
 
       def valid_id!(candidate)
         id = candidate.to_s
-        if id.match?(Config::Validator::REGISTRY_ID_FORMAT) && id.split('/', -1).none? { _1.match?(/\A\.*\z/) }
-          return id
-        end
+        usable = id.match?(Config::Validator::REGISTRY_ID_FORMAT) && id.split('/', -1).none? { _1.match?(/\A\.*\z/) }
+        return id if usable
 
         raise InvalidIdError, "Feed id #{id.inspect} must match #{Config::Validator::REGISTRY_ID_FORMAT.inspect} " \
                               'with no empty or dot-only path segment.'
