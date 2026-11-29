@@ -237,18 +237,26 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
     expect(saved.payload.dig(:saved, :directory)).to eq('/srv/bundle')
   end
 
-  # rubocop:disable-next RSpec/ExampleLength -- one table of error => fix
-  it 'gives each bundle error its own fix, never a URL', :aggregate_failures do
-    bundle = Html2rss::Registry::LocalBundle
-    not_configured = Html2rss::Curation::LocalFeeds::NotConfiguredError.new('unset')
-    {
-      [bundle::IdCollisionError.new('x'), 'apply'] => 'pass a different `id` or `force: true`',
-      [bundle::InvalidIdError.new('x'), 'apply'] => Html2rss::Config::Validator::REGISTRY_ID_FORMAT.inspect,
-      [bundle::UnknownIdError.new('x'), 'remove'] => 'call `feeds` to list ids',
-      [not_configured, 'apply'] => 'set HTML2RSS_REGISTRY_DIR, or retry without `save`',
-      [not_configured, 'feeds'] => 'Set HTML2RSS_REGISTRY_DIR to the bundle directory'
-    }.each do |(error, tool), fix|
-      failure = outcome.from_error(error, tool:)
+  bundle_fixes = {
+    'an id collision' => [:IdCollisionError, 'apply', 'pass a different `id` or `force: true`'],
+    'an invalid id' => [:InvalidIdError, 'apply', Html2rss::Config::Validator::REGISTRY_ID_FORMAT.inspect],
+    'an unknown id' => [:UnknownIdError, 'remove', 'call `feeds` to list ids']
+  }
+  bundle_fixes.each do |name, (error_class, tool, fix)|
+    it "gives #{name} its own fix and ends in stop", :aggregate_failures do
+      failure = outcome.from_error(Html2rss::Registry::LocalBundle.const_get(error_class).new('x'), tool:)
+
+      expect(failure.next_step.name).to eq(:stop)
+      expect(failure.guidance.downcase).to include(fix.downcase)
+      expect(failure.guidance).not_to include('this URL')
+    end
+  end
+
+  { 'apply' => 'set HTML2RSS_REGISTRY_DIR, or retry without `save`',
+    'feeds' => 'set HTML2RSS_REGISTRY_DIR to the bundle directory' }.each do |tool, fix|
+    it "tells an unset directory on #{tool} its own fix and ends in stop", :aggregate_failures do
+      failure = outcome.from_error(Html2rss::Curation::LocalFeeds::NotConfiguredError.new('unset'), tool:)
+
       expect(failure.next_step.name).to eq(:stop)
       expect(failure.guidance.downcase).to include(fix.downcase)
       expect(failure.guidance).not_to include('this URL')
