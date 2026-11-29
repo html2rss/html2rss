@@ -125,12 +125,10 @@ module Html2rss
     # @return [Extraction] unique articles with their dedup and admission drops and feed channel facts
     def extract(config:, response:, request_session:)
       collected, admission_drops, feed_channel = collect_articles(config:, response:, request_session:)
-      filters = config.filters
-      kept = collected.reject { filters.exclude?(_1) }
-      deduped = without_shared_categories(without_tracking(capped(Article::Deduplicator.new(kept).call, config)))
+      deduped = without_shared_categories(without_tracking(capped(Article::Deduplicator.new(collected).call, config)))
       enriched, enrichment = enrich(deduped, config:, request_session:)
       unique = with_url_dates(enriched, config.time_zone)
-      Extraction.new(articles: unique, dedup_dropped: kept.size - deduped.size, admission_drops:, feed_channel:,
+      Extraction.new(articles: unique, dedup_dropped: collected.size - deduped.size, admission_drops:, feed_channel:,
                      enrichment:)
     end
 
@@ -233,7 +231,8 @@ module Html2rss
     def collect_articles(config:, response:, request_session:)
       selector, selector_drops = selector_articles(config:, response:, request_session:)
       auto, auto_drops, feed_channel = auto_source_articles(config:, response:, request_session:)
-      [selector + auto, selector_drops.merge(auto_drops) { |_reason, left, right| left + right }, feed_channel]
+      articles = (selector + auto).reject { config.filters.exclude?(_1) }
+      [articles, selector_drops.merge(auto_drops) { |_reason, left, right| left + right }, feed_channel]
     end
 
     # @return [Array(Array<Html2rss::Article>, Hash{String => Integer})] articles and unlinked-item drop tallies

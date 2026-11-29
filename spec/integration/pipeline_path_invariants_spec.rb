@@ -294,7 +294,8 @@ RSpec.describe 'Pipeline path invariants' do
     end
 
     it 'drops an item by filters.exclude on a selectors config' do
-      selectors = { items: { selector: 'article' }, title: { selector: 'h2' }, url: { selector: 'h2 a', extractor: 'href' } }
+      selectors = { items: { selector: 'article' }, title: { selector: 'h2' },
+                    url: { selector: 'h2 a', extractor: 'href' } }
 
       expect(titles.call(selectors:).join).not_to include('Fakt')
     end

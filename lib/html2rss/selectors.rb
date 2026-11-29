@@ -164,11 +164,7 @@ module Html2rss
     end
 
     # +selectors.items.exclude+: an item that matches the selector, or contains a match, is dropped.
-    def excluded_item?(item)
-      return false unless (exclude = @selectors.dig(ITEMS_SELECTOR_KEY, :exclude))
-
-      item.matches?(exclude) || !item.at_css(exclude).nil?
-    end
+    def excluded_item?(item) = (sel = @selectors.dig(ITEMS_SELECTOR_KEY, :exclude)) && (item.matches?(sel) || item.at_css(sel))
 
     def parsed_body
       @parsed_body ||= build_parsed_body(response)

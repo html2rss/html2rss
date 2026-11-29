@@ -275,7 +275,7 @@ module Html2rss
     # @return [Hash{Symbol => Object}, nil] article-page enrichment options (+article_metadata+, +max_fetches+)
     def enrich = config[:enrich]
     # @return [Filters] item filters from +filters+ (the match rule is {Filters#exclude?})
-    def filters = Filters.from_hash(config[:filters])
+    def filters = @filters ||= Filters.from_hash(config[:filters])
     # @return [Hash{Symbol => Object, nil}] auto-source configuration
     def auto_source = config[:auto_source]
 
