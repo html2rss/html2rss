@@ -492,6 +492,16 @@ RSpec.describe Html2rss::Curation::Test::Quality do
         end
       end
 
+      it 'counts both kinds of excluded items as excluded_items without a warning', :aggregate_failures do
+        allow(pipeline_outcome).to receive(:admission_drops)
+          .and_return('excluded_by_selector' => 2, 'excluded_by_filter' => 3)
+        result = described_class.report_for(fake_rss_items, channel_url:, config:, feed_result:,
+                                                            pipeline_outcome:)
+
+        expect(result.metrics).to include(excluded_items: 5)
+        expect(result.warnings).not_to include(:items_without_url)
+      end
+
       it 'ignores other drop reasons', :aggregate_failures do
         allow(pipeline_outcome).to receive(:admission_drops).and_return('sponsored' => 4)
         result = described_class.report_for(fake_rss_items, channel_url:, config:, feed_result:,

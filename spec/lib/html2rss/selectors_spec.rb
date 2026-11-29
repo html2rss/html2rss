@@ -201,6 +201,19 @@ RSpec.describe Html2rss::Selectors do
       end
     end
 
+    context 'when items.exclude drops items' do
+      let(:body) { '<html><body><article class="ad"><h1>a</h1></article><article><h1>b</h1></article></body></html>' }
+
+      before { selectors.merge!(url: { selector: 'a.missing' }, items: { selector: 'article', exclude: '.ad' }) }
+
+      it 'tallies them next to the missing-url drops', :aggregate_failures do
+        instance.articles
+
+        expect(instance.admission_drops).to eq('missing_url' => 1, 'excluded_by_selector' => 1)
+        expect(instance.admission_drops).to be_frozen
+      end
+    end
+
     context 'when the url selector matches nothing' do
       let(:selectors) { { items: { selector: 'article' }, title: { selector: 'h1' }, url: { selector: 'a.missing' } } }
 

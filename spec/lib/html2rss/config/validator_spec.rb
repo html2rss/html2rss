@@ -136,7 +136,7 @@ RSpec.describe Html2rss::Config::Validator do
       ],
       'invalid items.exclude CSS' => [
         { selectors: { items: { selector: 'article', exclude: 'a[' } } },
-        [[[:selectors, :items, :exclude], 'must be a valid CSS selector']]
+        [[%i[selectors items exclude], 'must be a valid CSS selector']]
       ],
       'valid items.exclude CSS' => [{ selectors: { items: { selector: 'article', exclude: '.ad, a[href]' } } }, []],
       'enrich with defaults' => [{ enrich: { article_metadata: true } }, []],

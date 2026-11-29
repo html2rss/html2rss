@@ -9,6 +9,8 @@ module Html2rss
     # titles / urls: lowercase strings an excluded article's title / url contains.
     # Drops articles whose final +title+ or +url+ contains a configured string, case-insensitively (no regex).
     class Filters
+      # Admission-drop reason tallied for articles dropped by +filters.exclude+.
+      EXCLUDED_REASON = 'excluded_by_filter'
       # Fields an exclusion may test.
       FIELDS = %w[title url].freeze
 
@@ -23,6 +25,13 @@ module Html2rss
       # @return [Boolean] whether an exclusion matches the article
       def exclude?(article)
         contains_any?(article.title, titles) || contains_any?(article.url, urls)
+      end
+
+      # @param articles [Array<Html2rss::Article>]
+      # @return [Array(Array<Html2rss::Article>, Hash{String => Integer})] kept articles and the drop tally
+      def apply(articles)
+        kept, excluded = articles.partition { !exclude?(_1) }
+        [kept, excluded.empty? ? {} : { EXCLUDED_REASON => excluded.size }]
       end
 
       def self.needles(rules) = Array(rules).map { _1.fetch(:contains).downcase }.freeze

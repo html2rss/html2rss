@@ -231,8 +231,9 @@ module Html2rss
     def collect_articles(config:, response:, request_session:)
       selector, selector_drops = selector_articles(config:, response:, request_session:)
       auto, auto_drops, feed_channel = auto_source_articles(config:, response:, request_session:)
-      articles = (selector + auto).reject { config.filters.exclude?(_1) }
-      [articles, selector_drops.merge(auto_drops) { |_reason, left, right| left + right }, feed_channel]
+      articles, filter_drops = config.filters.apply(selector + auto)
+      drops = [selector_drops, auto_drops, filter_drops].reduce { |a, b| a.merge(b) { |_reason, l, r| l + r } }
+      [articles, drops, feed_channel]
     end
 
     # @return [Array(Array<Html2rss::Article>, Hash{String => Integer})] articles and unlinked-item drop tallies

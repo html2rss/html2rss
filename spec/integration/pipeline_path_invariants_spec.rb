@@ -307,6 +307,14 @@ RSpec.describe 'Pipeline path invariants' do
       expect(result.join).not_to include('Fakt')
     end
 
+    it 'reports the dropped items in the status admission drops', :aggregate_failures do
+      config = { channel: { url: entry, title: 'Feed' }, strategy: :default, auto_source: {}, filters: }
+      status = Html2rss::FeedPipeline.new(config).to_result.status
+
+      expect(status.admission_drops).to include('excluded_by_filter' => 1)
+      expect(status.dedup_dropped).to eq(0)
+    end
+
     it 'matches the url case-insensitively' do
       result = titles.call(auto_source: {}, filters: { exclude: [{ field: 'url', contains: 'POST-1-LONG' }] })
 
