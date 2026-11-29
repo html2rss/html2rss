@@ -84,7 +84,7 @@ module Html2rss
             href: link && snippet(link.attrs.href) }.compact
         end
 
-        def snippet(text) = text.to_s[0, MAX_SNIPPET]
+        def snippet(text) = text.to_s.gsub(/\s+/, ' ').strip[0, MAX_SNIPPET]
 
         def fit(candidates)
           candidates.pop while JSON.generate(candidates).bytesize > MAX_BYTES

@@ -98,6 +98,14 @@ RSpec.describe Html2rss::Curation::DomOutline do
       expect(described_class.call(body).size).to eq(1)
     end
 
+    it 'flattens a nested-block sample to one line', :aggregate_failures do
+      html = "<body>#{'<div class="r"><p>one</p><p>two</p><ul><li>a</li></ul></div>' * 2}</body>"
+      sample = described_class.call(html).find { _1[:selector] == 'div.r' }[:sample]
+
+      expect(sample).not_to match(/\s{2}|\n/)
+      expect(sample).to eq('one two - a')
+    end
+
     it 'gives a repeated node without text an empty sample' do
       html = "<body>#{"<div class='pic'><img src='/a.png'></div>" * 2}</body>"
 

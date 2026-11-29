@@ -253,15 +253,10 @@ module Html2rss
           quality_report:,
           enhance_compare:,
           response_body: pipeline_outcome.response.body,
-          dom_outline: dom_outline_for(rss_doc.items.size, pipeline_outcome.response)
+          dom_outline: DomOutline.for_response(pipeline_outcome.response, empty: rss_doc.items.empty?)
         )
       end
       private_class_method :build_test_result
-
-      def self.dom_outline_for(item_count, response)
-        DomOutline.for_response(response, empty: item_count.zero?)
-      end
-      private_class_method :dom_outline_for
 
       def self.extract_samples(articles, limit: 3)
         articles.first(limit).map do |article|
