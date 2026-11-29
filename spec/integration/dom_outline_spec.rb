@@ -25,6 +25,24 @@ RSpec.describe 'Zero-item dom_outline' do
     )
   end
 
+  context 'when capture or scrape finds nothing on the page' do
+    let(:items_selector) { 'h3.post-title' }
+
+    it 'raises from capture with the real container in dom_outline' do
+      error = raised_error { Html2rss::Curation::Capture.build(url, strategy: :default, items_selector:) }
+
+      expect(error.diagnostics[:dom_outline]).to include(a_hash_including(selector: 'div.entry-header', count: 4))
+    end
+
+    it 'reaches the scrape error payload and guidance' do
+      error = raised_error { Html2rss::Curation::Batch.scrape_wire(url:, strategy: :default, limit: 1, items_selector:) }
+
+      expect(Html2rss::MCP::Outcome.from_error(error, url:, tool: 'scrape').to_h)
+        .to include(payload: a_hash_including(dom_outline: include(a_hash_including(selector: 'div.entry-header'))),
+                    guidance: include('payload.dom_outline'))
+    end
+  end
+
   context 'when the items selector matches nothing' do
     let(:items_selector) { 'h3.post-title' }
 

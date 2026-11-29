@@ -60,8 +60,8 @@ module Html2rss
         # @return [Outcome]
         def scrape(items:, requested_strategy:, channel_title:, botasaurus_configured:, **wire)
           next_step, reason = scrape_decision(items.empty?, requested_strategy, botasaurus_configured)
-          payload = scrape_payload(items:, requested_strategy:, channel_title:, wire:)
-          new(ok: true, next_step:, guidance: outline_guidance(Playbook.guidance(next_step, reason), payload), payload:)
+          new(ok: true, next_step:, guidance: Playbook.guidance(next_step, reason),
+              payload: scrape_payload(items:, requested_strategy:, channel_title:, wire:))
         end
 
         ##
@@ -167,7 +167,8 @@ module Html2rss
         def from_error(error, url: nil, tool: nil)
           next_step = next_step_for_error(error, tool)
           payload = error_payload(error, url)
-          new(ok: false, next_step:, guidance: error_guidance(next_step, error, payload), payload:)
+          guidance = outline_guidance(error_guidance(next_step, error, payload), payload)
+          new(ok: false, next_step:, guidance:, payload:)
         end
 
         private
@@ -215,7 +216,7 @@ module Html2rss
           {
             items:, total: items.size, requested_strategy: requested_strategy.to_s, channel_title:,
             scrape_url: wire.fetch(:scrape_url), **wire.slice(:entry_resolution),
-            **wire.slice(:admission_drops, :dom_outline).reject { |_, value| value.empty? }
+            **wire.slice(:admission_drops).reject { |_, drops| drops.empty? }
           }
         end
 

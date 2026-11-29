@@ -68,24 +68,17 @@ module McpTestHelpers
     )
   end
 
-  # Stubs the pipeline a scrape of +url+ builds: it returns +feed_result+ (fetched page +body+ HTML) or raises +error+.
-  def stub_scrape_pipeline(url, feed_result = nil, error: nil, body: nil, **)
-    outcome = instance_double(Html2rss::FeedPipeline::PipelineOutcome, response: page_response(body.to_s))
-    pipeline = instance_double(Html2rss::FeedPipeline, to_outcome_and_result: [outcome, feed_result])
-    allow(pipeline).to receive(:to_outcome_and_result).and_raise(error) if error
-    allow(Html2rss::FeedPipeline).to receive(:new).with(scrape_config_matcher(url, **)).and_return(pipeline)
-  end
-
   def page_response(body, content_type: 'text/html')
     Html2rss::RequestService::Response.new(
       body:, url: Html2rss::Url.from_absolute('https://example.com'), headers: { 'content-type': content_type }
     )
   end
 
-  def scrape_config_matcher(url, limit: 10, strategy: :auto, **config)
-    return anything unless url
-
-    config[:strategy] = strategy unless strategy == :auto
-    hash_including(channel: hash_including(url:), auto_source: hash_including(limit:), **config)
+  # The error a block raises, or nil.
+  def raised_error
+    yield
+    nil
+  rescue Html2rss::Error => error
+    error
   end
 end

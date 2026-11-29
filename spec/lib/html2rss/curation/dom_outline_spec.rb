@@ -49,6 +49,12 @@ RSpec.describe Html2rss::Curation::DomOutline do
       expect(entry[:href].size).to eq(80)
     end
 
+    it 'lists exactly 20 of 25 repeated groups when they fit the size cap' do
+      html = "<body>#{(1..25).map { |i| rows.call(2, css: "g-#{i}") }.join}</body>"
+
+      expect(described_class.call(html).size).to eq(20)
+    end
+
     it 'caps the candidates at 20 and the serialized size at 4 KB', :aggregate_failures do
       html = "<body>#{(1..40).map { |i| long_group.call(i) }.join}</body>"
       outline = described_class.call(html)
