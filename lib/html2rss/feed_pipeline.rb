@@ -300,7 +300,7 @@ module Html2rss
     end
 
     def limit_reached?(sources, auto_source)
-      sources.sum { |source| source.articles.size } >= auto_source.fetch(:limit, Float::INFINITY)
+      sources.sum { |source| source.articles.size } >= auto_source.fetch(:limit)
     end
 
     def page_source(page, config, request_session, vocabulary, first:)

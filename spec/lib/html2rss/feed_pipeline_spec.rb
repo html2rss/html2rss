@@ -66,6 +66,37 @@ RSpec.describe Html2rss::FeedPipeline do
       expect(extraction.pages_read).to eq(1)
     end
 
+    it 'stops once the page that crosses limit is in', :aggregate_failures do
+      extraction = extract_listing_pages(pages, { max_pages: 2, limit: 2 })
+
+      expect(extraction.articles.size).to eq(2)
+      expect(extraction.pages_read).to eq(1)
+    end
+
+    it 'stops after the page that carries the total past limit', :aggregate_failures do
+      third = listing_page(%w[golf hotel india], path: '?page=3')
+      extraction = extract_listing_pages([*pages, third], { max_pages: 3, limit: 4 })
+
+      expect(extraction.pages_read).to eq(2)
+      expect(extraction.articles.size).to eq(4)
+    end
+
+    it 'reports no pages for a selectors-only config' do
+      config = Html2rss::Config.from_hash({ channel: { url: 'https://example.com/news' },
+                                            selectors: { items: { selector: 'article' } } })
+      session = instance_double(Html2rss::RequestSession, page_responses: pages)
+
+      expect(described_class.new(config).extract(config:, response: pages.first, request_session: session).pages_read)
+        .to eq(0)
+    end
+
+    it 'reports no pages for a feed response' do
+      feed = feed_response(body: '<rss version="2.0"><channel><title>T</title></channel></rss>',
+                           content_type: 'application/rss+xml')
+
+      expect(extract_listing_pages([feed], { max_pages: 2 }).pages_read).to eq(0)
+    end
+
     it 'stops at the first follow-up page that adds no article', :aggregate_failures do
       empty = listing_page([], path: '?page=2')
       extraction = extract_listing_pages([pages.first, empty, listing_page(%w[golf], path: '?page=3')],
