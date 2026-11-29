@@ -60,3 +60,7 @@ Selectors (orchestrator)
 - `gsub` rejects a `pattern` longer than 256 characters as written, or whose star-height is greater than 1; `Html2rss.validate` and extraction share that compile.
 
 See also {file:CONTEXT CONTEXT.md} for registry ownership and {Html2rss::Config::SelectorsValidator} for Dry validation of the selectors hash.
+
+## Item exclusion
+
+`selectors.items.exclude` is a CSS selector: `Selectors#selected_items` drops an item node that matches it or contains a match. Top-level `filters.exclude` (`field` title or url, `contains`) is owned by `Config::Filters#exclude?` and applied once in `FeedPipeline#extract`, on every path, before the item limit and without counting as dedup drops.

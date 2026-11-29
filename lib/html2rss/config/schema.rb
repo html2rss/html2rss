@@ -151,6 +151,9 @@ module Html2rss
                          "item's own markup via Selectors::ItemEnhancer. Explicit selectors win; no extra " \
                          'requests are made.'
           )
+          items_schema[:properties][:exclude] = items_schema.fetch(:properties).fetch(:exclude).merge(
+            description: 'CSS selector; an item that matches it, or contains a match, is dropped.'
+          )
           items_schema[:properties][:pagination] = {
             description: 'Pagination configuration or maximum page count integer.',
             oneOf: [

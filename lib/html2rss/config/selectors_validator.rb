@@ -34,6 +34,7 @@ module Html2rss
           required(:selector).filled(:string)
           optional(:order).filled(included_in?: %w[reverse])
           optional(:enhance).filled(:bool?)
+          optional(:exclude).filled(:string)
           optional(:pagination)
         end
 

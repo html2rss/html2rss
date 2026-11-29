@@ -104,6 +104,25 @@ RSpec.describe Html2rss::Selectors do
       end
     end
 
+    context 'when items.exclude is set' do
+      let(:body) do
+        <<~HTML
+          <html><body>
+            <article><h1>keep1</h1><a href="/keep1">More</a></article>
+            <article class="ad"><h1>ad</h1><a href="/ad">More</a></article>
+            <article><h1>keep2</h1><a href="/keep2">More</a><span class="ad">x</span></article>
+            <article><h1>keep3</h1><a href="/keep3">More</a></article>
+          </body></html>
+        HTML
+      end
+
+      before { selectors[:items][:exclude] = '.ad' }
+
+      it 'drops items that match or contain a match', :aggregate_failures do
+        expect(titles).to eq(%w[keep1 keep3])
+      end
+    end
+
     context 'when selectors include pagination metadata' do
       before { selectors[:items][:pagination] = { max_pages: 3 } }
 

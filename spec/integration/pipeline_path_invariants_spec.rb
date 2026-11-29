@@ -262,6 +262,56 @@ RSpec.describe 'Pipeline path invariants' do
       expect(on.size).to eq(3)
     end
   end
+
+  describe 'item exclusion' do
+    let(:entry) { "#{origin}/news/" }
+    let(:page_set) { { entry => [exclusion_page, html_headers] } }
+    let(:path) { { entry:, pages: page_set } }
+    let(:exclusion_page) do
+      titles = ['Fakt des Tages: Wasser ist nass', 'Post 2 about something long enough',
+                'Post 3 about something long enough']
+      cards = titles.each_with_index.map do |title, i|
+        "<article class='#{'promo' if i == 2}'><h2><a href='/news/post-#{i}-long'>#{title}</a></h2>" \
+          "<p>Summary text number #{i} that is reasonably long to look like an excerpt.</p></article>"
+      end
+      "<html><head><title>News</title></head><body><main>#{cards.join}</main></body></html>"
+    end
+    let(:filters) { { exclude: [{ field: 'title', contains: 'fakt des tages' }] } }
+    let(:titles) do
+      lambda do |extra|
+        config = { channel: { url: entry, title: 'Feed' }, strategy: :default, filters: }.merge(extra)
+        Html2rss.feed(config).items.map { _1.title.to_s }
+      end
+    end
+
+    it 'drops a selector item matching items.exclude', :aggregate_failures do
+      selectors = { items: { selector: 'article', exclude: '.promo' }, title: { selector: 'h2' },
+                    url: { selector: 'h2 a', extractor: 'href' } }
+      result = titles.call(selectors:, filters: {})
+
+      expect(result.size).to eq(2)
+      expect(result.join).not_to include('Post 3')
+    end
+
+    it 'drops an item by filters.exclude on a selectors config' do
+      selectors = { items: { selector: 'article' }, title: { selector: 'h2' }, url: { selector: 'h2 a', extractor: 'href' } }
+
+      expect(titles.call(selectors:).join).not_to include('Fakt')
+    end
+
+    it 'drops an item by filters.exclude on an auto-source config', :aggregate_failures do
+      result = titles.call(auto_source: {})
+
+      expect(result).not_to be_empty
+      expect(result.join).not_to include('Fakt')
+    end
+
+    it 'matches the url case-insensitively' do
+      result = titles.call(auto_source: {}, filters: { exclude: [{ field: 'url', contains: 'POST-1-LONG' }] })
+
+      expect(result.join).not_to include('Post 2')
+    end
+  end
 end
 
 # rubocop:enable RSpec/MultipleMemoizedHelpers

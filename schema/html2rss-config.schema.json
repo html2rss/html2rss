@@ -491,6 +491,11 @@
               },
               "description": "Fills missing title, link, description, date, image and categories from each item's own markup via Selectors::ItemEnhancer. Explicit selectors win; no extra requests are made."
             },
+            "exclude": {
+              "type": "string",
+              "minLength": 1,
+              "description": "CSS selector; an item that matches it, or contains a match, is dropped."
+            },
             "pagination": {
               "description": "Pagination configuration or maximum page count integer.",
               "oneOf": [
@@ -881,6 +886,36 @@
           },
           "exclusiveMinimum": 0,
           "maximum": 10
+        }
+      },
+      "required": []
+    },
+    "filters": {
+      "type": "object",
+      "properties": {
+        "exclude": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "field": {
+                "type": "string",
+                "minLength": 1,
+                "enum": [
+                  "title",
+                  "url"
+                ]
+              },
+              "contains": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "field",
+              "contains"
+            ]
+          }
         }
       },
       "required": []

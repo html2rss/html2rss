@@ -48,3 +48,7 @@ A hop that returns zero items does **not** erase an earlier terminal transport f
 - Fallback hops log at info/warn (`AutoFallback`).
 
 See also {Html2rss::AutoSource} for article scraping (a different pipeline) and {Html2rss::Curation::Capture} for durable configs that stamp the selected strategy.
+
+## Item exclusion
+
+`selectors.items.exclude` is a CSS selector: `Selectors#selected_items` drops an item node that matches it or contains a match. Top-level `filters.exclude` (`field` title or url, `contains`) is owned by `Config::Filters#exclude?` and applied once in `FeedPipeline#extract`, on every path, before the item limit and without counting as dedup drops.

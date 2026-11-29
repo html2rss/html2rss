@@ -125,10 +125,12 @@ module Html2rss
     # @return [Extraction] unique articles with their dedup and admission drops and feed channel facts
     def extract(config:, response:, request_session:)
       collected, admission_drops, feed_channel = collect_articles(config:, response:, request_session:)
-      deduped = without_shared_categories(without_tracking(capped(Article::Deduplicator.new(collected).call, config)))
+      filters = config.filters
+      kept = collected.reject { filters.exclude?(_1) }
+      deduped = without_shared_categories(without_tracking(capped(Article::Deduplicator.new(kept).call, config)))
       enriched, enrichment = enrich(deduped, config:, request_session:)
       unique = with_url_dates(enriched, config.time_zone)
-      Extraction.new(articles: unique, dedup_dropped: collected.size - deduped.size, admission_drops:, feed_channel:,
+      Extraction.new(articles: unique, dedup_dropped: kept.size - deduped.size, admission_drops:, feed_channel:,
                      enrichment:)
     end
 
