@@ -530,7 +530,9 @@ RSpec.describe Html2rss do
 
     context 'when the listing links rel=next' do
       let(:pages) do
-        { '/news' => [%w[Alpha Bravo Charlie], '/news?page=2'], '/news?page=2' => [%w[Delta Echo Foxtrot], nil] }
+        { '/news' => [%w[Alpha Bravo Charlie], '/news?page=2'],
+          '/news?page=2' => [%w[Delta Echo Foxtrot], '/news?page=3'],
+          '/news?page=3' => [%w[Golf Hotel India], nil] }
       end
       let(:titles) do
         lambda do |**options|
@@ -558,6 +560,7 @@ RSpec.describe Html2rss do
       it 'reads page 2 only when max_pages asks for it', :aggregate_failures do
         expect(titles.call).to include('Alpha story headline')
         expect(titles.call).not_to include('Delta story headline')
+        expect(titles.call(max_pages: 2)).not_to include('Golf story headline')
         expect(titles.call(max_pages: 2)).to include('Alpha story headline', 'Delta story headline')
       end
     end
