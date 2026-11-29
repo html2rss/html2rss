@@ -170,6 +170,7 @@ module Html2rss
       def build # rubocop:disable Metrics/AbcSize, Metrics/MethodLength
         outcome = FeedPipeline.new(raw_config).to_outcome
         selectors, segment_strategy, candidates = derive_selectors(outcome.response, outcome.articles)
+        selectors = paginated(selectors)
         ch_title = @options.title || channel_title_from(outcome.response)
         topics = @options.topics || infer_topics("#{@url} #{ch_title}")
         native_feed = probe_native_feed(outcome.response) unless @options.force
@@ -256,6 +257,13 @@ module Html2rss
         return {} unless @request.local_file_path
 
         { strategy: :local_file, request: { local_file_path: @request.local_file_path } }
+      end
+
+      # The saved feed reads the pages the capture derived its selectors from (rel_next, the pager default).
+      def paginated(selectors)
+        return selectors unless selectors[:items] && @request.max_pages.to_i > 1
+
+        selectors.merge(items: selectors[:items].merge(pagination: { max_pages: @request.max_pages }))
       end
 
       # @return [Array(Hash, Symbol, nil, Hash)] selectors, segment strategy, candidate buckets
