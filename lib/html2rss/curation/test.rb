@@ -71,7 +71,7 @@ module Html2rss
         def items_without_url? = metrics.key?(:items_without_url)
 
         ##
-        # @return [Boolean] whether +items.exclude+ / +filters.exclude+ dropped items (the metric is present only when positive) and no item is left
+        # @return [Boolean] whether exclusions dropped items and none is left (+excluded_items+ exists only when > 0)
         def emptied_by_exclusion? = metrics.key?(:excluded_items) && metrics.fetch(:item_count).zero?
 
         ##
