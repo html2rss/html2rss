@@ -74,7 +74,8 @@ module Html2rss
       def resolution_config = AutoSource::DEFAULT_CONFIG[:entry_resolution].merge(scope: resolution_scope.to_s)
 
       def auto_source
-        base = AutoSource::DEFAULT_CONFIG.merge(integer_overrides)
+        base = AutoSource::DEFAULT_CONFIG
+        base = base.merge(integer_overrides) if limit || max_pages
         base = base.merge(entry_resolution: resolution_config) if resolution_scope
         cleanup = { keep_different_domain:, keep_sponsored: }.compact
         cleanup.empty? ? base : base.merge(cleanup: base[:cleanup].merge(cleanup))
