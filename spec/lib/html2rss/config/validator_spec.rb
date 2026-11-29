@@ -13,23 +13,20 @@ RSpec.describe Html2rss::Config::Validator do
   end
 
   describe 'registry identity' do
-    let(:config) { base.merge(registry: registry) }
-    let(:registry) { { id: 'example.com/news', aliases: ['example.com/old'] } }
+    def registry_result(registry) = described_class.new.call(base.merge(registry:))
 
     it 'accepts a valid registry id with aliases' do
-      expect(result).to be_success
+      expect(registry_result({ id: 'example.com/news', aliases: ['example.com/old'] })).to be_success
     end
 
-    it 'rejects an id with invalid characters' do
-      expect(described_class.new.call(base.merge(registry: { id: 'Example.com/News' }))).to be_failure
-    end
-
-    it 'rejects an invalid alias' do
-      expect(described_class.new.call(base.merge(registry: { id: 'example.com/news', aliases: ['bad id'] }))).to be_failure
-    end
-
-    it 'requires an id' do
-      expect(described_class.new.call(base.merge(registry: { aliases: [] }))).to be_failure
+    [
+      { id: 'Example.com/News' },
+      { id: 'example.com/news', aliases: ['bad id'] },
+      { aliases: [] }
+    ].each do |registry|
+      it "rejects #{registry.inspect}" do
+        expect(registry_result(registry)).to be_failure
+      end
     end
   end
 

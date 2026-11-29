@@ -50,8 +50,7 @@ RSpec.describe Html2rss::Registry::Manifest do
     it 'emits registry.v1 metadata and file digests', :aggregate_failures do
       with_bundle_dir do |dir|
         manifest = build_manifest(dir)
-        expect(manifest.registry_id).to eq('test')
-        expect(manifest.files.keys).to eq([config_path])
+        expect([manifest.registry_id, manifest.files.keys]).to eq(['test', [config_path]])
         expect(manifest.canonical_bytes).to eq(described_class.canonical_bytes_for(manifest.to_h))
       end
     end
@@ -74,18 +73,19 @@ RSpec.describe Html2rss::Registry::Manifest do
       end.to raise_error(Html2rss::Registry::ManifestError, /Path traversal/)
     end
 
-    it 'rejects invalid JSON, wrong format, bad digests and empty files', :aggregate_failures do
-      good = { format: 'registry.v1', registry_id: 'r', version: '1', public_key_id: 'k',
-               files: { config_path => 'a' * 64 } }
-      expect { described_class.parse('{') }.to raise_error(Html2rss::Registry::ManifestError, /Invalid manifest JSON/)
-      expect { described_class.parse(JSON.generate(good.merge(format: 'x'))) }
-        .to raise_error(Html2rss::Registry::ManifestError, /Missing format/)
-      expect { described_class.parse(JSON.generate(good.merge(version: ''))) }
-        .to raise_error(Html2rss::Registry::ManifestError, /Missing version/)
-      expect { described_class.parse(JSON.generate(good.merge(files: { config_path => 'zz' }))) }
-        .to raise_error(Html2rss::Registry::ManifestError, /Invalid digest/)
-      expect { described_class.parse(JSON.generate(good.merge(files: {}))) }
-        .to raise_error(Html2rss::Registry::ManifestError, /Missing files/)
+    {
+      'invalid JSON' => ['{', /Invalid manifest JSON/],
+      'a wrong format' => [{ format: 'x' }, /Missing format/],
+      'an empty version' => [{ version: '' }, /Missing version/],
+      'a bad digest' => [{ files: { 'configs/a.yml' => 'zz' } }, /Invalid digest/],
+      'no files' => [{ files: {} }, /Missing files/]
+    }.each do |name, (override, message)|
+      it "rejects #{name}" do
+        good = { format: 'registry.v1', registry_id: 'r', version: '1', public_key_id: 'k',
+                 files: { 'configs/a.yml' => 'a' * 64 } }
+        json = override.is_a?(Hash) ? JSON.generate(good.merge(override)) : override
+        expect { described_class.parse(json) }.to raise_error(Html2rss::Registry::ManifestError, message)
+      end
     end
   end
 
