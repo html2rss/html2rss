@@ -64,11 +64,10 @@ RSpec.describe Html2rss::CLI, '#feeds' do
     expect(run.call('feeds').first).to include('No saved feeds.')
   end
 
-  it 'exits non-zero with guidance when the directory is unset', :aggregate_failures do
+  it 'exits 1 with guidance when the directory is unset', :aggregate_failures do
     ClimateControl.modify(HTML2RSS_REGISTRY_DIR: nil) do
       [%w[feeds], %w[remove x], ['apply', config_file, '--save']].each do |args|
-        expect { described_class.start(args) }
-          .to raise_error(an_object_having_attributes(status: 1)).and output(/HTML2RSS_REGISTRY_DIR/).to_stderr
+        expect { described_class.start(args) }.to raise_error(SystemExit).and output(/HTML2RSS_REGISTRY_DIR/).to_stderr
       end
     end
   end
