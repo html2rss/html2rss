@@ -57,6 +57,16 @@ RSpec.describe Html2rss::Curation::Capture do
       expect(result.config.dig(:channel, :url)).to eq(page)
       expect(result.config.dig(:selectors, :items, :selector)).to eq('.card')
     end
+
+    it 'rejects unknown topics up front and lists the allowed ones', :aggregate_failures do
+      expect { described_class.build(url, topics: %w[Satire tech]) }
+        .to raise_error(Html2rss::InvalidOption, /Unknown directory topics: Satire\. Allowed: .*sports.*transport/)
+    end
+
+    it 'keeps valid topics' do
+      stub_outcome(html_response('<html></html>'), articles: [])
+      expect(described_class.build(url, topics: %w[tech]).config.dig(:directory, :topics)).to eq(%w[tech])
+    end
   end
 
   describe 'CaptureResult' do
