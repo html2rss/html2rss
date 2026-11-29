@@ -51,4 +51,4 @@ See also {Html2rss::AutoSource} for article scraping (a different pipeline) and 
 
 ## Item exclusion
 
-`selectors.items.exclude` is a CSS selector: `Selectors#selected_items` drops an item node that matches it or contains a match. Top-level `filters.exclude` (`field` title or url, `contains`) is owned by `Config::Filters#exclude?` and applied once in `FeedPipeline#extract`, on every path, before the item limit and without counting as dedup drops.
+`selectors.items.exclude` is a CSS selector: `Selectors#selected_items` drops an item node that matches it or contains a match. Top-level `filters.exclude` (`field` title or url, `contains`) is owned by `Config::Filters#exclude?` and applied once in `FeedPipeline#collect_articles`, on every path, before dedup and the item limit. It matches the extracted title and url, before enrichment and tracking-parameter removal. Excluded items are not dedup drops: they are tallied in `admission_drops` (`excluded_by_selector`, `excluded_by_filter`) and reported as `quality_report.metrics.excluded_items` by `test` and `apply`. `items.exclude` must be valid CSS; the validator rejects it otherwise.

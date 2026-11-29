@@ -194,12 +194,12 @@ selectors:
     selector: article
     exclude: .promo # an item that matches, or contains a match, is dropped
 filters:
-  exclude: # final title or url contains the string, case-insensitive, no regex
+  exclude: # the extracted title or url contains the string, case-insensitive, no regex
     - { field: title, contains: fakt des tages }
     - { field: url, contains: /newsticker/ }
 ```
 
-`filters` runs on every path before the item limit, so the limit still fills. Dropped items are not counted as duplicates.
+`filters` runs on every path before the item limit, so the limit still fills. It matches the extracted title and url, before enrichment and tracking-parameter removal. Dropped items are not counted as duplicates; `test` and `apply` report them as `excluded_items` in the quality metrics.
 
 ## Article-page enrichment
 

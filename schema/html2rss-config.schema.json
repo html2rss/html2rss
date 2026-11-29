@@ -904,21 +904,25 @@
                 "enum": [
                   "title",
                   "url"
-                ]
+                ],
+                "description": "Item field to test: title or url. Case-insensitive substring, no regex; title or url."
               },
               "contains": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "description": "String to look for in the field. Case-insensitive substring, no regex; title or url."
               }
             },
             "required": [
               "field",
               "contains"
             ]
-          }
+          },
+          "description": "Items whose extracted title or url contains the string are dropped. Case-insensitive substring, no regex; title or url."
         }
       },
-      "required": []
+      "required": [],
+      "description": "Drops items before the feed is built. Case-insensitive substring, no regex; title or url."
     }
   },
   "required": [
