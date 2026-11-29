@@ -70,7 +70,7 @@ module Html2rss
       CaptureResult = Data.define(
         :config, :yaml, :articles_count, :channel_title, :has_selectors, :segment_strategy,
         :admission_drops, :selected_strategy, :inferred_topics, :native_feed, :suggested_channel_url,
-        :candidates
+        :candidates, :pages_read
       )
 
       ##
@@ -92,7 +92,7 @@ module Html2rss
         # @param candidates [Hash{Symbol=>Array}, nil] ranked selector buckets from {SelectorCandidates}
         def initialize(config:, articles_count:, channel_title:, has_selectors:, segment_strategy:, # rubocop:disable Metrics/MethodLength
                        yaml: nil, admission_drops: {}, selected_strategy: nil, inferred_topics: [], native_feed: nil,
-                       suggested_channel_url: nil, candidates: nil)
+                       suggested_channel_url: nil, candidates: nil, pages_read: 0)
           super(
             config:,
             yaml: yaml || "#{SCHEMA_MODELINE}\n#{Config.to_yaml(config)}",
@@ -105,7 +105,8 @@ module Html2rss
             inferred_topics:,
             native_feed:,
             suggested_channel_url:,
-            candidates: candidates || SelectorCandidates.empty
+            candidates: candidates || SelectorCandidates.empty,
+            pages_read:
           )
         end
         # rubocop:enable Metrics/ParameterLists
@@ -194,7 +195,8 @@ module Html2rss
           inferred_topics: topics,
           native_feed:,
           suggested_channel_url: suggested_channel_url(outcome),
-          candidates:
+          candidates:,
+          pages_read: outcome.pages_read
         )
       end
 

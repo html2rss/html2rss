@@ -86,6 +86,34 @@ RSpec.describe Html2rss::MCP::Outcome do
       expect(outcome.payload).not_to have_key(:admission_drops)
     end
 
+    context 'when max_pages was requested' do
+      let(:read) do
+        lambda do |**wire|
+          described_class.scrape(items:, requested_strategy: :auto, channel_title: 'C', botasaurus_configured: false,
+                                 scrape_url: 'https://example.com/', max_pages: 3, limit: 50, **wire)
+        end
+      end
+
+      it 'names payload.pages_read in the guidance when the pages ran out below the limit', :aggregate_failures do
+        outcome = read.call(pages_read: 2)
+
+        expect(outcome.payload).to include(pages_read: 2)
+        expect(outcome.guidance).to include('Read 2 of 3 requested pages (payload.pages_read)')
+      end
+
+      it 'stays quiet when all pages were read or the limit was reached', :aggregate_failures do
+        expect(read.call(pages_read: 3).guidance).not_to include('payload.pages_read')
+        expect(read.call(pages_read: 2, limit: 1).guidance).not_to include('payload.pages_read')
+      end
+
+      it 'carries no pages_read without max_pages', :aggregate_failures do
+        outcome = read.call(pages_read: 0, max_pages: nil)
+
+        expect(outcome.payload).not_to have_key(:pages_read)
+        expect(outcome.guidance).not_to include('payload.pages_read')
+      end
+    end
+
     describe 'effective page' do
       let(:resolution) { { applied: true, probe_count: 5, reason: :winner, winner_score: 750 } }
       let(:base) { { items:, requested_strategy: :auto, channel_title: 'C', botasaurus_configured: true } }
@@ -213,10 +241,17 @@ RSpec.describe Html2rss::MCP::Outcome do
         channel_title: 'Example', segment_strategy: nil }
     end
     let(:capture) do
-      lambda do |requested_strategy: 'auto', **fields|
+      lambda do |requested_strategy: 'auto', pages: {}, **fields|
         described_class.capture(result: Html2rss::Curation::Capture::CaptureResult.new(**base, **fields),
-                                requested_strategy:)
+                                requested_strategy:, **pages)
       end
+    end
+
+    it 'reports pages_read and names it in the guidance when pages ran out below the limit', :aggregate_failures do
+      outcome = capture.call(pages_read: 1, pages: { max_pages: 3 })
+
+      expect(outcome.payload).to include(pages_read: 1)
+      expect(outcome.guidance).to include('Read 1 of 3 requested pages (payload.pages_read)')
     end
 
     it 'points at test when the draft has articles and selectors' do

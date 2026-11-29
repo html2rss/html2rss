@@ -70,17 +70,15 @@ module Html2rss
         # @option options [Integer, nil] :max_pages rel=next pages to read, first included
         # @return [Hash{Symbol => Object}] +:strategy+, +:items+, +:channel_title+, +:admission_drops+,
         #   +:scrape_url+ and, only when entry resolution was applied or kept the entry for lack of an in-scope
-        #   winner, +:entry_resolution+
+        #   winner, +:entry_resolution+; with +max_pages+ also +:pages_read+, +:max_pages+ and +:limit+
         def scrape_wire(url:, strategy:, limit:, **options)
           plan = FeedPipeline::StrategyPlan.coerce(strategy)
           feed_result = Html2rss.scrape(url, strategy: plan, limit:, **options.compact)
           feed = feed_result.to_json_feed
           {
-            strategy: plan,
-            items: feed[:items] || [],
-            channel_title: feed[:title],
-            admission_drops: feed_result.status.admission_drops,
-            **page_wire(feed_result.status, url)
+            strategy: plan, items: feed[:items] || [], channel_title: feed[:title],
+            admission_drops: feed_result.status.admission_drops, pages_read: feed_result.status.pages_read,
+            max_pages: options[:max_pages], limit:, **page_wire(feed_result.status, url)
           }
         end
 

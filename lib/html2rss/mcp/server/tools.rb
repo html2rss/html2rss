@@ -179,7 +179,7 @@ module Html2rss
               items: wire[:items],
               requested_strategy: wire[:strategy],
               channel_title: wire[:channel_title],
-              **wire.slice(:admission_drops, :scrape_url, :entry_resolution),
+              **wire.slice(:admission_drops, :scrape_url, :entry_resolution, :pages_read, :max_pages, :limit),
               botasaurus_configured: RequestService.botasaurus_configured?
             )
           end
@@ -190,10 +190,10 @@ module Html2rss
           # @param strategy [String, Symbol]
           # @option options [Object] :topics the {Html2rss::Curation::Capture.build} keywords
           # @return [Outcome]
-          def capture_outcome(url:, strategy: 'auto', **)
+          def capture_outcome(url:, strategy: 'auto', **options)
             plan = FeedPipeline::StrategyPlan.coerce(strategy)
-            result = Html2rss::Curation::Capture.build(url, strategy: plan, **)
-            Outcome.capture(result:, requested_strategy: plan)
+            result = Html2rss::Curation::Capture.build(url, strategy: plan, **options)
+            Outcome.capture(result:, requested_strategy: plan, **options.slice(:max_pages, :limit))
           end
 
           ##
