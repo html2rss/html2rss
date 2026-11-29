@@ -90,6 +90,7 @@ module Html2rss
         # @param native_feed [String, nil]
         # @param suggested_channel_url [String, nil]
         # @param candidates [Hash{Symbol=>Array}, nil] ranked selector buckets from {SelectorCandidates}
+        # @param pages_read [Integer] rel=next pages the run extracted when +max_pages+ was given (else 0)
         def initialize(config:, articles_count:, channel_title:, has_selectors:, segment_strategy:, # rubocop:disable Metrics/MethodLength
                        yaml: nil, admission_drops: {}, selected_strategy: nil, inferred_topics: [], native_feed: nil,
                        suggested_channel_url: nil, candidates: nil, pages_read: 0)
