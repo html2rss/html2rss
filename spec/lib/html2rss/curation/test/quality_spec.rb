@@ -509,6 +509,7 @@ RSpec.describe Html2rss::Curation::Test::Quality do
 
         expect(result.warnings).not_to include(:items_without_url)
         expect(result.metrics).not_to have_key(:items_without_url)
+        expect(result.metrics).not_to have_key(:excluded_items)
       end
     end
   end
