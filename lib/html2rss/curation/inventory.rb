@@ -68,7 +68,7 @@ module Html2rss
       # Writes +raw_config+ as feed +id+ and rewrites the manifest.
       #
       # @param raw_config [Hash{Symbol => Object}] a config that built a non-empty feed
-      # @param id [String, nil] defaults to the config's +registry.id+, then {.default_id} of +channel.url+
+      # @param id [String, nil] defaults to the config's +registry.id+, then {FeedId.default} of +channel.url+
       # @param force [Boolean] replace an existing feed with the same id
       # @return [Entry]
       def save(raw_config, id: nil, force: false)

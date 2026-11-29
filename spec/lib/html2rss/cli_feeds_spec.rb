@@ -67,9 +67,15 @@ RSpec.describe Html2rss::CLI, '#feeds' do
   it 'exits non-zero with guidance when the directory is unset', :aggregate_failures do
     ClimateControl.modify(HTML2RSS_REGISTRY_DIR: nil) do
       [%w[feeds], %w[remove x], ['apply', config_file, '--save']].each do |args|
-        expect { described_class.start(args) }.to raise_error(SystemExit).and output(/HTML2RSS_REGISTRY_DIR/).to_stderr
+        expect { described_class.start(args) }
+          .to raise_error(an_object_having_attributes(status: 1)).and output(/HTML2RSS_REGISTRY_DIR/).to_stderr
       end
     end
+  end
+
+  it 'exits non-zero when --id is given without --save' do
+    expect { described_class.start(['apply', config_file, '--id', 'x']) }
+      .to raise_error(SystemExit).and output(/need save/).to_stderr
   end
 
   it 'fails on a collision unless --force', :aggregate_failures do
