@@ -282,7 +282,7 @@ module Html2rss
     def auto_source_pages(response, auto_source, request_session)
       return [response] unless (max_pages = auto_source[:max_pages])
 
-      request_session.page_responses(response, pagination_config: { max_pages: }).to_a
+      request_session.page_responses(response, pagination_config: { max_pages: })
     end
 
     def sum_drops(sources)

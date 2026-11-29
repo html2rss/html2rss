@@ -36,6 +36,48 @@ RSpec.describe Html2rss::FeedPipeline do
     }
   end
 
+  context 'when auto_source reads rel=next pages' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+    let(:page) do
+      lambda do |names, path|
+        cards = names.map do |name|
+          "<article><h2><a href=\"/#{name}\">#{name.capitalize} story headline</a></h2>" \
+            '<p>Summary text of the story that is long enough to count as a description.</p></article>'
+        end
+        off_domain = '<article><h2><a href="https://other.example/x">Elsewhere story headline</a></h2></article>'
+        build_response.call(body: "<html><body><main>#{cards.join}#{off_domain}</main></body></html>",
+                            url: "https://example.com/news#{path}")
+      end
+    end
+    let(:first_page) { page.call(%w[alpha bravo charlie], '') }
+    let(:second_page) { page.call(%w[delta echo foxtrot], '?page=2') }
+    let(:session) { instance_double(Html2rss::RequestSession, page_responses: [first_page, second_page]) }
+    let(:titles) do
+      lambda do |auto_source|
+        config = Html2rss::Config.from_hash({ channel: { url: 'https://example.com/news' }, auto_source: })
+        described_class.new(config).extract(config:, response: first_page, request_session: session)
+                       .articles.map(&:title)
+      end
+    end
+
+    it 'asks the pager for exactly max_pages and concatenates the pages', :aggregate_failures do
+      expect(titles.call({ max_pages: 2 })).to include('Alpha story headline', 'Delta story headline')
+      expect(session).to have_received(:page_responses).with(first_page, pagination_config: { max_pages: 2 })
+    end
+
+    it 'reads page 1 alone without max_pages', :aggregate_failures do
+      expect(titles.call({})).to include('Alpha story headline').and(satisfy { |list| list.none?(/Delta/) })
+      expect(session).not_to have_received(:page_responses)
+    end
+
+    it 'sums the admission drops of every page', :aggregate_failures do
+      config = Html2rss::Config.from_hash({ channel: { url: 'https://example.com/news' },
+                                            auto_source: { max_pages: 2 } })
+      extraction = described_class.new(config).extract(config:, response: first_page, request_session: session)
+
+      expect(extraction.admission_drops).to eq('different_domain' => 2)
+    end
+  end
+
   describe '#to_result' do
     context 'when strategy is non-auto' do # rubocop:disable RSpec/MultipleMemoizedHelpers
       let(:config) { base_config.merge(strategy: :default) }
