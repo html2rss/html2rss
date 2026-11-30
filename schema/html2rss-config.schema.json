@@ -491,6 +491,11 @@
               },
               "description": "Fills missing title, link, description, date, image and categories from each item's own markup via Selectors::ItemEnhancer. Explicit selectors win; no extra requests are made."
             },
+            "exclude": {
+              "type": "string",
+              "minLength": 1,
+              "description": "CSS selector; an item that matches it, or contains a match, is dropped."
+            },
             "pagination": {
               "description": "Pagination configuration or maximum page count integer.",
               "oneOf": [
@@ -884,6 +889,40 @@
         }
       },
       "required": []
+    },
+    "filters": {
+      "type": "object",
+      "properties": {
+        "exclude": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "field": {
+                "type": "string",
+                "minLength": 1,
+                "enum": [
+                  "title",
+                  "url"
+                ],
+                "description": "Item field to test: title or url. Case-insensitive substring, no regex; title or url."
+              },
+              "contains": {
+                "type": "string",
+                "minLength": 1,
+                "description": "String to look for in the field. Case-insensitive substring, no regex; title or url."
+              }
+            },
+            "required": [
+              "field",
+              "contains"
+            ]
+          },
+          "description": "Items whose extracted title or url contains the string are dropped. Case-insensitive substring, no regex; title or url."
+        }
+      },
+      "required": [],
+      "description": "Drops items before the feed is built. Case-insensitive substring, no regex; title or url."
     }
   },
   "required": [

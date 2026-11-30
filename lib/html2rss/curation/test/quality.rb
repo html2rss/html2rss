@@ -86,7 +86,7 @@ module Html2rss
           report = QualityReport.from_audit(audit(items, vocabulary: vocabulary_for(config, pipeline_outcome)),
                                             native_feed:)
           report = report.amend([:url_mismatch], { url_mismatch: true }) if url_mismatch?(channel_url, feed_result)
-          report = amend_items_without_url(report, pipeline_outcome)
+          report = amend_dropped_items(report, pipeline_outcome)
           amend_enhance(report, config, pipeline_outcome)
         end
 
@@ -164,15 +164,17 @@ module Html2rss
         end
         private_class_method :url_identity
 
-        # Selector items dropped for having no URL ({Selectors#admission_drops}) leave nothing for the audit to
-        # see, so the warning names the +url+ selector as the place to look.
-        def self.amend_items_without_url(report, pipeline_outcome)
-          dropped = pipeline_outcome.admission_drops.fetch(Selectors::MISSING_URL_REASON, 0)
-          return report if dropped.zero?
-
-          report.amend([:items_without_url], { items_without_url: dropped })
+        # Items the audit never sees. Selector items dropped for having no URL ({Selectors#admission_drops}) make
+        # the warning name the +url+ selector; items dropped on purpose (+items.exclude+, +filters.exclude+) show
+        # as +excluded_items+, so an exclusion that eats the feed is visible.
+        def self.amend_dropped_items(report, pipeline_outcome)
+          drops = pipeline_outcome.admission_drops
+          missing = drops.fetch(Selectors::MISSING_URL_REASON, 0)
+          excluded = drops.values_at(Selectors::EXCLUDED_REASON, Config::Filters::EXCLUDED_REASON).compact.sum
+          report = report.amend([:items_without_url], { items_without_url: missing }) unless missing.zero?
+          excluded.zero? ? report : report.amend([], { excluded_items: excluded })
         end
-        private_class_method :amend_items_without_url
+        private_class_method :amend_dropped_items
 
         def self.amend_enhance(report, config, pipeline_outcome)
           return report unless config.selectors&.dig(:items, :enhance)

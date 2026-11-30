@@ -442,6 +442,23 @@ RSpec.describe Html2rss::MCP::Outcome do
       )
     end
 
+    context 'when exclusion left no items' do
+      let(:report) do
+        Html2rss::Curation::Test::QualityReport.new(
+          warnings: [], metrics: { item_count: 0, excluded_items: 3 }, native_feed: nil, defer_reason: nil
+        )
+      end
+
+      it 'names the excluded_items metrics in the guidance', :aggregate_failures do
+        guidance = described_class.test(test_result(error_message: 'Extracted 0 items',
+                                                    quality_report: report)).guidance
+
+        expect(guidance).to end_with('relax selectors.items.exclude or filters.exclude.')
+        expect(guidance).to include('Every item was excluded: check payload.quality_report metrics.excluded_items')
+        expect(guidance).not_to include('warnings:')
+      end
+    end
+
     it 'leads with the test error message on failure' do
       outcome = described_class.test(test_result(error_message: 'Feed is empty'))
 

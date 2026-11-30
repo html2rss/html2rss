@@ -277,10 +277,17 @@ module Html2rss
                    "#{test_result.error_message} #{Playbook.guidance(next_step, reason)}"
                  end
           report = test_result.quality_report
-          return base if report.nil? || report.warnings.empty?
+          return base if report.nil?
 
-          warnings = report.warnings.join(', ')
-          "#{base} Review payload.quality_report warnings: #{warnings}.#{items_without_url_hint(report)}"
+          warnings = " Review payload.quality_report warnings: #{report.warnings.join(', ')}." if report.warnings.any?
+          "#{base}#{warnings}#{items_without_url_hint(report)}#{excluded_items_hint(report)}"
+        end
+
+        def excluded_items_hint(report)
+          return unless report.emptied_by_exclusion?
+
+          ' Every item was excluded: check payload.quality_report metrics.excluded_items and relax ' \
+            'selectors.items.exclude or filters.exclude.'
         end
 
         def items_without_url_hint(report)
