@@ -15,7 +15,7 @@ RSpec.describe Html2rss::CLI, '#scrape' do
     expect { run_scrape.call(['https://a.test']) }.to output("<rss/>\n").to_stdout
     expect(Html2rss).to have_received(:scrape).with(
       'https://a.test', strategy: :auto, items_selector: nil, max_redirects: nil, max_requests: nil,
-                        local_file_path: nil, limit: nil, keep_different_domain: false,
+                        local_file_path: nil, limit: nil, max_pages: nil, keep_different_domain: false,
                         keep_sponsored: false, resolution_scope: nil
     )
   end
@@ -24,13 +24,13 @@ RSpec.describe Html2rss::CLI, '#scrape' do
     expect do
       run_scrape.call(
         ['https://a.test'],
-        { strategy: 'default', items_selector: '.x', max_redirects: 2, max_requests: 3, limit: 4,
+        { strategy: 'default', items_selector: '.x', max_redirects: 2, max_requests: 3, limit: 4, max_pages: 2,
           keep_different_domain: true, keep_sponsored: true, resolution_scope: 'site' }
       )
     end.to output.to_stdout
     expect(Html2rss).to have_received(:scrape).with(
       'https://a.test', strategy: :default, items_selector: '.x', max_redirects: 2, max_requests: 3,
-                        local_file_path: nil, limit: 4, keep_different_domain: true,
+                        local_file_path: nil, limit: 4, max_pages: 2, keep_different_domain: true,
                         keep_sponsored: true, resolution_scope: 'site'
     )
   end
@@ -84,6 +84,15 @@ RSpec.describe Html2rss::CLI, '#scrape' do
 
         expect { run_scrape.call(['https://a.test']) }.to raise_error(Thor::Error, message)
       end
+    end
+
+    it 'prints the repeated containers of an empty extraction after the message' do
+      error = Html2rss::NoFeedItemsExtracted.new(attempts: [], dom_outline: [{ selector: 'div.entry-header', count: 4,
+                                                                               sample: 'Post 1' }])
+      allow(Html2rss).to receive(:scrape).and_raise(error)
+
+      expect { run_scrape.call(['https://a.test']) }
+        .to raise_error(Thor::Error, /No feed items extracted.*\n  div\.entry-header x4 Post 1\z/m)
     end
 
     [

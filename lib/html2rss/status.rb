@@ -4,7 +4,7 @@ module Html2rss
   Status = Data.define(
     :version, :scraper_tallies, :dedup_dropped, :selected_strategy, :attempt_count,
     :strategy_attempts, :admission_drops, :entry_url, :scrape_url, :entry_resolution,
-    :enriched, :enrich_failed, :enrich_skipped_cross_origin
+    :enriched, :enrich_failed, :enrich_skipped_cross_origin, :pages_read
   )
 
   ##
@@ -40,11 +40,12 @@ module Html2rss
       # @param scrape_url [String, nil] effective scrape URL after resolution
       # @param entry_resolution [Html2rss::AutoSource::EntryResolution::Diag, Hash, nil] resolution diagnostics
       # @param enrichment [Hash{Symbol => Integer}] {FeedPipeline::Enrichment} tally (empty when off)
+      # @param pages_read [Integer] rel=next pages extracted when +auto_source.max_pages+ was given (else 0)
       # @return [Html2rss::Status]
       # rubocop:disable-next Metrics/ParameterLists, Metrics/MethodLength -- Status kwargs stay co-located
       def build(articles:, dedup_dropped: 0, selected_strategy: nil, attempt_count: 0,
                 strategy_attempts: [], admission_drops: {}, scrape_target: nil,
-                entry_url: nil, scrape_url: nil, entry_resolution: nil, enrichment: {})
+                entry_url: nil, scrape_url: nil, entry_resolution: nil, enrichment: {}, pages_read: 0)
         tallies = articles.filter_map(&:scraper).tally.transform_keys { |klass| scraper_name(klass) }
         new(
           version: Html2rss::VERSION,
@@ -57,6 +58,7 @@ module Html2rss
           entry_url: entry_url || scrape_target&.entry_url,
           scrape_url: scrape_url || scrape_target&.effective_url,
           entry_resolution:,
+          pages_read:,
           **ENRICHMENT_KEYS.to_h { [_1, enrichment.fetch(_1, 0)] }
         )
       end
@@ -83,11 +85,12 @@ module Html2rss
     # @param enriched [Integer] items that gained a field from their article page
     # @param enrich_failed [Integer] article fetches that failed or were blocked
     # @param enrich_skipped_cross_origin [Integer] fetches skipped by the same-origin policy (subset of enrich_failed)
+    # @param pages_read [Integer] rel=next pages extracted when +auto_source.max_pages+ was given (else 0)
     # rubocop:disable-next Metrics/ParameterLists, Metrics/MethodLength -- Status Data.define members
     def initialize(
       version:, scraper_tallies:, dedup_dropped:, selected_strategy: nil, attempt_count: 0,
       strategy_attempts: [], admission_drops: {}, entry_url: nil, scrape_url: nil, entry_resolution: nil,
-      enriched: 0, enrich_failed: 0, enrich_skipped_cross_origin: 0
+      enriched: 0, enrich_failed: 0, enrich_skipped_cross_origin: 0, pages_read: 0
     )
       dedup = Option.integer(:dedup_dropped, dedup_dropped, min: 0)
       attempts = Option.integer(:attempt_count, attempt_count, min: 0)
@@ -106,7 +109,8 @@ module Html2rss
         entry_resolution: freeze_entry_resolution(entry_resolution),
         enriched: Option.integer(:enriched, enriched, min: 0),
         enrich_failed: Option.integer(:enrich_failed, enrich_failed, min: 0),
-        enrich_skipped_cross_origin: Option.integer(:enrich_skipped_cross_origin, enrich_skipped_cross_origin, min: 0)
+        enrich_skipped_cross_origin: Option.integer(:enrich_skipped_cross_origin, enrich_skipped_cross_origin, min: 0),
+        pages_read: Option.integer(:pages_read, pages_read, min: 0)
       )
     end
 
@@ -144,17 +148,17 @@ module Html2rss
     def marshal_dump
       [version, scraper_tallies, dedup_dropped, selected_strategy, attempt_count, strategy_attempts,
        admission_drops, entry_url, scrape_url, entry_resolution, enriched, enrich_failed,
-       enrich_skipped_cross_origin]
+       enrich_skipped_cross_origin, pages_read]
     end
 
     def marshal_load(payload)
       version, scraper_tallies, dedup_dropped, selected_strategy, attempt_count,
         strategy_attempts, admission_drops, entry_url, scrape_url, entry_resolution,
-        enriched, enrich_failed, enrich_skipped_cross_origin = payload
+        enriched, enrich_failed, enrich_skipped_cross_origin, pages_read = payload
       initialize(version:, scraper_tallies:, dedup_dropped:, selected_strategy:, attempt_count:,
                  strategy_attempts:, admission_drops:, entry_url:, scrape_url:,
                  entry_resolution:, enriched: enriched || 0, enrich_failed: enrich_failed || 0,
-                 enrich_skipped_cross_origin: enrich_skipped_cross_origin || 0)
+                 enrich_skipped_cross_origin: enrich_skipped_cross_origin || 0, pages_read: pages_read || 0)
     end
 
     def freeze_tallies(tallies)

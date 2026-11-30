@@ -33,6 +33,8 @@ module Html2rss
     # Admission-drop reason tallied for selector items that carry no URL (same shape as
     # {AutoSource#admission_drops}).
     MISSING_URL_REASON = 'missing_url'
+    # Admission-drop reason tallied for items dropped by +selectors.items.exclude+.
+    EXCLUDED_REASON = 'excluded_by_selector'
 
     # Item keys that enhance can fill. Skip the extractor when all are already present.
     ENHANCEABLE_KEYS = %i[title url description published_at enclosures categories].freeze
@@ -65,11 +67,12 @@ module Html2rss
     end
 
     ##
-    # Drop tallies for the last iteration: items skipped for having no URL, as {AutoSource#admission_drops}.
+    # Drop tallies for the last iteration, as {AutoSource#admission_drops}: items skipped for having no URL and
+    # items dropped by +items.exclude+.
     #
-    # @return [Hash{String => Integer}] empty when every item was linked
+    # @return [Hash{String => Integer}] empty when every item was linked and none excluded
     def admission_drops
-      @unlinked_count.positive? ? { MISSING_URL_REASON => @unlinked_count }.freeze : {}.freeze
+      { MISSING_URL_REASON => @unlinked_count, EXCLUDED_REASON => excluded_count }.select { _2.positive? }.freeze
     end
 
     ##
@@ -159,9 +162,14 @@ module Html2rss
     # @return [Boolean]
     def enhance? = !!@selectors.dig(ITEMS_SELECTOR_KEY, :enhance)
 
-    def selected_items
-      @selected_items ||= parsed_body.css(items_selector)
-    end
+    def selected_items = @selected_items ||= matched_items.reject { excluded?(_1) }
+
+    def matched_items = @matched_items ||= parsed_body.css(items_selector)
+
+    def excluded_count = matched_items.size - selected_items.size
+
+    # +selectors.items.exclude+: an item that matches the selector, or contains a match, is dropped.
+    def excluded?(item) = (ex = @selectors.dig(ITEMS_SELECTOR_KEY, :exclude)) && (item.matches?(ex) || item.at_css(ex))
 
     def parsed_body
       @parsed_body ||= build_parsed_body(response)

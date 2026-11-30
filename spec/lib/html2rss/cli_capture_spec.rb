@@ -28,13 +28,14 @@ RSpec.describe Html2rss::CLI, '#capture' do
     run_capture.call(
       ['https://example.com'],
       { strategy: 'default', items_selector: '.card', topics: ' tech , jobs,culture', title: 'T', summary: 'S',
-        force: true, enhance: false, limit: 7, max_redirects: 2, max_requests: 3,
+        force: true, enhance: false, limit: 7, max_pages: 2, max_redirects: 2, max_requests: 3,
         id: 'example.com/news-en', directory: true }
     )
 
     expect(Html2rss::Curation::Capture).to have_received(:build).with(
       'https://example.com', strategy: :default, items_selector: '.card', topics: %w[tech jobs culture], title: 'T',
-                             summary: 'S', force: true, enhance: false, limit: 7, max_redirects: 2, max_requests: 3,
+                             summary: 'S', force: true, enhance: false, limit: 7, max_pages: 2, max_redirects: 2,
+                             max_requests: 3,
                              id: 'example.com/news-en', directory: true, local_file_path: nil
     )
   end
@@ -140,6 +141,13 @@ RSpec.describe Html2rss::CLI, '#capture' do
           inferred_topics: %w[tech], admission_drops: { a: 1 }
         )}\n"
       ).to_stderr.and output("yaml: 1\n").to_stdout
+    end
+
+    it 'reports pages_read when max_pages was given' do
+      allow(Html2rss::Curation::Capture).to receive(:build).and_return(capture_result.with(pages_read: 2))
+
+      expect { run_capture.call(['https://example.com'], { explain: true, max_pages: 3 }) }
+        .to output(a_string_including('"pages_read": 2')).to_stderr.and output.to_stdout
     end
 
     it 'prints nothing to stderr otherwise' do

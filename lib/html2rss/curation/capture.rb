@@ -39,7 +39,9 @@ module Html2rss
       }.freeze
 
       # Request keys {Capture.build} forwards to {Config::AutoSourceRequest}.
-      REQUEST_KEYS = %i[items_selector limit local_file_path max_redirects max_requests total_timeout_seconds].freeze
+      REQUEST_KEYS = %i[
+        items_selector limit max_pages local_file_path max_redirects max_requests total_timeout_seconds
+      ].freeze
       private_constant :REQUEST_KEYS
 
       Options = Data.define(:topics, :title, :summary, :force, :enhance, :id, :directory)
@@ -86,7 +88,7 @@ module Html2rss
       CaptureResult = Data.define(
         :config, :yaml, :articles_count, :channel_title, :has_selectors, :segment_strategy,
         :admission_drops, :selected_strategy, :inferred_topics, :native_feed, :suggested_channel_url,
-        :candidates
+        :candidates, :pages_read
       )
 
       ##
@@ -106,9 +108,10 @@ module Html2rss
         # @param native_feed [String, nil]
         # @param suggested_channel_url [String, nil]
         # @param candidates [Hash{Symbol=>Array}, nil] ranked selector buckets from {SelectorCandidates}
+        # @param pages_read [Integer] rel=next pages the run extracted when +max_pages+ was given (else 0)
         def initialize(config:, articles_count:, channel_title:, has_selectors:, segment_strategy:, # rubocop:disable Metrics/MethodLength
                        yaml: nil, admission_drops: {}, selected_strategy: nil, inferred_topics: [], native_feed: nil,
-                       suggested_channel_url: nil, candidates: nil)
+                       suggested_channel_url: nil, candidates: nil, pages_read: 0)
           super(
             config:,
             yaml: yaml || "#{SCHEMA_MODELINE}\n#{Config.to_yaml(config)}",
@@ -121,7 +124,8 @@ module Html2rss
             inferred_topics:,
             native_feed:,
             suggested_channel_url:,
-            candidates: candidates || SelectorCandidates.empty
+            candidates: candidates || SelectorCandidates.empty,
+            pages_read:
           )
         end
         # rubocop:enable Metrics/ParameterLists
@@ -152,6 +156,7 @@ module Html2rss
         # @option options [Integer, nil] :total_timeout_seconds optional wall-clock bound (seconds) for the whole
         #   request chain, including every +:auto+ fallback hop (shared budget, not per hop)
         # @option options [Integer, nil] :limit max articles to keep
+        # @option options [Integer, nil] :max_pages rel=next pages the capture run reads, first included
         # @option options [String, nil] :local_file_path optional local HTML file path
         # @return [CaptureResult]
         def build(url, strategy: :auto, **)
@@ -189,6 +194,7 @@ module Html2rss
       def build # rubocop:disable Metrics/AbcSize, Metrics/MethodLength
         outcome = FeedPipeline.new(raw_config).to_outcome
         selectors, segment_strategy, candidates = derive_selectors(outcome.response, outcome.articles)
+        selectors = paginated(selectors)
         ch_title = @options.title || channel_title_from(outcome.response)
         id = feed_id
         topics = directory_topics(ch_title)
@@ -214,7 +220,8 @@ module Html2rss
           inferred_topics: topics,
           native_feed:,
           suggested_channel_url: suggested_channel_url(outcome),
-          candidates:
+          candidates:,
+          pages_read: outcome.pages_read
         )
       end
 
@@ -290,6 +297,13 @@ module Html2rss
         return {} unless @request.local_file_path
 
         { strategy: :local_file, request: { local_file_path: @request.local_file_path } }
+      end
+
+      # The saved feed reads the pages the capture derived its selectors from (rel_next, the pager default).
+      def paginated(selectors)
+        return selectors unless selectors[:items] && @request.max_pages.to_i > 1
+
+        selectors.merge(items: selectors[:items].merge(pagination: { max_pages: @request.max_pages }))
       end
 
       # @return [Array(Hash, Symbol, nil, Hash)] selectors, segment strategy, candidate buckets

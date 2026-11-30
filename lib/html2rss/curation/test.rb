@@ -71,6 +71,10 @@ module Html2rss
         def items_without_url? = metrics.key?(:items_without_url)
 
         ##
+        # @return [Boolean] whether exclusions dropped items and none is left (+excluded_items+ exists only when > 0)
+        def emptied_by_exclusion? = metrics.key?(:excluded_items) && metrics.fetch(:item_count).zero?
+
+        ##
         # @return [Hash{Symbol => Object}]
         def to_h
           {
@@ -96,7 +100,8 @@ module Html2rss
         :rss,
         :quality_report,
         :enhance_compare,
-        :response_body
+        :response_body,
+        :dom_outline
       )
 
       ##
@@ -121,9 +126,11 @@ module Html2rss
         # @param quality_report [QualityReport, nil]
         # @param enhance_compare [Hash, nil]
         # @param response_body [String, nil] fetched page HTML copied from the pipeline response
+        # @param dom_outline [Array<Hash>] {DomOutline} of the page; empty unless the run rendered zero items
         def initialize(success:, item_count:, sample_items:, channel_title:, channel_url:, # rubocop:disable Metrics/ParameterLists
                        strategy_used:, duration_seconds:, validation_issues:, error_message:,
-                       failure_kind:, rss:, items: [], quality_report: nil, enhance_compare: nil, response_body: nil)
+                       failure_kind:, rss:, items: [], quality_report: nil, enhance_compare: nil, response_body: nil,
+                       dom_outline: [])
           super
         end
 
@@ -144,7 +151,8 @@ module Html2rss
             failure_kind: failure_kind&.to_sym,
             rss:,
             quality_report: quality_report&.to_h,
-            enhance_compare:
+            enhance_compare:,
+            dom_outline: (dom_outline unless dom_outline.empty?)
           }.compact
         end
       end
@@ -248,7 +256,8 @@ module Html2rss
           rss: outcome.passed ? rss_doc.to_s : nil,
           quality_report:,
           enhance_compare:,
-          response_body: pipeline_outcome.response.body
+          response_body: pipeline_outcome.response.body,
+          dom_outline: DomOutline.for_response(pipeline_outcome.response, empty: rss_doc.items.empty?)
         )
       end
       private_class_method :build_test_result

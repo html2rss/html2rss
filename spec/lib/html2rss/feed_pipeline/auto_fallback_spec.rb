@@ -80,12 +80,19 @@ RSpec.describe Html2rss::FeedPipeline::AutoFallback do
     end
 
     it 'classifies the last response on an empty failure', :aggregate_failures do
-      response = instance_double(Html2rss::RequestService::Response, url: :listing)
+      response = page_response('<html></html>')
       state.remember_response(response)
       allow(Html2rss::AutoSource::Assessment).to receive(:surface_category_for).and_return(:app_shell)
 
       expect { state.raise_failure! }.to raise_error(have_attributes(surface_category: :app_shell))
       expect(Html2rss::AutoSource::Assessment).to have_received(:surface_category_for).with(response:)
+    end
+
+    it 'outlines the last response on an empty failure' do
+      state.remember_response(page_response("<body>#{"<div class='entry-header'><a href='/a'>A</a></div>" * 2}</body>"))
+
+      expect { state.raise_failure! }
+        .to raise_error(have_attributes(dom_outline: [include(selector: 'div.entry-header', count: 2)]))
     end
 
     it 'starts with no attempts, result, or resolution state', :aggregate_failures do

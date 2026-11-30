@@ -73,10 +73,35 @@ module Html2rss
           schema[:$defs] = registry_catalog_defs
           schema.fetch(:properties).merge!(overlay)
           schema.fetch(:properties).delete(:dynamic_params_error)
-          HashUtil.deep_stringify_keys(schema)
+          ecma_patterns(HashUtil.deep_stringify_keys(schema))
         end
 
         private
+
+        # Ruby whole-string anchors; JSON Schema reads +pattern+ as ECMA-262, which has neither.
+        RUBY_ANCHORS = { '\\A' => '^', '\\z' => '$' }.freeze
+        # Instance data, not schema keywords: a gsub example's +pattern+ is user text.
+        DATA_KEYWORDS = %w[examples default const enum].freeze
+        private_constant :RUBY_ANCHORS, :DATA_KEYWORDS
+
+        # Validators keep Ruby's strict +\\A+/+\\z+ (+^+/+$+ match at any line break in Ruby); the export
+        # maps them to +^+/+$+, which anchor the whole string in ECMA-262 without the +m+ flag.
+        def ecma_patterns(node)
+          case node
+          when Hash
+            node.to_h do |key, value|
+              next [key, value] if DATA_KEYWORDS.include?(key)
+
+              [key, key == 'pattern' && value.is_a?(String) ? ecma_pattern(value) : ecma_patterns(value)]
+            end
+          when Array then node.map { ecma_patterns(_1) }
+          else node
+          end
+        end
+
+        def ecma_pattern(source)
+          source.gsub(/(?<!\\)\\[Az]/, RUBY_ANCHORS)
+        end
 
         def validator_schema
           Html2rss::Config::Validator.new.schema.json_schema(loose: true)
@@ -92,6 +117,7 @@ module Html2rss
           topics = schema.dig(:properties, :directory, :properties, :topics)
           topics[:minItems] = 1 if topics.is_a?(Hash)
           apply_botasaurus_schema!(schema)
+          apply_filters_descriptions!(schema)
           apply_registry_schema!(schema)
         end
 
@@ -105,6 +131,19 @@ module Html2rss
           return unless aliases.is_a?(Hash)
 
           aliases[:items] = { type: 'string', pattern: }
+        end
+
+        MATCH_RULE = 'Case-insensitive substring, no regex; title or url.'
+        private_constant :MATCH_RULE
+
+        def apply_filters_descriptions!(schema)
+          filters = schema.dig(:properties, :filters)
+          exclude = filters.dig(:properties, :exclude)
+          rule = exclude.dig(:items, :properties)
+          filters[:description] = "Drops items before the feed is built. #{MATCH_RULE}"
+          exclude[:description] = "Items whose extracted title or url contains the string are dropped. #{MATCH_RULE}"
+          rule.fetch(:field)[:description] = "Item field to test: title or url. #{MATCH_RULE}"
+          rule.fetch(:contains)[:description] = "String to look for in the field. #{MATCH_RULE}"
         end
 
         def apply_botasaurus_schema!(schema)
@@ -163,6 +202,9 @@ module Html2rss
             description: 'Fills missing title, link, description, date, image and categories from each ' \
                          "item's own markup via Selectors::ItemEnhancer. Explicit selectors win; no extra " \
                          'requests are made.'
+          )
+          items_schema[:properties][:exclude] = items_schema.fetch(:properties).fetch(:exclude).merge(
+            description: 'CSS selector; an item that matches it, or contains a match, is dropped.'
           )
           items_schema[:properties][:pagination] = {
             description: 'Pagination configuration or maximum page count integer.',

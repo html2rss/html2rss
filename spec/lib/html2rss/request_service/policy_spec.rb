@@ -27,6 +27,23 @@ RSpec.describe Html2rss::RequestService::Policy do
       expect { policy.enforce_public_network!(Html2rss::Url.from_absolute('http://localhost/')) }
         .to raise_error(Html2rss::RequestService::PrivateNetworkDenied)
     end
+
+    it 'denies a public-to-private redirect by default and names the opt-in' do
+      expect { redirect_hop(resolver, 'https://192.168.0.5/feed', allow: false) }
+        .to raise_error(Html2rss::RequestService::PrivateNetworkDenied, /HTML2RSS_ALLOW_PRIVATE_NETWORKS=1/)
+    end
+
+    it 'follows a public-to-private redirect when the operator allows it' do
+      expect { redirect_hop(resolver, 'https://192.168.0.5/feed', allow: true) }.not_to raise_error
+    end
+
+    %w[https://169.254.169.254/latest https://metadata.google.internal/x https://100.100.100.200/
+       https://168.63.129.16/ https://[fd00:ec2::254]/ https://[::ffff:169.254.169.254]/].each do |target|
+      it "denies a redirect to #{target} even when private networks are allowed" do
+        expect { redirect_hop(resolver, target, allow: true) }
+          .to raise_error(Html2rss::RequestService::PrivateNetworkDenied, /\ACloud metadata target/)
+      end
+    end
   end
 
   describe '#validate_request!' do # rubocop:disable RSpec/RepeatedExampleGroupDescription

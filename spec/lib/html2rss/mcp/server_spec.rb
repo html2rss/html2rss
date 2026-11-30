@@ -821,6 +821,7 @@ RSpec.describe Html2rss::MCP::Server do
           'tools' => Html2rss::MCP::Contract.catalog_tools,
           'botasaurus_configured' => true,
           'registry_configured' => false,
+          'private_networks_allowed' => false,
           'response_cache_ttl' => nil
         )
         expect(text).not_to include('127.0.0.1')
