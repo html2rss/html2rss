@@ -854,6 +854,10 @@
               "type": "string",
               "minLength": 1
             },
+            "timezone": {
+              "type": "string",
+              "minLength": 1
+            },
             "cookies": {
               "type": "object"
             },
