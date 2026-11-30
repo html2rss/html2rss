@@ -64,8 +64,8 @@ module Html2rss
         # @raise [Registry::LocalBundle::InvalidIdError] when +id+ is not a usable +registry.id+
         def initialize(**options)
           options = DEFAULTS.merge(options)
-          Registry::LocalBundle::Feed.valid_id!(options[:id]) unless options[:id].nil?
-          topics = options[:topics]
+          id, topics = options.values_at(:id, :topics)
+          Registry::LocalBundle::Feed.valid_id!(id) unless id.nil?
           unknown = Array(topics).reject { |topic| Config::Validator::DIRECTORY_TOPICS.include?(topic) }
           unless unknown.empty?
             raise InvalidOption,

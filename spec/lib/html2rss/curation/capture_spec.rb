@@ -558,6 +558,19 @@ RSpec.describe Html2rss::Curation::Capture do
         expect(config[:registry]).to eq(id: 'example.com/blog')
         expect(config[:directory]).to eq(title: 'example.com/blog')
       end
+
+      it 'leaves the directory entry empty when no id is usable either', :aggregate_failures do
+        config = described_class.build('https://example.com/a/../b').config
+
+        expect(config).not_to have_key(:registry)
+        expect(config[:directory]).to eq({})
+      end
+
+      it 'drops the nil title from requested directory metadata' do
+        config = described_class.build('https://example.com/a/../b', topics: %w[tech]).config
+
+        expect(config[:directory]).to eq(topics: %w[tech], summary: ' updates and announcements.')
+      end
     end
 
     context 'when the title derivation raises a contract error' do
