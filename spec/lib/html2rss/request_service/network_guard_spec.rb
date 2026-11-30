@@ -41,6 +41,13 @@ RSpec.describe Html2rss::RequestService::NetworkGuard do
       end
     end
 
+    it 'names the operator opt-in in a private-network denial' do
+      allow(resolver).to receive(:each_address).with('example.com').and_yield('10.0.0.1')
+
+      expect { guard.enforce_public_network!(url) }
+        .to raise_error(denied, /\APrivate network target denied for .*HTML2RSS_ALLOW_PRIVATE_NETWORKS=1/)
+    end
+
     context 'when the resolver is Socket' do
       let(:resolver) { Socket }
 
@@ -170,6 +177,7 @@ RSpec.describe Html2rss::RequestService::NetworkGuard do
 
     it 'allows private targets when private networks are allowed' do
       open_guard = described_class.new(allow_private_networks: true, resolver:)
+      allow(resolver).to receive(:each_address).with('localhost').and_yield('127.0.0.1')
 
       expect { open_guard.enforce_public_network!(Html2rss::Url.from_absolute('http://localhost/')) }
         .not_to raise_error
@@ -243,6 +251,49 @@ RSpec.describe Html2rss::RequestService::NetworkGuard do
       it "returns nil for #{ip}" do
         expect(guard.embedded_ipv4(IPAddr.new(ip))).to be_nil
       end
+    end
+  end
+
+  describe 'cloud metadata with private networks allowed' do
+    metadata = %w[169.254.169.254 fd00:ec2::254 100.100.100.200 168.63.129.16 ::ffff:169.254.169.254
+                  64:ff9b::169.254.169.254 2002:a9fe:a9fe::1 ::ffff:100.100.100.200]
+
+    metadata.each do |literal|
+      it "denies #{literal}" do
+        allowed = described_class.new(allow_private_networks: true, resolver:)
+        host = literal.include?(':') ? "[#{literal}]" : literal
+
+        expect { allowed.enforce_public_network!(Html2rss::Url.from_absolute("https://#{host}/")) }
+          .to raise_error(denied, /\ACloud metadata target denied for/)
+      end
+    end
+
+    it 'denies a name when any resolved address is metadata' do
+      allowed = described_class.new(allow_private_networks: true, resolver:)
+      allow(resolver).to receive(:each_address).with('mixed.example.com')
+                                               .and_yield('8.8.8.8').and_yield('168.63.129.16')
+
+      expect { allowed.enforce_public_network!(Html2rss::Url.from_absolute('https://mixed.example.com/')) }
+        .to raise_error(denied)
+    end
+
+    { 'metadata.google.internal' => '8.8.8.8', 'rebind.example.com' => '169.254.169.254' }.each do |host, address|
+      it "denies #{host} even when private networks are allowed" do
+        allowed = described_class.new(allow_private_networks: true, resolver:)
+        allow(resolver).to receive(:each_address).with(host).and_yield(address)
+
+        expect { allowed.enforce_public_network!(Html2rss::Url.from_absolute("https://#{host}/")) }
+          .to raise_error(denied, /metadata/)
+      end
+    end
+
+    it 'still allows a private neighbour and reports public addresses as not metadata', :aggregate_failures do
+      allowed = described_class.new(allow_private_networks: true, resolver:)
+      allow(resolver).to receive(:each_address).with('lan.example.com').and_yield('192.168.0.5')
+
+      expect { allowed.enforce_public_network!(Html2rss::Url.from_absolute('https://lan.example.com/')) }
+        .not_to raise_error
+      expect(allowed.metadata_ip?(IPAddr.new('8.8.8.8'))).to be(false)
     end
   end
 end

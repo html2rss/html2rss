@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'spec_helper'
+require 'climate_control'
 
 RSpec.describe Html2rss::FeedPipeline::RuntimePolicy do
   subject(:runtime_policy) { described_class.from_config(config) }
@@ -33,6 +34,22 @@ RSpec.describe Html2rss::FeedPipeline::RuntimePolicy do
       it 'preserves the explicit request ceiling', :aggregate_failures do
         expect(runtime_policy.max_requests).to eq(1)
         expect(runtime_policy.max_redirects).to eq(8)
+      end
+    end
+
+    context 'with HTML2RSS_ALLOW_PRIVATE_NETWORKS' do
+      let(:config) { Html2rss::Config.from_hash(raw_config) }
+
+      it 'denies private networks when unset' do
+        ClimateControl.modify(HTML2RSS_ALLOW_PRIVATE_NETWORKS: nil) do
+          expect(runtime_policy.allow_private_networks?).to be(false)
+        end
+      end
+
+      it 'allows private networks when truthy' do
+        ClimateControl.modify(HTML2RSS_ALLOW_PRIVATE_NETWORKS: '1') do
+          expect(runtime_policy.allow_private_networks?).to be(true)
+        end
       end
     end
 

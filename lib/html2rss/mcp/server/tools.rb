@@ -21,7 +21,8 @@ module Html2rss
             title: 'Scrape',
             description: 'One-shot article extraction as JSON Feed items. ' \
                          'Use when you need articles now without a saved config. ' \
-                         'strategy "auto" triggers fallback chain (default → botasaurus) for JS-rendered sites.',
+                         'strategy "auto" triggers fallback chain (default → botasaurus) for JS-rendered sites. ' \
+                         "#{RequestService::PrivateNetworkDenied::POLICY}",
             input_schema: Contract::SCRAPE_INPUT_SCHEMA,
             annotations: Contract::ANNOTATIONS_OPEN_WORLD,
             call: lambda { |url:, strategy: 'auto', limit: AutoSource::DEFAULT_LIMIT, items_selector: nil,
