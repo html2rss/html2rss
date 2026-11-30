@@ -27,8 +27,7 @@ module Html2rss
       BROWSER_OWNED_NAVIGATION_HEADER = /\A(sec-fetch-|upgrade-insecure-requests\z)/
 
       # OpenAPI ScrapeRequest +proxy+: the scrape API chains only plain +http://+ upstreams (credentials allowed).
-      # +^+, not +\\A+: the exported JSON Schema pattern must also be a valid ECMA-262 regex for editors.
-      PROXY_FORMAT = %r{^http://}
+      PROXY_FORMAT = %r{\Ahttp://}
 
       # OpenAPI WindowSize required keys (positive integers).
       WINDOW_SIZE_PROPERTIES = %i[width height].freeze
