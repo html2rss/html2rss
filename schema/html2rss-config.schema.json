@@ -819,7 +819,8 @@
             },
             "proxy": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "pattern": "^http:\\/\\/"
             },
             "user_agent": {
               "type": "string",
