@@ -268,7 +268,8 @@ RSpec.describe Html2rss::Curation::Batch do
       result = described_class.scrape_wire(url: 'https://example.com', strategy: 'default', limit: 3)
 
       expect(result).to eq(strategy: :default, items: [{ title: 'Item' }], channel_title: 'Feed',
-                           admission_drops: { 'duplicate' => 2 }, scrape_url: 'https://example.com')
+                           admission_drops: { 'duplicate' => 2 }, scrape_url: 'https://example.com',
+                           pages_read: 0, max_pages: nil, limit: 3)
       expect(Html2rss).to have_received(:scrape).with('https://example.com', strategy: :default, limit: 3)
     end
 
@@ -313,6 +314,14 @@ RSpec.describe Html2rss::Curation::Batch do
         described_class.scrape_wire(url: 'https://example.com', strategy: :auto, limit: 1, resolution_scope: 'site')
 
         expect(Html2rss).to have_received(:scrape).with('https://example.com', hash_including(resolution_scope: 'site'))
+      end
+
+      it 'passes max_pages to the scrape' do
+        allow(Html2rss).to receive(:scrape).and_return(feed_result)
+
+        described_class.scrape_wire(url: 'https://example.com', strategy: :auto, limit: 1, max_pages: 2)
+
+        expect(Html2rss).to have_received(:scrape).with('https://example.com', hash_including(max_pages: 2))
       end
 
       it 'falls back to the requested url and omits an unapplied resolution', :aggregate_failures do

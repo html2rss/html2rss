@@ -67,6 +67,7 @@ html2rss scrape https://example.com/news --format jsonfeed --explain
 html2rss scrape https://example.com/app-list.json --keep-different-domain
 # Items the page marks as sponsored are dropped by default. --keep-sponsored opts in.
 html2rss scrape https://example.com/news --keep-sponsored
+html2rss scrape https://example.com/news --max-pages 3
 
 # Durable config workflow
 html2rss capture https://example.com/news --write feed.yml

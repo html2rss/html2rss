@@ -164,6 +164,13 @@
           },
           "exclusiveMinimum": 0
         },
+        "max_pages": {
+          "type": "integer",
+          "not": {
+            "type": "null"
+          },
+          "exclusiveMinimum": 0
+        },
         "entry_resolution": {
           "type": "object",
           "properties": {

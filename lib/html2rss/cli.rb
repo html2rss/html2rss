@@ -121,6 +121,7 @@ module Html2rss
     method_option :enhance, type: :boolean, desc: 'Force enhance: true on items selector'
     method_option :force, type: :boolean, desc: 'Bypass native feed check', default: false
     method_option :limit, type: :numeric, desc: 'Article limit (default: 50)'
+    method_option :max_pages, type: :numeric, desc: 'rel=next pages to read, first included (default: 1)'
     method_option :explain, type: :boolean, desc: 'Print capture diagnostics to stderr', default: false
     # @param target [String, nil] URL or local HTML file
     # @return [void]
@@ -205,6 +206,7 @@ module Html2rss
     desc 'scrape [URL]', 'Automatically source an RSS feed from a URL (one-shot auto-source)'
     method_option :items_selector, type: :string, desc: 'CSS selector hint for items'
     method_option :limit, type: :numeric, desc: 'Max articles (auto-source)'
+    method_option :max_pages, type: :numeric, desc: 'rel=next pages to read, first included (default: 1)'
     method_option :keep_different_domain, type: :boolean, default: false,
                                           desc: 'Allow published items to link to any domain ' \
                                                 'supplied by the source (no affiliation/safety check)'
@@ -431,16 +433,13 @@ module Html2rss
     end
 
     def capture_options
-      {
-        items_selector: options[:items_selector], title: options[:title], summary: options[:summary],
-        force: options[:force], enhance: options[:enhance], limit: options[:limit],
-        max_redirects: options[:max_redirects], max_requests: options[:max_requests]
-      }
+      %i[items_selector title summary force enhance limit max_pages max_redirects max_requests]
+        .to_h { |key| [key, options[key]] }
     end
 
     def scrape_overrides
       { keep_different_domain: options[:keep_different_domain], keep_sponsored: options[:keep_sponsored],
-        resolution_scope: options[:resolution_scope] }
+        resolution_scope: options[:resolution_scope], max_pages: options[:max_pages] }
     end
 
     def explain_json!(payload)
@@ -448,8 +447,9 @@ module Html2rss
     end
 
     def capture_explain_payload(result)
-      result.to_h.slice(:articles_count, :channel_title, :has_selectors, :segment_strategy, :selected_strategy,
-                        :inferred_topics, :admission_drops).compact
+      payload = result.to_h.slice(:articles_count, :channel_title, :has_selectors, :segment_strategy,
+                                  :selected_strategy, :inferred_topics, :admission_drops).compact
+      result.pages_read.positive? ? payload.merge(pages_read: result.pages_read) : payload
     end
 
     def check_file_exists!(path)

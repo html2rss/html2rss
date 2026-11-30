@@ -50,6 +50,14 @@ RSpec.describe 'Capture then apply' do
     end
   end
 
+  it 'keeps a paginated capture applicable to the page it was captured from', :aggregate_failures do
+    capture = Html2rss.capture("#{origin}/news/", strategy: :local_file, local_file_path: files[:plain].path,
+                                                  force: true, max_pages: 2)
+
+    expect(capture.config.dig(:selectors, :items, :pagination)).to eq(max_pages: 2)
+    expect(Html2rss.apply(capture.config).item_count).to be >= 1
+  end
+
   it 'covers a listing whose admission drops used to turn enhance off' do
     expect(captures[:with_drops].admission_drops.values.sum).to be >= 3
   end

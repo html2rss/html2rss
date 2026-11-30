@@ -11,10 +11,13 @@ module Html2rss
 
     PipelineOutcome = Data.define(
       :response, :articles, :dedup_dropped, :selected_strategy, :attempt_count, :strategy_attempts,
-      :admission_drops, :scrape_target, :entry_resolution, :feed_channel, :enrichment
+      :admission_drops, :scrape_target, :entry_resolution, :feed_channel, :enrichment, :pages_read
     )
 
-    Extraction = Data.define(:articles, :dedup_dropped, :admission_drops, :feed_channel, :enrichment)
+    # Auto-source tiers that read site-wide sources, skipped on rel=next follow-up pages.
+    FOLLOW_UP_OFF_SCRAPERS = %i[native_feed wordpress_api sitemap].freeze
+
+    Extraction = Data.define(:articles, :dedup_dropped, :admission_drops, :feed_channel, :enrichment, :pages_read)
 
     # Scrape-finished facts after request + extraction + dedup (before Channel/Status materialize).
     # selected_strategy: set on :auto success; nil otherwise.
@@ -22,11 +25,13 @@ module Html2rss
     # strategy_attempts: auto attempt hashes (with optional transport_meta); empty outside :auto.
     # feed_channel: channel facts of the native feed followed ({Syndication::ChannelFacts}); nil without one.
     # enrichment: {Enrichment} tally (empty when enrichment is off).
+    # pages_read: rel=next pages the auto-source extracted when +auto_source.max_pages+ was given (else 0).
     class PipelineOutcome
       # @param enrichment [Hash{Symbol => Integer}] defaults to an empty tally (enrichment off)
+      # @param pages_read [Integer] defaults to 0 (no +max_pages+)
       # @param fields [Hash{Symbol => Object}] the remaining members
       # @option fields [Object] :articles the other members, as named above
-      def initialize(enrichment: {}, **fields) = super
+      def initialize(enrichment: {}, pages_read: 0, **fields) = super
     end
 
     # What one response yields after extraction and dedup ({#extract}); its fields are the
@@ -36,9 +41,10 @@ module Html2rss
     # ({Syndication::ChannelFacts}); nil without one. enrichment: {Enrichment} tally (empty when off).
     class Extraction
       # @param enrichment [Hash{Symbol => Integer}] defaults to an empty tally (enrichment off)
+      # @param pages_read [Integer] defaults to 0 (no +max_pages+)
       # @param fields [Hash{Symbol => Object}] the remaining members
       # @option fields [Object] :articles the other members, as named above
-      def initialize(enrichment: {}, **fields) = super
+      def initialize(enrichment: {}, pages_read: 0, **fields) = super
     end
 
     ##
@@ -126,12 +132,12 @@ module Html2rss
     # @param request_session [Html2rss::RequestSession]
     # @return [Extraction] unique articles with their dedup and admission drops and feed channel facts
     def extract(config:, response:, request_session:)
-      collected, admission_drops, feed_channel = collect_articles(config:, response:, request_session:)
+      collected, admission_drops, feed_channel, pages_read = collect_articles(config:, response:, request_session:)
       deduped = without_shared_categories(without_tracking(capped(Article::Deduplicator.new(collected).call, config)))
       enriched, enrichment = enrich(deduped, config:, request_session:)
       unique = with_url_dates(enriched, config.time_zone)
       Extraction.new(articles: unique, dedup_dropped: collected.size - deduped.size, admission_drops:, feed_channel:,
-                     enrichment:)
+                     enrichment:, pages_read:)
     end
 
     private
@@ -232,10 +238,10 @@ module Html2rss
 
     def collect_articles(config:, response:, request_session:)
       selector, selector_drops = selector_articles(config:, response:, request_session:)
-      auto, auto_drops, feed_channel = auto_source_articles(config:, response:, request_session:)
+      auto, auto_drops, feed_channel, pages_read = auto_source_articles(config:, response:, request_session:)
       articles, filter_drops = config.filters.apply(selector + auto)
-      drops = [selector_drops, auto_drops, filter_drops].reduce { |a, b| a.merge(b) { |_reason, l, r| l + r } }
-      [articles, drops, feed_channel]
+      drops = [selector_drops, auto_drops, filter_drops].reduce { |left, right| merge_tallies(left, right) }
+      [articles, drops, feed_channel, pages_read]
     end
 
     # @return [Array(Array<Html2rss::Article>, Hash{String => Integer})] articles and unlinked-item drop tallies
@@ -270,14 +276,58 @@ module Html2rss
       [articles, drops]
     end
 
-    # @return [Array(Array<Html2rss::Article>, Hash{String => Integer}, Html2rss::Syndication::ChannelFacts)]
+    # @return [Array(Array<Html2rss::Article>, Hash{String => Integer}, Html2rss::Syndication::ChannelFacts, Integer)]
+    #   articles, drop tallies, native feed channel, and pages read (0 unless +max_pages+ was given)
     def auto_source_articles(config:, response:, request_session:)
-      return [[], {}, nil] unless (auto_source = config.auto_source)
-      return syndication_articles(response) if response.feed_response?
+      return [[], {}, nil, 0] unless (auto_source = config.auto_source)
+      return [*syndication_articles(response), 0] if response.feed_response?
 
+      sources = read_auto_source_pages(response, config, request_session)
+      drops = sources.map(&:admission_drops).reduce { |left, right| merge_tallies(left, right) }
+      [sources.flat_map(&:articles), drops, sources.first.feed_channel, auto_source[:max_pages] ? sources.size : 0]
+    end
+
+    # One {AutoSource} per page read: page 1 alone unless +auto_source.max_pages+ asks for more. Stops at +limit+
+    # articles or the first follow-up page that adds none. Follow-up pages run the page scrapers only: the feed,
+    # WordPress and sitemap tiers read site-wide sources that page 1 already read.
+    def read_auto_source_pages(response, config, request_session)
       vocabulary = Vocabulary[Channel.language_for(response, config.channel)]
-      source = AutoSource.new(response, auto_source, request_session:, vocabulary:, time_zone: config.time_zone)
-      [source.articles, source.admission_drops, source.feed_channel]
+      sources = []
+      auto_source_pages(response, config.auto_source, request_session).each do |page|
+        source = page_source(page, config, request_session, vocabulary, first: sources.empty?)
+        break if sources.any? && source.articles.empty?
+
+        sources << source
+        break if limit_reached?(sources, config.auto_source)
+      end
+      sources
+    end
+
+    def limit_reached?(sources, auto_source)
+      sources.sum { |source| source.articles.size } >= auto_source.fetch(:limit)
+    end
+
+    def page_source(page, config, request_session, vocabulary, first:)
+      options = first ? config.auto_source : follow_up_options(config.auto_source)
+      AutoSource.new(page, options, request_session:, vocabulary:, time_zone: config.time_zone)
+    end
+
+    # The one pager walks the rel=next chain.
+    def auto_source_pages(response, auto_source, request_session)
+      return [response] unless (max_pages = auto_source[:max_pages])
+
+      request_session.page_responses(response, pagination_config: { max_pages: })
+    end
+
+    def follow_up_options(auto_source)
+      scraper = auto_source.fetch(:scraper) # deep-merged with the defaults: every scraper key is present
+      off = FOLLOW_UP_OFF_SCRAPERS.to_h { |name| [name, scraper.fetch(name).merge(enabled: false)] }
+      auto_source.merge(scraper: scraper.merge(off))
+    end
+
+    # The one owner of tally merging (Cleanup reason → count) across selector and auto-source pages.
+    def merge_tallies(left, right)
+      left.merge(right) { |_reason, a, b| a + b }
     end
 
     # A feed response (direct feed URL or entry-resolved feed) skips {AutoSource}; {#extract} applies +limit+.
@@ -297,7 +347,8 @@ module Html2rss
         strategy_attempts: outcome.strategy_attempts,
         admission_drops: outcome.admission_drops,
         scrape_target: outcome.scrape_target,
-        entry_resolution: outcome.entry_resolution, enrichment: outcome.enrichment
+        entry_resolution: outcome.entry_resolution, enrichment: outcome.enrichment,
+        pages_read: outcome.pages_read
       )
       FeedResult.new(channel:, articles: outcome.articles, status:, stylesheets: config.stylesheets)
     end
