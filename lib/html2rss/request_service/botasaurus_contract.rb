@@ -19,7 +19,7 @@ module Html2rss
       REQUEST_OPTION_KEYS = %i[
         execution_mode navigation_mode max_retries wait_for_selector wait_timeout_seconds
         scroll block_images block_images_and_css block_trackers
-        wait_for_complete_page_load user_agent headers cookies window_size lang headless proxy
+        wait_for_complete_page_load user_agent headers cookies window_size lang timezone headless proxy
       ].freeze
 
       # Navigation-only headers Chromium sets itself (lowercase). Forwarded values are applied to every request,
@@ -279,6 +279,7 @@ module Html2rss
       # @option options [String] :user_agent
       # @option options [Hash] :window_size
       # @option options [String] :lang
+      # @option options [String] :timezone IANA id (e.g. +Europe/Berlin+); the scrape API validates it
       # @option options [Hash] :cookies
       # @option options [Hash] :headers
       def initialize(url:, headers: {}, options: {}, stored_cookies: {})
