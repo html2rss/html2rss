@@ -73,10 +73,35 @@ module Html2rss
           schema[:$defs] = registry_catalog_defs
           schema.fetch(:properties).merge!(overlay)
           schema.fetch(:properties).delete(:dynamic_params_error)
-          HashUtil.deep_stringify_keys(schema)
+          ecma_patterns(HashUtil.deep_stringify_keys(schema))
         end
 
         private
+
+        # Ruby whole-string anchors; JSON Schema reads +pattern+ as ECMA-262, which has neither.
+        RUBY_ANCHORS = { '\\A' => '^', '\\z' => '$' }.freeze
+        # Instance data, not schema keywords: a gsub example's +pattern+ is user text.
+        DATA_KEYWORDS = %w[examples default const enum].freeze
+        private_constant :RUBY_ANCHORS, :DATA_KEYWORDS
+
+        # Validators keep Ruby's strict +\\A+/+\\z+ (+^+/+$+ match at any line break in Ruby); the export
+        # maps them to +^+/+$+, which anchor the whole string in ECMA-262 without the +m+ flag.
+        def ecma_patterns(node)
+          case node
+          when Hash
+            node.to_h do |key, value|
+              next [key, value] if DATA_KEYWORDS.include?(key)
+
+              [key, key == 'pattern' && value.is_a?(String) ? ecma_pattern(value) : ecma_patterns(value)]
+            end
+          when Array then node.map { ecma_patterns(_1) }
+          else node
+          end
+        end
+
+        def ecma_pattern(source)
+          source.gsub(/(?<!\\)\\[Az]/, RUBY_ANCHORS)
+        end
 
         def validator_schema
           Html2rss::Config::Validator.new.schema.json_schema(loose: true)

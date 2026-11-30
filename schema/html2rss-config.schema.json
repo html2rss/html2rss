@@ -33,7 +33,7 @@
             "null",
             "string"
           ],
-          "pattern": "\\A[a-z]{2}(-[A-Z][a-z]{3})?(-[A-Z]{2})?\\z"
+          "pattern": "^[a-z]{2}(-[A-Z][a-z]{3})?(-[A-Z]{2})?$"
         },
         "ttl": {
           "type": [
@@ -819,7 +819,8 @@
             },
             "proxy": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "pattern": "^http:\\/\\/"
             },
             "user_agent": {
               "type": "string",
