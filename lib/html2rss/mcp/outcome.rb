@@ -111,7 +111,7 @@ module Html2rss
           new(
             ok: test_result.success,
             next_step:,
-            guidance: test_guidance(test_result, next_step, reason),
+            guidance: outline_guidance(test_guidance(test_result, next_step, reason), test_result.to_h),
             payload: test_result.to_h
           )
         end
@@ -167,7 +167,8 @@ module Html2rss
         def from_error(error, url: nil, tool: nil)
           next_step = next_step_for_error(error, tool)
           payload = error_payload(error, url)
-          new(ok: false, next_step:, guidance: error_guidance(next_step, error, payload), payload:)
+          guidance = outline_guidance(error_guidance(next_step, error, payload), payload)
+          new(ok: false, next_step:, guidance:, payload:)
         end
 
         private
@@ -205,6 +206,10 @@ module Html2rss
           return [NextStep[:stop], :browser_exhausted] if botasaurus_configured && requested_strategy.to_s != 'default'
 
           [NextStep[:inspect]]
+        end
+
+        def outline_guidance(guidance, payload)
+          payload.key?(:dom_outline) ? "#{guidance} #{Playbook::OUTLINE_GUIDANCE}" : guidance
         end
 
         def scrape_payload(items:, requested_strategy:, channel_title:, wire:)

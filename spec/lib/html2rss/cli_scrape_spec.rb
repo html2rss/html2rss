@@ -86,6 +86,15 @@ RSpec.describe Html2rss::CLI, '#scrape' do
       end
     end
 
+    it 'prints the repeated containers of an empty extraction after the message' do
+      error = Html2rss::NoFeedItemsExtracted.new(attempts: [], dom_outline: [{ selector: 'div.entry-header', count: 4,
+                                                                               sample: 'Post 1' }])
+      allow(Html2rss).to receive(:scrape).and_raise(error)
+
+      expect { run_scrape.call(['https://a.test']) }
+        .to raise_error(Thor::Error, /No feed items extracted.*\n  div\.entry-header x4 Post 1\z/m)
+    end
+
     [
       Html2rss::RequestService::BotasaurusConfigurationError,
       Html2rss::RequestService::BotasaurusConnectionFailed,

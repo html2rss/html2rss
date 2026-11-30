@@ -498,6 +498,24 @@ RSpec.describe Html2rss::MCP::Outcome do
   end
 
   describe '.test' do
+    let(:outline) { [{ selector: 'div.entry-header', count: 4, sample: 'Post 1', href: '/blog/post-1' }] }
+
+    let(:min_items) { Html2rss::Curation::Test::FailureKind[:min_items] }
+
+    it 'carries dom_outline and names it in guidance', :aggregate_failures do
+      result = described_class.test(test_result(failure_kind: min_items, dom_outline: outline))
+
+      expect(result.payload[:dom_outline]).to eq(outline)
+      expect(result.guidance).to include('payload.dom_outline')
+    end
+
+    it 'leaves dom_outline out of payload and guidance when the run found none', :aggregate_failures do
+      result = described_class.test(test_result(failure_kind: min_items))
+
+      expect(result.payload).not_to have_key(:dom_outline)
+      expect(result.guidance).not_to include('dom_outline')
+    end
+
     it 'points at apply on success' do
       expect(described_class.test(test_result(success: true)).next_step.name).to eq(:apply)
     end
@@ -587,6 +605,26 @@ RSpec.describe Html2rss::MCP::Outcome do
   end
 
   describe '.from_error' do
+    let(:outlined) do
+      Html2rss::NoFeedItemsExtracted.new(attempts: [{ strategy: :default, items_count: 0 }],
+                                         dom_outline: [{ selector: 'div.entry-header', count: 4 }])
+    end
+
+    it 'carries dom_outline from an empty extraction and names it in guidance', :aggregate_failures do
+      result = described_class.from_error(outlined, url: 'https://example.com', tool: 'scrape')
+
+      expect(result.payload[:dom_outline]).to eq([{ selector: 'div.entry-header', count: 4 }])
+      expect(result.guidance).to include('payload.dom_outline')
+    end
+
+    it 'leaves dom_outline out when the empty page had none', :aggregate_failures do
+      plain = Html2rss::NoFeedItemsExtracted.new(attempts: [{ strategy: :default, items_count: 0 }])
+      result = described_class.from_error(plain, url: 'https://example.com', tool: 'scrape')
+
+      expect(result.payload).not_to have_key(:dom_outline)
+      expect(result.guidance).not_to include('dom_outline')
+    end
+
     it 'maps BotasaurusConfigurationError to read_runtime without leaking env', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- class/message only
       error = Html2rss::RequestService::BotasaurusConfigurationError.new('BOTASAURUS_SCRAPER_URL is required')
       outcome = described_class.from_error(error)

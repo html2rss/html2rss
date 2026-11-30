@@ -1239,6 +1239,17 @@ RSpec.describe Html2rss::FeedPipeline do
       expect(error.message).to end_with("selectors. #{guidance}")
     end
 
+    it 'outlines the empty page when given its response' do
+      page = page_response("<body>#{"<div class='entry-header'><a href='/a'>A</a></div>" * 2}</body>")
+
+      expect(described_class.empty_feed_error(attempts:, response: page).dom_outline.first)
+        .to include(selector: 'div.entry-header', count: 2)
+    end
+
+    it 'carries no outline without a response' do
+      expect(described_class.empty_feed_error(attempts:).dom_outline).to eq([])
+    end
+
     it 'does not append guidance for unsupported_surface' do
       error = described_class.empty_feed_error(attempts:, surface_category: :unsupported_surface)
       guidance = Html2rss::AutoSource::SurfaceCategory::MESSAGES.fetch(:unsupported_surface)

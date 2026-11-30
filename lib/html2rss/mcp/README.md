@@ -29,6 +29,8 @@ Batch: `batch_inspect`, `batch_recon`, `batch_scrape`.
 
 `scrape` and each successful `batch_scrape` row carry `scrape_url` (the page the items were extracted from) and, only when entry resolution swapped the requested URL for a better page or feed (or kept it because every better page lay outside the requested section: `reason: no_in_scope_winner`, `out_of_scope_skipped`), `entry_resolution` (`applied`, `probe_count`, `reason`, `winner_score`). Optional `resolution_scope` (`section` default, `site`) on `scrape` and `batch_scrape` widens how far resolution may leave the requested URL. Compare `scrape_url` to the requested URL.
 
+When `test` renders zero items on an HTML page, or `scrape` and `capture` fail with an empty extraction (error payload), `payload.dom_outline` lists the page's repeated containers (`selector`, `count`, `sample`, optional `href`; at most 20 entries, 4 KB, 80-character snippets), so the selector can be derived without fetching the page. Non-empty results carry no outline. `Curation::DomOutline` owns it.
+
 Prefer `capture` for durable configs; `scrape` / `batch_scrape` for one-shot extraction. Follow envelope `next_step` and `guidance`; do not parse scrape text as a raw item array.
 
 ## Envelope
