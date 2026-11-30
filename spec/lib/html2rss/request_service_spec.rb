@@ -2,6 +2,7 @@
 
 require 'spec_helper'
 require 'json'
+require 'climate_control'
 
 RSpec.describe Html2rss::RequestService do
   let(:error_types) do
@@ -415,6 +416,19 @@ RSpec.describe Html2rss::RequestService do
       allow(ENV).to receive(:[]).with('BOTASAURUS_SCRAPER_URL').and_return("  \t ")
 
       expect(described_class.botasaurus_configured?).to be(false)
+    end
+  end
+
+  describe '.private_networks_allowed?' do
+    {
+      nil => false, '' => false, '0' => false, 'false' => false, 'yes' => false,
+      '1' => true, 'true' => true, ' TRUE ' => true
+    }.each do |value, expected|
+      it "is #{expected} for HTML2RSS_ALLOW_PRIVATE_NETWORKS=#{value.inspect}" do
+        ClimateControl.modify(HTML2RSS_ALLOW_PRIVATE_NETWORKS: value) do
+          expect(described_class.private_networks_allowed?).to be(expected)
+        end
+      end
     end
   end
 end

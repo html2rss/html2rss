@@ -14,40 +14,24 @@ module Html2rss
     # {Policy} so SSRF/origin rules stay single-homed on the public façade.
     class NetworkGuard
       # Hostnames treated as local/private surfaces.
-      LOCAL_HOSTS = Set['localhost', 'localhost.localdomain', 'metadata.google.internal'].freeze
+      LOCAL_HOSTS = Set['localhost', 'localhost.localdomain'].freeze
       # IP ranges blocked when private networks are disabled. Single owner: a spec pins that it covers
       # every HTTPX +:ssrf_filter+ range (NAT64 and 6to4 are decoded via {#embedded_ipv4}; +IPAddr#native+ decodes
       # IPv4-mapped and IPv4-compatible forms, so those never reach this list).
-      BLOCKED_IP_RANGES = [
-        IPAddr.new('0.0.0.0/8'),
-        IPAddr.new('10.0.0.0/8'),
-        IPAddr.new('100.64.0.0/10'),
-        IPAddr.new('127.0.0.0/8'),
-        IPAddr.new('169.254.0.0/16'),
-        IPAddr.new('172.16.0.0/12'),
-        IPAddr.new('192.0.0.0/24'),
-        IPAddr.new('192.0.2.0/24'),
-        IPAddr.new('192.88.99.0/24'),
-        IPAddr.new('192.168.0.0/16'),
-        IPAddr.new('198.18.0.0/15'),
-        IPAddr.new('198.51.100.0/24'),
-        IPAddr.new('203.0.113.0/24'),
-        IPAddr.new('224.0.0.0/4'),
-        IPAddr.new('240.0.0.0/4'),
-        IPAddr.new('::/128'),
-        IPAddr.new('::1/128'),
-        IPAddr.new('100::/64'),
-        IPAddr.new('2001:10::/28'),
-        IPAddr.new('2001:20::/28'),
-        IPAddr.new('2001:db8::/32'),
-        IPAddr.new('fe80::/10'),
-        IPAddr.new('fc00::/7'),
-        IPAddr.new('ff00::/8'),
-        # RFC 8215 local-use NAT64 prefix: not globally reachable.
-        IPAddr.new('64:ff9b:1::/48'),
-        # Teredo (RFC 4380): client address is obfuscated, so the whole prefix is denied.
-        IPAddr.new('2001::/32')
-      ].freeze
+      # RFC 8215 local-use NAT64 (64:ff9b:1::/48) and Teredo (2001::/32, client address obfuscated) are denied whole.
+      BLOCKED_IP_RANGES = %w[
+        0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24
+        192.0.2.0/24 192.88.99.0/24 192.168.0.0/16 198.18.0.0/15 198.51.100.0/24 203.0.113.0/24 224.0.0.0/4
+        240.0.0.0/4 ::/128 ::1/128 100::/64 2001:10::/28 2001:20::/28 2001:db8::/32 fe80::/10 fc00::/7
+        ff00::/8
+        64:ff9b:1::/48 2001::/32
+      ].map { |range| IPAddr.new(range) }.freeze
+      # Denial messages by reason; only the private one points at the operator opt-in.
+      DENIALS = {
+        private: ->(url) { "Private network target denied for #{url}. #{PrivateNetworkDenied::POLICY}" },
+        metadata: ->(url) { "Cloud metadata target denied for #{url}" }
+      }.freeze
+      private_constant :DENIALS
       # RFC 6052 well-known NAT64 prefix; the last 32 bits embed an IPv4 address.
       NAT64_PREFIX = IPAddr.new('64:ff9b::/96')
       # 6to4 (RFC 3056); bits 16..47 embed an IPv4 address. Decoded only to deny private embeds;
@@ -72,15 +56,14 @@ module Html2rss
       # @return [void]
       # @raise [PrivateNetworkDenied] if the target resolves to a private address
       def enforce_public_network!(url)
-        host = url.host
-        return if allow_private_networks?
-        raise PrivateNetworkDenied, "Private network target denied for #{url}" if blocked_host?(host)
-
-        addresses = resolved_ip_addresses(host)
-        return unless addresses.empty? || addresses.any? { |address| blocked_ip?(address) }
-
-        raise PrivateNetworkDenied, "Private network target denied for #{url}"
+        reason = denial_reason(url.host)
+        raise PrivateNetworkDenied, DENIALS.fetch(reason).call(url) if reason
       end
+
+      ##
+      # @param address [IPAddr] resolved address
+      # @return [Boolean] true when the address (or the IPv4 it embeds) is a cloud metadata endpoint
+      def metadata_ip?(address) = embedded_match?(address) { |native| MetadataEndpoints.address?(native) }
 
       ##
       # Single owner of the IP allow/deny decision. IPv6 forms that embed an IPv4 address
@@ -89,11 +72,7 @@ module Html2rss
       # @param address [IPAddr] resolved address
       # @return [Boolean] true when the address must be denied
       def blocked_ip?(address)
-        native = address.native
-        return true if BLOCKED_IP_RANGES.any? { |range| range.include?(native) }
-
-        embedded = embedded_ipv4(native)
-        !embedded.nil? && blocked_ip?(embedded)
+        embedded_match?(address) { |native| BLOCKED_IP_RANGES.any? { |range| range.include?(native) } }
       end
 
       ##
@@ -111,13 +90,36 @@ module Html2rss
 
       attr_reader :resolver
 
+      # Applies +test+ to the address and, recursively, to the IPv4 it embeds (mapped, NAT64, 6to4).
+      def embedded_match?(address, &)
+        native = address.native
+        return true if yield(native)
+
+        embedded = embedded_ipv4(native)
+        !embedded.nil? && embedded_match?(embedded, &)
+      end
+
+      # @return [Symbol, nil] +:metadata+ (denied even when opted in), +:private+, or nil
+      def denial_reason(host)
+        return :metadata if MetadataEndpoints::HOSTS.include?(host)
+        return :private if !allow_private_networks? && blocked_host?(host)
+
+        address_denial(resolved_ip_addresses(host))
+      end
+
+      def address_denial(addresses)
+        return :metadata if addresses.any? { |address| metadata_ip?(address) }
+
+        :private if !allow_private_networks? && (addresses.empty? || addresses.any? { |ip| blocked_ip?(ip) })
+      end
+
       def allow_private_networks?
         @allow_private_networks
       end
 
       # +host+ comes from {Html2rss::Url}, which lowercases it and drops a trailing dot.
       def blocked_host?(host)
-        LOCAL_HOSTS.include?(host) || host.end_with?('.localhost')
+        LOCAL_HOSTS.include?(host) || MetadataEndpoints::HOSTS.include?(host) || host.end_with?('.localhost')
       end
 
       def resolved_ip_addresses(host)

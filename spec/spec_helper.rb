@@ -47,6 +47,7 @@ require_relative 'support/helpers/mcp_test_helpers'
 require_relative 'support/helpers/feed_test_helpers'
 require_relative 'support/helpers/thread_helpers'
 require_relative 'support/registry_test_support'
+require_relative 'support/helpers/redirect_hop_helpers'
 require_relative 'support/property_testing'
 require_relative 'support/network_generators'
 require_relative 'support/text_generators'
@@ -73,6 +74,7 @@ RSpec.configure do |config|
   config.include SstTestHelpers
   config.include McpTestHelpers
   config.include FeedTestHelpers
+  config.include RedirectHopHelpers
 
   # The MCP server installs a process-wide response cache at start; never let it leak across examples.
   config.after { Html2rss::RequestService.response_cache = nil }

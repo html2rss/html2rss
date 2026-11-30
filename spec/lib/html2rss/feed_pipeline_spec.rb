@@ -36,6 +36,91 @@ RSpec.describe Html2rss::FeedPipeline do
     }
   end
 
+  context 'when auto_source reads rel=next pages' do
+    let(:pages) { [listing_page(%w[alpha bravo charlie]), listing_page(%w[delta echo foxtrot], path: '?page=2')] }
+
+    it 'asks the pager for exactly max_pages and concatenates the pages', :aggregate_failures do
+      session = instance_double(Html2rss::RequestSession, page_responses: pages)
+      extraction = extract_listing_pages(pages, { max_pages: 2 }, session:)
+
+      expect(extraction.articles.map(&:title)).to include('Alpha story headline', 'Delta story headline')
+      expect(session).to have_received(:page_responses).with(pages.first, pagination_config: { max_pages: 2 })
+      expect(extraction.pages_read).to eq(2)
+    end
+
+    it 'reads page 1 alone and reports no pages without max_pages', :aggregate_failures do
+      extraction = extract_listing_pages(pages, {})
+
+      expect(extraction.articles.map(&:title)).to include('Alpha story headline').and(satisfy { |t| t.none?(/Delta/) })
+      expect(extraction.pages_read).to eq(0)
+    end
+
+    it 'sums the admission drops of every page' do
+      expect(extract_listing_pages(pages, { max_pages: 2 }).admission_drops).to eq('different_domain' => 2)
+    end
+
+    it 'stops reading pages once limit articles are in', :aggregate_failures do
+      extraction = extract_listing_pages(pages, { max_pages: 2, limit: 3 })
+
+      expect(extraction.articles.map(&:title)).to match_array(%w[Alpha Bravo Charlie].map { |n| "#{n} story headline" })
+      expect(extraction.pages_read).to eq(1)
+    end
+
+    it 'stops once the page that crosses limit is in', :aggregate_failures do
+      extraction = extract_listing_pages(pages, { max_pages: 2, limit: 2 })
+
+      expect(extraction.articles.size).to eq(2)
+      expect(extraction.pages_read).to eq(1)
+    end
+
+    it 'stops after the page that carries the total past limit', :aggregate_failures do
+      third = listing_page(%w[golf hotel india], path: '?page=3')
+      extraction = extract_listing_pages([*pages, third], { max_pages: 3, limit: 4 })
+
+      expect(extraction.pages_read).to eq(2)
+      expect(extraction.articles.size).to eq(4)
+    end
+
+    it 'reports no pages for a selectors-only config' do
+      config = Html2rss::Config.from_hash({ channel: { url: 'https://example.com/news' },
+                                            selectors: { items: { selector: 'article' } } })
+      session = instance_double(Html2rss::RequestSession, page_responses: pages)
+
+      expect(described_class.new(config).extract(config:, response: pages.first, request_session: session).pages_read)
+        .to eq(0)
+    end
+
+    it 'reports no pages for a feed response' do
+      feed = feed_response(body: '<rss version="2.0"><channel><title>T</title></channel></rss>',
+                           content_type: 'application/rss+xml')
+
+      expect(extract_listing_pages([feed], { max_pages: 2 }).pages_read).to eq(0)
+    end
+
+    it 'stops at the first follow-up page that adds no article', :aggregate_failures do
+      empty = listing_page([], path: '?page=2')
+      extraction = extract_listing_pages([pages.first, empty, listing_page(%w[golf], path: '?page=3')],
+                                         { max_pages: 3 })
+
+      expect(extraction.articles.map(&:title)).not_to include('Golf story headline')
+      expect(extraction.pages_read).to eq(1)
+    end
+
+    it 'applies filters.exclude to items from page 2', :aggregate_failures do
+      extraction = extract_listing_pages(pages, { max_pages: 2 },
+                                         filters: { exclude: [{ field: 'title', contains: 'Delta' }] })
+
+      expect(extraction.articles.map(&:title)).to include('Echo story headline').and(satisfy { |t| t.none?(/Delta/) })
+      expect(extraction.admission_drops).to include('excluded_by_filter' => 1)
+    end
+
+    it 'runs the site-wide tiers on page 1 only' do
+      flags = scraper_flags_per_page(pages, { max_pages: 2 })
+
+      expect(flags).to eq([[true, true, true, true, 0.3], [false, false, false, true, 0.3]])
+    end
+  end
+
   describe '#to_result' do
     context 'when strategy is non-auto' do # rubocop:disable RSpec/MultipleMemoizedHelpers
       let(:config) { base_config.merge(strategy: :default) }
@@ -269,7 +354,7 @@ RSpec.describe Html2rss::FeedPipeline do
           allow(Html2rss::AutoSource).to receive(:new).and_wrap_original do |original, *args, **kwargs|
             original.call(*args, **kwargs).tap do |source|
               allow(source).to receive(:articles).and_wrap_original do |articles|
-                extractions << source
+                extractions << source unless extractions.include?(source)
                 articles.call
               end
             end
@@ -784,6 +869,26 @@ RSpec.describe Html2rss::FeedPipeline do
 
         expect(extraction.admission_drops).to eq('missing_url' => 3, 'sponsored' => 1)
       end
+
+      it 'tallies filters.exclude drops with the others and keeps them out of dedup_dropped', :aggregate_failures do
+        config = Html2rss::Config.from_hash(
+          { channel: { url: 'https://example.com/news' }, strategy: :default, auto_source: {},
+            filters: { exclude: [{ field: 'title', contains: 'fakt' }] } }
+        )
+        articles = ['Fakt des Tages', 'Other story'].map do |title|
+          Html2rss::Article.new(title:, url: Html2rss::Url.from_absolute("https://example.com/#{title.size}"),
+                                scraper: Html2rss::AutoSource::Scraper::NativeFeed)
+        end
+        allow(Html2rss::AutoSource).to receive(:new).and_return(
+          instance_double(Html2rss::AutoSource, articles:, admission_drops: { 'sponsored' => 1 }, feed_channel: nil)
+        )
+        extraction = described_class.new({}).extract(config:, response: build_response.call(body: '<html></html>'),
+                                                     request_session: instance_double(Html2rss::RequestSession))
+
+        expect(extraction.articles.map(&:title)).to eq(['Other story'])
+        expect(extraction.admission_drops).to eq('sponsored' => 1, 'excluded_by_filter' => 1)
+        expect(extraction.dedup_dropped).to eq(0)
+      end
     end
 
     # rubocop:enable RSpec/MultipleMemoizedHelpers, RSpec/ExampleLength
@@ -1217,6 +1322,17 @@ RSpec.describe Html2rss::FeedPipeline do
       guidance = Html2rss::AutoSource::SurfaceCategory::MESSAGES.fetch(:app_shell)
 
       expect(error.message).to end_with("selectors. #{guidance}")
+    end
+
+    it 'outlines the empty page when given its response' do
+      page = page_response("<body>#{"<div class='entry-header'><a href='/a'>A</a></div>" * 2}</body>")
+
+      expect(described_class.empty_feed_error(attempts:, response: page).dom_outline.first)
+        .to include(selector: 'div.entry-header', count: 2)
+    end
+
+    it 'carries no outline without a response' do
+      expect(described_class.empty_feed_error(attempts:).dom_outline).to eq([])
     end
 
     it 'does not append guidance for unsupported_surface' do

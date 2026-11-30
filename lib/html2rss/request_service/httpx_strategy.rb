@@ -45,6 +45,11 @@ module Html2rss
         def base_ssrf_session
           @base_ssrf_session ||= base_session.plugin(NetworkGuardFilter)
         end
+
+        # @return [HTTPX::Session] the opt-in session: only cloud metadata addresses are refused at connect time
+        def base_metadata_session
+          @base_metadata_session ||= base_session.plugin(MetadataGuardFilter)
+        end
         # rubocop:enable ThreadSafety/ClassInstanceVariable
       end
 
@@ -178,7 +183,7 @@ module Html2rss
       end
 
       def session_client(deadline)
-        session = ctx.policy.allow_private_networks? ? self.class.base_session : self.class.base_ssrf_session
+        session = ctx.policy.allow_private_networks? ? self.class.base_metadata_session : self.class.base_ssrf_session
         session.with(session_options(deadline)).on_response_started do |_request, response|
           refuse_oversize_html!(response)
         end
