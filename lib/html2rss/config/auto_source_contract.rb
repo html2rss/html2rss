@@ -56,6 +56,7 @@ module Html2rss
     # Runtime source of truth for validating auto-source config values.
     AutoSourceContract = Dry::Schema.Params do
       optional(:limit).filled(:integer, gt?: 0)
+      optional(:max_pages).filled(:integer, gt?: 0)
       optional(:entry_resolution).hash do
         optional(:enabled).filled(:bool)
         optional(:max_probes).filled(:integer, gt?: 0)
