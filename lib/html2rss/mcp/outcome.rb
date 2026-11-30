@@ -14,6 +14,11 @@ module Html2rss
       # Surface categories no strategy can turn into articles; the surface's own message says what to target instead.
       UNREADABLE_SURFACES = %w[unsupported_surface high_entropy_surface].freeze
 
+      # Ceiling hints per verb: only capture accepts +max_requests+.
+      SCRAPE_PAGES_HINT = 'lower max_pages, or use the CLI with --max-requests to reach more pages'
+      CAPTURE_PAGES_HINT = 'raise max_requests to reach more pages'
+      private_constant :SCRAPE_PAGES_HINT, :CAPTURE_PAGES_HINT
+
       NextStep = Data.define(:name, :guidance)
 
       ##
@@ -60,8 +65,10 @@ module Html2rss
         # @return [Outcome]
         def scrape(items:, requested_strategy:, channel_title:, botasaurus_configured:, **wire)
           next_step, reason = scrape_decision(items.empty?, requested_strategy, botasaurus_configured)
-          new(ok: true, next_step:, guidance: Playbook.guidance(next_step, reason),
-              payload: scrape_payload(items:, requested_strategy:, channel_title:, wire:))
+          guidance = pages_guidance(Playbook.guidance(next_step, reason), items.size, SCRAPE_PAGES_HINT,
+                                    wire.slice(:pages_read, :max_pages, :limit))
+          payload = scrape_payload(items:, requested_strategy:, channel_title:, wire:)
+          new(ok: true, next_step:, guidance:, payload:)
         end
 
         ##
@@ -85,12 +92,16 @@ module Html2rss
         ##
         # @param result [Html2rss::Curation::Capture::CaptureResult]
         # @param requested_strategy [String, Symbol]
+        # @option pages [Integer, nil] :max_pages the requested page count
+        # @option pages [Integer, nil] :limit the requested article cap (default {AutoSource::DEFAULT_LIMIT})
         # @return [Outcome]
-        def capture(result:, requested_strategy:)
+        def capture(result:, requested_strategy:, **pages)
           next_step, reason = capture_decision(articles_count: result.articles_count,
                                                has_selectors: result.has_selectors, native_feed: result.native_feed)
-          new(ok: true, next_step:, guidance: Playbook.guidance(next_step, reason),
-              payload: capture_payload(result, requested_strategy))
+          base = Playbook.guidance(next_step, reason)
+          guidance = pages_guidance(base, result.articles_count, CAPTURE_PAGES_HINT,
+                                    pages.merge(pages_read: result.pages_read))
+          new(ok: true, next_step:, guidance:, payload: capture_payload(result, requested_strategy))
         end
 
         ##
@@ -111,7 +122,7 @@ module Html2rss
           new(
             ok: test_result.success,
             next_step:,
-            guidance: test_guidance(test_result, next_step, reason),
+            guidance: outline_guidance(test_guidance(test_result, next_step, reason), test_result.to_h),
             payload: test_result.to_h
           )
         end
@@ -186,7 +197,8 @@ module Html2rss
         def from_error(error, url: nil, tool: nil)
           next_step = next_step_for_error(error, tool)
           payload = error_payload(error, url)
-          new(ok: false, next_step:, guidance: error_guidance(next_step, error, payload, tool), payload:)
+          guidance = outline_guidance(error_guidance(next_step, error, payload, tool), payload)
+          new(ok: false, next_step:, guidance:, payload:)
         end
 
         private
@@ -226,10 +238,25 @@ module Html2rss
           [NextStep[:inspect]]
         end
 
+        # A page ceiling hit is not silent: fewer pages than requested, with the limit unmet, names payload.pages_read.
+        def pages_guidance(base, count, hint, pages)
+          pages_read, max_pages, limit = pages.values_at(:pages_read, :max_pages, :limit)
+          return base unless pages_read&.positive? && max_pages && pages_read < max_pages
+          return base if count >= (limit || AutoSource::DEFAULT_LIMIT)
+
+          "#{base} Read #{pages_read} of #{max_pages} requested pages (payload.pages_read): the listing ended or " \
+            "the request budget ran out; #{hint}."
+        end
+
+        def outline_guidance(guidance, payload)
+          payload.key?(:dom_outline) ? "#{guidance} #{Playbook::OUTLINE_GUIDANCE}" : guidance
+        end
+
         def scrape_payload(items:, requested_strategy:, channel_title:, wire:)
           {
             items:, total: items.size, requested_strategy: requested_strategy.to_s, channel_title:,
             scrape_url: wire.fetch(:scrape_url), **wire.slice(:entry_resolution),
+            **wire.slice(:pages_read).select { |_, pages| pages&.positive? },
             **wire.slice(:admission_drops).reject { |_, drops| drops.empty? }
           }
         end
@@ -291,10 +318,17 @@ module Html2rss
                    "#{test_result.error_message} #{Playbook.guidance(next_step, reason)}"
                  end
           report = test_result.quality_report
-          return base if report.nil? || report.warnings.empty?
+          return base if report.nil?
 
-          warnings = report.warnings.join(', ')
-          "#{base} Review payload.quality_report warnings: #{warnings}.#{items_without_url_hint(report)}"
+          warnings = " Review payload.quality_report warnings: #{report.warnings.join(', ')}." if report.warnings.any?
+          "#{base}#{warnings}#{items_without_url_hint(report)}#{excluded_items_hint(report)}"
+        end
+
+        def excluded_items_hint(report)
+          return unless report.emptied_by_exclusion?
+
+          ' Every item was excluded: check payload.quality_report metrics.excluded_items and relax ' \
+            'selectors.items.exclude or filters.exclude.'
         end
 
         def items_without_url_hint(report)
@@ -314,6 +348,7 @@ module Html2rss
         def optional_capture_fields(result)
           {
             native_feed: result.native_feed&.to_s,
+            pages_read: (result.pages_read if result.pages_read.positive?),
             suggested_channel_url: result.suggested_channel_url&.to_s,
             segment_strategy: result.segment_strategy&.to_s,
             selected_strategy: result.selected_strategy&.to_s,

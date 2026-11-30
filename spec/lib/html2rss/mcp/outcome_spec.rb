@@ -86,6 +86,35 @@ RSpec.describe Html2rss::MCP::Outcome do
       expect(outcome.payload).not_to have_key(:admission_drops)
     end
 
+    context 'when max_pages was requested' do
+      let(:read) do
+        lambda do |**wire|
+          described_class.scrape(items:, requested_strategy: :auto, channel_title: 'C', botasaurus_configured: false,
+                                 scrape_url: 'https://example.com/', max_pages: 3, limit: 50, **wire)
+        end
+      end
+
+      it 'names payload.pages_read in the guidance when the pages ran out below the limit', :aggregate_failures do
+        outcome = read.call(pages_read: 2)
+
+        expect(outcome.payload).to include(pages_read: 2)
+        expect(outcome.guidance).to include('Read 2 of 3 requested pages (payload.pages_read)', '--max-requests')
+        expect(outcome.guidance).not_to include('raise max_requests')
+      end
+
+      it 'stays quiet when all pages were read or the limit was reached', :aggregate_failures do
+        expect(read.call(pages_read: 3).guidance).not_to include('payload.pages_read')
+        expect(read.call(pages_read: 2, limit: 1).guidance).not_to include('payload.pages_read')
+      end
+
+      it 'carries no pages_read without max_pages', :aggregate_failures do
+        outcome = read.call(pages_read: 0, max_pages: nil)
+
+        expect(outcome.payload).not_to have_key(:pages_read)
+        expect(outcome.guidance).not_to include('payload.pages_read')
+      end
+    end
+
     describe 'effective page' do
       let(:resolution) { { applied: true, probe_count: 5, reason: :winner, winner_score: 750 } }
       let(:base) { { items:, requested_strategy: :auto, channel_title: 'C', botasaurus_configured: true } }
@@ -213,10 +242,17 @@ RSpec.describe Html2rss::MCP::Outcome do
         channel_title: 'Example', segment_strategy: nil }
     end
     let(:capture) do
-      lambda do |requested_strategy: 'auto', **fields|
+      lambda do |requested_strategy: 'auto', pages: {}, **fields|
         described_class.capture(result: Html2rss::Curation::Capture::CaptureResult.new(**base, **fields),
-                                requested_strategy:)
+                                requested_strategy:, **pages)
       end
+    end
+
+    it 'reports pages_read and names it in the guidance when pages ran out below the limit', :aggregate_failures do
+      outcome = capture.call(pages_read: 1, pages: { max_pages: 3 })
+
+      expect(outcome.payload).to include(pages_read: 1)
+      expect(outcome.guidance).to include('Read 1 of 3 requested pages (payload.pages_read)', 'raise max_requests')
     end
 
     it 'points at test when the draft has articles and selectors' do
@@ -442,6 +478,23 @@ RSpec.describe Html2rss::MCP::Outcome do
       )
     end
 
+    context 'when exclusion left no items' do
+      let(:report) do
+        Html2rss::Curation::Test::QualityReport.new(
+          warnings: [], metrics: { item_count: 0, excluded_items: 3 }, native_feed: nil, defer_reason: nil
+        )
+      end
+
+      it 'names the excluded_items metrics in the guidance', :aggregate_failures do
+        guidance = described_class.test(test_result(error_message: 'Extracted 0 items',
+                                                    quality_report: report)).guidance
+
+        expect(guidance).to end_with('relax selectors.items.exclude or filters.exclude.')
+        expect(guidance).to include('Every item was excluded: check payload.quality_report metrics.excluded_items')
+        expect(guidance).not_to include('warnings:')
+      end
+    end
+
     it 'leads with the test error message on failure' do
       outcome = described_class.test(test_result(error_message: 'Feed is empty'))
 
@@ -481,6 +534,24 @@ RSpec.describe Html2rss::MCP::Outcome do
   end
 
   describe '.test' do
+    let(:outline) { [{ selector: 'div.entry-header', count: 4, sample: 'Post 1', href: '/blog/post-1' }] }
+
+    let(:min_items) { Html2rss::Curation::Test::FailureKind[:min_items] }
+
+    it 'carries dom_outline and names it in guidance', :aggregate_failures do
+      result = described_class.test(test_result(failure_kind: min_items, dom_outline: outline))
+
+      expect(result.payload[:dom_outline]).to eq(outline)
+      expect(result.guidance).to include('payload.dom_outline')
+    end
+
+    it 'leaves dom_outline out of payload and guidance when the run found none', :aggregate_failures do
+      result = described_class.test(test_result(failure_kind: min_items))
+
+      expect(result.payload).not_to have_key(:dom_outline)
+      expect(result.guidance).not_to include('dom_outline')
+    end
+
     it 'points at apply on success' do
       expect(described_class.test(test_result(success: true)).next_step.name).to eq(:apply)
     end
@@ -583,12 +654,32 @@ RSpec.describe Html2rss::MCP::Outcome do
   end
 
   describe '.from_error' do
+    let(:outlined) do
+      Html2rss::NoFeedItemsExtracted.new(attempts: [{ strategy: :default, items_count: 0 }],
+                                         dom_outline: [{ selector: 'div.entry-header', count: 4 }])
+    end
+
     it 'ends a bundle error in stop with its own fix', :aggregate_failures do
       error = Html2rss::Registry::LocalBundle::UnknownIdError.new('No saved feed x.')
       outcome = described_class.from_error(error, tool: 'remove')
 
       expect(outcome.next_step.name).to eq(:stop)
       expect(outcome.guidance).to eq('Call `feeds` to list ids.')
+    end
+
+    it 'carries dom_outline from an empty extraction and names it in guidance', :aggregate_failures do
+      result = described_class.from_error(outlined, url: 'https://example.com', tool: 'scrape')
+
+      expect(result.payload[:dom_outline]).to eq([{ selector: 'div.entry-header', count: 4 }])
+      expect(result.guidance).to include('payload.dom_outline')
+    end
+
+    it 'leaves dom_outline out when the empty page had none', :aggregate_failures do
+      plain = Html2rss::NoFeedItemsExtracted.new(attempts: [{ strategy: :default, items_count: 0 }])
+      result = described_class.from_error(plain, url: 'https://example.com', tool: 'scrape')
+
+      expect(result.payload).not_to have_key(:dom_outline)
+      expect(result.guidance).not_to include('dom_outline')
     end
 
     it 'maps BotasaurusConfigurationError to read_runtime without leaking env', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- class/message only

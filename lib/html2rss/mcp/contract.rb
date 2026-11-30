@@ -128,6 +128,12 @@ module Html2rss
                      'its path, site allows any page of the same site'
       }.freeze
 
+      # JSON Schema property for the +max_pages+ tool input.
+      MAX_PAGES_PROPERTY = {
+        type: 'integer', minimum: 1,
+        description: 'rel=next pages to read, first included (default 1); reaches items beyond page 1'
+      }.freeze
+
       # Input schema for +scrape+.
       SCRAPE_INPUT_SCHEMA = {
         type: 'object',
@@ -136,6 +142,7 @@ module Html2rss
           strategy: STRATEGY_PROPERTY,
           limit: { type: 'integer', minimum: 1, default: AutoSource::DEFAULT_LIMIT,
                    description: "Max articles to keep (default #{AutoSource::DEFAULT_LIMIT})" },
+          max_pages: MAX_PAGES_PROPERTY,
           items_selector: { type: 'string', description: 'Optional CSS selector hint for items' },
           resolution_scope: RESOLUTION_SCOPE_PROPERTY
         }.freeze,
@@ -169,6 +176,7 @@ module Html2rss
           summary: { type: 'string', description: 'Directory summary override' },
           enhance: { type: 'boolean', description: 'Force enhance on or off' },
           limit: { type: 'integer', minimum: 1, description: 'Max articles to keep' },
+          max_pages: MAX_PAGES_PROPERTY,
           max_redirects: { type: 'integer', minimum: 0, description: 'Optional redirect limit override' },
           max_requests: { type: 'integer', minimum: 1, description: 'Optional request budget override' }
         }.freeze,

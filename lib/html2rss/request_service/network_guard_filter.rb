@@ -80,5 +80,19 @@ module Html2rss
         end
       end
     end
+
+    ##
+    # HTTPX plugin for the opt-in session (private networks allowed): rejects only the cloud metadata
+    # addresses at connect time, so DNS rebinding cannot reach them. Everything else stays reachable.
+    module MetadataGuardFilter
+      # Connection hooks.
+      module ConnectionMethods
+        # @param addrs [Array<#address>] resolved entries
+        # @return [void]
+        def addresses=(addrs)
+          super(addrs.reject { |entry| NetworkGuardFilter::GUARD.metadata_ip?(entry.address) })
+        end
+      end
+    end
   end
 end

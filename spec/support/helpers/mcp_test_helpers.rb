@@ -67,4 +67,18 @@ module McpTestHelpers
       **
     )
   end
+
+  def page_response(body, content_type: 'text/html')
+    Html2rss::RequestService::Response.new(
+      body:, url: Html2rss::Url.from_absolute('https://example.com'), headers: { 'content-type': content_type }
+    )
+  end
+
+  # The error a block raises, or nil.
+  def raised_error
+    yield
+    nil
+  rescue Html2rss::Error => error
+    error
+  end
 end

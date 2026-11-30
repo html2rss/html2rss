@@ -145,6 +145,18 @@ RSpec.describe Html2rss::CLI, '#test' do
         .to raise_error(Thor::Error).and(output('').to_stdout).and output(/Test failed/).to_stderr
     end
 
+    context 'with a dom_outline' do
+      let(:result) do
+        super().with(dom_outline: [{ selector: 'div.entry-header', count: 4, sample: 'Post 1' }])
+      end
+
+      it 'prints the repeated containers after the error message' do
+        expect { run_test.call(['c']) }
+          .to raise_error(Thor::Error, "boom\nRepeated containers on the page:\n  div.entry-header x4 Post 1")
+          .and output(/Test failed/).to_stderr
+      end
+    end
+
     context 'without an error message' do
       let(:error_message) { nil }
 

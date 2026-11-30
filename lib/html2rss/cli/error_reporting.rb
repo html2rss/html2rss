@@ -4,9 +4,22 @@ module Html2rss
   class CLI < Thor
     ##
     # Single owner of CLI error reporting: every command runs through
-    # +invoke_command+, so a gem error prints one line (exit 1) instead of a
+    # +invoke_command+, so a gem error prints one message (exit 1) instead of a
     # stack trace. A ContractError is a bug and keeps its trace.
     module ErrorReporting
+      # Most outline lines printed after an error message.
+      OUTLINE_LINES = 10
+
+      # @param message [String]
+      # @param outline [Array<Hash>] {Curation::DomOutline} entries
+      # @return [String] the message, followed by up to {OUTLINE_LINES} repeated containers when there are any
+      def self.with_outline(message, outline)
+        return message if outline.empty?
+
+        lines = outline.first(OUTLINE_LINES).map { |entry| "  #{entry[:selector]} x#{entry[:count]} #{entry[:sample]}" }
+        [message, 'Repeated containers on the page:', *lines].join("\n")
+      end
+
       # @return [Object] the command result
       # @raise [Thor::Error] for any non-contract Html2rss::Error
       def invoke_command(...)
@@ -20,8 +33,12 @@ module Html2rss
       private
 
       # @param error [Html2rss::Error]
-      # @return [String] one-line message, with a retry hint for request limits
+      # @return [String] message, with a retry hint for request limits and the page outline of an empty extraction
       def gem_error_message(error)
+        ErrorReporting.with_outline(error_text(error), error.diagnostics.fetch(:dom_outline, []))
+      end
+
+      def error_text(error)
         case error
         when RequestService::RedirectLimitReached
           "#{error}. already retried the last redirect hop once; " \

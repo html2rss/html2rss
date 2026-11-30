@@ -71,6 +71,13 @@ RSpec.describe Html2rss::RequestService::NetworkGuardFilter do
 
       expect(connection.got.map { |e| e.address.to_s }).to eq(['64:ff9b::808:808'])
     end
+
+    it 'with the opt-in filter drops only cloud metadata entries (DNS rebinding) and keeps private ones' do
+      connection_class.prepend(Html2rss::RequestService::MetadataGuardFilter::ConnectionMethods)
+      ips = %w[169.254.169.254 ::ffff:100.100.100.200 192.168.0.5]
+      connection_class.new.tap { |c| c.addresses = ips.map { |ip| entry.new(IPAddr.new(ip)) } }
+                      .then { |c| expect(c.got.map { |e| e.address.to_s }).to eq(['192.168.0.5']) }
+    end
   end
 
   describe 'through a real HTTPX session' do

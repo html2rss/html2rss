@@ -131,7 +131,7 @@ module Html2rss
 
           response = @last_response
           surface_category = AutoSource::Assessment.surface_category_for(response:) if response
-          raise FeedPipeline.empty_feed_error(attempts:, surface_category:)
+          raise FeedPipeline.empty_feed_error(attempts:, surface_category:, response:)
         end
 
         private

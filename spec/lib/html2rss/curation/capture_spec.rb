@@ -57,6 +57,21 @@ RSpec.describe Html2rss::Curation::Capture do
       expect(result.config.dig(:channel, :url)).to eq(page)
       expect(result.config.dig(:selectors, :items, :selector)).to eq('.card')
     end
+
+    it 'rejects unknown topics up front and lists the allowed ones', :aggregate_failures do
+      expect { described_class.build(url, topics: %w[Satire tech]) }
+        .to raise_error(Html2rss::InvalidOption, /Unknown directory topics: Satire\. Allowed: .*sports.*transport/)
+    end
+
+    it 'rejects a wrong-case topic' do
+      expect { described_class.build(url, topics: %w[Sports]) }
+        .to raise_error(Html2rss::InvalidOption, /Unknown directory topics: Sports\./)
+    end
+
+    it 'keeps valid topics' do
+      stub_outcome(html_response('<html></html>'), articles: [])
+      expect(described_class.build(url, topics: %w[tech]).config.dig(:directory, :topics)).to eq(%w[tech])
+    end
   end
 
   describe 'CaptureResult' do
@@ -126,6 +141,17 @@ RSpec.describe Html2rss::Curation::Capture do
       end
     end
     let(:default_selector) { Html2rss::Selectors::DEFAULT_ITEMS_SELECTOR }
+
+    it 'persists max_pages above 1 as items pagination, and nothing otherwise', :aggregate_failures do
+      stub_outcome(html_response(page.call((1..3).map { |i| card.call(i) }.join)), articles: articles_for.call(3))
+      pagination = lambda { |**options|
+        described_class.new(url, **options).build.config.dig(:selectors, :items, :pagination)
+      }
+
+      expect(pagination.call(max_pages: 3)).to eq(max_pages: 3)
+      expect(pagination.call(max_pages: 1)).to be_nil
+      expect(pagination.call).to be_nil
+    end
 
     it 'classifies links in the page language, as the scrape does', :aggregate_failures do
       allow(Html2rss::AutoSource::Scoring::LinkResolver).to receive(:new).and_call_original

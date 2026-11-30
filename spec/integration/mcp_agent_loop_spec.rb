@@ -142,6 +142,7 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
       Html2rss::Registry::LocalBundle::InvalidIdError.new('Feed id "" must match.'),
       Html2rss::MCP::Contract::InvalidArgumentsError.new('Missing required arguments: url'),
       Html2rss::MCP::Contract::UnpublishedRequestError.new('unpublished'),
+      outlined_error,
       no_feed_items.call(:unsupported_surface, :default),
       no_feed_items.call(:app_shell, :default, :botasaurus),
       no_feed_items.call(:app_shell, :default),
@@ -197,8 +198,15 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
     saved_apply = outcome.apply(rss: '<rss/>', item_count: 2, saved: saved_feed.merge(directory: '/srv/bundle'))
     extras = [[:scrape, resolved_scrape], [:inspect, outcome.from_error(errors.first)], [:apply, saved_apply],
               [:test, outcome.test(test_result(success: true, quality_report: warned_report))],
+              [:test, outcome.test(test_result(failure_kind: min_items_kind, dom_outline: outline))],
               [:validate, outcome.validate(report: Html2rss::Config::ValidationReport.failure([]))]]
     from_worlds + from_errors + extras + %i[scrape inspect recon].zip(batch_failures)
+  end
+  let(:outline) { [{ selector: 'div.entry-header', count: 4, sample: 'Post 1', href: '/blog/post-1' }] }
+  let(:min_items_kind) { Html2rss::Curation::Test::FailureKind[:min_items] }
+  let(:outlined_error) do
+    Html2rss::NoFeedItemsExtracted.new(attempts: [{ strategy: :default, items_count: 0 }],
+                                       surface_category: :article_listing, dom_outline: outline)
   end
   let(:resolved_scrape) do
     outcome.scrape(items: [{ title: 'A' }], requested_strategy: :auto, channel_title: 'C', scrape_url:,

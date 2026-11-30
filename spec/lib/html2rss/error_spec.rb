@@ -126,6 +126,13 @@ RSpec.describe Html2rss::NoFeedItemsExtracted do
     expect(message).to include('( error)')
   end
 
+  it 'adds dom_outline to its diagnostics only when it has one', :aggregate_failures do
+    outline = [{ selector: 'div.entry-header', count: 4 }]
+
+    expect(described_class.new(attempts:, dom_outline: outline).diagnostics).to include(dom_outline: outline)
+    expect(described_class.new(attempts:).diagnostics).not_to have_key(:dom_outline)
+  end
+
   it 'appends given guidance after a space' do
     error = described_class.new(attempts:, guidance: 'Use a listing URL.')
 

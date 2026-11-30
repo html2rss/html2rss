@@ -141,6 +141,22 @@ RSpec.describe Html2rss::Config::Validator do
         { request: { max_redirects: -1 } },
         [[%i[request max_redirects], 'must be greater than or equal to 0']]
       ],
+      'filters exclude by title and url' => [
+        { filters: { exclude: [{ field: 'title', contains: 'a' }, { field: 'url', contains: 'b' }] } }, []
+      ],
+      'filters exclude with an unknown field' => [
+        { filters: { exclude: [{ field: 'body', contains: 'a' }] } },
+        [[[:filters, :exclude, 0, :field], 'must be one of: title, url']]
+      ],
+      'filters exclude with an empty contains' => [
+        { filters: { exclude: [{ field: 'title', contains: '' }] } },
+        [[[:filters, :exclude, 0, :contains], 'must be filled']]
+      ],
+      'invalid items.exclude CSS' => [
+        { selectors: { items: { selector: 'article', exclude: 'a[' } } },
+        [[%i[selectors items exclude], 'must be a valid CSS selector']]
+      ],
+      'valid items.exclude CSS' => [{ selectors: { items: { selector: 'article', exclude: '.ad, a[href]' } } }, []],
       'enrich with defaults' => [{ enrich: { article_metadata: true } }, []],
       'enrich max_fetches at the hard maximum' => [{ enrich: { article_metadata: true, max_fetches: 10 } }, []],
       'enrich max_fetches above the hard maximum' => [
@@ -156,6 +172,13 @@ RSpec.describe Html2rss::Config::Validator do
       'botasaurus max_retries above limit' => [
         { request: { botasaurus: { max_retries: 99 } } },
         [[%i[request botasaurus max_retries], 'must be less than or equal to 3']]
+      ],
+      'botasaurus socks proxy' => [
+        { request: { botasaurus: { proxy: 'socks5://proxy.test:1080' } } },
+        [[%i[request botasaurus proxy], 'is in invalid format']]
+      ],
+      'botasaurus http proxy with credentials' => [
+        { request: { botasaurus: { proxy: 'http://user:pass@proxy.test:8080' } } }, []
       ],
       'botasaurus unknown option' => [
         { request: { botasaurus: { bogus: 1 } } },
