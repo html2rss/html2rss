@@ -16,6 +16,21 @@ RSpec.describe Html2rss::Config::SelectorsValidator do
 
     it { is_expected.to be_success }
 
+    context 'with an invalid exclude selector' do
+      let(:config) { { items: { selector: 'article', exclude: 'a[' } } }
+
+      it 'fails at the exclude path', :aggregate_failures do
+        expect(result).to be_failure
+        expect(result.errors.map { [_1.path, _1.text] }).to eq([[%i[items exclude], 'must be a valid CSS selector']])
+      end
+    end
+
+    context 'with a valid exclude selector' do
+      let(:config) { { items: { selector: 'article', exclude: '.ad, a[href]' } } }
+
+      it { is_expected.to be_success }
+    end
+
     context 'with invalid order' do
       let(:config) do
         { items: { selector: 'items', order: 'invalid' } }
@@ -700,6 +715,16 @@ RSpec.describe Html2rss::Config::SelectorsValidator do
 
       expect(report).to be_failure
       expect(report.issues.map(&:path)).to include(%i[selectors title extractor])
+    end
+  end
+
+  describe '.css_error' do
+    it 'is nil for a CSS selector that parses' do
+      expect(described_class.css_error('.ad > a[href]')).to be_nil
+    end
+
+    it 'names the failure for a selector that does not parse' do
+      expect(described_class.css_error('a[')).to eq('must be a valid CSS selector')
     end
   end
 end

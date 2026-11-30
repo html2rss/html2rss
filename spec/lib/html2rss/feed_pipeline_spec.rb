@@ -861,6 +861,26 @@ RSpec.describe Html2rss::FeedPipeline do
 
         expect(extraction.admission_drops).to eq('missing_url' => 3, 'sponsored' => 1)
       end
+
+      it 'tallies filters.exclude drops with the others and keeps them out of dedup_dropped', :aggregate_failures do
+        config = Html2rss::Config.from_hash(
+          { channel: { url: 'https://example.com/news' }, strategy: :default, auto_source: {},
+            filters: { exclude: [{ field: 'title', contains: 'fakt' }] } }
+        )
+        articles = ['Fakt des Tages', 'Other story'].map do |title|
+          Html2rss::Article.new(title:, url: Html2rss::Url.from_absolute("https://example.com/#{title.size}"),
+                                scraper: Html2rss::AutoSource::Scraper::NativeFeed)
+        end
+        allow(Html2rss::AutoSource).to receive(:new).and_return(
+          instance_double(Html2rss::AutoSource, articles:, admission_drops: { 'sponsored' => 1 }, feed_channel: nil)
+        )
+        extraction = described_class.new({}).extract(config:, response: build_response.call(body: '<html></html>'),
+                                                     request_session: instance_double(Html2rss::RequestSession))
+
+        expect(extraction.articles.map(&:title)).to eq(['Other story'])
+        expect(extraction.admission_drops).to eq('sponsored' => 1, 'excluded_by_filter' => 1)
+        expect(extraction.dedup_dropped).to eq(0)
+      end
     end
 
     # rubocop:enable RSpec/MultipleMemoizedHelpers, RSpec/ExampleLength
@@ -1294,6 +1314,17 @@ RSpec.describe Html2rss::FeedPipeline do
       guidance = Html2rss::AutoSource::SurfaceCategory::MESSAGES.fetch(:app_shell)
 
       expect(error.message).to end_with("selectors. #{guidance}")
+    end
+
+    it 'outlines the empty page when given its response' do
+      page = page_response("<body>#{"<div class='entry-header'><a href='/a'>A</a></div>" * 2}</body>")
+
+      expect(described_class.empty_feed_error(attempts:, response: page).dom_outline.first)
+        .to include(selector: 'div.entry-header', count: 2)
+    end
+
+    it 'carries no outline without a response' do
+      expect(described_class.empty_feed_error(attempts:).dom_outline).to eq([])
     end
 
     it 'does not append guidance for unsupported_surface' do

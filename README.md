@@ -138,7 +138,9 @@ Cursor / Claude Desktop `mcp.json` must put Botasaurus on the **MCP process** (n
 }
 ```
 
-Read `html2rss://runtime` for `version`, `mcp_contract_version`, `catalog_fingerprint`, `tools`, and `botasaurus_configured` (the scraper URL is never returned). Refresh `tools/list` when `catalog_fingerprint` differs from your cache. Every tool result is a JSON envelope (`ok`, `next_step`, `guidance`, `payload`) in both the text body and `structuredContent`. Follow `next_step` / `guidance`; do not parse scrape text as a raw item array.
+Read `html2rss://runtime` for `version`, `mcp_contract_version`, `catalog_fingerprint`, `tools`, `botasaurus_configured` (the scraper URL is never returned), and `private_networks_allowed`.
+
+Private, loopback and link-local targets (LAN, tailnet, localhost) are denied by default, including redirect hops and Botasaurus captures. The operator opts in with `HTML2RSS_ALLOW_PRIVATE_NETWORKS=1` (or `true`) in the process environment; it applies to any process embedding html2rss, including html2rss-web, and no tool argument or config can set it. Cloud metadata endpoints (`169.254.169.254`, `fd00:ec2::254`, `100.100.100.200`, `168.63.129.16`, `metadata.google.internal`) stay denied even then, at preflight, on redirect hops and at HTTPX connect time; Botasaurus fetches remotely, so only the preflight, final-URL and capture checks cover it. Refresh `tools/list` when `catalog_fingerprint` differs from your cache. Every tool result is a JSON envelope (`ok`, `next_step`, `guidance`, `payload`) in both the text body and `structuredContent`. Follow `next_step` / `guidance`; do not parse scrape text as a raw item array.
 
 Module guide: [`lib/html2rss/mcp/README.md`](lib/html2rss/mcp/README.md).
 
@@ -164,7 +166,7 @@ Module guide: [`lib/html2rss/mcp/README.md`](lib/html2rss/mcp/README.md).
 | `html2rss://schema`     | Full JSON Schema for feed configurations                        |
 | `html2rss://extractors` | Registered extractor **names** (options live in schema `$defs`) |
 | `html2rss://strategies` | Published MCP strategies (`auto`, `default`, `httpx`, `botasaurus`)      |
-| `html2rss://runtime`    | `version`, `mcp_contract_version`, `catalog_fingerprint`, `tools`, `botasaurus_configured` (never the scraper URL) |
+| `html2rss://runtime`    | `version`, `mcp_contract_version`, `catalog_fingerprint`, `tools`, `botasaurus_configured` (never the scraper URL), `private_networks_allowed` |
 
 ### Prompts
 
@@ -184,6 +186,23 @@ docker compose -f docker-compose.botasaurus.yml up -d
 ```
 
 Set `BOTASAURUS_SCRAPER_URL` to `http://127.0.0.1:4010` and use strategy `botasaurus` in MCP tools, Capture, or the CLI.
+
+## Dropping items
+
+Drop recurring junk items from any feed, selector or auto-source:
+
+```yaml
+selectors:
+  items:
+    selector: article
+    exclude: .promo # an item that matches, or contains a match, is dropped
+filters:
+  exclude: # the extracted title or url contains the string, case-insensitive, no regex
+    - { field: title, contains: fakt des tages }
+    - { field: url, contains: /newsticker/ }
+```
+
+`filters` runs on every path before the item limit, so the limit still fills. It matches the extracted title and url, before enrichment and tracking-parameter removal. Dropped items are not counted as duplicates; `test` and `apply` report them as `excluded_items` in the quality metrics.
 
 ## Article-page enrichment
 

@@ -14,8 +14,15 @@ RSpec.describe Html2rss::MCP::Runtime do
         catalog_fingerprint: Html2rss::MCP::Contract.catalog_fingerprint,
         tools: Html2rss::MCP::Contract.catalog_tools,
         botasaurus_configured: false,
+        private_networks_allowed: false,
         response_cache_ttl: nil
       )
+    end
+
+    it 'reports the operator opt-in for private networks' do
+      ClimateControl.modify(HTML2RSS_ALLOW_PRIVATE_NETWORKS: 'true') do
+        expect(described_class.snapshot.private_networks_allowed).to be(true)
+      end
     end
 
     it 'returns a typed Snapshot' do

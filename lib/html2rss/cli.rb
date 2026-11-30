@@ -180,7 +180,9 @@ module Html2rss
         puts result.rss if options[:xml] && result.success
       end
 
-      raise Thor::Error, (result.error_message || 'Test failed') unless result.success
+      return if result.success
+
+      raise Thor::Error, ErrorReporting.with_outline(result.error_message || 'Test failed', result.dom_outline)
     end
 
     feed_transport_options
