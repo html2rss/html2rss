@@ -87,6 +87,10 @@ module Html2rss
 
     # Raised when policy denies private-network access.
     class PrivateNetworkDenied < Html2rss::Error
+      # The policy in one sentence, shared by error messages and MCP tool descriptions.
+      POLICY = 'Private, loopback and link-local targets are denied unless the operator sets ' \
+               'HTML2RSS_ALLOW_PRIVATE_NETWORKS=1 on the process.'
+
       # @return [Symbol]
       def kind = :blocked
     end
@@ -222,6 +226,12 @@ module Html2rss
       # @return [Boolean] whether +BOTASAURUS_SCRAPER_URL+ carries a value in this process
       def botasaurus_configured?
         !ENV['BOTASAURUS_SCRAPER_URL'].to_s.strip.empty?
+      end
+
+      # @return [Boolean] whether the operator opted in to private, loopback and link-local targets
+      #   (+HTML2RSS_ALLOW_PRIVATE_NETWORKS+ is +1+ or +true+); never settable per request
+      def private_networks_allowed?
+        %w[1 true].include?(ENV['HTML2RSS_ALLOW_PRIVATE_NETWORKS'].to_s.strip.downcase)
       end
 
       # @param store [#fetch, #write, #evict, nil] replacement cookie store (nil restores the in-memory default)

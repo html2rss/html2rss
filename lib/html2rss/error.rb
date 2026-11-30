@@ -78,9 +78,11 @@ module Html2rss
     # @param attempts [Array<Hash{Symbol => Object}>] tier attempt diagnostics
     # @param surface_category [Symbol, nil] optional Scraper surface classification
     # @param guidance [String, nil] caller-composed guidance appended to the message
-    def initialize(attempts:, surface_category: nil, guidance: nil)
+    # @param dom_outline [Array<Hash>] repeated containers of the empty page ({Curation::DomOutline})
+    def initialize(attempts:, surface_category: nil, guidance: nil, dom_outline: [])
       @attempts = attempts
       @surface_category = surface_category
+      @dom_outline = dom_outline
       super([base_message, guidance].compact.join(' '))
     end
 
@@ -89,6 +91,13 @@ module Html2rss
 
     # @return [Symbol, nil] surface classification when a response body was available
     attr_reader :surface_category
+
+    # @return [Array<Hash>] repeated containers of the empty page; empty when the page was not HTML
+    attr_reader :dom_outline
+
+    ##
+    # @return [Hash{Symbol => Object}] the base diagnostics plus +:dom_outline+ when the page had one
+    def diagnostics = dom_outline.empty? ? super : super.merge(dom_outline:)
 
     private
 

@@ -63,6 +63,15 @@ RSpec.describe Html2rss::Curation::Test::QualityReport do
     end
   end
 
+  describe '#emptied_by_exclusion?' do
+    it 'is true only when exclusions dropped items and none is left', :aggregate_failures do
+      expect(quality_report_with(item_count: 0, excluded_items: 2).emptied_by_exclusion?).to be(true)
+      expect(quality_report_with(item_count: 1, excluded_items: 2).emptied_by_exclusion?).to be(false)
+      expect(quality_report_with(item_count: 0).emptied_by_exclusion?).to be(false)
+      expect(quality_report_with(excluded_items: 2).emptied_by_exclusion?).to be(false)
+    end
+  end
+
   describe '#to_h' do
     it 'stringifies warnings and omits native feed keys when absent' do
       expect(described_class.from_audit(audit).to_h).to eq(warnings: ['duplicate_urls'], metrics: { item_count: 2 })

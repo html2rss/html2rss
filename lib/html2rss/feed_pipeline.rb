@@ -46,13 +46,15 @@ module Html2rss
     #
     # @param attempts [Array<Hash{Symbol => Object}>] tier attempt diagnostics
     # @param surface_category [Symbol, nil] Scraper surface classification
+    # @param response [RequestService::Response, nil] the page that yielded nothing, outlined for the caller
     # @return [NoFeedItemsExtracted]
-    def self.empty_feed_error(attempts:, surface_category: nil)
+    def self.empty_feed_error(attempts:, surface_category: nil, response: nil)
       if SURFACE_HINT_CATEGORIES.include?(surface_category)
         surface = AutoSource::SurfaceCategory::MESSAGES.fetch(surface_category)
       end
       guidance = [surface, botasaurus_hint(attempts, surface)].compact.join(' ')
-      NoFeedItemsExtracted.new(attempts:, surface_category:, guidance: guidance.empty? ? nil : guidance)
+      dom_outline = response ? Curation::DomOutline.for_response(response, empty: true) : []
+      NoFeedItemsExtracted.new(attempts:, surface_category:, guidance: guidance.empty? ? nil : guidance, dom_outline:)
     end
 
     # @param attempts [Array<Hash{Symbol => Object}>]
@@ -210,7 +212,7 @@ module Html2rss
     def raise_empty_auto_source!(strategy:, response:)
       raise self.class.empty_feed_error(
         attempts: [{ strategy:, items_count: 0, error_class: nil }],
-        surface_category: empty_auto_source_surface(response)
+        surface_category: empty_auto_source_surface(response), response:
       )
     end
 
@@ -231,7 +233,9 @@ module Html2rss
     def collect_articles(config:, response:, request_session:)
       selector, selector_drops = selector_articles(config:, response:, request_session:)
       auto, auto_drops, feed_channel = auto_source_articles(config:, response:, request_session:)
-      [selector + auto, selector_drops.merge(auto_drops) { |_reason, left, right| left + right }, feed_channel]
+      articles, filter_drops = config.filters.apply(selector + auto)
+      drops = [selector_drops, auto_drops, filter_drops].reduce { |a, b| a.merge(b) { |_reason, l, r| l + r } }
+      [articles, drops, feed_channel]
     end
 
     # @return [Array(Array<Html2rss::Article>, Hash{String => Integer})] articles and unlinked-item drop tallies

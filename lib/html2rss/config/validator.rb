@@ -110,6 +110,17 @@ module Html2rss
         optional(:max_fetches).filled(:integer, gt?: 0, lteq?: Html2rss::FeedPipeline::Enrichment::MAX_FETCHES)
       end
 
+      # Contract for one `filters.exclude` entry.
+      ExcludeFilter = Dry::Schema.Params do
+        required(:field).filled(:string, included_in?: Config::Filters::FIELDS)
+        required(:contains).filled(:string)
+      end
+
+      # Contract for the top-level `filters` section.
+      FiltersConfig = Dry::Schema.Params do
+        optional(:exclude).array(ExcludeFilter)
+      end
+
       params do
         optional(:strategy).filled(:symbol)
         required(:channel).hash(ChannelConfig)
@@ -122,6 +133,7 @@ module Html2rss
         optional(:dynamic_params_error).maybe(:string)
         optional(:request).hash(RequestConfig)
         optional(:enrich).hash(EnrichConfig)
+        optional(:filters).hash(FiltersConfig)
       end
 
       rule(:headers) do

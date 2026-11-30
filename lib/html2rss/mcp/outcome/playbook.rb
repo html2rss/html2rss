@@ -64,6 +64,11 @@ module Html2rss
         # Appended to {GUIDANCE}+[:stop]+ on error envelopes, whose payload always has these fields.
         ERROR_STOP_GUIDANCE = 'Report payload.class and payload.message.'
 
+        # Appended to the guidance of a zero-item outcome whose payload carries +dom_outline+.
+        OUTLINE_GUIDANCE = 'Zero items: payload.dom_outline lists the repeated containers on the page ' \
+                           '(selector, count, sample, href); derive the items selector from it ' \
+                           'instead of fetching the page.'
+
         class << self
           ##
           # Published MCP server instructions (decision tree for agents).
@@ -84,7 +89,7 @@ module Html2rss
               3. Weak scrape/capture or recon (final URL, status, https→http, rel=alternate feeds)? → inspect (or batch_inspect). Read likely_js_shell vs blocked_surface when articles_count is 0. When alternates warrant it, inspect next_step is recon.
               4. Have a config already? → validate (must succeed) → test → apply
               5. Schema / extractors / strategies / runtime → resources html2rss://schema|extractors|strategies|runtime
-                 - runtime publishes version, mcp_contract_version, catalog_fingerprint, tools, botasaurus_configured.
+                 - runtime publishes version, mcp_contract_version, catalog_fingerprint, tools, botasaurus_configured, private_networks_allowed.
                  - Refresh tools/list when catalog_fingerprint differs from your cache.
 
               Prefer capture for durable config; scrape / batch_scrape for one-shot extraction.
