@@ -106,6 +106,14 @@ RSpec.describe Html2rss::FeedPipeline do
       expect(extraction.pages_read).to eq(1)
     end
 
+    it 'applies filters.exclude to items from page 2', :aggregate_failures do
+      extraction = extract_listing_pages(pages, { max_pages: 2 },
+                                         filters: { exclude: [{ field: 'title', contains: 'Delta' }] })
+
+      expect(extraction.articles.map(&:title)).to include('Echo story headline').and(satisfy { |t| t.none?(/Delta/) })
+      expect(extraction.admission_drops).to include('excluded_by_filter' => 1)
+    end
+
     it 'runs the site-wide tiers on page 1 only' do
       flags = scraper_flags_per_page(pages, { max_pages: 2 })
 
