@@ -173,6 +173,13 @@ RSpec.describe Html2rss::Config::Validator do
         { request: { botasaurus: { max_retries: 99 } } },
         [[%i[request botasaurus max_retries], 'must be less than or equal to 3']]
       ],
+      'botasaurus socks proxy' => [
+        { request: { botasaurus: { proxy: 'socks5://proxy.test:1080' } } },
+        [[%i[request botasaurus proxy], 'is in invalid format']]
+      ],
+      'botasaurus http proxy with credentials' => [
+        { request: { botasaurus: { proxy: 'http://user:pass@proxy.test:8080' } } }, []
+      ],
       'botasaurus unknown option' => [
         { request: { botasaurus: { bogus: 1 } } },
         [[%i[request botasaurus bogus], 'is not allowed']]

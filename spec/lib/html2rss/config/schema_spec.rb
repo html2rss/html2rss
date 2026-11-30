@@ -202,6 +202,17 @@ RSpec.describe Html2rss::Config::Schema do
     end
   end
 
+  describe 'exported patterns' do
+    subject(:json_schema) { described_class.json_schema }
+
+    it 'maps Ruby whole-string anchors to ECMA-262 anchors', :aggregate_failures do
+      expect(json_schema.dig('properties', 'channel', 'properties', 'language', 'pattern'))
+        .to eq('^[a-z]{2}(-[A-Z][a-z]{3})?(-[A-Z]{2})?$')
+      expect(json_schema.dig('properties', 'request', 'properties', 'botasaurus', 'properties', 'proxy', 'pattern'))
+        .to eq('^http:\\/\\/')
+    end
+  end
+
   describe '.path' do
     it 'points to an existing packaged schema artifact', :aggregate_failures do
       expect(described_class.path).to end_with('schema/html2rss-config.schema.json')

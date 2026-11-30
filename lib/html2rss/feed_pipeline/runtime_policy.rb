@@ -47,7 +47,7 @@ module Html2rss
       # @return [Integer] number of reserved baseline request slots
       def self.baseline_request_budget_for(config)
         1 +
-          RequestSession::Pager.request_slots_for(config.selectors&.dig(:items, :pagination)) +
+          pager_request_slots_for(config) +
           AutoSource.request_slots_for(config.auto_source) +
           AutoSource::EntryResolution.request_slots_for(config.auto_source) +
           StrategyPlan.resolve(config.strategy).request_slots
@@ -55,6 +55,12 @@ module Html2rss
 
       class << self
         private
+
+        # Selector pagination and auto-source +max_pages+ both reserve their follow-ups from {RequestSession::Pager}.
+        def pager_request_slots_for(config)
+          RequestSession::Pager.request_slots_for(config.selectors&.dig(:items, :pagination)) +
+            RequestSession::Pager.request_slots_for(config.auto_source&.dig(:max_pages))
+        end
 
         def effective_max_requests_for(config)
           return config.max_requests if config.explicit_max_requests?

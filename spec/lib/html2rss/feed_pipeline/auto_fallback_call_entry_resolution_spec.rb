@@ -338,6 +338,32 @@ RSpec.describe Html2rss::FeedPipeline::AutoFallback, '#call' do
       expect(Html2rss::Log).to have_received(:warn).with(/pagination stopped at .*page=3 - Request budget exhausted/)
     end
   end
+
+  context 'when max_pages asks for the next page of the resolved listing' do
+    let(:raw_config) do
+      { channel: { url: "#{origin}/" }, strategy: :auto,
+        auto_source: { max_pages: 2, scraper: { native_feed: { enabled: false }, wordpress_api: { enabled: false },
+                                                sitemap: { enabled: false } } } }
+    end
+    let(:next_listing_html) do
+      listing_html.gsub('Post ', 'Later post ').gsub('post-', 'later-post-').sub(/<link[^>]*>/, '')
+    end
+    let(:paged_listing_html) { listing_html.sub('</head>', %(<link rel="next" href="/news/?page=2"></head>)) }
+    let(:pages) do
+      { default: default_pages.merge(
+        "#{origin}/news/" => response_for(paged_listing_html, "#{origin}/news/", html_headers,
+                                          transport_meta: listing_meta),
+        "#{origin}/news/?page=2" => response_for(next_listing_html, "#{origin}/news/?page=2", html_headers)
+      ), botasaurus: {} }
+    end
+
+    it 'extracts an item that only the second page carries', :aggregate_failures do
+      titles = result.to_rss.items.map { |item| item.title.to_s }
+
+      expect(result.status.scrape_url).to eq("#{origin}/news/")
+      expect(titles).to include(a_string_starting_with('Post 1 '), a_string_starting_with('Later post 1 '))
+    end
+  end
 end
 
 # rubocop:enable RSpec/ExampleLength, RSpec/MultipleMemoizedHelpers

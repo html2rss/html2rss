@@ -78,7 +78,7 @@ module Html2rss
         optional(:block_trackers).filled(:bool)
         optional(:wait_for_complete_page_load).filled(:bool)
         optional(:headless).filled(:bool)
-        optional(:proxy).filled(:string)
+        optional(:proxy).filled(:string, format?: botasaurus::PROXY_FORMAT)
         optional(:user_agent).filled(:string)
         optional(:window_size).hash do
           botasaurus::WINDOW_SIZE_PROPERTIES.each do |key|
