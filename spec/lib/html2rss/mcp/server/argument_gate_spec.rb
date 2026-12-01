@@ -42,7 +42,7 @@ RSpec.describe Html2rss::MCP::Server::ArgumentGate do
 
   it 'leaves an unknown tool to the protocol server' do
     expect do
-      server.call_tool({ name: 'nope', arguments: {} })
+      server.call_tool({ name: 'nope', arguments: {} }, instrumentation_data: {})
     end.to raise_error(MCP::Server::RequestHandlerError, /nope/)
   end
 

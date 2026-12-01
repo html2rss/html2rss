@@ -117,14 +117,14 @@ module Html2rss
         #
         # @return [::MCP::Server]
         def build # rubocop:disable Metrics/MethodLength -- protocol server construction
-          ::MCP::Server.new(
+          require_relative 'server/protocol_server'
+          ProtocolServer.new(
             name: SERVER_NAME,
             title: SERVER_NAME,
             version: SERVER_VERSION,
             instructions: instructions_text,
             configuration: protocol_configuration
           ).tap do |server|
-            server.extend(ArgumentGate)
             register_tools(server)
             register_resources(server)
             register_prompts(server)
