@@ -1152,6 +1152,84 @@ RSpec.describe Html2rss::Selectors do
     it 'extracts articles from the XML view of the document' do
       expect(instance.articles.map(&:title)).to eq(%w[A B])
     end
+
+    context 'with keys named like HTML raw-text elements' do
+      let(:response) do
+        Html2rss::RequestService::Response.new(
+          url: 'http://example.com',
+          headers: { 'content-type': 'application/json' },
+          body: '{"group":[{"title":{"title":{"value":"A Paper"}},"path":"/x/1"}]}'
+        )
+      end
+      let(:selectors) do
+        { items: { selector: 'group > array > object', enhance: false },
+          title: { selector: 'title title value' },
+          url: { selector: '> path', extractor: 'text', post_process: { name: 'template', string: 'https://example.com%<self>s' } } }
+      end
+
+      it 'selects nested title keys and a direct-child path', :aggregate_failures do
+        article = instance.articles.first
+        expect(article.title).to eq('A Paper')
+        expect(article.url.to_s).to eq('https://example.com/x/1')
+      end
+    end
+
+    context 'with camelCase key names' do
+      let(:response) do
+        Html2rss::RequestService::Response.new(
+          url: 'http://example.com',
+          headers: { 'content-type': 'application/json' },
+          body: '{"rows":[{"workSummary":"W"}]}'
+        )
+      end
+      let(:selectors) do
+        { items: { selector: 'rows > array > object', enhance: false },
+          title: { selector: 'worksummary' },
+          url: { extractor: 'static', static: 'https://example.com/post' } }
+      end
+
+      it 'selects the key lowercase' do
+        expect(instance.articles.map(&:title)).to eq(%w[W])
+      end
+    end
+
+    context 'with non-XML key names' do
+      let(:response) do
+        Html2rss::RequestService::Response.new(
+          url: 'http://example.com',
+          headers: { 'content-type': 'application/json' },
+          body: '{"rows":[{"@id":{"title":"AT"},"0":{"title":"ZT"}}]}'
+        )
+      end
+      let(:selectors) do
+        { items: { selector: 'rows > array > object > object', enhance: false },
+          title: { selector: 'title' },
+          url: { extractor: 'static', static: 'https://example.com/post' } }
+      end
+
+      it 'keeps the children of @id and 0 reachable' do
+        expect(instance.articles.map(&:title)).to eq(%w[AT ZT])
+      end
+    end
+
+    context 'with a top-level root key' do
+      let(:response) do
+        Html2rss::RequestService::Response.new(
+          url: 'http://example.com',
+          headers: { 'content-type': 'application/json' },
+          body: '{"root":[{"title":"R"}]}'
+        )
+      end
+      let(:selectors) do
+        { items: { selector: 'root > array > object', enhance: false },
+          title: { selector: 'title' },
+          url: { extractor: 'static', static: 'https://example.com/post' } }
+      end
+
+      it 'selects it without the document wrapper interfering' do
+        expect(instance.articles.map(&:title)).to eq(%w[R])
+      end
+    end
   end
 
   describe '#select reserved names' do
