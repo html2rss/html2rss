@@ -92,13 +92,14 @@ module Html2rss
         ##
         # @param result [Html2rss::Curation::Capture::CaptureResult]
         # @param requested_strategy [String, Symbol]
+        # @param id_supplied [Boolean] whether the caller passed +id+ (the default-id hint is then moot)
         # @option pages [Integer, nil] :max_pages the requested page count
         # @option pages [Integer, nil] :limit the requested article cap (default {AutoSource::DEFAULT_LIMIT})
         # @return [Outcome]
-        def capture(result:, requested_strategy:, **pages)
+        def capture(result:, requested_strategy:, id_supplied: false, **pages)
           next_step, reason = capture_decision(articles_count: result.articles_count,
                                                has_selectors: result.has_selectors, native_feed: result.native_feed)
-          base = Playbook.guidance(next_step, reason)
+          base = capture_guidance(result, next_step, reason, id_supplied)
           guidance = pages_guidance(base, result.articles_count, CAPTURE_PAGES_HINT,
                                     pages.merge(pages_read: result.pages_read))
           new(ok: true, next_step:, guidance:, payload: capture_payload(result, requested_strategy))
@@ -337,6 +338,21 @@ module Html2rss
           ' Items were dropped for having no URL: fix the selectors.url selector (it must match a link on each item).'
         end
 
+        def capture_guidance(result, next_step, reason, id_supplied)
+          base = Playbook.guidance(next_step, reason)
+          id = result.config.dig(:registry, :id)
+          return base if id_supplied || !id || !query_url?(result.config.dig(:channel, :url))
+
+          "#{base} The URL has a query string that payload.registry_id (#{id}) drops: pass `id` to capture " \
+            'when another feed from this site shares that path.'
+        end
+
+        def query_url?(url)
+          !URI.parse(url.to_s).query.to_s.empty?
+        rescue URI::InvalidURIError
+          false
+        end
+
         def capture_payload(result, requested_strategy)
           {
             yaml: result.yaml, articles_count: result.articles_count, has_selectors: result.has_selectors,
@@ -347,13 +363,16 @@ module Html2rss
 
         def optional_capture_fields(result)
           {
-            native_feed: result.native_feed&.to_s,
+            registry_id: result.config.dig(:registry, :id),
             pages_read: (result.pages_read if result.pages_read.positive?),
-            suggested_channel_url: result.suggested_channel_url&.to_s,
-            segment_strategy: result.segment_strategy&.to_s,
-            selected_strategy: result.selected_strategy&.to_s,
-            admission_drops: (result.admission_drops if result.admission_drops.any?)
+            admission_drops: (result.admission_drops if result.admission_drops.any?),
+            **capture_wire_strings(result)
           }.compact
+        end
+
+        def capture_wire_strings(result)
+          { native_feed: result.native_feed&.to_s, suggested_channel_url: result.suggested_channel_url&.to_s,
+            segment_strategy: result.segment_strategy&.to_s, selected_strategy: result.selected_strategy&.to_s }
         end
 
         def error_payload(error, url)

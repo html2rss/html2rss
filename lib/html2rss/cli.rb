@@ -119,6 +119,9 @@ module Html2rss
     method_option :title, type: :string, desc: 'Directory and channel title override'
     method_option :summary, type: :string, desc: 'Directory summary override'
     method_option :enhance, type: :boolean, desc: 'Force enhance: true on items selector'
+    method_option :id, type: :string, desc: 'registry.id override (default: URL host and path, query dropped)'
+    method_option :directory, type: :boolean,
+                              desc: 'Add directory.topics and directory.summary (for html2rss-configs)', default: false
     method_option :force, type: :boolean, desc: 'Bypass native feed check', default: false
     method_option :limit, type: :numeric, desc: 'Article limit (default: 50)'
     method_option :max_pages, type: :numeric, desc: 'rel=next pages to read, first included (default: 1)'
@@ -467,8 +470,9 @@ module Html2rss
     end
 
     def capture_options
-      %i[items_selector title summary force enhance limit max_pages max_redirects max_requests]
-        .to_h { |key| [key, options[key]] }
+      options.slice(*%w[items_selector title summary force enhance limit max_pages id directory
+                        max_redirects max_requests])
+             .transform_keys(&:to_sym)
     end
 
     def scrape_overrides

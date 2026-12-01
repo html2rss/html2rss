@@ -16,7 +16,7 @@ module Html2rss
       ALL_ACCEPTED_STRATEGIES = (STRATEGIES + MIGRATION_STRATEGIES).freeze
 
       # Bump when tool names, required inputs, or envelope semantics change (independent of gem +VERSION+).
-      MCP_CONTRACT_VERSION = 7
+      MCP_CONTRACT_VERSION = 8
       public_constant :MCP_CONTRACT_VERSION
 
       # Raised when apply/validate config uses an unpublished MCP request adapter.
@@ -174,6 +174,9 @@ module Html2rss
           }.freeze,
           title: { type: 'string', description: 'Channel title override' },
           summary: { type: 'string', description: 'Directory summary override' },
+          id: FEED_ID_PROPERTY.merge(description: 'registry.id override (default: URL host and path, query dropped)'),
+          directory: { type: 'boolean', default: false,
+                       description: 'Add directory.topics and directory.summary (for html2rss-configs)' },
           enhance: { type: 'boolean', description: 'Force enhance on or off' },
           limit: { type: 'integer', minimum: 1, description: 'Max articles to keep' },
           max_pages: MAX_PAGES_PROPERTY,

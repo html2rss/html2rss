@@ -20,9 +20,7 @@ RSpec.describe Html2rss::CLI, '#capture' do
     run_capture.call(['https://example.com'])
 
     expect(Html2rss::Curation::Capture).to have_received(:build).with(
-      'https://example.com', strategy: :auto, items_selector: nil, topics: nil, title: nil, summary: nil,
-                             force: false, enhance: nil, limit: nil, max_pages: nil, max_redirects: nil,
-                             max_requests: nil, local_file_path: nil
+      'https://example.com', strategy: :auto, topics: nil, force: false, directory: false, local_file_path: nil
     )
   end
 
@@ -30,13 +28,15 @@ RSpec.describe Html2rss::CLI, '#capture' do
     run_capture.call(
       ['https://example.com'],
       { strategy: 'default', items_selector: '.card', topics: ' tech , jobs,culture', title: 'T', summary: 'S',
-        force: true, enhance: false, limit: 7, max_pages: 2, max_redirects: 2, max_requests: 3 }
+        force: true, enhance: false, limit: 7, max_pages: 2, max_redirects: 2, max_requests: 3,
+        id: 'example.com/news-en', directory: true }
     )
 
     expect(Html2rss::Curation::Capture).to have_received(:build).with(
       'https://example.com', strategy: :default, items_selector: '.card', topics: %w[tech jobs culture], title: 'T',
-                             summary: 'S', force: true, enhance: false, limit: 7, max_pages: 2,
-                             max_redirects: 2, max_requests: 3, local_file_path: nil
+                             summary: 'S', force: true, enhance: false, limit: 7, max_pages: 2, max_redirects: 2,
+                             max_requests: 3,
+                             id: 'example.com/news-en', directory: true, local_file_path: nil
     )
   end
 

@@ -73,6 +73,7 @@ html2rss scrape https://example.com/news --max-pages 3
 
 # Durable config workflow
 html2rss capture https://example.com/news --write feed.yml
+html2rss capture https://example.com/news --id example.com/news-en --directory   # id override; catalog topics and summary
 html2rss test feed.yml --min-items 5
 html2rss apply feed.yml
 
@@ -162,7 +163,7 @@ Module guide: [`lib/html2rss/mcp/README.md`](lib/html2rss/mcp/README.md).
 | `batch_inspect` | Parallel diagnostics across multiple URLs (`urls`, `strategy`, `concurrency`)  |
 | `recon`         | Verdict + native_feed preference                                               |
 | `batch_recon`   | Parallel recon across multiple URLs                                            |
-| `capture`       | YAML draft in `payload.yaml`; strive `enhance: true`                           |
+| `capture`       | YAML draft in `payload.yaml` with `registry.id`; strive `enhance: true`        |
 | `validate`      | Schema-check a `config` hash XOR `yaml` string (`isError` on failure)          |
 | `test`          | Schema + live extraction; `quality_report.enhance_gains` when enhance on; optional `compare_enhance` (counts non-empty values only; reports `guids_changed`, `items_added`) |
 | `apply`         | RSS in `payload.rss`; `isError` when zero items; `quality_report` may include `enhance_gains`; `save: true` keeps the config in a local unsigned bundle for your own instance, not for html2rss-configs contributions (`payload.saved`, with `payload.saved.directory`) |
