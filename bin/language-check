@@ -144,7 +144,7 @@ module LanguageCheck # rubocop:disable Metrics/ModuleLength -- measure, compare 
 
     # ----- orchestration -----
 
-    # :nocov: spawning git and a worker per tree is exercised end to end by a real run (about a minute).
+    # simplecov:disable spawning git and a worker per tree is exercised end to end by a real run (about a minute).
 
     # @param options [Hash] validated command line
     # @param pages [Array<RevisionComparison::Page>]
@@ -157,7 +157,7 @@ module LanguageCheck # rubocop:disable Metrics/ModuleLength -- measure, compare 
       base = with_base_worktree(base_sha) { |tree| measure_tree(tree, options, evidence: false) }
       write_report(options.fetch(:out), meta, base, head)
     end
-    # :nocov:
+    # simplecov:enable
 
     # @return [Hash] the head's SHA and whether the live checkout differs from it in a measured path (results of a
     #   dirty tree are not reproducible from the SHA)
@@ -437,7 +437,7 @@ module LanguageCheck # rubocop:disable Metrics/ModuleLength -- measure, compare 
 
     # ----- running a tree -----
 
-    # :nocov:
+    # simplecov:disable
     def measure_tree(tree, options, evidence:)
       out = File.join(Dir.mktmpdir('language-check-run-'), 'measure.json')
       measurement = run_worker(tree, options, out, evidence:)
@@ -445,9 +445,9 @@ module LanguageCheck # rubocop:disable Metrics/ModuleLength -- measure, compare 
     ensure
       FileUtils.rm_rf(File.dirname(out)) if out
     end
-    # :nocov:
+    # simplecov:enable
 
-    # :nocov: spawns five fresh processes per tree.
+    # simplecov:disable spawns five fresh processes per tree.
     # Retained bytes after require 'html2rss', one fresh process each.
     def memory(tree)
       Array.new(MEMORY_RUNS) do
@@ -457,6 +457,7 @@ module LanguageCheck # rubocop:disable Metrics/ModuleLength -- measure, compare 
         out.to_i
       end
     end
+    # simplecov:enable
 
     # ----- report -----
 
@@ -464,9 +465,9 @@ module LanguageCheck # rubocop:disable Metrics/ModuleLength -- measure, compare 
       FileUtils.mkdir_p(out)
       report = Report.new(meta, base, head)
       File.write(File.join(out, 'report.md'), report.full)
-      # :nocov:
+      # simplecov:disable
       puts report.terminal(File.join(out, 'report.md'))
-      # :nocov:
+      # simplecov:enable
       out
     end
   end
@@ -786,7 +787,7 @@ module LanguageCheck # rubocop:disable Metrics/ModuleLength -- measure, compare 
     exit(options&.fetch(:worker, nil) ? FAILED_EXIT : 1)
   end
 
-  # :nocov: the spawned worker's entry; its measuring half is covered through {measure}.
+  # simplecov:disable the spawned worker's entry; its measuring half is covered through {measure}.
   # Worker mode (internal): runs inside a tree so that tree's lib/ is loaded.
   def self.worker(options, pages)
     ENV['LOG_LEVEL'] ||= 'error'
@@ -794,7 +795,7 @@ module LanguageCheck # rubocop:disable Metrics/ModuleLength -- measure, compare 
     File.write(options.fetch(:worker), JSON.generate(measure(pages, options.fetch(:pages), options.fetch(:code),
                                                              evidence: options[:evidence] || false)))
   end
-  # :nocov:
+  # simplecov:enable
 end
 
 LanguageCheck.main(ARGV) if File.expand_path($PROGRAM_NAME) == File.expand_path(__FILE__)
