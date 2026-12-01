@@ -178,7 +178,7 @@ module Html2rss
     def build_parsed_body(page_response)
       if page_response.json_response?
         fragment = JsonXml.call(page_response.parsed_body)
-        Nokogiri::HTML5.fragment(fragment)
+        Nokogiri::XML("<root>#{fragment}</root>")
       else
         page_response.parsed_body
       end

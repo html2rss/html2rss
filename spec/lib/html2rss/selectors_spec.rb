@@ -1152,6 +1152,49 @@ RSpec.describe Html2rss::Selectors do
     it 'extracts articles from the XML view of the document' do
       expect(instance.articles.map(&:title)).to eq(%w[A B])
     end
+
+    context 'with keys named like HTML raw-text elements' do
+      let(:response) do
+        Html2rss::RequestService::Response.new(
+          url: 'http://example.com',
+          headers: { 'content-type': 'application/json' },
+          body: '{"group":[{"title":{"title":{"value":"A Paper"}},"path":"/x/1"}]}'
+        )
+      end
+      let(:selectors) do
+        { items: { selector: 'group > array > object', enhance: false },
+          title: { selector: 'title title value' },
+          url: { selector: '> path', extractor: 'text', post_process: { name: 'template', string: 'https://example.com%<self>s' } } }
+      end
+
+      it 'selects nested title keys and a direct-child path', :aggregate_failures do
+        article = instance.articles.first
+        expect(article.title).to eq('A Paper')
+        expect(article.url.to_s).to eq('https://example.com/x/1')
+      end
+    end
+
+    context 'with camelCase and non-XML key names' do
+      let(:response) do
+        Html2rss::RequestService::Response.new(
+          url: 'http://example.com',
+          headers: { 'content-type': 'application/json' },
+          body: '{"rows":[{"workSummary":"W","@id":{"title":"AT"},"0":{"title":"ZT"}}]}'
+        )
+      end
+      let(:selectors) do
+        { items: { selector: 'rows > array > object', enhance: false },
+          title: { selector: 'worksummary' },
+          url: { extractor: 'static', static: 'https://example.com/post' },
+          at: { selector: 'object > title' } }
+      end
+
+      it 'selects camelCase keys lowercase and keeps children of @id and 0 reachable', :aggregate_failures do
+        item = instance.send(:parsed_body).at_css('rows > array > object')
+        expect(instance.articles.first.title).to eq('W')
+        expect(item.css('object > title').map(&:text)).to eq(%w[AT ZT])
+      end
+    end
   end
 
   describe '#select reserved names' do
