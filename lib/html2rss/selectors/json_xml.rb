@@ -17,8 +17,8 @@ module Html2rss
         array: ['<array>', '</array>']
       }.freeze
 
-      # A downcased key that XML accepts as an element name.
-      XML_NAME = /\A[[:alpha:]_][[:alnum:]_.-]*\z/
+      # A downcased key that XML accepts as an element name (ASCII only; anything else becomes +<object>+).
+      XML_NAME = /\A[a-z_][a-z0-9_.-]*\z/
 
       class << self
         ##

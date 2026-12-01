@@ -54,6 +54,16 @@ RSpec.describe Html2rss::Selectors::JsonXml do
         end
       end
 
+      it 'wraps non-ASCII keys and leading - or . keys', :aggregate_failures do
+        %w[é 日本 ª -a .a].each do |key|
+          expect(described_class.call({ key => 'z' })).to eq '<object><object>z</object></object>'
+        end
+      end
+
+      it 'downcases upper-case ASCII keys' do
+        expect(described_class.call({ 'ABC' => 'z' })).to eq '<object><abc>z</abc></object>'
+      end
+
       it 'escapes values' do
         expect(described_class.call({ 'a' => '<b>&' })).to eq '<object><a>&lt;b&gt;&amp;</a></object>'
       end

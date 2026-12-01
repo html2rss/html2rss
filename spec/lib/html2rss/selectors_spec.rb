@@ -1174,25 +1174,60 @@ RSpec.describe Html2rss::Selectors do
       end
     end
 
-    context 'with camelCase and non-XML key names' do
+    context 'with camelCase key names' do
       let(:response) do
         Html2rss::RequestService::Response.new(
           url: 'http://example.com',
           headers: { 'content-type': 'application/json' },
-          body: '{"rows":[{"workSummary":"W","@id":{"title":"AT"},"0":{"title":"ZT"}}]}'
+          body: '{"rows":[{"workSummary":"W"}]}'
         )
       end
       let(:selectors) do
         { items: { selector: 'rows > array > object', enhance: false },
           title: { selector: 'worksummary' },
-          url: { extractor: 'static', static: 'https://example.com/post' },
-          at: { selector: 'object > title' } }
+          url: { extractor: 'static', static: 'https://example.com/post' } }
       end
 
-      it 'selects camelCase keys lowercase and keeps children of @id and 0 reachable', :aggregate_failures do
-        item = instance.send(:parsed_body).at_css('rows > array > object')
-        expect(instance.articles.first.title).to eq('W')
-        expect(item.css('object > title').map(&:text)).to eq(%w[AT ZT])
+      it 'selects the key lowercase' do
+        expect(instance.articles.map(&:title)).to eq(%w[W])
+      end
+    end
+
+    context 'with non-XML key names' do
+      let(:response) do
+        Html2rss::RequestService::Response.new(
+          url: 'http://example.com',
+          headers: { 'content-type': 'application/json' },
+          body: '{"rows":[{"@id":{"title":"AT"},"0":{"title":"ZT"}}]}'
+        )
+      end
+      let(:selectors) do
+        { items: { selector: 'rows > array > object > object', enhance: false },
+          title: { selector: 'title' },
+          url: { extractor: 'static', static: 'https://example.com/post' } }
+      end
+
+      it 'keeps the children of @id and 0 reachable' do
+        expect(instance.articles.map(&:title)).to eq(%w[AT ZT])
+      end
+    end
+
+    context 'with a top-level root key' do
+      let(:response) do
+        Html2rss::RequestService::Response.new(
+          url: 'http://example.com',
+          headers: { 'content-type': 'application/json' },
+          body: '{"root":[{"title":"R"}]}'
+        )
+      end
+      let(:selectors) do
+        { items: { selector: 'root > array > object', enhance: false },
+          title: { selector: 'title' },
+          url: { extractor: 'static', static: 'https://example.com/post' } }
+      end
+
+      it 'selects it without the document wrapper interfering' do
+        expect(instance.articles.map(&:title)).to eq(%w[R])
       end
     end
   end
