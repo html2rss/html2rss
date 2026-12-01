@@ -584,6 +584,19 @@ RSpec.describe Html2rss::MCP::Outcome do
   end
 
   describe '.apply' do
+    it 'tells a saved apply where the bundle is', :aggregate_failures do
+      saved = { id: 'a', directory: '/srv/bundle' }
+      outcome = described_class.apply(rss: '<rss/>', item_count: 1, saved:)
+
+      expect(outcome.guidance).to eq(described_class::Playbook::SAVED_GUIDANCE)
+      expect(outcome.payload[:saved]).to eq(saved)
+    end
+
+    it 'keeps the stop guidance for an empty feed even when a saved hash is passed' do
+      expect(described_class.apply(rss: '<rss/>', item_count: 0, saved: { id: 'a' }).guidance)
+        .not_to eq(described_class::Playbook::SAVED_GUIDANCE)
+    end
+
     it 'points at done when RSS items exist', :aggregate_failures do
       outcome = described_class.apply(rss: '<rss/>', item_count: 1)
 
@@ -644,6 +657,14 @@ RSpec.describe Html2rss::MCP::Outcome do
     let(:outlined) do
       Html2rss::NoFeedItemsExtracted.new(attempts: [{ strategy: :default, items_count: 0 }],
                                          dom_outline: [{ selector: 'div.entry-header', count: 4 }])
+    end
+
+    it 'ends a bundle error in stop with its own fix', :aggregate_failures do
+      error = Html2rss::Registry::LocalBundle::UnknownIdError.new('No saved feed x.')
+      outcome = described_class.from_error(error, tool: 'remove')
+
+      expect(outcome.next_step.name).to eq(:stop)
+      expect(outcome.guidance).to eq('Call `feeds` to list ids.')
     end
 
     it 'carries dom_outline from an empty extraction and names it in guidance', :aggregate_failures do

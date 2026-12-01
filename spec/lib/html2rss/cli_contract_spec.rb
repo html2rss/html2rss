@@ -94,8 +94,26 @@ RSpec.describe Html2rss::CLI do
             format: { type: :string, default: 'rss', enum: %w[rss jsonfeed], aliases: [], description: nil },
             explain: { type: :boolean, default: false, enum: nil, aliases: [],
                        description: 'Print status JSON to stderr' },
-            params: { type: :hash, default: {}, enum: nil, aliases: [], description: nil }
+            params: { type: :hash, default: {}, enum: nil, aliases: [], description: nil },
+            save: { type: :boolean, default: false, enum: nil, aliases: [],
+                    description: 'Keep the config in a local unsigned bundle for your own instance, not ' \
+                                 'html2rss-configs (needs HTML2RSS_REGISTRY_DIR)' },
+            id: { type: :string, default: nil, enum: nil, aliases: [],
+                  description: 'Inventory id with --save (default: URL host and path)' },
+            force: { type: :boolean, default: false, enum: nil, aliases: [],
+                     description: 'Replace an existing inventory id with --save' }
           }
+        },
+        'feeds' => {
+          usage: 'feeds', description: 'List the feeds saved with apply --save in your local unsigned bundle, ' \
+                                       'not html2rss-configs (needs HTML2RSS_REGISTRY_DIR)',
+          options: { json: { type: :boolean, default: false, enum: nil, aliases: [],
+                             description: 'Output the list as JSON' } }
+        },
+        'remove' => {
+          usage: 'remove ID', description: 'Remove a feed saved with apply --save from your local unsigned bundle, ' \
+                                           'not html2rss-configs (needs HTML2RSS_REGISTRY_DIR)',
+          options: {}
         },
         'scrape' => {
           usage: 'scrape [URL]', description: 'Automatically source an RSS feed from a URL (one-shot auto-source)',
