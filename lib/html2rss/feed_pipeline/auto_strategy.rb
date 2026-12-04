@@ -164,6 +164,13 @@ module Html2rss
         pipeline.extract(config:, response: resolution.response, request_session: retry_session)
       end
 
+      # Logs an +entry_resolution.*+ warning. It lives here because this class runs the entry-resolution
+      # retry and absorbs its failures; {AutoSource::EntryResolution} only owns the tournament and never logs them.
+      #
+      # @param event [String] suffix of the +entry_resolution.+ event name
+      # @param summary [String] human-readable reason
+      # @param error_class [String, nil] class name of the rescued error
+      # @return [void]
       def log_resolution_failure(event, summary, error_class: nil)
         fields = { host: Url.from_absolute(config.url).host, error_class:, message: "EntryResolution: #{summary}" }
         Log.event(:warn, "entry_resolution.#{event}", **fields.compact)
