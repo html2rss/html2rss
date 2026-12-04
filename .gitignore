@@ -30,3 +30,6 @@ bin/rails
 /index.yml
 /example.com/
 /example.com-*.html
+
+# agent worktrees
+/.claude/worktrees
