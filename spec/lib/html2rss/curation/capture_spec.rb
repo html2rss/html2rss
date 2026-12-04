@@ -980,7 +980,7 @@ RSpec.describe Html2rss::Curation::Capture do
       expect(result.candidates).to eq(Html2rss::Curation::Capture::SelectorCandidates.empty)
     end
 
-    it 'stamps selected_strategy into config when AutoFallback chose a concrete strategy' do
+    it 'stamps selected_strategy into config when AutoStrategy chose a concrete strategy' do
       response = html_response(File.read('spec/fixtures/local_feed_test.html'))
       articles = Html2rss::AutoSource.new(response, Html2rss::AutoSource::DEFAULT_CONFIG, vocabulary: Html2rss::Vocabulary[nil]).articles
       stub_outcome(response, articles:, selected_strategy: :botasaurus)

@@ -8,12 +8,12 @@ module Html2rss
     #
     # Owned by {FeedPipeline}; invoked only after {StrategyPlan} resolves +:auto+.
     # Hosted by the pipeline instance: session + extract call back into FeedPipeline.
-    class AutoFallback # rubocop:disable Metrics/ClassLength -- attempt state + logging stay co-located
+    class AutoStrategy # rubocop:disable Metrics/ClassLength -- attempt state + logging stay co-located
       # Ordered list of concrete request strategies attempted by the :auto plan.
       CHAIN = %i[default botasaurus].freeze
 
-      # Error classes that should abort auto fallback immediately.
-      NON_FALLBACK_ERRORS = [
+      # Error classes that should abort the auto chain immediately.
+      NON_RETRYABLE_ERRORS = [
         RequestService::UnknownStrategy,
         RequestService::InvalidUrl,
         RequestService::UnsupportedUrlScheme,
@@ -38,7 +38,7 @@ module Html2rss
       Hop = Data.define(:strategy, :next_strategy, :request_session, :state)
 
       ##
-      # @param strategies [Array<Symbol>] ordered concrete strategies for fallback
+      # @param strategies [Array<Symbol>] ordered concrete strategies to try
       # @param budget [RequestService::Budget] shared request budget across retries
       # @param pipeline [Html2rss::FeedPipeline] host for session + article extraction
       # @param config [Html2rss::Config] validated feed config
@@ -75,7 +75,7 @@ module Html2rss
         end
       end
 
-      # rubocop:disable-next Metrics/MethodLength, Metrics/AbcSize -- hop timing + NON_FALLBACK rescue stay co-located
+      # rubocop:disable-next Metrics/MethodLength, Metrics/AbcSize -- hop timing + NON_RETRYABLE rescue stay co-located
       def attempt(strategy:, next_strategy:, state:)
         started_ms = monotonic_ms
         request_session = pipeline.request_session_for(
@@ -86,14 +86,14 @@ module Html2rss
         # Everything after the entry fetch leaves the next strategy its initial request slot.
         hop = Hop.new(strategy:, next_strategy:, request_session:, state:)
         budget.holding(next_strategy ? 1 : 0) { process_response(hop, response, monotonic_ms - started_ms) }
-      rescue *NON_FALLBACK_ERRORS => error
+      rescue *NON_RETRYABLE_ERRORS => error
         state.record_error(strategy:, error:, elapsed_ms: monotonic_ms - started_ms)
         state.abort!
       rescue Html2rss::ContractError
         raise
       rescue Html2rss::Error => error
         state.record_error(strategy:, error:, elapsed_ms: monotonic_ms - started_ms)
-        log_fallback_error(strategy:, next_strategy:, error:, request_session:) if next_strategy && request_session
+        log_hop_error(strategy:, next_strategy:, error:, request_session:) if next_strategy && request_session
       end
 
       # rubocop:disable-next Metrics/AbcSize -- extract + resolution delegate
@@ -107,7 +107,7 @@ module Html2rss
         return if resolve_entry(hop, response, extraction)
         return record_success(hop, response, extraction) if extraction.articles.any?
 
-        log_info_fallback_zero_items(hop, response) if hop.next_strategy
+        log_info_hop_zero_items(hop, response) if hop.next_strategy
       end
 
       # The one record path for an extraction, whether it came from the entry fetch or the resolved retry.
@@ -132,7 +132,7 @@ module Html2rss
       rescue RequestService::RequestBudgetExceeded
         log_resolution_failure('budget_exhausted', 'entry resolution skipped (request budget exhausted)')
         false
-      rescue *NON_FALLBACK_ERRORS, Html2rss::ContractError
+      rescue *NON_RETRYABLE_ERRORS, Html2rss::ContractError
         raise
       rescue Html2rss::Error => error
         log_resolution_failure('retry_failed', "entry resolution retry failed (#{error.class})",
@@ -192,7 +192,7 @@ module Html2rss
       def monotonic_ms = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
 
       # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- shared payload then info/warn dispatch
-      def log_fallback_error(strategy:, next_strategy:, error:, request_session:)
+      def log_hop_error(strategy:, next_strategy:, error:, request_session:)
         host = request_session.url.host
         detail = "host=#{host} elapsed=#{format('%.3f', budget.elapsed_seconds)}s " \
                  "budget_remaining=#{budget_remaining_label}"
@@ -209,7 +209,7 @@ module Html2rss
         Log.debug("#{self.class}: strategy=#{strategy} error=#{error.class}: #{error.message} #{detail}")
       end
 
-      def log_info_fallback_zero_items(hop, response)
+      def log_info_hop_zero_items(hop, response)
         host = response.url.host
         Log.event(
           :info, 'auto_fallback.zero_items',

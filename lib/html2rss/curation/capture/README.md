@@ -45,7 +45,7 @@ Html2rss.capture('https://example.com', total_timeout_seconds: 20)
 
 `total_timeout_seconds:` (positive Integer, default 30) bounds the **whole** request chain: the `:auto` fallback hops (`default` → `botasaurus`) share one budget, so the bound is not per hop. When it elapses, capture raises `RequestService::RequestTimedOut`. Use it to stay under a host's own request deadline.
 
-`strategy: :auto` uses the same AutoFallback chain as scrape (`default` → `botasaurus`). When AutoFallback selects a concrete strategy (or you pin one), Capture **stamps** `strategy:` into the emitted config so later `Html2rss.apply(config)` replays the same transport.
+`strategy: :auto` uses the same AutoStrategy chain as scrape (`default` → `botasaurus`). When AutoStrategy selects a concrete strategy (or you pin one), Capture **stamps** `strategy:` into the emitted config so later `Html2rss.apply(config)` replays the same transport.
 
 ## CLI
 
@@ -60,7 +60,7 @@ html2rss capture https://example.com --explain   # quality JSON on stderr; YAML 
 
 ## How it works
 
-1. **Request** — `FeedPipeline` (AutoFallback when `:auto`)
+1. **Request** — `FeedPipeline` (AutoStrategy when `:auto`)
 2. **Discover** — AutoSource extracts admitted articles
 3. **Segment** — try SST Segmenter strategies `:list` → `:cluster` → `:semantic`
 4. **Gate** — keep a derived items selector when ≥ `MIN_SELECTOR_MATCHES` (2) articles match

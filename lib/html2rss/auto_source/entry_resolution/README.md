@@ -3,8 +3,8 @@
 Backend-only entry URL tournament: when the pasted URL is a weak homepage/hub
 (or NativeFeed-majority extract), probe same-origin listing/feed candidates and
 sticky-rewrite the scrape URL only when the retry extract yields items
-before AutoFallback escalates strategies. `EntryResolution.call` only decides and returns a `Result`;
-`AutoFallback` owns the attempt: it records the diagnostic, extracts the winner's already fetched probe
+before AutoStrategy escalates strategies. `EntryResolution.call` only decides and returns a `Result`;
+`AutoStrategy` owns the attempt: it records the diagnostic, extracts the winner's already fetched probe
 response (no second fetch), and keeps the new URL sticky only when that extract yields items.
 
 Goal: best **article listing** for AutoSource. A native feed may still win the
@@ -22,7 +22,7 @@ tournament on item count (feed-as-means) — intentional.
 | Scope rule (`section` / `site`): which candidates may replace the entry URL                | `EntryResolution::Scope`, applied by `CandidateGenerator`   |
 | Wire-safe resolution diag (`applied` = tournament win, not sticky URL)                     | `EntryResolution::Diag`                                     |
 | Public `call` → `Result` or `nil` (no tournament); probe cap from the slots it is handed   | `EntryResolution`                                           |
-| Attempt lifecycle: slots left for a later strategy, Diag, retry extract, sticky target     | `FeedPipeline::AutoFallback`                               |
+| Attempt lifecycle: slots left for a later strategy, Diag, retry extract, sticky target     | `FeedPipeline::AutoStrategy`                               |
 | Page surface for policy/scoring                                                            | `AutoSource::Assessment` + `AutoSource::SurfaceCategory`            |
 | Native feed discover/parse                                                                 | `Syndication` (not this module)                            |
 
@@ -44,7 +44,7 @@ Resolve when eligible config **and** not blocked **and** any of:
 When no candidate is in scope (or none wins) and out-of-scope candidates were skipped, the entry keeps its own items: `applied: false`, `reason: :no_in_scope_winner`, and the diag carries `out_of_scope_skipped` (count). MCP/batch scrape expose that diag so the agent can retry with `resolution_scope: site`.
 
 `EntryResolution.call` takes **`articles:`** (Array) — not `articles_count:` — and **`slots:`**, the request slots it may spend
-(`AutoFallback` passes the budget left minus one when a later strategy exists). Probes = `min(max_probes, slots)`; no slot, no tournament.
+(`AutoStrategy` passes the budget left minus one when a later strategy exists). Probes = `min(max_probes, slots)`; no slot, no tournament.
 
 ## Non-goals
 

@@ -2,9 +2,9 @@
 
 module Html2rss
   class FeedPipeline
-    class AutoFallback
+    class AutoStrategy
       ##
-      # Mutable run state for one auto-fallback chain: attempts plus selected result.
+      # Mutable run state for one auto-strategy chain: attempts plus selected result.
       class AttemptState
         attr_reader :attempts, :result, :last_response, :last_error, :entry_resolution,
                     :terminal_transport_error
