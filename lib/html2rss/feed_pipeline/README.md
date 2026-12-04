@@ -9,7 +9,7 @@ Use `:auto` when you want `default` (HTTPX) first and a browser-backed hop only 
 `AutoStrategy::CHAIN` is:
 
 1. **Default (HTTPX)** — plain HTTP (faster, cheaper).
-2. **Botasaurus** — attempted when default raises a fallback-eligible error (for example `BlockedSurfaceDetected` or timeout) or extracts zero feed items.
+2. **Botasaurus** — attempted when default raises a retryable error (for example `BlockedSurfaceDetected` or timeout) or extracts zero feed items.
 
 Before escalating default → Botasaurus on a **weak** auto-source extract (empty / below floor / high-entropy / app-shell / unsupported — not blocked), `AutoSource::EntryResolution` may probe up to five same-origin listing or native-feed candidates and rewrite the effective scrape URL via {ScrapeTarget}. Botasaurus then uses the resolved URL. Direct RSS/Atom/RDF entry URLs are parsed via `Syndication::Parser` without HTML AutoSource.
 
@@ -22,7 +22,7 @@ There is no Browserless / Puppeteer-in-gem tier. Pin `botasaurus` when you want 
 | Gem / CLI `apply`, MCP `scrape`, Capture | Full AutoStrategy chain (`default` → `botasaurus`)                                                                                 |
 | MCP `inspect`                            | Cheap diagnostic: `StrategyPlan.concrete_for_diagnostic` maps `auto` to default (pin `botasaurus` when you need browser rendering) |
 
-## Fallback vs abort
+## Retry vs abort
 
 These typically hop to the next chain member (among other `StandardError`s `AutoStrategy` rescues):
 
@@ -37,7 +37,7 @@ Retries share the feed's request/session policy. Pin a concrete strategy when yo
 
 `AutoStrategy` owns the entry-resolution attempt: it hands `AutoSource::EntryResolution.call` the request slots left minus the initial fetch a later strategy needs, records the returned diagnostic, and extracts the winning probe's response without fetching it again. The resolved page's own scraper follow-ups draw on the same budget, so on a zero-item retry they can still spend the slot reserved for the next strategy.
 
-### Terminal fallback outcome
+### Terminal transport outcome
 
 A hop that returns zero items does **not** erase an earlier terminal transport failure (`RequestTimedOut`, `BlockedSurfaceDetected`, or `ConnectionFailed`). `AutoStrategy` remembers that error across later hops and, when no later hop yields items, re-raises it with `attempts` attached. A later hop that extracts items still succeeds. Two zero-item hops with no terminal transport error still raise `NoFeedItemsExtracted`. True empty stays the web policy already in force: listing `EXTRACTION_EMPTY` is cacheable; `app_shell` and `high_entropy_surface` are not. `html2rss-web` `ErrorClassifier` maps the raised error to HTTP/cache policy; it does not invent a second cache rule for empty extraction.
 

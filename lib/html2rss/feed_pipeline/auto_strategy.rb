@@ -8,7 +8,7 @@ module Html2rss
     #
     # Owned by {FeedPipeline}; invoked only after {StrategyPlan} resolves +:auto+.
     # Hosted by the pipeline instance: session + extract call back into FeedPipeline.
-    class AutoStrategy # rubocop:disable Metrics/ClassLength -- attempt state + logging stay co-located
+    class AutoStrategy # rubocop:disable Metrics/ClassLength -- hop logic + logging stay co-located
       # Ordered list of concrete request strategies attempted by the :auto plan.
       CHAIN = %i[default botasaurus].freeze
 
@@ -180,7 +180,7 @@ module Html2rss
         strategy = hop.strategy
         attempt_count = hop.state.attempts.size
         hop.state.succeed!(response:, extraction:, selected_strategy: strategy, attempt_count:, scrape_target:)
-        # Extra attempts under the first strategy are its entry-resolution retry, not a fallback hop.
+        # Extra attempts under the first strategy are its entry-resolution retry, not a hop to the next strategy.
         log_selected(response:, strategy:, attempt_count:) unless strategy == strategies.first
       end
 

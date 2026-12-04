@@ -3,7 +3,7 @@
 module Html2rss
   class FeedPipeline
     ##
-    # Feed-level request plan: +:auto+ (fallback chain) or a concrete transport strategy.
+    # Feed-level request plan: +:auto+ (strategy chain) or a concrete transport strategy.
     #
     # {RequestService} executes concrete adapters only. +:auto+ is resolved here before
     # any session or adapter call — plan vs transport locality.
