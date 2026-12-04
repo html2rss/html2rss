@@ -8,7 +8,6 @@ git_source(:github) { |repo_name| "https://github.com/#{repo_name}" }
 gemspec
 
 group :development, :test do
-  gem 'byebug'
   gem 'rake', require: false
   gem 'redcarpet', require: false
   gem 'yard', require: false
