@@ -33,7 +33,7 @@ module Html2rss
       end
     end
 
-    # @return [Array<Hash{Symbol => Object}>, nil] tier attempt diagnostics when set by AutoFallback
+    # @return [Array<Hash{Symbol => Object}>, nil] tier attempt diagnostics when set by AutoStrategy
     attr_accessor :attempts
 
     # @return [Hash{String => Object}, nil] allowlisted upstream transport telemetry when attached

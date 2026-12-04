@@ -9,7 +9,7 @@ module Html2rss
     # ({Html2rss.scrape}, {Curation::Capture.build}, {Config.validate}, {Html2rss.feed_result}).
     # This module maps MCP kwargs to those APIs, then {Outcome} + {Contract} shape the envelope.
     #
-    # Strategy note: MCP +auto+ passes through to FeedPipeline AutoFallback
+    # Strategy note: MCP +auto+ passes through to FeedPipeline AutoStrategy
     # (default → botasaurus). Concrete strategies are used as-is.
     # Botasaurus requires +BOTASAURUS_SCRAPER_URL+.
     module Server # rubocop:disable Metrics/ModuleLength

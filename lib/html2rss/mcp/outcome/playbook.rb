@@ -79,7 +79,7 @@ module Html2rss
               html2rss MCP — decide which tool to call:
 
               1. Need articles now (no saved config)? → scrape (or batch_scrape for multiple)
-                 - strategy "auto" runs default (HTTPX) → Botasaurus AutoFallback. Do not retry with explicit default after auto.
+                 - strategy "auto" runs default (HTTPX) → Botasaurus auto strategy. Do not retry with explicit default after auto.
                  - Empty scrape is still success (articles-now). Follow next_step / guidance.
                  - Compare payload.scrape_url to the requested URL; when payload.entry_resolution is present the items come from that page.
               2. Need a reusable feed YAML? → capture → test → apply

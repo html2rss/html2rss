@@ -23,7 +23,7 @@ module Html2rss
     # CLI strategy option description text.
     STRATEGY_OPTION_DESC =
       'Optional request strategy (defaults to auto; ' \
-      "auto tries #{Html2rss::FeedPipeline::AutoFallback::CHAIN.join(' -> ')})".freeze
+      "auto tries #{Html2rss::FeedPipeline::AutoStrategy::CHAIN.join(' -> ')})".freeze
 
     # CLI `--file` description for inspect/recon candidate lists.
     RECON_FILE_DESC = 'Candidate list file (one URL or slug\turl per line)'

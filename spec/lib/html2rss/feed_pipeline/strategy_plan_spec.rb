@@ -88,7 +88,7 @@ RSpec.describe Html2rss::FeedPipeline::StrategyPlan do
 
   describe '#request_slots' do
     it 'returns the fallback retry budget size for Auto' do
-      expect(described_class::Auto.new.request_slots).to eq(Html2rss::FeedPipeline::AutoFallback::CHAIN.size - 1)
+      expect(described_class::Auto.new.request_slots).to eq(Html2rss::FeedPipeline::AutoStrategy::CHAIN.size - 1)
     end
 
     it 'returns 0 for Concrete' do

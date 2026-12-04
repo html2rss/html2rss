@@ -94,7 +94,7 @@ RSpec.describe Html2rss::FeedPipeline::RuntimePolicy do
 
       it 'includes auto fallback retry slots but still clamps to the policy ceiling', :aggregate_failures do
         baseline = described_class.baseline_request_budget_for(config)
-        expected_retry_budget = Html2rss::FeedPipeline::AutoFallback::CHAIN.size - 1
+        expected_retry_budget = Html2rss::FeedPipeline::AutoStrategy::CHAIN.size - 1
 
         expect(baseline).to be >= (1 + expected_retry_budget)
         expect(runtime_policy.max_requests).to eq(request_ceiling)
