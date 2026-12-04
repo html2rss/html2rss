@@ -5,6 +5,7 @@ require:
   - ./.rubocop/cops/html2rss/contract_error_reraise.rb
 
 plugins:
+  - rubocop-packaging
   - rubocop-performance
   - rubocop-rspec
   - rubocop-md
@@ -42,6 +43,10 @@ RSpec/NamedSubject:
 
 Style/HashSyntax:
   EnforcedShorthandSyntax: always
+
+Packaging/RequireRelativeHardcodingLib:
+  Exclude:
+    - bin/*
 
 Naming/RescuedExceptionsVariableName:
   PreferredName: error
