@@ -12,6 +12,24 @@ RSpec.describe Html2rss::Config::Validator do
     }
   end
 
+  describe 'registry identity' do
+    def registry_result(registry) = described_class.new.call(base.merge(registry:))
+
+    it 'accepts a valid registry id with aliases' do
+      expect(registry_result({ id: 'example.com/news', aliases: ['example.com/old'] })).to be_success
+    end
+
+    [
+      { id: 'Example.com/News' },
+      { id: 'example.com/news', aliases: ['bad id'] },
+      { aliases: [] }
+    ].each do |registry|
+      it "rejects #{registry.inspect}" do
+        expect(registry_result(registry)).to be_failure
+      end
+    end
+  end
+
   describe 'selectors path bubbling' do
     let(:config) do
       base.merge(

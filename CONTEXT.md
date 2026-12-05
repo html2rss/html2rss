@@ -311,6 +311,10 @@ Console writes are forbidden by `Html2rss/NoConsoleOutput`: `warn`/`puts`/`print
 `rescue ArgumentError` / `TypeError` in `lib/` names stdlib raises only (`DateTime.parse`, `Time.parse`/`httpdate`, `Encoding.find`, Brotli/Zlib inflate, TZInfo).
 `AutoSource::OPERATIONAL_ERRORS` keeps `ArgumentError`: publisher bytes still raise stdlib `ArgumentError` inside scrapers (e.g. `WordpressApi` runs `CGI.unescapeHTML(...).gsub` on REST HTML; a `&#xD800;` entity unescapes to an invalid UTF-8 string and `gsub` raises `invalid byte sequence in UTF-8`), and that is an operational page failure to quarantine, not a bug. Lib-raised errors reach the quarantine as `Html2rss::Error`; any `Html2rss::ContractError` (including `AutoSource::ScraperContractError`) is re-raised, because it is a bug.
 
+## Registry
+
+**Aliases:** `registry.aliases` is schema-validated only; resolution is deferred to web.
+
 ## Item exclusion
 
 `selectors.items.exclude` is a CSS selector: `Selectors#selected_items` drops an item node that matches it or contains a match. Top-level `filters.exclude` (`field` title or url, `contains`) is owned by `Config::Filters#exclude?` and applied once in `FeedPipeline#collect_articles`, on every path, before dedup and the item limit. It matches the extracted title and url, before enrichment and tracking-parameter removal. Excluded items are not dedup drops: they are tallied in `admission_drops` (`excluded_by_selector`, `excluded_by_filter`) and reported as `quality_report.metrics.excluded_items` by `test` and `apply`. `items.exclude` must be valid CSS; the validator rejects it otherwise.
