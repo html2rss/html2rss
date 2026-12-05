@@ -48,11 +48,14 @@ module RssRoundtrip
     call([Html2rss::Article.new(url: 'https://example.com/a', title:, description:)]).first&.description.to_s
   end
 
+  # Mirrors the elements SanitizeHtml drops together with their content.
+  DROPPED_WITH_CONTENT = %w[script style iframe noscript xmp math svg].freeze
+
   # @param html [String]
-  # @return [String] the text a reader sees: +script+ and +style+ content never reaches a feed description
+  # @return [String] the text a reader sees: content of {DROPPED_WITH_CONTENT} never reaches a feed description
   def visible_text(html)
     fragment = Nokogiri::HTML5.fragment(html)
-    fragment.css('script, style').each(&:remove)
+    fragment.css(DROPPED_WITH_CONTENT.join(', ')).each(&:remove)
     fragment.text.strip
   end
 end
