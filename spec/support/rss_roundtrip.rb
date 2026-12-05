@@ -47,4 +47,12 @@ module RssRoundtrip
   def description_of(description, title:)
     call([Html2rss::Article.new(url: 'https://example.com/a', title:, description:)]).first&.description.to_s
   end
+
+  # @param html [String]
+  # @return [String] the text a reader sees: +script+ and +style+ content never reaches a feed description
+  def visible_text(html)
+    fragment = Nokogiri::HTML5.fragment(html)
+    fragment.css('script, style').each(&:remove)
+    fragment.text.strip
+  end
 end
