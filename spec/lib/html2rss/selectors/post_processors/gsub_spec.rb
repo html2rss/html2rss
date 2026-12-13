@@ -136,6 +136,16 @@ RSpec.describe Html2rss::Selectors::PostProcessors::Gsub do
         .to raise_error(Html2rss::InvalidOption, /unsupported regexp flags `g`;/)
     end
 
+    it 'tells a /g author that gsub already replaces every match' do
+      expect { described_class.compiled_pattern('/foo/gi') }
+        .to raise_error(Html2rss::InvalidOption, /`g` is not needed because gsub already replaces every match/)
+    end
+
+    it 'adds no /g note when g is not among the unsupported flags' do
+      expect { described_class.compiled_pattern('/foo/q') }
+        .to raise_error(Html2rss::InvalidOption, /\A(?!.*`g` is not needed)/)
+    end
+
     %w[/foo/g /foo/q /foo/iG /news/de].each do |pattern|
       it "rejects #{pattern} naming the pattern and the allowed flags" do
         expect { described_class.compiled_pattern(pattern) }

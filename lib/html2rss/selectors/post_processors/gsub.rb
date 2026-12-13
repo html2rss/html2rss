@@ -25,7 +25,7 @@ module Html2rss
       # (`/boo/`) has the slashes removed. Trailing flags after the closing
       # slash are Ruby Regexp options: `i` (ignore case), `m` (dot matches
       # newline), `x` (extended), in any combination such as `/boo/im`.
-      # Any other trailing letters (`/boo/g`) are rejected; wrap such text in
+      # Any other trailing ASCII letters (`/boo/g`) are rejected; wrap such text in
       # slashes (`//news/de/`) to match it literally.
       #
       # `replacement` can be a String or a Hash.
@@ -84,18 +84,19 @@ module Html2rss
 
         # Parses the given String and builds a Regexp out of it.
         #
-        # It will remove one pair of surrounding slashes ('/') from the String
-        # to maintain backwards compatibility before building the Regexp.
         # Length is the character count of the authored string (the JSON Schema
-        # +maxLength+ unit), then the AST is walked for nested quantifiers,
-        # then +to_re+. Parser errors are re-raised as InvalidOption so
-        # validation and execution share one path. A pattern the parser accepts but Ruby rejects
-        # (an empty character class such as +[]+) raises +RegexpError+ from +to_re+ and is re-raised the same way.
+        # +maxLength+ unit). {regexp_source_and_flags} then splits off the source
+        # and any trailing flags, {regexp_options} maps the flags to Regexp options,
+        # the source is parsed with those options and walked for nested quantifiers,
+        # and +Regexp.new(source, options)+ builds the result. Parser errors are
+        # re-raised as InvalidOption so validation and execution share one path. A
+        # pattern the parser accepts but Ruby rejects (an empty character class such
+        # as +[]+) raises +RegexpError+ from +Regexp.new+ and is re-raised the same way.
         #
         # @param string [String]
         # @return [Regexp]
         # @raise [InvalidOption] when +string+ is not a String, exceeds {MAX_PATTERN_LENGTH},
-        #   contains nested quantifiers, or does not parse
+        #   carries an unsupported flag, contains nested quantifiers, or does not parse
         def self.compile_regexp_string(string)
           raise InvalidOption, 'must be a string!' unless string.is_a?(String)
           raise InvalidOption, "pattern exceeds #{MAX_PATTERN_LENGTH} characters" if string.length > MAX_PATTERN_LENGTH
@@ -114,8 +115,8 @@ module Html2rss
 
         # Splits an authored pattern into Regexp source and trailing flags.
         #
-        # +/source/+ strips the slashes. +/source/flags+ (only letters after the
-        # last slash) also returns those letters, which {regexp_options} admits
+        # +/source/+ strips the slashes. +/source/flags+ (only ASCII letters after
+        # the last slash) also returns those letters, which {regexp_options} admits
         # or rejects, so a flagged pattern never falls back to literal text.
         # Everything else is the source as written, with no flags.
         #
@@ -135,14 +136,16 @@ module Html2rss
         # @param string [String] the authored pattern, for the error message
         # @param flags [String] letters after the closing slash
         # @return [Integer] Regexp options
-        # @raise [InvalidOption] when +flags+ holds a letter outside {FLAG_OPTIONS}
+        # @raise [InvalidOption] when +flags+ holds a letter outside {FLAG_OPTIONS};
+        #   a +g+ also gets a note that gsub already replaces every match
         def self.regexp_options(string, flags)
           unsupported = flags.chars.uniq - FLAG_OPTIONS.keys
           unless unsupported.empty?
+            message = "pattern #{string} has unsupported regexp flags `#{unsupported.join}`; " \
+                      "allowed flags: #{FLAG_OPTIONS.keys.join(', ')}"
+            message += '; `g` is not needed because gsub already replaces every match' if unsupported.include?('g')
             raise InvalidOption,
-                  "pattern #{string} has unsupported regexp flags `#{unsupported.join}`; " \
-                  "allowed flags: #{FLAG_OPTIONS.keys.join(', ')} " \
-                  '(wrap the text in slashes, e.g. `//news/de/`, to match it literally)'
+                  "#{message} (wrap the text in slashes, e.g. `//news/de/`, to match it literally)"
           end
 
           flags.each_char.reduce(0) { |options, flag| options | FLAG_OPTIONS.fetch(flag) }
