@@ -2,6 +2,8 @@
 
 Architecture and seam ownership map: `CONTEXT.md`.
 
+Layering rule (core owns every capability; html2rss-web sits on top): [workspace AGENTS.md#layering](https://github.com/html2rss/workspace/blob/main/AGENTS.md#layering).
+
 ## Coding & Architecture Contracts
 
 - Keep `lib/html2rss.rb` as the high-level orchestration entrypoint; do not add `lib/html2rss/README.md`.
