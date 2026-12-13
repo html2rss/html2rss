@@ -191,6 +191,21 @@ RSpec.describe Html2rss::Config::Validator do
         { auto_source: { scraper: { bogus: { enabled: true } } } },
         [[%i[auto_source scraper bogus enabled], 'is not allowed']]
       ],
+      'non-boolean cleanup keep_sponsored' => [
+        { auto_source: { cleanup: { keep_sponsored: 'yes' } } },
+        [[%i[auto_source cleanup keep_sponsored], 'must be boolean']]
+      ],
+      'non-boolean cleanup keep_different_domain' => [
+        { auto_source: { cleanup: { keep_different_domain: 'yes' } } },
+        [[%i[auto_source cleanup keep_different_domain], 'must be boolean']]
+      ],
+      'non-boolean entry_resolution enabled' => [
+        { auto_source: { entry_resolution: { enabled: 'yes' } } },
+        [[%i[auto_source entry_resolution enabled], 'must be boolean']]
+      ],
+      'boolean cleanup flags' => [
+        { auto_source: { cleanup: { keep_sponsored: true, keep_different_domain: false } } }, []
+      ],
       'string scraper option value' => [
         { auto_source: { scraper: { html: { minimum_selector_frequency: '2' } } } },
         [[%i[auto_source scraper html minimum_selector_frequency], 'must be an integer']]
