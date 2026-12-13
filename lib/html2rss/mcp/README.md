@@ -23,7 +23,7 @@ Batch: `batch_inspect`, `batch_recon`, `batch_scrape`.
 ## Decision tree
 
 1. **Articles now (no saved config)?** → `scrape` (or `batch_scrape` for multiple URLs). `strategy: "auto"` runs default (HTTPX) → Botasaurus; do not retry with explicit `default` after `auto`.
-2. **Reusable feed YAML?** → `capture` → `test` → `apply`. `capture` returns YAML in `payload.yaml`. Strive `enhance: true` (false only when chrome leaks). `test` runs schema + live extraction; optional `compare_enhance` compares enhance off vs on (`enhance_compare.delta`: non-empty keys added, descriptions gained that differ from the title, `guids_changed`, `items_added`). `apply` is the ship gate (`isError` on zero items). Both `test` and `apply` may include `quality_report.enhance_gains` when `selectors.items.enhance` is true.
+2. **Reusable feed YAML?** → `capture` → `test` → `apply`. `capture` returns YAML in `payload.yaml` with `registry.id` (also `payload.registry_id`), so every destination shares one feed id; pass `id` to override, and when the URL has a query string (the default id drops it) guidance says so. `directory.*` is emitted only when opted in: `directory: true` adds `directory.title`, `directory.topics` and `directory.summary` for html2rss-configs (a saved feed without it stays out of any catalog). Strive `enhance: true` (false only when chrome leaks). `test` runs schema + live extraction; optional `compare_enhance` compares enhance off vs on (`enhance_compare.delta`: non-empty keys added, descriptions gained that differ from the title, `guids_changed`, `items_added`). `apply` is the ship gate (`isError` on zero items). Both `test` and `apply` may include `quality_report.enhance_gains` when `selectors.items.enhance` is true.
 3. **Weak scrape/capture or recon?** → `inspect` (or `batch_inspect`). When alternates warrant it, follow `next_step` to `recon`.
 4. **Config already in hand?** → `validate` (schema only) → `test` → `apply`.
    - `validate` failures return `payload.issues` (array of `{ path, code, message, expected, actual }`) — not a nested `errors` hash.
@@ -78,7 +78,7 @@ Missing or schema-breaking tool arguments (any tool) come back as the same error
 | apply with rendered items / none                                                      | `done` / `stop` |
 | feeds, remove, apply `save` success / any error (unset directory, collision, invalid or unknown id) | `done` / `stop` |
 
-Apply with `save` succeeds with `payload.saved` (`id`, `url`, `title`, `saved_at`, `digest`, `directory`) and one-sentence guidance. Feeds directory errors carry their own fix instead of the generic stop guidance: collision (`id` or `force: true`), invalid id (the `registry.id` format), unknown id (call `feeds`), unset directory (set `HTML2RSS_REGISTRY_DIR`; on `apply` also retry without `save`).
+Apply with `save` succeeds with `payload.saved` (the feed `id` and its `path` relative to the feeds directory, never an absolute server path) and one-sentence guidance. Saved configs are stored verbatim, including any `headers` (which can hold credentials), so keep the feeds directory private. Feeds directory errors carry their own fix instead of the generic stop guidance: collision (`id` or `force: true`), invalid id (the `registry.id` format), unknown id (call `feeds`), unset directory (set `HTML2RSS_REGISTRY_DIR`; on `apply` also retry without `save`).
 
 Batch rows: a row whose URL raised (any batch verb) carries the single-URL error fields (`class`, `message`, sparse diagnostics) and `next_step`, built by `Outcome.from_error` as if a single call to that verb had raised; other `batch_inspect` and `batch_recon` rows carry the `next_step` a single call would give. The top level stays `done` when any URL succeeded (guidance counts the failures), and keeps the verb's own step when none did.
 
@@ -111,7 +111,7 @@ Do not duplicate playbook prose in `server.rb`.
 | Name                  | Description                                                  |
 | --------------------- | ------------------------------------------------------------ |
 | `scrape-webpage`      | One `scrape` call; `inspect` only if weak or recon needed    |
-| `capture-feed-config` | Capture YAML → test → apply; catalog rewrite; strive enhance |
+| `capture-feed-config` | Capture YAML → test → apply; `directory: true` for catalog feeds; strive enhance |
 
 ## Response cache
 

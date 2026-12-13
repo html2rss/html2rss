@@ -11,6 +11,11 @@ Release notes: https://github.com/html2rss/html2rss/releases
 - local feeds directory (`HTML2RSS_REGISTRY_DIR`) for your own instance: `apply --save` keeps a feed (CLI `--save`/`--id`/`--force`, MCP `apply` with `save`, `Html2rss.apply(save: true)`); the new `feeds` and `remove ID` verbs (CLI, MCP tools, `Html2rss.feeds` / `Html2rss.remove`) list and delete saved feeds. A saved config hand-edited into invalid YAML or a non-mapping lists as invalid and can still be removed; errors name paths relative to the feeds directory only
 - config keys `registry.id` and `registry.aliases` give a feed an explicit identity (ids and aliases use `[a-z0-9._/-]`); `FeedsDirectory#import` takes `directory.*` as optional, like `save`
 
+### Changes
+
+- `capture` emits `registry.id` when a usable id can be derived (or `id` is passed) and emits `directory.*` (title, topics, summary) only when opted in (`directory: true`, `topics:` or `summary:`); saved feeds stay out of any catalog unless they carry `directory.*`. MCP contract version 9.
+- `apply` with `save` returns the saved feed `id` and a `path` relative to the feeds directory, never an absolute server path. MCP contract version 9.
+
 ## [0.19.1](https://github.com/html2rss/html2rss/compare/v0.19.0...v0.19.1) (2026-05-01)
 
 ### Bug Fixes

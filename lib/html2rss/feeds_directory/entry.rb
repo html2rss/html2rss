@@ -29,6 +29,10 @@ module Html2rss
       def initialize(invalid: nil, **fields) = super
 
       ##
+      # @return [String] the config path relative to the feeds directory, e.g. +configs/example.com/news.yml+
+      def path = Feed.path(id)
+
+      ##
       # @return [Hash{Symbol => String, nil}] +saved_at+ is the file mtime in ISO 8601 (UTC); +invalid+ is
       #   present only for an unreadable config
       def to_h
