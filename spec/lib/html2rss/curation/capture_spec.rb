@@ -235,7 +235,8 @@ RSpec.describe Html2rss::Curation::Capture do
 
     it 'derives the item containers of a page whose articles come from its tracked native feed', :aggregate_failures do
       page_url = 'https://www.heise.de/newsticker/'
-      html = File.read(File.expand_path('../../../fixtures/capture/newsticker_tracked_feed_links.html', __dir__))
+      html = File.read(File.expand_path('../../../fixtures/capture/newsticker_tracked_feed_links.html', __dir__),
+                       encoding: Encoding::UTF_8)
       hrefs = Nokogiri::HTML(html).css('article a[href]').map { _1['href'] }.uniq
       articles = hrefs.each_with_index.map do |href, index|
         Html2rss::Article.new(id: index.to_s, url: "#{Html2rss::Url.resolve_web(href, page_url)}?wt_mc=rss.red.atom")
