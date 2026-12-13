@@ -67,8 +67,8 @@ module Html2rss
         def failure_reasons = Quality.failure_reasons(metrics)
 
         ##
-        # @return [Boolean] whether selector items were dropped for having no URL
-        def items_without_url? = metrics.key?(:items_without_url)
+        # @return [Boolean] whether selector matches were dropped for having no URL
+        def dropped_without_url? = metrics.key?(:dropped_without_url)
 
         ##
         # @return [Boolean] whether exclusions dropped items and none is left (+excluded_items+ exists only when > 0)

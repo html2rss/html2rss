@@ -511,7 +511,7 @@ RSpec.describe Html2rss::MCP::Outcome do
 
     it 'points a min_items failure at the url selector when items lack a URL' do # rubocop:disable RSpec/ExampleLength
       report = Html2rss::Curation::Test::QualityReport.new(
-        warnings: [:items_without_url], metrics: { items_without_url: 2 }, native_feed: nil, defer_reason: nil
+        warnings: [:dropped_without_url], metrics: { dropped_without_url: 2 }, native_feed: nil, defer_reason: nil
       )
       outcome = described_class.test(test_result(error_message: 'Extracted 0 items (minimum required: 1)',
                                                  quality_report: report))
@@ -519,8 +519,9 @@ RSpec.describe Html2rss::MCP::Outcome do
       expect(outcome.guidance).to eq(
         'Extracted 0 items (minimum required: 1) ' \
         "#{described_class::Playbook.guidance(described_class::NextStep[:stop], :test_failed)} " \
-        'Review payload.quality_report warnings: items_without_url. ' \
-        'Items were dropped for having no URL: fix the selectors.url selector (it must match a link on each item).'
+        'Review payload.quality_report warnings: dropped_without_url. ' \
+        '2 selector matches were dropped for having no URL: narrow selectors.items to the article nodes ' \
+        'or fix the selectors.url selector (it must match a link on each item).'
       )
     end
 

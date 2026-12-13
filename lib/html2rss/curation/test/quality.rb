@@ -164,14 +164,16 @@ module Html2rss
         end
         private_class_method :url_identity
 
-        # Items the audit never sees. Selector items dropped for having no URL ({Selectors#admission_drops}) make
-        # the warning name the +url+ selector; items dropped on purpose (+items.exclude+, +filters.exclude+) show
-        # as +excluded_items+, so an exclusion that eats the feed is visible.
+        # Items the audit never sees. Selector matches dropped for having no URL ({Selectors#admission_drops}) show
+        # as +dropped_without_url+: a count of matched nodes, not of rendered items (those always have a URL), so a
+        # count above +item_count+ means the items selector is too broad or the +url+ selector misses. Items dropped
+        # on purpose (+items.exclude+, +filters.exclude+) show as +excluded_items+, so an exclusion that eats the
+        # feed is visible.
         def self.amend_dropped_items(report, pipeline_outcome)
           drops = pipeline_outcome.admission_drops
           missing = drops.fetch(Selectors::MISSING_URL_REASON, 0)
           excluded = drops.values_at(Selectors::EXCLUDED_REASON, Config::Filters::EXCLUDED_REASON).compact.sum
-          report = report.amend([:items_without_url], { items_without_url: missing }) unless missing.zero?
+          report = report.amend([:dropped_without_url], { dropped_without_url: missing }) unless missing.zero?
           excluded.zero? ? report : report.amend([], { excluded_items: excluded })
         end
         private_class_method :amend_dropped_items

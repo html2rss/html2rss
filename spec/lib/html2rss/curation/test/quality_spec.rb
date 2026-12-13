@@ -461,7 +461,7 @@ RSpec.describe Html2rss::Curation::Test::Quality do
       end
     end
 
-    describe '.append_items_without_url_warning' do
+    describe '.amend_dropped_items' do
       let(:native) { Html2rss::Url.from_absolute('https://example.com/feed.xml') }
       let(:pipeline_outcome) do
         instance_double(Html2rss::FeedPipeline::PipelineOutcome, response:, admission_drops: { 'missing_url' => 2 })
@@ -474,11 +474,11 @@ RSpec.describe Html2rss::Curation::Test::Quality do
                                                             pipeline_outcome:)
 
         expect(result).to have_attributes(
-          warnings: %i[native_feed_present items_without_url w_one duplicate_urls],
+          warnings: %i[native_feed_present dropped_without_url w_one duplicate_urls],
           native_feed: 'https://example.com/feed.xml', defer_reason: :native_feed
         )
         expect(result.warnings).to be_frozen
-        expect(result.metrics).to include(items_without_url: 2)
+        expect(result.metrics).to include(dropped_without_url: 2)
       end
 
       context 'when enhance is off' do # rubocop:disable RSpec/NestedGroups
@@ -499,7 +499,7 @@ RSpec.describe Html2rss::Curation::Test::Quality do
                                                             pipeline_outcome:)
 
         expect(result.metrics).to include(excluded_items: 5)
-        expect(result.warnings).not_to include(:items_without_url)
+        expect(result.warnings).not_to include(:dropped_without_url)
       end
 
       it 'ignores other drop reasons', :aggregate_failures do
@@ -507,8 +507,8 @@ RSpec.describe Html2rss::Curation::Test::Quality do
         result = described_class.report_for(fake_rss_items, channel_url:, config:, feed_result:,
                                                             pipeline_outcome:)
 
-        expect(result.warnings).not_to include(:items_without_url)
-        expect(result.metrics).not_to have_key(:items_without_url)
+        expect(result.warnings).not_to include(:dropped_without_url)
+        expect(result.metrics).not_to have_key(:dropped_without_url)
         expect(result.metrics).not_to have_key(:excluded_items)
       end
     end

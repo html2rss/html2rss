@@ -322,7 +322,7 @@ module Html2rss
           return base if report.nil?
 
           warnings = " Review payload.quality_report warnings: #{report.warnings.join(', ')}." if report.warnings.any?
-          "#{base}#{warnings}#{items_without_url_hint(report)}#{excluded_items_hint(report)}"
+          "#{base}#{warnings}#{dropped_without_url_hint(report)}#{excluded_items_hint(report)}"
         end
 
         def excluded_items_hint(report)
@@ -332,10 +332,12 @@ module Html2rss
             'selectors.items.exclude or filters.exclude.'
         end
 
-        def items_without_url_hint(report)
-          return unless report.items_without_url?
+        def dropped_without_url_hint(report)
+          return unless report.dropped_without_url?
 
-          ' Items were dropped for having no URL: fix the selectors.url selector (it must match a link on each item).'
+          " #{report.metrics.fetch(:dropped_without_url)} selector matches were dropped for having no URL: " \
+            'narrow selectors.items to the article nodes or fix the selectors.url selector ' \
+            '(it must match a link on each item).'
         end
 
         def capture_guidance(result, next_step, reason, id_supplied)
