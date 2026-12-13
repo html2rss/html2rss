@@ -295,9 +295,9 @@ RSpec.describe Html2rss::Curation::Capture do
         stub_outcome(html_response(cards), articles: articles_at.call('elsewhere'))
         result = described_class.new(url).build
 
-        expect(result).to have_attributes(segment_strategy: :default, articles_count: 3,
-                                          dom_outline: Html2rss::Curation::DomOutline.call(cards))
-        expect(result.dom_outline.first).to include(selector: 'article', count: 3)
+        expect(result).to have_attributes(segment_strategy: :default, articles_count: 3)
+        expect(result.dom_outline.first).to include(selector: 'article', count: 3, sample: 'Title Number 1 Longer',
+                                                    href: '/a1')
       end
 
       it 'leaves the outline empty when an items candidate was derived' do
