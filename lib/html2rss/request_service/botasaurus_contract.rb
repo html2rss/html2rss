@@ -72,7 +72,7 @@ module Html2rss
         # @return [String] rendered HTML body
         def html
           value = payload['html']
-          raise BotasaurusServiceError, 'Botasaurus scrape success requires html' unless value.is_a?(String)
+          raise BotasaurusServiceFailed, 'Botasaurus scrape success requires html' unless value.is_a?(String)
 
           value
         end
@@ -214,7 +214,7 @@ module Html2rss
 
         def error
           value = payload['error']
-          raise BotasaurusServiceError, 'Botasaurus scrape error requires error' unless value.is_a?(String)
+          raise BotasaurusServiceFailed, 'Botasaurus scrape error requires error' unless value.is_a?(String)
 
           value
         end
@@ -223,7 +223,7 @@ module Html2rss
           value = payload['error_category']
           return value if ERROR_CATEGORIES.include?(value)
 
-          raise BotasaurusServiceError, 'Botasaurus scrape error requires error_category'
+          raise BotasaurusServiceFailed, 'Botasaurus scrape error requires error_category'
         end
 
         def diagnostics = BotasaurusContract.diagnostics_from(payload)
@@ -239,11 +239,11 @@ module Html2rss
       ##
       # @param payload [Hash{String => Object}] scrape envelope
       # @return [Hash{String => Object}] allowlisted diagnostics (frozen)
-      # @raise [BotasaurusServiceError] when diagnostics or request_id are missing
+      # @raise [BotasaurusServiceFailed] when diagnostics or request_id are missing
       def self.diagnostics_from(payload)
         raw = payload['diagnostics']
-        raise BotasaurusServiceError, 'Botasaurus scrape envelope requires diagnostics' unless raw.is_a?(Hash)
-        raise BotasaurusServiceError, 'Botasaurus diagnostics require request_id' if raw['request_id'].to_s.empty?
+        raise BotasaurusServiceFailed, 'Botasaurus scrape envelope requires diagnostics' unless raw.is_a?(Hash)
+        raise BotasaurusServiceFailed, 'Botasaurus diagnostics require request_id' if raw['request_id'].to_s.empty?
 
         sliced = raw.slice(*DIAGNOSTICS_KEYS)
         sliced['challenge'] = compact_challenge(sliced['challenge'])
@@ -304,7 +304,7 @@ module Html2rss
 
       # @param transport_response [HTTPX::Response] upstream HTTP response
       # @return [Success, Error]
-      # @raise [BotasaurusServiceError] when payload is not a scrape envelope
+      # @raise [BotasaurusServiceFailed] when payload is not a scrape envelope
       def parse_response(transport_response)
         payload = json_object(transport_response.body.to_s)
         return Success.new(payload:) if transport_response.status == 200
@@ -320,9 +320,9 @@ module Html2rss
         payload = JSON.parse(body)
         return payload if payload.is_a?(Hash)
 
-        raise BotasaurusServiceError, 'Botasaurus response must be a JSON object'
+        raise BotasaurusServiceFailed, 'Botasaurus response must be a JSON object'
       rescue JSON::ParserError => error
-        raise BotasaurusServiceError, "Botasaurus response JSON parse failed: #{error.message}"
+        raise BotasaurusServiceFailed, "Botasaurus response JSON parse failed: #{error.message}"
       end
 
       def merged_headers

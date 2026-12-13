@@ -158,8 +158,6 @@ module Html2rss
           else
             request_session.follow_up(url:, relation: :auto_source, origin_url:)
           end
-        rescue Html2rss::ContractError
-          raise
         rescue Html2rss::Error => error
           Log.debug("Syndication::Discovery: probe skipped host=#{origin_url.host} (#{error.class})")
           nil
@@ -198,7 +196,7 @@ module Html2rss
 
         def absolute_url(base, path)
           Html2rss::Url.from_relative(path, base)
-        rescue Html2rss::Url::InvalidUrlError
+        rescue Html2rss::InvalidUrl
           nil
         end
       end

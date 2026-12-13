@@ -105,9 +105,9 @@ RSpec.describe Html2rss::CLI do
         .to raise_error(SystemExit).and output(/too many/).to_stderr
     end
 
-    it 'raises Thor::Error on NoFeedItemsExtracted' do
+    it 'raises Thor::Error on NoItemsError' do
       allow(Html2rss::Config).to receive(:from_yaml).and_return({ url: 'https://example.com' })
-      allow(Html2rss).to receive(:apply).and_raise(Html2rss::NoFeedItemsExtracted.new(attempts: []))
+      allow(Html2rss).to receive(:apply).and_raise(Html2rss::NoItemsError.new(attempts: []))
       expect { described_class.start(%w[apply example.yml]) }
         .to raise_error(SystemExit).and output(/No feed items extracted/).to_stderr
     end
@@ -125,7 +125,7 @@ RSpec.describe Html2rss::CLI do
       allow(Html2rss).to receive(:apply).and_raise(Html2rss::InvalidOption, 'limit must be an Integer in 1.., got 0')
       expect { cli.invoke(:apply, ['example.yml']) }.to raise_error(Thor::Error, /limit must be/)
 
-      allow(Html2rss).to receive(:apply).and_raise(Html2rss::Url::InvalidUrlError, 'URL must be absolute')
+      allow(Html2rss).to receive(:apply).and_raise(Html2rss::InvalidUrl, 'URL must be absolute')
       expect { described_class.new.invoke(:apply, ['example.yml']) }.to raise_error(Thor::Error, /must be absolute/)
     end
   end

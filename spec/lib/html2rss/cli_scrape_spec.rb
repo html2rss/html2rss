@@ -87,8 +87,8 @@ RSpec.describe Html2rss::CLI, '#scrape' do
     end
 
     it 'prints the repeated containers of an empty extraction after the message' do
-      error = Html2rss::NoFeedItemsExtracted.new(attempts: [], dom_outline: [{ selector: 'div.entry-header', count: 4,
-                                                                               sample: 'Post 1' }])
+      error = Html2rss::NoItemsError.new(attempts: [], dom_outline: [{ selector: 'div.entry-header', count: 4,
+                                                                       sample: 'Post 1' }])
       allow(Html2rss).to receive(:scrape).and_raise(error)
 
       expect { run_scrape.call(['https://a.test']) }
@@ -96,12 +96,12 @@ RSpec.describe Html2rss::CLI, '#scrape' do
     end
 
     [
-      Html2rss::RequestService::BotasaurusConfigurationError,
+      Html2rss::RequestService::BotasaurusNotConfigured,
       Html2rss::RequestService::BotasaurusConnectionFailed,
-      Html2rss::RequestService::BotasaurusServiceError,
+      Html2rss::RequestService::BotasaurusServiceFailed,
       Html2rss::RequestService::BlockedSurfaceDetected,
       Html2rss::InvalidOption,
-      Html2rss::Url::InvalidUrlError
+      Html2rss::InvalidUrl
     ].each do |error_class|
       it "passes the #{error_class.name.split('::').last} message through" do
         allow(Html2rss).to receive(:scrape).and_raise(error_class, 'plain message')

@@ -15,7 +15,6 @@ module Html2rss
       # Error classes that should abort the auto chain immediately.
       NON_RETRYABLE_ERRORS = [
         RequestService::UnknownStrategy,
-        RequestService::InvalidUrl,
         RequestService::UnsupportedUrlScheme,
         RequestService::RequestBudgetExceeded,
         RequestService::PrivateNetworkDenied,
@@ -89,8 +88,6 @@ module Html2rss
       rescue *NON_RETRYABLE_ERRORS => error
         state.record_error(strategy:, error:, elapsed_ms: monotonic_ms - started_ms)
         state.abort!
-      rescue Html2rss::ContractError
-        raise
       rescue Html2rss::Error => error
         state.record_error(strategy:, error:, elapsed_ms: monotonic_ms - started_ms)
         log_hop_error(strategy:, next_strategy:, error:, request_session:) if next_strategy && request_session
@@ -132,7 +129,7 @@ module Html2rss
       rescue RequestService::RequestBudgetExceeded
         log_resolution_failure('budget_exhausted', 'entry resolution skipped (request budget exhausted)')
         false
-      rescue *NON_RETRYABLE_ERRORS, Html2rss::ContractError
+      rescue *NON_RETRYABLE_ERRORS
         raise
       rescue Html2rss::Error => error
         log_resolution_failure('retry_failed', "entry resolution retry failed (#{error.class})",

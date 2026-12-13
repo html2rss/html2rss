@@ -88,7 +88,7 @@ module Html2rss
 
         def resolve(value)
           Url.from_relative(value, @url).to_s
-        rescue Url::InvalidUrlError
+        rescue InvalidUrl
           nil
         end
 

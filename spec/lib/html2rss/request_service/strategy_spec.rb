@@ -190,6 +190,66 @@ RSpec.describe Html2rss::RequestService::Strategy do
     end
   end
 
+  describe 'third-party error translation' do
+    let(:adapter_raising) do
+      lambda do |raised|
+        Class.new(described_class) do
+          define_method(:fetch) { raise raised }
+          private :fetch
+        end
+      end
+    end
+
+    before do
+      allow(Html2rss::Log).to receive(:info)
+      allow(Html2rss::Log).to receive(:debug)
+    end
+
+    {
+      Timeout::Error.new('slow') => Html2rss::RequestService::RequestTimedOut,
+      HTTPX::TimeoutError.new(5, 'timed out') => Html2rss::RequestService::RequestTimedOut,
+      Errno::ETIMEDOUT.new('connect') => Html2rss::RequestService::RequestTimedOut,
+      SocketError.new('getaddrinfo') => Html2rss::RequestService::ConnectionFailed,
+      Errno::ECONNRESET.new('reset') => Html2rss::RequestService::ConnectionFailed,
+      EOFError.new('end of file reached') => Html2rss::RequestService::ConnectionFailed,
+      IOError.new('closed stream') => Html2rss::RequestService::ConnectionFailed,
+      OpenSSL::SSL::SSLError.new('certificate verify failed') => Html2rss::RequestService::ConnectionFailed,
+      Zlib::DataError.new('incorrect header check') => Html2rss::RequestService::MalformedResponse,
+      URI::InvalidURIError.new('bad URI(is not URI?): "http://[bad"') => Html2rss::RequestService::MalformedResponse,
+      Addressable::URI::InvalidURIError.new('Invalid character in host') => Html2rss::RequestService::MalformedResponse,
+      HTTPX::Error.new('maximum header size exceeded') => Html2rss::RequestService::ConnectionFailed
+    }.each do |raised, translated|
+      it "translates #{raised.class} into #{translated} keeping message and cause", :aggregate_failures do
+        expect { adapter_raising.call(raised).new(ctx).execute }.to raise_error(translated) { |error|
+          expect(error.message).to eq(raised.message)
+          expect(error.cause).to be(raised)
+        }
+      end
+    end
+
+    # rubocop:disable-next RSpec/ExampleLength -- adapter override plus message and cause
+    it 'translates an adapter-recognised SSRF refusal into PrivateNetworkDenied with the policy', :aggregate_failures do
+      raised = StandardError.new('10.0.0.1 is not allowed.')
+      adapter = Class.new(adapter_raising.call(raised)) { define_method(:ssrf_error?) { |error| error.equal?(raised) } }
+      expect { adapter.new(ctx).execute }.to raise_error(Html2rss::RequestService::PrivateNetworkDenied) { |error|
+        expect(error.message).to eq("10.0.0.1 is not allowed. #{Html2rss::RequestService::PrivateNetworkDenied::POLICY}")
+        expect(error.cause).to be(raised)
+      }
+    end
+
+    it 're-raises a core error unchanged' do
+      raised = Html2rss::RequestService::ResponseTooLarge.new('too big')
+
+      expect { adapter_raising.call(raised).new(ctx).execute }.to raise_error(raised)
+    end
+
+    it 're-raises a bug unchanged instead of laundering it into a fetch error' do
+      raised = NoMethodError.new('undefined method')
+
+      expect { adapter_raising.call(raised).new(ctx).execute }.to raise_error(raised)
+    end
+  end
+
   describe 'timeout logging' do
     let(:adapter) do
       Class.new(described_class) do

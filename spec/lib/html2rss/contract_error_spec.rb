@@ -11,7 +11,11 @@ RSpec.describe Html2rss::ContractError do
     ]
   end
 
-  it { expect(described_class).to be < Html2rss::Error }
+  it 'is a StandardError outside Html2rss::Error, so rescue Html2rss::Error never swallows a bug',
+     :aggregate_failures do
+    expect(described_class.superclass).to be(StandardError)
+    expect(described_class).not_to be <= Html2rss::Error
+  end
 
   it 'is the base of every wrong-parts and contract error' do
     expect(contract_errors).to all(be < described_class)

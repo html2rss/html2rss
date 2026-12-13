@@ -101,8 +101,6 @@ module Html2rss
             relation: :auto_source,
             origin_url: url
           )
-        rescue Html2rss::ContractError
-          raise
         rescue Html2rss::Error => error
           Log.event(
             :warn, 'wordpress_api.fetch_failed',
@@ -172,7 +170,7 @@ module Html2rss
           return unless value
 
           Html2rss::Url.from_relative(value, url)
-        rescue Html2rss::Url::InvalidUrlError
+        rescue Html2rss::InvalidUrl
           nil
         end
 

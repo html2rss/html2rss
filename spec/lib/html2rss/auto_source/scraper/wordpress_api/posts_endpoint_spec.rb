@@ -212,7 +212,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi::PostsEndpoint do
 
           expect(fields.keys).to eq(%w[event_name host href error_class message])
           expect(fields.values_at('event_name', 'host', 'href', 'error_class')).to eq(
-            ['wordpress_api.invalid_endpoint', 'example.com', '://bad url', 'Html2rss::Url::InvalidUrlError']
+            ['wordpress_api.invalid_endpoint', 'example.com', '://bad url', 'Html2rss::InvalidUrl']
           )
           expect(fields['message']).to match(
             %r{\AHtml2rss::AutoSource::Scraper::WordpressApi: invalid WordPress API endpoint "://bad url" \(.+\)\z}

@@ -360,6 +360,16 @@ RSpec.describe Html2rss::MCP::Outcome do
         expect(outcome.payload[:results].last).not_to have_key(:guidance)
       end
 
+      it 'keeps the requested url on a failed row whose error knows its entry url', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- one row
+        entry = Html2rss::Url.from_absolute('https://example.com/landing')
+        refused = Html2rss::RequestService::BlockedSurfaceDetected.new('HTTP 403', status: 403, url: entry)
+        outcome = described_class.batch_scrape(
+          batch_result.new(total: 2, successful: 1, results: [ok_row, failed_row], errors: [nil, refused])
+        )
+
+        expect(outcome.payload[:results].last).to include(url: failed_row[:url], entry_url: entry.to_s, status: 403)
+      end
+
       it 'keeps the scrape step when no URL succeeded', :aggregate_failures do
         outcome = described_class.batch_scrape(
           batch_result.new(total: 1, successful: 0, results: [failed_row], errors: [timed_out])
@@ -642,8 +652,8 @@ RSpec.describe Html2rss::MCP::Outcome do
 
   describe '.from_error' do
     let(:outlined) do
-      Html2rss::NoFeedItemsExtracted.new(attempts: [{ strategy: :default, items_count: 0 }],
-                                         dom_outline: [{ selector: 'div.entry-header', count: 4 }])
+      Html2rss::NoItemsError.new(attempts: [{ strategy: :default, items_count: 0 }],
+                                 dom_outline: [{ selector: 'div.entry-header', count: 4 }])
     end
 
     it 'carries dom_outline from an empty extraction and names it in guidance', :aggregate_failures do
@@ -654,24 +664,25 @@ RSpec.describe Html2rss::MCP::Outcome do
     end
 
     it 'leaves dom_outline out when the empty page had none', :aggregate_failures do
-      plain = Html2rss::NoFeedItemsExtracted.new(attempts: [{ strategy: :default, items_count: 0 }])
+      plain = Html2rss::NoItemsError.new(attempts: [{ strategy: :default, items_count: 0 }])
       result = described_class.from_error(plain, url: 'https://example.com', tool: 'scrape')
 
       expect(result.payload).not_to have_key(:dom_outline)
       expect(result.guidance).not_to include('dom_outline')
     end
 
-    it 'maps BotasaurusConfigurationError to read_runtime without leaking env', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- class/message only
-      error = Html2rss::RequestService::BotasaurusConfigurationError.new('BOTASAURUS_SCRAPER_URL is required')
+    it 'maps BotasaurusNotConfigured to read_runtime without leaking env', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- class/message only
+      error = Html2rss::RequestService::BotasaurusNotConfigured.new('BOTASAURUS_SCRAPER_URL is required')
       outcome = described_class.from_error(error)
 
       expect(outcome.ok).to be(false)
       expect(outcome.next_step.name).to eq(:read_runtime)
       expect(outcome.payload).to eq(
-        class: 'Html2rss::RequestService::BotasaurusConfigurationError',
+        class: 'Html2rss::RequestService::BotasaurusNotConfigured',
+        kind: :environment,
         message: 'BOTASAURUS_SCRAPER_URL is required'
       )
-      expect(outcome.payload.keys).to contain_exactly(:class, :message)
+      expect(outcome.payload.keys).to contain_exactly(:class, :kind, :message)
     end
 
     {
@@ -682,11 +693,11 @@ RSpec.describe Html2rss::MCP::Outcome do
       'an unsupported surface' => [:unsupported_surface, [:default], :stop],
       'a high-entropy surface' => [:high_entropy_surface, [:default], :stop]
     }.each do |label, (surface, strategies, step)|
-      it "maps NoFeedItemsExtracted on #{label} to #{step}" do
-        error = Html2rss::NoFeedItemsExtracted.new(attempts: strategies.map do |strategy|
+      it "maps NoItemsError on #{label} to #{step}" do
+        error = Html2rss::NoItemsError.new(attempts: strategies.map do |strategy|
           { strategy:, items_count: 0 }
         end,
-                                                   surface_category: surface)
+                                           surface_category: surface)
 
         expect(described_class.from_error(error).next_step.name).to eq(step)
       end
@@ -708,7 +719,7 @@ RSpec.describe Html2rss::MCP::Outcome do
     end
 
     it 'points a failed Botasaurus configuration at the runtime guidance' do
-      error = Html2rss::RequestService::BotasaurusConfigurationError.new('unset')
+      error = Html2rss::RequestService::BotasaurusNotConfigured.new('unset')
 
       expect(described_class.from_error(error).guidance).to eq(described_class::NextStep[:read_runtime].guidance)
     end
@@ -737,7 +748,8 @@ RSpec.describe Html2rss::MCP::Outcome do
       outcome = described_class.from_error(Html2rss::InvalidOption.new('config must be a Hash, got String'))
 
       expect(outcome.next_step.name).to eq(:stop)
-      expect(outcome.payload).to eq(class: 'Html2rss::InvalidOption', message: 'config must be a Hash, got String')
+      expect(outcome.payload).to eq(class: 'Html2rss::InvalidOption', kind: :config,
+                                    message: 'config must be a Hash, got String')
     end
 
     it 'maps other exceptions to stop' do
@@ -748,6 +760,19 @@ RSpec.describe Html2rss::MCP::Outcome do
 
     it 'maps an internal bug class to stop' do
       expect(described_class.from_error(Encoding::CompatibilityError.new('x')).next_step.name).to eq(:stop)
+    end
+
+    it 'maps every config-kind error to stop, by kind', :aggregate_failures do
+      [Html2rss::Config::InvalidConfig, Html2rss::RequestService::UnknownStrategy,
+       Html2rss::Selectors::InvalidSelectorName].each do |klass|
+        expect(described_class.from_error(klass.new('no')).next_step.name).to eq(:stop)
+      end
+    end
+
+    it 'maps every environment-kind error to read_runtime' do
+      error = Html2rss::MCP::Server::HttpTransportUnavailable.new('no rack')
+
+      expect(described_class.from_error(error).next_step.name).to eq(:read_runtime)
     end
 
     it 'maps each deterministic rejection to stop', :aggregate_failures do
@@ -764,8 +789,16 @@ RSpec.describe Html2rss::MCP::Outcome do
       expect(outcome.payload).to include(status: 404)
     end
 
+    it 'keeps the requested url over the entry url and names the kind', :aggregate_failures do
+      entry = Html2rss::Url.from_absolute('https://example.com/landing')
+      error = Html2rss::RequestService::DeterministicHttpStatus.new('HTTP 404', status: 404, url: entry)
+      payload = described_class.from_error(error, url: 'https://example.com/a').payload
+
+      expect(payload).to include(kind: :upstream_status, url: 'https://example.com/a', entry_url: entry.to_s)
+    end
+
     it 'maps a subclass of a deterministic rejection to stop' do
-      subclass = Class.new(Html2rss::RequestService::InvalidUrl)
+      subclass = Class.new(Html2rss::RequestService::DeterministicHttpStatus)
 
       expect(described_class.from_error(subclass.new('no')).next_step.name).to eq(:stop)
     end
@@ -800,18 +833,42 @@ RSpec.describe Html2rss::MCP::Outcome do
 
     context 'when every attempted strategy timed out' do
       let(:timeout) { Html2rss::RequestService::RequestTimedOut }
-      let(:error) { timeout.new('slow').tap { _1.attempts = [{ error_class: timeout.name }] * 2 } }
+      let(:error) do
+        timeout.new('slow').tap do |error|
+          error.attempts = [{ error_class: timeout.name, error_kind: :timeout }] * 2
+        end
+      end
 
       it 'says a retry is unlikely to help' do
         expect(described_class.from_error(error).guidance).to eq(described_class::Playbook::ERROR_TIMEOUT_GUIDANCE)
       end
     end
 
+    context 'when a timeout subclass carries only timed-out attempts' do
+      let(:error) do
+        Class.new(Html2rss::RequestService::RequestTimedOut).new('slow').tap { _1.attempts = [{ error_kind: :timeout }] }
+      end
+
+      it 'says a retry is unlikely to help' do
+        expect(described_class.from_error(error).guidance).to eq(described_class::Playbook::ERROR_TIMEOUT_GUIDANCE)
+      end
+    end
+
+    context 'when a connection failure carries only timed-out attempts' do
+      let(:error) do
+        Html2rss::RequestService::ConnectionFailed.new('reset').tap { _1.attempts = [{ error_kind: :timeout }] }
+      end
+
+      it 'keeps the retry guidance' do
+        expect(described_class.from_error(error).guidance).to eq(described_class::Playbook::ERROR_INSPECT_GUIDANCE)
+      end
+    end
+
     context 'when another strategy failed differently before the timeout' do
       let(:timeout) { Html2rss::RequestService::RequestTimedOut }
       let(:error) do
-        classes = ['Html2rss::RequestService::ConnectionFailed', timeout.name]
-        timeout.new('slow').tap { |error| error.attempts = classes.map { |name| { error_class: name } } }
+        kinds = %i[connection timeout]
+        timeout.new('slow').tap { |error| error.attempts = kinds.map { |kind| { error_kind: kind } } }
       end
 
       it 'keeps the retry guidance' do
