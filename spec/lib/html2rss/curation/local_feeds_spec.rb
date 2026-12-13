@@ -18,12 +18,14 @@ RSpec.describe Html2rss::Curation::LocalFeeds do
       ClimateControl.modify(HTML2RSS_REGISTRY_DIR: nil) do
         expect do
           described_class.feeds_directory
-        end.to raise_error(described_class::NotConfiguredError, /HTML2RSS_REGISTRY_DIR/)
+        end.to raise_error(described_class::NotConfigured, /HTML2RSS_REGISTRY_DIR/)
       end
     end
 
-    it 'is an environment error, not a caller option' do
-      expect(described_class::NotConfiguredError.ancestors).not_to include(Html2rss::InvalidOption)
+    it 'is an environment error, not a caller option', :aggregate_failures do
+      expect(described_class::NotConfigured.new('x').kind).to eq(:environment)
+      expect(described_class::NotConfigured.ancestors).to include(Html2rss::EnvironmentError)
+      expect(described_class::NotConfigured.ancestors).not_to include(Html2rss::InvalidOption)
     end
 
     it 'builds the feeds directory in the trimmed configured directory' do

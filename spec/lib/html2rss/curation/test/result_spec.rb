@@ -17,6 +17,11 @@ RSpec.describe Html2rss::Curation::Test::Result do
     )
   end
 
+  let(:failed_fields) do
+    { **result.to_h, success: false, rss: nil, validation_issues: nil, error_message: 'slow',
+                     failure_kind: Html2rss::Curation::Test::FailureKind[:execution] }
+  end
+
   it 'carries the rss' do
     expect(result.rss).to include('<rss>')
   end
@@ -57,6 +62,13 @@ RSpec.describe Html2rss::Curation::Test::Result do
 
       expect(with_items.to_h[:items]).to eq([{ title: 'A' }])
       expect(result.items).to eq([])
+    end
+
+    it 'carries the kind of a rescued error, never the error itself', :aggregate_failures do
+      wire = described_class.new(**failed_fields, error: Html2rss::RequestService::RequestTimedOut.new('slow')).to_h
+
+      expect(wire).to include(error_kind: :timeout, failure_kind: :execution)
+      expect(wire).not_to have_key(:error)
     end
 
     it 'drops nil fields' do

@@ -718,7 +718,7 @@ RSpec.describe Html2rss::MCP::Server do
       it 'keeps Botasaurus configuration failure envelope and logs free of the env URL value', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- leak contract
         secret = 'http://127.0.0.1:4010/secret-token'
         allow(Html2rss).to receive(:scrape).and_raise(
-          Html2rss::RequestService::BotasaurusConfigurationError,
+          Html2rss::RequestService::BotasaurusNotConfigured,
           'BOTASAURUS_SCRAPER_URL is required for strategy=botasaurus.'
         )
 
@@ -732,7 +732,7 @@ RSpec.describe Html2rss::MCP::Server do
           expect(text).not_to include('127.0.0.1')
           expect(text).not_to include('secret-token')
           expect(Html2rss::Log).to have_received(:error).with(
-            'mcp error Html2rss::RequestService::BotasaurusConfigurationError: ' \
+            'mcp error Html2rss::RequestService::BotasaurusNotConfigured: ' \
             'BOTASAURUS_SCRAPER_URL is required for strategy=botasaurus.'
           )
         end

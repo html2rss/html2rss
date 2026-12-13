@@ -34,7 +34,7 @@ RSpec.describe Html2rss::CLI::ErrorReporting do
   it 'prints the repeated containers of an empty extraction after the message' do
     outline = [{ selector: 'div.entry-header', count: 4, sample: 'Post 1' }]
 
-    expect { report(Html2rss::NoFeedItemsExtracted.new(attempts: [], dom_outline: outline)) }
+    expect { report(Html2rss::NoItemsError.new(attempts: [], dom_outline: outline)) }
       .to raise_error(Thor::Error, /selectors\.\nRepeated containers on the page:\n  div\.entry-header x4 Post 1\z/)
   end
 

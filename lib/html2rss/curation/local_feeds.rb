@@ -9,8 +9,8 @@ module Html2rss
       # Environment variable naming the feeds directory.
       ENV_KEY = 'HTML2RSS_REGISTRY_DIR'
 
-      # Raised when +HTML2RSS_REGISTRY_DIR+ is unset: an environment problem, not a caller option.
-      class NotConfiguredError < Html2rss::Error; end
+      # Raised when +HTML2RSS_REGISTRY_DIR+ is unset: an environment problem (kind +environment+), not a caller option.
+      class NotConfigured < Html2rss::EnvironmentError; end
 
       module_function
 
@@ -20,9 +20,9 @@ module Html2rss
 
       ##
       # @return [FeedsDirectory] the directory in +HTML2RSS_REGISTRY_DIR+
-      # @raise [NotConfiguredError] when it is unset
+      # @raise [NotConfigured] when it is unset
       def feeds_directory
-        raise NotConfiguredError, "Set #{ENV_KEY} to a writable directory to keep a feeds directory." unless configured?
+        raise NotConfigured, "Set #{ENV_KEY} to a writable directory to keep a feeds directory." unless configured?
 
         FeedsDirectory.new(ENV.fetch(ENV_KEY).strip)
       end

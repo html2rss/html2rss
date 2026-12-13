@@ -86,7 +86,7 @@ module Html2rss
       # @param force [Boolean] replace an existing feeds directory feed with the same id
       # @return [Result]
       # @raise [InvalidOption] when +id+ or +force+ is given without +save+
-      # @raise [LocalFeeds::NotConfiguredError] when +save+ is set and the feeds directory is unset
+      # @raise [LocalFeeds::NotConfigured] when +save+ is set and the feeds directory is unset
       def self.call(raw_config, save: false, id: nil, force: false)
         raise InvalidOption, 'id and force need save: true (--save)' if !save && (id || force)
 

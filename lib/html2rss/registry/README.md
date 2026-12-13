@@ -68,6 +68,6 @@ Both writers run the same config validation and validate everything before the f
 
 One transient case remains: overwriting a listed feed (`force: true`) replaces the file before the manifest lands, so a concurrent verifying reader can see a digest mismatch until the manifest is written. Readers retry or keep their previous copy. There is no multi-file atomic swap, so the feeds directory may be a mount point or a symlink.
 
-A corrupt `manifest.json` raises `Registry::ManifestError` on every call; delete `manifest.json` and save or import again to recover (the config files are untouched).
+A corrupt `manifest.json` raises `Registry::InvalidManifest` on every call; delete `manifest.json` and save or import again to recover (the config files are untouched).
 
-Manifest values are constants on the class: `REGISTRY_ID` and `PUBLIC_KEY_ID` (both `local`), and `version` stamped with `VERSION_FORMAT` (UTC `%Y%m%d%H%M%S%L`, sortable). Input errors (`InvalidIdError`, `IdCollisionError`, `UnknownIdError`, `InvalidFeedError`) are `Html2rss::InvalidOption`.
+Manifest values are constants on the class: `REGISTRY_ID` and `PUBLIC_KEY_ID` (both `local`), and `version` stamped with `VERSION_FORMAT` (UTC `%Y%m%d%H%M%S%L`, sortable). Input errors (`InvalidId`, `IdCollision`, `UnknownId`, `InvalidFeed`) are `Html2rss::InvalidOption`.

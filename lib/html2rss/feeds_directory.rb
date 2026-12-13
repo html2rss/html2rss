@@ -16,8 +16,8 @@ module Html2rss
   # and new files unlisted until the next successful write. A +remove+ rewrites the manifest first, then
   # deletes the file, so a crash leaves at most an unlisted file. A concurrent verifying reader can also see
   # a digest mismatch while a force-overwrite waits for its manifest. An empty feeds directory has no +manifest.json+
-  # (a registry.v1 manifest must list a file). A corrupt +manifest.json+ raises {Registry::ManifestError}; delete it and
-  # save again to recover.
+  # (a registry.v1 manifest must list a file). A corrupt +manifest.json+ raises {Registry::InvalidManifest};
+  # delete it and save again to recover.
   class FeedsDirectory
     # Lock file inside the feeds directory (never listed in the manifest).
     LOCK_FILE = '.lock'
@@ -29,19 +29,19 @@ module Html2rss
     VERSION_FORMAT = '%Y%m%d%H%M%S%L'
 
     # Raised when a feed id is not a usable +registry.id+.
-    class InvalidIdError < Html2rss::InvalidOption; end
+    class InvalidId < Html2rss::ConfigError; end
 
     # Raised when saving over an existing feed id without +force+.
-    class IdCollisionError < Html2rss::InvalidOption; end
+    class IdCollision < Html2rss::ConfigError; end
 
     # Raised when removing an id the feeds directory does not list.
-    class UnknownIdError < Html2rss::InvalidOption; end
+    class UnknownId < Html2rss::ConfigError; end
 
     # Raised when the config to save does not validate.
-    class InvalidFeedError < Html2rss::InvalidOption; end
+    class InvalidFeed < Html2rss::ConfigError; end
 
     # Raised when the filesystem refuses an operation; its message names paths relative to the feeds directory.
-    class StorageError < Html2rss::Error; end
+    class StorageFailed < Html2rss::EnvironmentError; end
 
     # @return [String] the absolute feeds directory root
     attr_reader :directory
@@ -77,9 +77,9 @@ module Html2rss
     # there; +directory.*+ is optional, as for {#save}.
     #
     # @param yaml_texts [Array<String>] one feed config per text
-    # @param force [Boolean] replace listed feeds with the same id (default: raise {IdCollisionError})
+    # @param force [Boolean] replace listed feeds with the same id (default: raise {IdCollision})
     # @return [Array<String>] the imported ids, sorted
-    # @raise [InvalidFeedError, InvalidIdError, IdCollisionError] before anything is written
+    # @raise [InvalidFeed, InvalidId, IdCollision] before anything is written
     def import(yaml_texts, force: false)
       files = Feed.parse_all!(yaml_texts)
       locked do
@@ -99,12 +99,12 @@ module Html2rss
     ##
     # @param id [String]
     # @return [Entry] the removed feed
-    # @raise [UnknownIdError] when the id is not listed
+    # @raise [UnknownId] when the id is not listed
     def remove(id)
       path = Feed.path(id)
       locked do
         files = manifest_files
-        raise UnknownIdError, "No saved feed #{id}." unless files.key?(path)
+        raise UnknownId, "No saved feed #{id}." unless files.key?(path)
 
         entry_for(path, files).tap { drop(path) }
       end
@@ -117,7 +117,7 @@ module Html2rss
 
       listed = listed_paths
       taken = paths.find { listed.include?(_1) || File.exist?(absolute(_1)) }
-      raise IdCollisionError, "Feed #{Feed.id_of(taken)} already exists; pass force." if taken
+      raise IdCollision, "Feed #{Feed.id_of(taken)} already exists; pass force." if taken
     end
 
     def put(files)

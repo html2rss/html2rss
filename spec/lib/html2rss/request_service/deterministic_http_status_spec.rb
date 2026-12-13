@@ -50,6 +50,10 @@ RSpec.describe Html2rss::RequestService::DeterministicHttpStatus do
       expect(described_class.new('x', status: 404).diagnostics).to eq(status: 404)
     end
 
+    it 'includes the entry url as a string' do
+      expect(described_class.new('x', status: 404, url:).diagnostics).to eq(status: 404, entry_url: url.to_s)
+    end
+
     it 'stays sparse without a status' do
       expect(described_class.new('x').diagnostics).to eq({})
     end

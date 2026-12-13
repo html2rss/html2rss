@@ -42,7 +42,7 @@ module Html2rss
     ##
     # Stable failure classification, overridden per error class.
     #
-    # @return [Symbol] one of +:timeout+, +:blocked+, +:connection+, +:invalid_url+, +:budget+, +:other+
+    # @return [Symbol] one of {ErrorKind::ALL}'s keys
     def kind = :other
 
     ##
@@ -52,7 +52,7 @@ module Html2rss
     # @return [String, nil] scrape-api timeout stage when known (overridden by RequestTimedOut)
     def timeout_phase; end
 
-    # @return [Symbol, nil] surface classification when known (overridden by NoFeedItemsExtracted)
+    # @return [Symbol, nil] surface classification when known (overridden by NoItemsError)
     def surface_category; end
 
     ##
@@ -70,46 +70,5 @@ module Html2rss
   end
 
   # Raised when a caller-supplied option value is malformed or out of range.
-  class InvalidOption < Error; end
-
-  # Raised when auto fallback exhausts all concrete tiers and extractors find no feed items.
-  class NoFeedItemsExtracted < Error
-    ##
-    # @param attempts [Array<Hash{Symbol => Object}>] tier attempt diagnostics
-    # @param surface_category [Symbol, nil] optional Scraper surface classification
-    # @param guidance [String, nil] caller-composed guidance appended to the message
-    # @param dom_outline [Array<Hash>] repeated containers of the empty page ({Curation::DomOutline})
-    def initialize(attempts:, surface_category: nil, guidance: nil, dom_outline: [])
-      @attempts = attempts
-      @surface_category = surface_category
-      @dom_outline = dom_outline
-      super([base_message, guidance].compact.join(' '))
-    end
-
-    # @return [Array<Hash{Symbol => Object}>] tier attempt diagnostics
-    attr_reader :attempts
-
-    # @return [Symbol, nil] surface classification when a response body was available
-    attr_reader :surface_category
-
-    # @return [Array<Hash>] repeated containers of the empty page; empty when the page was not HTML
-    attr_reader :dom_outline
-
-    ##
-    # @return [Hash{Symbol => Object}] the base diagnostics plus +:dom_outline+ when the page had one
-    def diagnostics = dom_outline.empty? ? super : super.merge(dom_outline:)
-
-    private
-
-    def base_message
-      summaries = attempts.map do |attempt|
-        count = attempt[:items_count]
-        details = count.nil? ? "#{attempt[:error_class]} error" : "#{count} items"
-        "#{attempt[:strategy]} (#{details})"
-      end.join(', ')
-
-      "No feed items extracted after auto fallback across strategies: #{summaries}. " \
-        'Try a more specific listing URL or provide explicit selectors.'
-    end
-  end
+  class InvalidOption < ConfigError; end
 end

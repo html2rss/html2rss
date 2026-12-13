@@ -101,13 +101,16 @@ module Html2rss
         :quality_report,
         :enhance_compare,
         :response_body,
-        :dom_outline
+        :dom_outline,
+        :error
       )
 
       ##
       # Immutable outcome of a configuration test. Success carries +rss+ XML from the
-      # first live extraction; failures carry a typed {FailureKind}.
-      # +response_body+ is a copy of the fetched page for in-process readers and stays off {#to_h}.
+      # first live extraction; failures carry a typed {FailureKind}, and an +:execution+ failure also
+      # carries the raised {Html2rss::Error} in +error+ so callers branch on its class or {Error#kind}.
+      # +response_body+ and +error+ are for in-process readers and stay off {#to_h}, which carries
+      # +error_kind+ instead.
       class Result
         ##
         # @param success [Boolean]
@@ -127,10 +130,11 @@ module Html2rss
         # @param enhance_compare [Hash, nil]
         # @param response_body [String, nil] fetched page HTML copied from the pipeline response
         # @param dom_outline [Array<Hash>] {DomOutline} of the page; empty unless the run rendered zero items
+        # @param error [Html2rss::Error, nil] the error an +:execution+ failure rescued; nil otherwise
         def initialize(success:, item_count:, sample_items:, channel_title:, channel_url:, # rubocop:disable Metrics/ParameterLists
                        strategy_used:, duration_seconds:, validation_issues:, error_message:,
                        failure_kind:, rss:, items: [], quality_report: nil, enhance_compare: nil, response_body: nil,
-                       dom_outline: [])
+                       dom_outline: [], error: nil)
           super
         end
 
@@ -149,6 +153,7 @@ module Html2rss
             validation_issues: validation_issues&.map(&:to_h),
             error_message:,
             failure_kind: failure_kind&.to_sym,
+            error_kind: error&.kind,
             rss:,
             quality_report: quality_report&.to_h,
             enhance_compare:,
@@ -200,8 +205,6 @@ module Html2rss
         started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         config = build_test_config(raw_config, strategy, params)
         execute_timed_pipeline(raw_config, config, started, settings)
-      rescue Html2rss::ContractError
-        raise
       rescue Html2rss::Error => error
         duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
         execution_failure_result(error, raw_config, duration)
@@ -318,7 +321,8 @@ module Html2rss
           error_message: "#{error.class}: #{error.message}",
           failure_kind: FailureKind[:execution],
           rss: nil,
-          quality_report: nil
+          quality_report: nil,
+          error:
         )
       end
       private_class_method :execution_failure_result

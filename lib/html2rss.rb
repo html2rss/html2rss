@@ -113,7 +113,7 @@ module Html2rss
   # Lists the feeds saved with +apply(save: true)+ in +HTML2RSS_REGISTRY_DIR+.
   #
   # @return [Array<Html2rss::FeedsDirectory::Entry>]
-  # @raise [Html2rss::Curation::LocalFeeds::NotConfiguredError] when the directory is unset
+  # @raise [Html2rss::Curation::LocalFeeds::NotConfigured] when the directory is unset
   def self.feeds = Curation::LocalFeeds.feeds_directory.list
 
   ##

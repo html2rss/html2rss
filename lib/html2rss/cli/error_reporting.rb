@@ -5,7 +5,7 @@ module Html2rss
     ##
     # Single owner of CLI error reporting: every command runs through
     # +invoke_command+, so a gem error prints one message (exit 1) instead of a
-    # stack trace. A ContractError is a bug and keeps its trace.
+    # stack trace. A ContractError is a bug (not an Html2rss::Error) and keeps its trace.
     module ErrorReporting
       # Most outline lines printed after an error message.
       OUTLINE_LINES = 10
@@ -24,8 +24,6 @@ module Html2rss
       # @raise [Thor::Error] for any non-contract Html2rss::Error
       def invoke_command(...)
         super
-      rescue Html2rss::ContractError
-        raise
       rescue Html2rss::Error => error
         raise Thor::Error, gem_error_message(error)
       end

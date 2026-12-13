@@ -100,7 +100,7 @@ module Html2rss
 
         log_dropped(reason, capture)
         false
-      rescue Html2rss::Url::InvalidUrlError => error
+      rescue Html2rss::InvalidUrl => error
         log_dropped(error.class.name, capture)
         false
       end
@@ -122,7 +122,7 @@ module Html2rss
                 log_timeout!(reason: 'botasaurus_upstream')
                 RequestTimedOut.new(error.failure_message, timeout_phase: error.timeout_phase)
               else
-                BotasaurusServiceError.new(error.failure_message)
+                BotasaurusServiceFailed.new(error.failure_message)
               end
         err.transport_meta = error.transport_meta
         raise err
@@ -140,7 +140,7 @@ module Html2rss
 
       def parse_final_url(final_url)
         Html2rss::Url.from_absolute_web(final_url)
-      rescue Html2rss::Url::InvalidUrlError
+      rescue Html2rss::InvalidUrl
         nil
       end
 
@@ -187,11 +187,11 @@ module Html2rss
       def scraper_base_url
         @scraper_base_url ||= begin
           configured = ENV.fetch('BOTASAURUS_SCRAPER_URL') do
-            raise BotasaurusConfigurationError, 'BOTASAURUS_SCRAPER_URL is required for strategy=botasaurus.'
+            raise BotasaurusNotConfigured, 'BOTASAURUS_SCRAPER_URL is required for strategy=botasaurus.'
           end
           Html2rss::Url.for_channel(configured)
-        rescue Html2rss::Url::InvalidUrlError => error
-          raise BotasaurusConfigurationError, "BOTASAURUS_SCRAPER_URL is invalid: #{error.message}"
+        rescue Html2rss::InvalidUrl => error
+          raise BotasaurusNotConfigured, "BOTASAURUS_SCRAPER_URL is invalid: #{error.message}"
         end
       end
 

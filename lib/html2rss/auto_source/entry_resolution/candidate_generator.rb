@@ -140,7 +140,7 @@ module Html2rss
           return if href.nil? || href.empty? || href.start_with?('#', 'mailto:', 'javascript:')
 
           Html2rss::Url.from_relative(href, entry_url)
-        rescue Html2rss::Url::InvalidUrlError
+        rescue Html2rss::InvalidUrl
           nil
         end
 

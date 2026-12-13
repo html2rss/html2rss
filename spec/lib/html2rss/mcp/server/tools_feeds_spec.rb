@@ -50,7 +50,7 @@ RSpec.describe Html2rss::MCP::Server::Tools, '.feeds' do
   it 'fails a colliding save unless forced', :aggregate_failures do
     apply.call(save: true)
 
-    expect { apply.call(save: true) }.to raise_error(Html2rss::FeedsDirectory::IdCollisionError)
+    expect { apply.call(save: true) }.to raise_error(Html2rss::FeedsDirectory::IdCollision)
     expect(apply.call(save: true, force: true).payload[:saved]).to include(id: 'example.com/news')
   end
 
@@ -60,20 +60,20 @@ RSpec.describe Html2rss::MCP::Server::Tools, '.feeds' do
 
   it 'raises the guidance for every feeds directory call when the directory is unset', :aggregate_failures do
     ClimateControl.modify(HTML2RSS_REGISTRY_DIR: nil) do
-      calls.each { expect(&_1).to raise_error(Html2rss::Curation::LocalFeeds::NotConfiguredError) }
+      calls.each { expect(&_1).to raise_error(Html2rss::Curation::LocalFeeds::NotConfigured) }
     end
   end
 
-  it 'maps the unset-directory error to a stop envelope', :aggregate_failures do
-    error = Html2rss::Curation::LocalFeeds::NotConfiguredError.new('Set HTML2RSS_REGISTRY_DIR.')
+  it 'maps the unset-directory error to a read_runtime envelope', :aggregate_failures do
+    error = Html2rss::Curation::LocalFeeds::NotConfigured.new('Set HTML2RSS_REGISTRY_DIR.')
     failure = Html2rss::MCP::Outcome.from_error(error, tool: 'feeds')
 
-    expect(failure).to have_attributes(ok: false, next_step: have_attributes(name: :stop))
+    expect(failure).to have_attributes(ok: false, next_step: have_attributes(name: :read_runtime))
     expect(failure.payload[:message]).to include('HTML2RSS_REGISTRY_DIR')
   end
 
   it 'maps a feeds directory error to a stop envelope that carries the message', :aggregate_failures do
-    error = Html2rss::FeedsDirectory::IdCollisionError.new('Feed x already exists; pass force to replace it.')
+    error = Html2rss::FeedsDirectory::IdCollision.new('Feed x already exists; pass force to replace it.')
     failure = Html2rss::MCP::Outcome.from_error(error, tool: 'apply')
 
     expect(failure).to have_attributes(ok: false, next_step: have_attributes(name: :stop))
@@ -81,6 +81,6 @@ RSpec.describe Html2rss::MCP::Server::Tools, '.feeds' do
   end
 
   it 'fails to remove an unknown id' do
-    expect { tools.fetch('remove').call(id: 'nope') }.to raise_error(Html2rss::FeedsDirectory::UnknownIdError)
+    expect { tools.fetch('remove').call(id: 'nope') }.to raise_error(Html2rss::FeedsDirectory::UnknownId)
   end
 end
