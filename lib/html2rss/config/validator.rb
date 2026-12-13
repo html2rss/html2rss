@@ -28,6 +28,10 @@ module Html2rss
       # JSON Schema `pattern` for +REGISTRY_ID_FORMAT+ (full-string match).
       REGISTRY_ID_JSON_SCHEMA_PATTERN = '^[a-z0-9._/-]+$'
 
+      # A path segment is unusable in an id when it is empty or dot-only, ends in `.yml`, or holds `.tmp-`
+      # (each would collide with a bundle file name or the temp files beside it).
+      UNSAFE_ID_SEGMENT = /\A\.*\z|\.yml\z|\.tmp-/
+
       # Contract for the top-level `channel` section.
       ChannelConfig = Dry::Schema.Params do
         required(:url).filled(:string, format?: URI_REGEXP)
@@ -120,6 +124,15 @@ module Html2rss
         optional(:exclude).array(ExcludeFilter)
       end
 
+      # The one owner of whether +id+ is a usable feed id (`registry.id` and every alias): the allowed
+      # characters plus the segment rules of {UNSAFE_ID_SEGMENT}.
+      #
+      # @param id [String]
+      # @return [Boolean]
+      def self.registry_id?(id)
+        id.match?(REGISTRY_ID_FORMAT) && id.split('/', -1).none?(UNSAFE_ID_SEGMENT)
+      end
+
       params do
         optional(:strategy).filled(:symbol)
         required(:channel).hash(ChannelConfig)
@@ -141,6 +154,21 @@ module Html2rss
             key([:headers, key]).failure("must be a String, but got #{header_value.class}")
           end
         end
+      end
+
+      rule(:registry) do
+        next unless value
+
+        ids = [value[:id], *value[:aliases]]
+        ids.each_with_index do |id, index|
+          next if Validator.registry_id?(id)
+
+          path = index.zero? ? %i[registry id] : [:registry, :aliases, index - 1]
+          key(path).failure('must not have empty or dot-only segments, or segments ending in .yml or containing .tmp-')
+        end
+        aliases = value[:aliases].to_a
+        key(%i[registry aliases]).failure('must not repeat the id') if aliases.include?(value[:id])
+        key(%i[registry aliases]).failure('must not contain duplicates') if aliases.uniq.size != aliases.size
       end
 
       rule(:dynamic_params_error) do
