@@ -294,7 +294,8 @@ module Html2rss
       # @return [String] omits options and stored cookies (session credentials)
       def inspect = "#<#{self.class} url=#{url}>"
 
-      # Caller +headers+ travel in +payload[:headers]+; configured and stored cookies travel in +payload[:cookies]+, not as a +Cookie+ header.
+      # Caller +headers+ travel in +payload[:headers]+; configured and stored cookies travel in
+      # +payload[:cookies]+, not as a +Cookie+ header.
       # The scrape API applies headers to the target origin only and cookies to the target host only.
       # @return [Hash] payload for POST /scrape (explicit options plus wait cap)
       def request_payload
