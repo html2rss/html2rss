@@ -3,8 +3,8 @@
 require 'climate_control'
 require 'tmpdir'
 
-RSpec.describe Html2rss::Registry::LocalBundle do
-  let(:dir) { Dir.mktmpdir('html2rss-local-bundle') }
+RSpec.describe Html2rss::FeedsDirectory do
+  let(:dir) { Dir.mktmpdir('html2rss-feeds-directory') }
   let(:bundle) { described_class.new(dir) }
   let(:config) do
     {

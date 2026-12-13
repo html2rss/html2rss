@@ -4,17 +4,17 @@ module Html2rss
   module MCP
     class Outcome
       ##
-      # The one fix for each local-bundle error (+apply save+, +feeds+, +remove+). These tools may have no URL,
+      # The one fix for each feeds-directory error (+apply save+, +feeds+, +remove+). These tools may have no URL,
       # so none of this guidance mentions one.
       module BundleErrors
         # Error class name => fix; +feeds+ and +remove+ have no +save+ to retry without.
         GUIDANCE = {
-          'Html2rss::Registry::LocalBundle::IdCollisionError' => 'Pass a different `id` or `force: true`.',
-          'Html2rss::Registry::LocalBundle::InvalidIdError' =>
+          'Html2rss::FeedsDirectory::IdCollisionError' => 'Pass a different `id` or `force: true`.',
+          'Html2rss::FeedsDirectory::InvalidIdError' =>
             "Pass an `id` matching #{Config::Validator::REGISTRY_ID_FORMAT.inspect} with no empty or dot-only " \
             'path segment.',
-          'Html2rss::Registry::LocalBundle::UnknownIdError' => 'Call `feeds` to list ids.',
-          'Html2rss::Curation::LocalFeeds::NotConfiguredError' => 'Set HTML2RSS_REGISTRY_DIR to the bundle directory.'
+          'Html2rss::FeedsDirectory::UnknownIdError' => 'Call `feeds` to list ids.',
+          'Html2rss::Curation::LocalFeeds::NotConfiguredError' => 'Set HTML2RSS_REGISTRY_DIR to the feeds directory.'
         }.freeze
 
         # {Curation::LocalFeeds::NotConfiguredError} on +apply+, which can also drop +save+.

@@ -19,7 +19,7 @@ RSpec.describe Html2rss::Curation::LocalFeeds do
     end
   end
 
-  describe '.bundle' do
+  describe '.feeds_directory' do
     it 'fails with guidance when the directory is unset', :aggregate_failures do
       ClimateControl.modify(HTML2RSS_REGISTRY_DIR: nil) do
         expect { described_class.bundle }.to raise_error(described_class::NotConfiguredError, /HTML2RSS_REGISTRY_DIR/)
@@ -30,7 +30,7 @@ RSpec.describe Html2rss::Curation::LocalFeeds do
       expect(described_class::NotConfiguredError.ancestors).not_to include(Html2rss::InvalidOption)
     end
 
-    it 'builds the bundle in the trimmed configured directory' do
+    it 'builds the feeds directory in the trimmed configured directory' do
       Dir.mktmpdir do |dir|
         ClimateControl.modify(HTML2RSS_REGISTRY_DIR: " #{dir} ") { described_class.bundle.save(config, id: 'blog') }
 

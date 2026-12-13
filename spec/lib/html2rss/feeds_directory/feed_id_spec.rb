@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-RSpec.describe Html2rss::Registry::LocalBundle::FeedId do
+RSpec.describe Html2rss::FeedsDirectory::FeedId do
   describe '.default' do
     {
       'https://example.com/news' => 'example.com/news',

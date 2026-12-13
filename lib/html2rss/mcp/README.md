@@ -13,8 +13,8 @@ MCP exposes the same nine user-facing verbs as the CLI and gem facades. Full con
 | test     | `test`     | Schema + live extraction                                     |
 | apply    | `apply`    | Ship RSS from config (`Curation::Apply::Result`; zero items = isError) |
 | scrape   | `scrape`   | Articles now (one-shot)                                      |
-| feeds    | `feeds`    | List saved feeds (`Registry::LocalBundle`, a local unsigned bundle for your own instance, not for html2rss-configs contributions; needs `HTML2RSS_REGISTRY_DIR`) |
-| remove   | `remove`   | Remove a saved feed by id from that local bundle             |
+| feeds    | `feeds`    | List saved feeds (`FeedsDirectory`, a local feeds directory for your own instance, not for html2rss-configs contributions; needs `HTML2RSS_REGISTRY_DIR`) |
+| remove   | `remove`   | Remove a saved feed by id from that feeds directory             |
 
 Batch: `batch_inspect`, `batch_recon`, `batch_scrape`.
 

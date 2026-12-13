@@ -174,7 +174,7 @@ module Html2rss
         end
 
         ##
-        # @param entries [Array<Registry::LocalBundle::Entry>]
+        # @param entries [Array<FeedsDirectory::Entry>]
         # @return [Outcome]
         def feeds(entries:)
           new(ok: true, next_step: NextStep[:done], guidance: Playbook.guidance(NextStep[:done]),
@@ -182,7 +182,7 @@ module Html2rss
         end
 
         ##
-        # @param entry [Registry::LocalBundle::Entry] the removed feed
+        # @param entry [FeedsDirectory::Entry] the removed feed
         # @return [Outcome]
         def remove(entry:)
           new(ok: true, next_step: NextStep[:done], guidance: Playbook.guidance(NextStep[:done]),

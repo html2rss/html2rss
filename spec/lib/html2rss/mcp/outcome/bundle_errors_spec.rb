@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 RSpec.describe Html2rss::MCP::Outcome::BundleErrors do
-  let(:bundle) { Html2rss::Registry::LocalBundle }
+  let(:bundle) { Html2rss::FeedsDirectory }
   let(:not_configured) { Html2rss::Curation::LocalFeeds::NotConfiguredError.new('unset') }
 
   describe '.guidance' do
@@ -17,8 +17,8 @@ RSpec.describe Html2rss::MCP::Outcome::BundleErrors do
       expect(described_class.guidance(not_configured,
                                       'apply')).to eq('Set HTML2RSS_REGISTRY_DIR, or retry without `save`.')
       expect(described_class.guidance(not_configured,
-                                      'feeds')).to eq('Set HTML2RSS_REGISTRY_DIR to the bundle directory.')
-      expect(described_class.guidance(not_configured, nil)).to eq('Set HTML2RSS_REGISTRY_DIR to the bundle directory.')
+                                      'feeds')).to eq('Set HTML2RSS_REGISTRY_DIR to the feeds directory.')
+      expect(described_class.guidance(not_configured, nil)).to eq('Set HTML2RSS_REGISTRY_DIR to the feeds directory.')
     end
 
     it 'has nothing to say about other errors' do
