@@ -33,3 +33,4 @@ bin/rails
 
 # agent worktrees
 /.claude/worktrees
+.vscode/
