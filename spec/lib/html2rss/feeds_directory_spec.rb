@@ -82,6 +82,9 @@ RSpec.describe Html2rss::FeedsDirectory do
       expect(saved.call('plain')).not_to have_key('directory')
       expect(saved.call('own', extra: { directory: { title: 'M' } })['directory']).to eq('title' => 'M')
       expect(saved.call('given', directory: { title: 'G' })['directory']).to eq('title' => 'G')
+      expect(saved.call('both', extra: { directory: { title: 'M', summary: 's' } },
+                                directory: { title: 'G' })['directory'])
+        .to eq('title' => 'G', 'summary' => 's')
     end
 
     it 'rejects a local-file config', :aggregate_failures do
