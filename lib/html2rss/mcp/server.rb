@@ -24,10 +24,7 @@ module Html2rss
       TRANSPORTS = Set[:stdio, :http].freeze
 
       # Raised when the HTTP transport's optional gems (+rackup+, +webrick+) cannot be loaded.
-      class HttpTransportUnavailable < Html2rss::Error
-        # @return [Symbol]
-        def kind = :environment
-      end
+      class HttpTransportUnavailable < Html2rss::EnvironmentError; end
 
       # Declarative MCP resource registrations consumed by {register_resources}.
       RESOURCES = [

@@ -12,7 +12,7 @@ module Html2rss
   # Configuration is validated during initialization.
   class Config # rubocop:disable Metrics/ClassLength
     # Raised when a configuration cannot be loaded (YAML shape, file, feed name) or fails runtime validation.
-    class InvalidConfig < Html2rss::Error
+    class InvalidConfig < Html2rss::ConfigError
       ##
       # @param message [String, nil]
       # @param issues [Array<ValidationIssue>, nil] validation-report entries; nil for a load failure
@@ -27,9 +27,6 @@ module Html2rss
       #
       # @return [Array<ValidationIssue>]
       def issues = @issues || IssueMapper.parse_failure(message).issues
-
-      # @return [Symbol]
-      def kind = :config
 
       # @return [Hash{Symbol => Object}] sparse diagnostics including the wire-shaped +issues+
       def diagnostics = { **super, issues: issues.map(&:to_h) }

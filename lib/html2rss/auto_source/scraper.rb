@@ -46,7 +46,7 @@ module Html2rss
 
       ##
       # Error raised when no suitable scraper is found.
-      class NoScraperFound < Html2rss::Error
+      class NoScraperFound < Html2rss::NoItemsError
         # @param message [String, nil] custom error message override
         # @param category [Symbol] no-scraper classification
         def initialize(message = nil, category: :unsupported_surface)
@@ -56,9 +56,6 @@ module Html2rss
         end
 
         attr_reader :category
-
-        # @return [Symbol]
-        def kind = :empty
 
         private
 
