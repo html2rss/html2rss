@@ -21,18 +21,6 @@ RSpec.describe Html2rss::Registry::BundleRelativePath do
     end
   end
 
-  describe '.validate_archive_entry!' do
-    [
-      ['../escape.yml', /Path traversal/],
-      ['/abs.yml', /Absolute path/]
-    ].each do |path, message|
-      it "rejects #{path.inspect}" do
-        expect { described_class.validate_archive_entry!(path) }
-          .to raise_error(Html2rss::Registry::ArchiveError, message)
-      end
-    end
-  end
-
   describe '.resolve_config!' do
     it 'resolves paths under configs/' do
       bundle_dir = '/tmp/example-bundle'

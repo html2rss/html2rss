@@ -34,7 +34,7 @@ Feed ids come from each config's declared `registry.id` (not the filesystem path
 | `format` | Must be `registry.v1`. |
 | `registry_id` | Stable registry identifier (`official`, operator-defined). |
 | `version` | Publisher version string (release tag, date, semver). |
-| `public_key_id` | Key id used to sign this manifest; must match a pinned public key for `:signed` trust. |
+| `public_key_id` | Key id recorded in the manifest (`local` for an unsigned local bundle). |
 | `files` | Map of bundle-relative paths → lowercase hex SHA-256. Every path must stay under `configs/`; `..` segments are rejected. |
 
 ## Config identity
@@ -47,12 +47,4 @@ registry:
   aliases: []   # optional previous ids after a rename
 ```
 
-
-## Canonical manifest bytes
-
-Signatures cover deterministic JSON bytes:
-
-1. Deep-sort all object keys lexicographically (recursively).
-2. Serialize with `JSON.generate` (compact, UTF-8, no trailing newline).
-
-Implementations must sign and verify the same byte sequence. Pretty-printed `manifest.json` on disk may differ visually but must represent the same object.
+Ids and aliases use `[a-z0-9._/-]`; no segment may be empty or dot-only, end in `.yml`, or contain `.tmp-`; an alias may not equal the id or repeat.

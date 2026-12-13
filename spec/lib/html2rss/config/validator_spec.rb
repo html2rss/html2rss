@@ -12,6 +12,17 @@ RSpec.describe Html2rss::Config::Validator do
     }
   end
 
+  describe '.registry_id?' do
+    it 'accepts ids whose segments are plain names' do
+      expect(%w[a a/b a.b-c_d x.yml.bak a.tmp].map { described_class.registry_id?(_1) }).to all(be(true))
+    end
+
+    it 'rejects bad characters and unsafe segments' do
+      bad = ['', 'A', 'a b', 'a//b', '/a', 'a/', '.', '..', 'a/../b', 'a.yml', 'a/b.yml', 'a.tmp-1', 'a/b.tmp-x']
+      expect(bad.map { described_class.registry_id?(_1) }).to all(be(false))
+    end
+  end
+
   describe 'registry identity' do
     def registry_result(registry) = described_class.new.call(base.merge(registry:))
 
@@ -22,7 +33,11 @@ RSpec.describe Html2rss::Config::Validator do
     [
       { id: 'Example.com/News' },
       { id: 'example.com/news', aliases: ['bad id'] },
-      { aliases: [] }
+      { aliases: [] },
+      { id: 'a//b' }, { id: '/a' }, { id: 'a/' }, { id: '.' }, { id: 'a/..' }, { id: 'a/./b' },
+      { id: 'a.yml' }, { id: 'a.yml/b' }, { id: 'a.tmp-1' }, { id: 'a/b.tmp-x/c' },
+      { id: 'a', aliases: ['b//c'] }, { id: 'a', aliases: ['..'] }, { id: 'a', aliases: ['b.yml'] },
+      { id: 'a', aliases: ['b.tmp-1'] }, { id: 'a', aliases: ['a'] }, { id: 'a', aliases: %w[b b] }
     ].each do |registry|
       it "rejects #{registry.inspect}" do
         expect(registry_result(registry)).to be_failure
