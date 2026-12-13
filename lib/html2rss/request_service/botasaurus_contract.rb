@@ -22,8 +22,10 @@ module Html2rss
         wait_for_complete_page_load user_agent headers cookies window_size lang timezone headless proxy
       ].freeze
 
-      # Navigation-only headers Chromium sets itself (lowercase). Forwarded values are applied to every request,
-      # including the page's own XHR/fetch calls, which then fail and keep JS-rendered content from appearing.
+      # Navigation-only headers Chromium sets itself (lowercase); never forwarded. Forwarded caller headers go to
+      # the scrape API, which scopes them to the target URL's origin (browser and request tiers) and sends
+      # +cookies+ only to the target host. Navigation-only values would break the page's own XHR/fetch calls and
+      # keep JS-rendered content from appearing.
       BROWSER_OWNED_NAVIGATION_HEADER = /\A(sec-fetch-|upgrade-insecure-requests\z)/
 
       # OpenAPI ScrapeRequest +proxy+: the scrape API chains only plain +http://+ upstreams (credentials allowed).
@@ -292,6 +294,9 @@ module Html2rss
       # @return [String] omits options and stored cookies (session credentials)
       def inspect = "#<#{self.class} url=#{url}>"
 
+      # Caller +headers+ travel in +payload[:headers]+; configured and stored cookies travel in
+      # +payload[:cookies]+, not as a +Cookie+ header.
+      # The scrape API applies headers to the target origin only and cookies to the target host only.
       # @return [Hash] payload for POST /scrape (explicit options plus wait cap)
       def request_payload
         payload = { url: url.to_s }.merge(options.slice(*REQUEST_OPTION_KEYS))
@@ -325,6 +330,8 @@ module Html2rss
         raise BotasaurusServiceFailed, "Botasaurus response JSON parse failed: #{error.message}"
       end
 
+      # Config headers overlaid by +request.botasaurus.headers+, minus browser-owned navigation headers.
+      # @return [Hash{String => String}, nil] nil when nothing remains
       def merged_headers
         explicit = options[:headers] || {}
         base = headers.is_a?(Hash) ? headers : {}
