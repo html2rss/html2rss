@@ -156,6 +156,14 @@ module Html2rss
       def kind = :connection
     end
 
+    # Raised when the site answers with something the transport cannot use: a redirect to an unparseable
+    # URL or a corrupt compressed body. Repeating the same request gets the same answer, but another
+    # strategy (a rendering browser) may still read the page, so the auto chain falls back.
+    class MalformedResponse < Html2rss::Error
+      # @return [Symbol]
+      def kind = :upstream_status
+    end
+
     # Raised when a request times out.
     class RequestTimedOut < Html2rss::Error
       ##

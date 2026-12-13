@@ -72,6 +72,14 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
     )
   end
 
+  it 'refuses any body whose announced length passes the transport ceiling' do
+    allow(policy).to receive(:max_stream_bytes).and_return(5)
+    stub_request(:get, 'https://example.com')
+      .to_return(status: 200, body: '{}', headers: { 'Content-Type' => 'application/json', 'Content-Length' => '6' })
+
+    expect { execute }.to raise_error(Html2rss::RequestService::ResponseTooLarge, 'Response exceeded 5 bytes')
+  end
+
   it 'refuses an HTML page from its announced length, before the body is read', :aggregate_failures do
     allow(policy).to receive(:max_decompressed_bytes).and_return(5)
     stub_request(:get, 'https://example.com')
@@ -258,6 +266,16 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       expect { execute }.to raise_error(Html2rss::RequestService::ConnectionFailed, /connection refused/)
     end
 
+    it 'maps a terminal redirect to an unparseable Location to MalformedResponse keeping the cause',
+       :aggregate_failures do
+      allow(policy).to receive(:max_redirects).and_return(0)
+      stub_request(:get, 'https://example.com').to_return(status: 302, headers: { 'Location' => 'http://[bad' })
+
+      expect { execute }.to raise_error(Html2rss::RequestService::MalformedResponse) { |error|
+        expect(error.cause).to be_a(URI::InvalidURIError)
+      }
+    end
+
     it 'maps HTTPX::ServerSideRequestForgeryError to PrivateNetworkDenied' do
       stub_request(:get, 'https://example.com')
         .to_raise(HTTPX::ServerSideRequestForgeryError.new('127.0.0.1 not allowed'))
@@ -272,6 +290,7 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       allow(described_class).to receive_messages(base_session: session, base_ssrf_session: session)
       allow(session).to receive(:with).and_return(session)
       allow(session).to receive(:on_response_started) { session }
+      allow(session).to receive(:on_response_body_chunk) { session }
       allow(session).to receive(:get).and_raise(SystemStackError, 'stack level too deep')
 
       expect { execute }.to raise_error(Html2rss::RequestService::ConnectionFailed, /retry recursion/)
@@ -308,6 +327,7 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       allow(described_class).to receive_messages(base_session: session, base_ssrf_session: session)
       allow(session).to receive(:with).and_return(session)
       allow(session).to receive(:on_response_started) { session }
+      allow(session).to receive(:on_response_body_chunk) { session }
       allow(session).to receive(:get) do
         outcome = outcomes.shift
         raise outcome if outcome.is_a?(Exception)
@@ -346,6 +366,7 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       allow(described_class).to receive_messages(base_session: session, base_ssrf_session: session)
       allow(session).to receive(:with).and_return(session)
       allow(session).to receive(:on_response_started) { session }
+      allow(session).to receive(:on_response_body_chunk) { session }
       allow(session).to receive(:get) { (o = outcomes.shift).is_a?(Exception) ? raise(o) : o }
 
       expect(execute.status).to eq(200)
@@ -372,6 +393,7 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
         session
       end
       allow(session).to receive(:on_response_started) { session }
+      allow(session).to receive(:on_response_body_chunk) { session }
       allow(session).to receive(:get).and_return(raw_response)
       { timeouts: }
     end

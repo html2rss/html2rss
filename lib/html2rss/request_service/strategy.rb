@@ -117,9 +117,13 @@ module Html2rss
         raise
       end
 
+      # The transport edge: the named third-party failure families (timeouts, SSRF refusals, malformed
+      # redirects and bodies, sockets, TLS, IO, HTTPX) become core fetch errors with the original as
+      # +cause+; anything else (a core error, or a bug) is re-raised unchanged.
+      #
       # @param error [StandardError]
       # @return [void]
-      # @raise [StandardError]
+      # @raise [Html2rss::Error, StandardError]
       # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- error translation dispatch
       def handle_error(error)
         if timeout_error?(error)
@@ -128,8 +132,8 @@ module Html2rss
           raise RequestTimedOut, error.message
         elsif ssrf_error?(error)
           raise PrivateNetworkDenied, "#{error.message.delete_suffix('.')}. #{PrivateNetworkDenied::POLICY}"
-        elsif response_too_large_error?(error)
-          raise ResponseTooLarge, "Response exceeded #{ctx.policy.max_stream_bytes} bytes"
+        elsif malformed_response_error?(error)
+          raise MalformedResponse, error.message
         elsif connection_error?(error)
           translate_connection_error(error)
         else
@@ -168,7 +172,7 @@ module Html2rss
       # @param error [StandardError]
       # @return [Boolean]
       def timeout_error?(error)
-        error in Timeout::Error | HTTPX::TimeoutError
+        error in Timeout::Error | HTTPX::TimeoutError | Errno::ETIMEDOUT
       end
 
       # @param _error [StandardError]
@@ -177,16 +181,17 @@ module Html2rss
         false
       end
 
-      # @param _error [StandardError]
-      # @return [Boolean]
-      def response_too_large_error?(_error)
-        false
-      end
-
       # @param error [StandardError]
       # @return [Boolean]
       def connection_error?(error)
-        error in SocketError | SystemCallError | HTTPX::ConnectionError | HTTPX::TLSError
+        error in SocketError | SystemCallError | IOError | OpenSSL::SSL::SSLError | HTTPX::Error
+      end
+
+      # The site sent a redirect target no URI parser accepts, or a body that does not inflate.
+      # @param error [StandardError]
+      # @return [Boolean]
+      def malformed_response_error?(error)
+        error in URI::InvalidURIError | Addressable::URI::InvalidURIError | Zlib::Error
       end
     end
   end

@@ -184,19 +184,28 @@ module Html2rss
 
       def session_client(deadline)
         session = ctx.policy.allow_private_networks? ? self.class.base_metadata_session : self.class.base_ssrf_session
-        session.with(session_options(deadline)).on_response_started do |_request, response|
-          refuse_oversize_html!(response)
-        end
+        session.with(session_options(deadline))
+               .on_response_started { |_request, response| refuse_oversize!(response) }
+               .on_response_body_chunk { |_request, response, _chunk| refuse_overflow!(response.body.bytesize) }
       end
 
-      # The transport ceiling is the feed allowance, so an HTML page that announces more than its own cap
-      # is refused from its headers instead of after the download. A chunked body announces nothing and
-      # is still caught by {Strategy#guard_body!}.
-      def refuse_oversize_html!(response)
+      # A body that announces more than the transport ceiling is refused from its headers. The transport
+      # ceiling is the feed allowance, so an HTML page that announces more than its own cap is refused
+      # too. A chunked body announces nothing and is caught by {#refuse_overflow!} and {Strategy#guard_body!}.
+      def refuse_oversize!(response)
+        announced = response.headers['content-length'].to_i
+        refuse_overflow!(announced)
         limit = ctx.policy.max_decompressed_bytes
-        return unless response.headers['content-length'].to_i > limit && response.content_type.mime_type == 'text/html'
+        return unless announced > limit && response.content_type.mime_type == 'text/html'
 
         raise ResponseTooLarge, "Response exceeded #{limit} bytes"
+      end
+
+      # Core owns the transport byte ceiling (HTTPX reports its own only as an untyped +HTTPX::Error+):
+      # the body is refused as soon as the received bytes pass {Policy#max_stream_bytes}.
+      def refuse_overflow!(received)
+        limit = ctx.policy.max_stream_bytes
+        raise ResponseTooLarge, "Response exceeded #{limit} bytes" if received > limit
       end
 
       # Plugin retries stay off per request; Ruby owns deadline-bounded TimeoutError retries.
@@ -206,7 +215,6 @@ module Html2rss
           timeout: session_timeouts(remaining),
           max_redirects: ctx.policy.max_redirects,
           follow_insecure_redirects: false,
-          max_response_body_size: ctx.policy.max_stream_bytes,
           resolver_class: :system,
           redirect_on: redirect_callback,
           **RETRY_OPTIONS.merge(max_retries: 0)
@@ -267,10 +275,6 @@ module Html2rss
 
       def ssrf_error?(error)
         error.is_a?(HTTPX::ServerSideRequestForgeryError) || super
-      end
-
-      def response_too_large_error?(error)
-        (error.is_a?(HTTPX::Error) && error.message.include?('maximum response body size exceeded')) || super
       end
     end
   end
