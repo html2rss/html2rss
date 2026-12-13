@@ -124,7 +124,7 @@ module Html2rss
       # +host+ comes from {Html2rss::Url}, which lowercases it and drops a trailing dot.
       def blocked_host?(host)
         LOCAL_HOSTS.include?(host) || MetadataEndpoints::HOSTS.include?(host) || host.end_with?('.localhost') ||
-          (NUMERIC_LABEL.match?(host.split('.').last.to_s) && parse_ip(host).nil?)
+          (NUMERIC_LABEL.match?(host.split('.').last) && parse_ip(host).nil?)
       end
 
       def resolved_ip_addresses(host)

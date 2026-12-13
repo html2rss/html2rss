@@ -194,6 +194,13 @@ RSpec.describe Html2rss::RequestService::NetworkGuard do
       end
     end
 
+    it 'resolves a hostname whose last label only ends in a digit' do
+      allow(resolver).to receive(:each_address).with('feeds.example1').and_yield('8.8.8.8')
+      digit_url = instance_double(Html2rss::Url, host: 'feeds.example1', to_s: 'http://feeds.example1/')
+
+      expect { guard.enforce_public_network!(digit_url) }.not_to raise_error
+    end
+
     it 'allows a canonical public IPv4 literal' do
       socket_guard = described_class.new(allow_private_networks: false)
 
