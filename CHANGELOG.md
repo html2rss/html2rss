@@ -19,10 +19,6 @@ Release notes: https://github.com/html2rss/html2rss/releases
 - `CaptureResult#dom_outline` lists the page's repeated containers (`selector`, `count`, `sample`, `href`) when capture derives no items candidate and falls back to the default selector, so callers can offer selector hints (Ruby API only)
 - `Html2rss.test` keeps the `dom_outline` of a `NoItemsError` execution failure on `Result#dom_outline` and `to_h` (MCP `test` `payload.dom_outline`)
 
-### Bug Fixes
-
-- **Breaking:** `gsub` patterns written as `/pattern/flags` now honor `i`, `m` and `x` (e.g. `/foo/im`); any other trailing letters fail validation, so a literal pattern like `/news/de` is now rejected — wrap it as `//news/de/`
-
 ### Changes
 
 - `auto` skips the plain fetch for five minutes after it timed out with its full time budget for the same URL and request policy, and goes straight to Botasaurus when that is configured; the skipped hop appears in `strategy_attempts` as a `RequestTimedOut` with `skipped: recent_timeout` and logs `auto_fallback.skipped`. A scraper-unavailable or environment error on the hop after a skip lets the next run try the plain fetch again
