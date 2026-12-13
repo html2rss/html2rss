@@ -64,7 +64,7 @@ RSpec.describe Html2rss::MCP::Server do
       expect(protocol_server.configuration.validate_tool_call_results?).to be(true)
       expect(protocol_server.tools.keys).to contain_exactly(
         'scrape', 'inspect', 'recon', 'batch_scrape', 'batch_inspect', 'batch_recon',
-        'capture', 'validate', 'test', 'apply'
+        'capture', 'validate', 'test', 'apply', 'feeds', 'remove'
       )
       expect(protocol_server.tools.keys).to match_array(
         Html2rss::MCP::Server::Tools::TOOLS.map(&:name)
@@ -813,6 +813,7 @@ RSpec.describe Html2rss::MCP::Server do
           'catalog_fingerprint' => Html2rss::MCP::Contract.catalog_fingerprint,
           'tools' => Html2rss::MCP::Contract.catalog_tools,
           'botasaurus_configured' => true,
+          'registry_configured' => false,
           'private_networks_allowed' => false,
           'response_cache_ttl' => nil
         )

@@ -161,13 +161,32 @@ module Html2rss
         # @param item_count [Integer]
         # @param empty [Boolean] {FeedResult#empty?} (ship gate); defaults to zero items
         # @param quality_report [Hash, nil] optional ship-quality audit summary
+        # @param saved [Hash, nil] the feeds directory entry wire hash, when the feed was saved
         # @return [Outcome]
-        def apply(rss:, item_count:, empty: item_count.zero?, quality_report: nil)
+        def apply(rss:, item_count:, empty: item_count.zero?, quality_report: nil, saved: nil)
           ok = !empty
           next_step, reason = ok ? [NextStep[:done]] : [NextStep[:stop], :apply_empty]
+          guidance = saved && ok ? Playbook::SAVED_GUIDANCE : Playbook.guidance(next_step, reason)
           payload = { rss:, item_count: }
           payload[:quality_report] = quality_report if quality_report
-          new(ok:, next_step:, guidance: Playbook.guidance(next_step, reason), payload:)
+          payload[:saved] = saved if saved
+          new(ok:, next_step:, guidance:, payload:)
+        end
+
+        ##
+        # @param entries [Array<FeedsDirectory::Entry>]
+        # @return [Outcome]
+        def feeds(entries:)
+          new(ok: true, next_step: NextStep[:done], guidance: Playbook.guidance(NextStep[:done]),
+              payload: { feeds: entries.map(&:to_h), total: entries.size })
+        end
+
+        ##
+        # @param entry [FeedsDirectory::Entry] the removed feed
+        # @return [Outcome]
+        def remove(entry:)
+          new(ok: true, next_step: NextStep[:done], guidance: Playbook.guidance(NextStep[:done]),
+              payload: { removed: entry.to_h })
         end
 
         ##
@@ -178,7 +197,7 @@ module Html2rss
         def from_error(error, url: nil, tool: nil)
           next_step = next_step_for_error(error, tool)
           payload = error_payload(error, url)
-          guidance = outline_guidance(error_guidance(next_step, error, payload), payload)
+          guidance = outline_guidance(error_guidance(next_step, error, payload, tool), payload)
           new(ok: false, next_step:, guidance:, payload:)
         end
 
@@ -344,7 +363,10 @@ module Html2rss
           payload
         end
 
-        def error_guidance(next_step, error, payload)
+        def error_guidance(next_step, error, payload, tool)
+          specific = FeedsDirectoryErrors.guidance(error, tool)
+          return specific if specific
+
           case next_step.name
           when :inspect then inspect_guidance(error)
           when :stop then stop_guidance(next_step, payload)

@@ -5,7 +5,8 @@ module Html2rss
     ##
     # The apply verb: builds the feed from a config once and owns its result.
     #
-    # CLI, MCP and Ruby callers render the same {Result}. The ship gate is {Result#empty?}: surfaces that
+    # CLI, MCP and Ruby callers render the same {Result}; +save+ keeps a shipped feed in the {FeedsDirectory}.
+    # The ship gate is {Result#empty?}: surfaces that
     # ship (CLI, MCP) refuse a feed with zero items, while {Html2rss.apply} returns the empty result
     # without raising.
     module Apply
@@ -14,6 +15,9 @@ module Html2rss
       class Result
         # @return [Html2rss::FeedResult]
         attr_reader :feed_result
+
+        # @return [FeedsDirectory::Entry, nil] the saved feed, when {Apply.call} ran with +save+ on a feed
+        attr_reader :saved
 
         ##
         # @param raw_config [Hash{Symbol => Object}] feed configuration the feed was built from
@@ -24,6 +28,22 @@ module Html2rss
           @pipeline_outcome = pipeline_outcome
           @feed_result = feed_result
         end
+
+        ##
+        # Saves the config this result was built from to +feeds_directory+ (callers gate on {#empty?}).
+        #
+        # @param feeds_directory [FeedsDirectory]
+        # @param id [String, nil]
+        # @param force [Boolean]
+        # @return [self]
+        def save_to(feeds_directory, id: nil, force: false)
+          @saved = feeds_directory.save(@raw_config, id:, force:)
+          @saved_directory = feeds_directory.directory
+          self
+        end
+
+        # @return [String, nil] the feeds directory the feed was saved to
+        attr_reader :saved_directory
 
         ##
         # The ship gate: true when the rendered RSS has no items. Extracted articles with nothing to show are
@@ -65,10 +85,19 @@ module Html2rss
 
       ##
       # @param raw_config [Hash{Symbol => Object}] feed configuration
+      # @param save [Boolean] keep a non-empty feed's config in the {FeedsDirectory} (+HTML2RSS_REGISTRY_DIR+)
+      # @param id [String, nil] feed id (see {FeedsDirectory#save})
+      # @param force [Boolean] replace an existing feeds directory feed with the same id
       # @return [Result]
-      def self.call(raw_config)
+      # @raise [InvalidOption] when +id+ or +force+ is given without +save+
+      # @raise [LocalFeeds::NotConfigured] when +save+ is set and the feeds directory is unset
+      def self.call(raw_config, save: false, id: nil, force: false)
+        raise InvalidOption, 'id and force need save: true (--save)' if !save && (id || force)
+
+        feeds_directory = LocalFeeds.feeds_directory if save
         outcome, feed_result = FeedPipeline.new(raw_config).to_outcome_and_result
-        Result.new(raw_config:, pipeline_outcome: outcome, feed_result:)
+        result = Result.new(raw_config:, pipeline_outcome: outcome, feed_result:)
+        feeds_directory && !result.empty? ? result.save_to(feeds_directory, id:, force:) : result
       end
     end
   end

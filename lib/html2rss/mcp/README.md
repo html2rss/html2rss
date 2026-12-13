@@ -1,6 +1,6 @@
 # MCP — curation wire surface
 
-MCP exposes the same seven user-facing verbs as the CLI and gem facades. Full contract and ownership: `CONTEXT.md` § Frozen contract. Contributor law: `AGENTS.md` § Curation CLI / MCP.
+MCP exposes the same nine user-facing verbs as the CLI and gem facades. Full contract and ownership: `CONTEXT.md` § Frozen contract. Contributor law: `AGENTS.md` § Curation CLI / MCP.
 
 ## Verb table
 
@@ -13,6 +13,8 @@ MCP exposes the same seven user-facing verbs as the CLI and gem facades. Full co
 | test     | `test`     | Schema + live extraction                                     |
 | apply    | `apply`    | Ship RSS from config (`Curation::Apply::Result`; zero items = isError) |
 | scrape   | `scrape`   | Articles now (one-shot)                                      |
+| feeds    | `feeds`    | List saved feeds (`FeedsDirectory`, a local feeds directory for your own instance, not for html2rss-configs contributions; needs `HTML2RSS_REGISTRY_DIR`) |
+| remove   | `remove`   | Remove a saved feed by id from that feeds directory             |
 
 Batch: `batch_inspect`, `batch_recon`, `batch_scrape`.
 
@@ -74,6 +76,9 @@ Missing or schema-breaking tool arguments (any tool) come back as the same error
 | capture with no articles                                                              | `stop`         |
 | test success / schema failure / any other failure                                     | `apply` / `validate` / `stop` |
 | apply with rendered items / none                                                      | `done` / `stop` |
+| feeds, remove, apply `save` success / any error (unset directory, collision, invalid or unknown id) | `done` / `stop` |
+
+Apply with `save` succeeds with `payload.saved` (`id`, `url`, `title`, `saved_at`, `digest`, `directory`) and one-sentence guidance. Feeds directory errors carry their own fix instead of the generic stop guidance: collision (`id` or `force: true`), invalid id (the `registry.id` format), unknown id (call `feeds`), unset directory (set `HTML2RSS_REGISTRY_DIR`; on `apply` also retry without `save`).
 
 Batch rows: a row whose URL raised (any batch verb) carries the single-URL error fields (`class`, `message`, sparse diagnostics) and `next_step`, built by `Outcome.from_error` as if a single call to that verb had raised; other `batch_inspect` and `batch_recon` rows carry the `next_step` a single call would give. The top level stays `done` when any URL succeeded (guidance counts the failures), and keeps the verb's own step when none did.
 
@@ -99,7 +104,7 @@ Do not duplicate playbook prose in `server.rb`.
 | `html2rss://schema`     | Full JSON Schema for feed configurations                   |
 | `html2rss://extractors` | Registered extractor names                                 |
 | `html2rss://strategies` | Published MCP strategies (`auto`, `default`, `httpx`, `botasaurus`) |
-| `html2rss://runtime`    | `version`, `mcp_contract_version`, `catalog_fingerprint`, `tools`, `botasaurus_configured`, `private_networks_allowed`, `response_cache_ttl` (never the scraper URL). Fingerprint covers tool names, required keys, and `oneOf` branches; bump `mcp_contract_version` for envelope semantics. |
+| `html2rss://runtime`    | `version`, `mcp_contract_version`, `catalog_fingerprint`, `tools`, `botasaurus_configured`, `registry_configured` (boolean, never the path), `private_networks_allowed`, `response_cache_ttl` (never the scraper URL). Fingerprint covers tool names, required keys, and `oneOf` branches; bump `mcp_contract_version` for envelope semantics. |
 
 ## Prompts
 

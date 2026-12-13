@@ -14,9 +14,17 @@ RSpec.describe Html2rss::MCP::Runtime do
         catalog_fingerprint: Html2rss::MCP::Contract.catalog_fingerprint,
         tools: Html2rss::MCP::Contract.catalog_tools,
         botasaurus_configured: false,
+        registry_configured: false,
         private_networks_allowed: false,
         response_cache_ttl: nil
       )
+    end
+
+    it 'reports registry_configured as a boolean, never the path', :aggregate_failures do
+      ClimateControl.modify(HTML2RSS_REGISTRY_DIR: '/var/secret/feeds') do
+        expect(wire).to include(registry_configured: true)
+        expect(wire.values.join).not_to include('/var/secret')
+      end
     end
 
     it 'reports the operator opt-in for private networks' do

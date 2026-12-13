@@ -101,10 +101,27 @@ module Html2rss
   # {.feed_result} instead.
   #
   # @param raw_config [Hash{Symbol => Object}] feed configuration
-  # @return [Html2rss::Curation::Apply::Result] responds to +to_rss+, +to_json_feed+, +status+, +empty?+
-  def self.apply(raw_config)
-    Curation::Apply.call(raw_config)
+  # @param save [Boolean] keep a non-empty feed in the local feeds directory (+HTML2RSS_REGISTRY_DIR+)
+  # @param id [String, nil] feed id; defaults to the URL host and path
+  # @param force [Boolean] replace an existing feeds directory feed with the same id
+  # @return [Html2rss::Curation::Apply::Result] responds to +to_rss+, +to_json_feed+, +status+, +empty?+, +saved+
+  def self.apply(raw_config, save: false, id: nil, force: false)
+    Curation::Apply.call(raw_config, save:, id:, force:)
   end
+
+  ##
+  # Lists the feeds saved with +apply(save: true)+ in +HTML2RSS_REGISTRY_DIR+.
+  #
+  # @return [Array<Html2rss::FeedsDirectory::Entry>]
+  # @raise [Html2rss::Curation::LocalFeeds::NotConfigured] when the directory is unset
+  def self.feeds = Curation::LocalFeeds.feeds_directory.list
+
+  ##
+  # Removes a saved feed from the local feeds directory.
+  #
+  # @param id [String] feed id as listed by {.feeds}
+  # @return [Html2rss::FeedsDirectory::Entry] the removed feed
+  def self.remove(id) = Curation::LocalFeeds.feeds_directory.remove(id)
 
   ##
   # One-shot auto-source scrape from a URL, without hand-written selectors.
