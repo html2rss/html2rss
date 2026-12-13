@@ -456,6 +456,19 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
     end
   end
 
+  it 'leaves inflation to CompressedBody and anchors redirect headers to the requested URL', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- session option capture
+    options = {}
+    session = instance_double(described_class.base_session.class)
+    allow(described_class).to receive(:base_ssrf_session).and_return(session)
+    allow(session).to receive(:with) { |given| options.replace(given) && session }
+    allow(session).to receive_messages(on_response_started: session, on_response_body_chunk: session)
+    allow(session).to receive(:get).and_raise(Html2rss::RequestService::RequestTimedOut)
+
+    expect { execute }.to raise_error(Html2rss::RequestService::RequestTimedOut)
+    expect(options).to include(decompress_response_body: false, resolver_class: :system, max_redirects: 3,
+                               follow_insecure_redirects: false, header_origin: ctx.url)
+  end
+
   describe 'per-request deadline ceiling' do
     # Single probe bag keeps this group at the MultipleMemoizedHelpers ceiling.
     let(:deadline_probe) do
