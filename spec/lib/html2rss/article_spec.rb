@@ -241,6 +241,12 @@ RSpec.describe Html2rss::Article do
       expect(described_class.new(url:, title: 'T').url).to equal(url)
     end
 
+    it 'is nil for an http(s) url without a host, given as a String or a Url', :aggregate_failures do
+      expect(described_class.new(url: 'http:///a.jpg', title: 'T').url).to be_nil
+      expect(described_class.new(url: Html2rss::Url.from_absolute('http:///a.jpg'), title: 'T').url).to be_nil
+      expect(described_class.new(url: 'http:///a.jpg', title: 'T')).not_to be_valid
+    end
+
     it 'still sanitizes a non-http Url so it is not passed through', :aggregate_failures do
       ftp = Html2rss::Url.from_absolute('ftp://example.com/a')
 
