@@ -35,7 +35,7 @@ module Html2rss
         # @return [HTTPX::Session]
         def base_session
           @base_session ||= HTTPX
-                            .plugin(:follow_redirects)
+                            .plugin(RedirectHeaderFilter)
                             .plugin(:callbacks)
                             .plugin(:brotli)
                             .plugin(:retries, **RETRY_OPTIONS)
@@ -177,7 +177,8 @@ module Html2rss
       # GET only. Overflow here is HTTPX retry recursion; the same error from
       # redirect handling or body decode must stay loud.
       def http_get(session)
-        session.get(request_url.to_s, headers: ctx.headers)
+        session.get(request_url.to_s, headers: RedirectHeaderFilter.headers_for(request_url, origin: ctx.url,
+                                                                                             headers: ctx.headers))
       rescue SystemStackError
         raise HTTPX::ConnectionError, 'HTTPX retry recursion exhausted'
       end
@@ -213,15 +214,19 @@ module Html2rss
         remaining = remaining_timeout_seconds(deadline)
         {
           timeout: session_timeouts(remaining),
-          max_redirects: ctx.policy.max_redirects,
-          follow_insecure_redirects: false,
           # HTTPX inflates each received chunk unbounded (106 brotli bytes can hold 64 MiB);
           # {CompressedBody} inflates the whole body under {Policy#max_inflate_bytes} instead.
           decompress_response_body: false,
           resolver_class: :system,
-          redirect_on: redirect_callback,
+          **redirect_options,
           **RETRY_OPTIONS.merge(max_retries: 0)
         }
+      end
+
+      # Caller headers keep to the origin of the requested URL ({RedirectHeaderFilter}).
+      def redirect_options
+        { max_redirects: ctx.policy.max_redirects, follow_insecure_redirects: false, header_origin: ctx.url,
+          redirect_on: redirect_callback }
       end
 
       def session_timeouts(remaining)

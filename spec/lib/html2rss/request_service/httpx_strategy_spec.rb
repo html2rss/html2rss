@@ -240,6 +240,66 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       expect(budget).to have_received(:consume!).once
     end
 
+    context 'with caller-supplied headers' do
+      let(:ctx) do
+        Html2rss::RequestService::Context.new(
+          url: 'https://example.com', policy:, budget:,
+          headers: { 'User-Agent' => 'html2rss-spec', 'Accept' => 'text/html', 'Accept-Language' => 'en',
+                     'Authorization' => 'Bearer secret', 'Cookie' => 'session=1', 'X-Api-Key' => 'k' }
+        )
+      end
+      let(:safe_headers) { { 'User-Agent' => 'html2rss-spec', 'Accept' => 'text/html', 'Accept-Language' => 'en' } }
+      let(:sent) do
+        lambda do |url|
+          WebMock::RequestRegistry.instance.requested_signatures.hash.keys
+                                  .select { |signature| signature.uri == WebMock::Util::URI.normalize_uri(url) }
+                                  .map { |signature| signature.headers.transform_keys(&:downcase) }
+                                  .tap { |sent_headers| raise "no request to #{url}" if sent_headers.empty? }
+        end
+      end
+
+      {
+        'a hop to another host' => %w[https://other.example.net/final],
+        'a hop to another port' => %w[https://example.com:8443/final],
+        'a same-origin hop after leaving the origin' => %w[https://other.example.net/1 https://other.example.net/final]
+      }.each do |label, hops|
+        it "sends only User-Agent, Accept, Accept-Language and Accept-Encoding on #{label}", :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- redirect chain setup
+          ['https://example.com', *hops].each_cons(2) do |from, to|
+            stub_request(:get, from).to_return(status: 302, headers: { 'Location' => to })
+          end
+          stub_request(:get, hops.last).to_return(status: 200, body: '<html>x</html>',
+                                                  headers: { 'Content-Type' => 'text/html' })
+
+          execute
+          hops.each do |hop|
+            expect(sent.call(hop)).to all(include(*safe_headers.keys.map(&:downcase), 'accept-encoding'))
+            expect(sent.call(hop).flat_map(&:keys)).not_to include('authorization', 'cookie', 'x-api-key')
+          end
+        end
+      end
+
+      it 'keeps caller headers on a same-origin hop' do
+        stub_request(:get, 'https://example.com').to_return(status: 302, headers: { 'Location' => '/final' })
+        stub_request(:get, 'https://example.com/final')
+          .with(headers: { 'Authorization' => 'Bearer secret', 'Cookie' => 'session=1', 'X-Api-Key' => 'k' })
+          .to_return(status: 200, body: '<html>x</html>', headers: { 'Content-Type' => 'text/html' })
+
+        expect(execute.status).to eq(200)
+      end
+
+      it 'drops caller credentials when retrying a cross-origin terminal redirect', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- redirect chain setup
+        (%w[https://example.com] + (1..4).map { |hop| "https://other.example.net/#{hop}" }).each_cons(2) do |from, to|
+          stub_request(:get, from).to_return(status: 302, headers: { 'Location' => to })
+        end
+        stub_request(:get, 'https://other.example.net/4')
+          .to_return(status: 200, body: '<html>x</html>', headers: { 'Content-Type' => 'text/html' })
+
+        expect(execute.status).to eq(200)
+        expect(sent.call('https://other.example.net/4').flat_map(&:keys)).not_to include('authorization', 'cookie',
+                                                                                         'x-api-key')
+      end
+    end
+
     it 'returns the response without raising RedirectLimitReached for 304 Not Modified' do
       stub_request(:get, 'https://example.com')
         .to_return(status: 304, headers: {})
