@@ -73,6 +73,27 @@ RSpec.describe Html2rss::Config::Validator do
     end
   end
 
+  describe 'channel time_zone' do
+    let(:config) { base.merge(channel: { url: 'https://example.com', time_zone: }) }
+
+    ['Europe/Berlin', 'UTC', '', nil].each do |zone|
+      context "with #{zone.inspect}" do
+        let(:time_zone) { zone }
+
+        it('is accepted') { expect(result).to be_success }
+      end
+    end
+
+    context 'with an unknown identifier' do
+      let(:time_zone) { 'Mars/Olympus' }
+
+      it 'is rejected on the time_zone key', :aggregate_failures do
+        expect(result).to be_failure
+        expect(result.errors.to_h).to eq(channel: { time_zone: ['is not a known IANA time zone identifier'] })
+      end
+    end
+  end
+
   describe 'user-YAML edge rules' do
     {
       'relative channel url' => [{ channel: { url: '/relative' } }, [[%i[channel url], 'URL must be absolute']]],

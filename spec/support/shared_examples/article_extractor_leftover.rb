@@ -273,25 +273,6 @@ RSpec.shared_examples 'article extractor leftover hygiene' do
     end
   end
 
-  describe 'invalid channel time_zone' do
-    let(:extractor_time_zone) { 'Not/AZone' }
-    let(:html) do
-      <<~HTML
-        <article>
-          <h2><a href="/news/story">Invalid timezone leftover date</a></h2>
-          <span>12 March 2024</span>
-        </article>
-      HTML
-    end
-
-    it 'still parses the leftover date', :aggregate_failures do
-      fields = leftover_fields.call(html)
-
-      expect(fields[:published_at]).to be_a(DateTime)
-      expect(fields[:published_at].to_date).to eq(Date.new(2024, 3, 12))
-    end
-  end
-
   describe 'DIIS-shaped heading-link item' do
     let(:html) do
       <<~HTML
