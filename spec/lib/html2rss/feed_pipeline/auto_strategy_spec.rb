@@ -2,15 +2,15 @@
 
 require 'spec_helper'
 
-RSpec.describe Html2rss::FeedPipeline::AutoFallback do
-  describe '::NON_FALLBACK_ERRORS' do
+RSpec.describe Html2rss::FeedPipeline::AutoStrategy do
+  describe '::NON_RETRYABLE_ERRORS' do
     it 'includes RequestService::RedirectLimitReached' do
-      expect(described_class::NON_FALLBACK_ERRORS)
+      expect(described_class::NON_RETRYABLE_ERRORS)
         .to include(Html2rss::RequestService::RedirectLimitReached)
     end
 
     it 'does not abort auto when default strategy reports an unsupported content type' do
-      expect(described_class::NON_FALLBACK_ERRORS)
+      expect(described_class::NON_RETRYABLE_ERRORS)
         .not_to include(Html2rss::RequestService::UnsupportedResponseContentType)
     end
   end
@@ -25,7 +25,7 @@ RSpec.describe Html2rss::FeedPipeline::AutoFallback do
     end
   end
 
-  describe Html2rss::FeedPipeline::AutoFallback::AttemptState do
+  describe Html2rss::FeedPipeline::AutoStrategy::AttemptState do
     subject(:state) { described_class.new }
 
     it 'keeps RequestTimedOut after a later hop records zero items', :aggregate_failures do
@@ -331,7 +331,7 @@ RSpec.describe Html2rss::FeedPipeline::AutoFallback do
         expect(Html2rss::Log).to have_received(:info).with(a_string_including('auto fallback default -> botasaurus'))
         expect(Html2rss::Log).not_to have_received(:info).with(a_string_including('botasaurus ->'))
         expect(Html2rss::Log).to have_received(:debug).with(
-          a_string_including('Html2rss::FeedPipeline::AutoFallback: strategy=default items=0')
+          a_string_including('Html2rss::FeedPipeline::AutoStrategy: strategy=default items=0')
         )
       end
 

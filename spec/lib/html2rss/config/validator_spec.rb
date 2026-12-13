@@ -91,6 +91,27 @@ RSpec.describe Html2rss::Config::Validator do
     end
   end
 
+  describe 'channel time_zone' do
+    let(:config) { base.merge(channel: { url: 'https://example.com', time_zone: }) }
+
+    ['Europe/Berlin', 'UTC', '', nil].each do |zone|
+      context "with #{zone.inspect}" do
+        let(:time_zone) { zone }
+
+        it('is accepted') { expect(result).to be_success }
+      end
+    end
+
+    context 'with an unknown identifier' do
+      let(:time_zone) { 'Mars/Olympus' }
+
+      it 'is rejected on the time_zone key', :aggregate_failures do
+        expect(result).to be_failure
+        expect(result.errors.to_h).to eq(channel: { time_zone: ['is not a known IANA time zone identifier'] })
+      end
+    end
+  end
+
   describe 'user-YAML edge rules' do
     {
       'relative channel url' => [{ channel: { url: '/relative' } }, [[%i[channel url], 'URL must be absolute']]],
@@ -187,6 +208,21 @@ RSpec.describe Html2rss::Config::Validator do
       'unknown scraper' => [
         { auto_source: { scraper: { bogus: { enabled: true } } } },
         [[%i[auto_source scraper bogus enabled], 'is not allowed']]
+      ],
+      'non-boolean cleanup keep_sponsored' => [
+        { auto_source: { cleanup: { keep_sponsored: 'yes' } } },
+        [[%i[auto_source cleanup keep_sponsored], 'must be boolean']]
+      ],
+      'non-boolean cleanup keep_different_domain' => [
+        { auto_source: { cleanup: { keep_different_domain: 'yes' } } },
+        [[%i[auto_source cleanup keep_different_domain], 'must be boolean']]
+      ],
+      'non-boolean entry_resolution enabled' => [
+        { auto_source: { entry_resolution: { enabled: 'yes' } } },
+        [[%i[auto_source entry_resolution enabled], 'must be boolean']]
+      ],
+      'boolean cleanup flags' => [
+        { auto_source: { cleanup: { keep_sponsored: true, keep_different_domain: false } } }, []
       ],
       'string scraper option value' => [
         { auto_source: { scraper: { html: { minimum_selector_frequency: '2' } } } },

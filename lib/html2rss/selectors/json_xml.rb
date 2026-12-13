@@ -6,13 +6,19 @@ module Html2rss
   class Selectors
     ##
     # Internal data converter helper: converts a Ruby object (e.g. parsed JSON response)
-    # to an XML format string so Nokogiri HTML5 CSS selectors can run on a fragment.
+    # to an XML format string that Nokogiri parses as XML, so keys named like HTML raw-text elements
+    # (+title+, +script+, +textarea+, ...) stay selectable. Tag names are downcased, as under the former HTML5
+    # parse, so selectors use lowercase key names. A key that is not a valid XML name (+@id+, +0+) is emitted
+    # as the generic +<object>+ wrapper, so its children stay reachable and the document stays parseable.
     module JsonXml
       # Wrapper tags used for top-level collection conversion.
       OBJECT_TO_XML_TAGS = {
         hash: ['<object>', '</object>'],
         array: ['<array>', '</array>']
       }.freeze
+
+      # A downcased key that XML accepts as an element name (ASCII only; anything else becomes +<object>+).
+      XML_NAME = /\A[a-z_][a-z0-9_.-]*\z/
 
       class << self
         ##
@@ -42,10 +48,16 @@ module Html2rss
         def hash_to_xml(object)
           prefix, suffix = OBJECT_TO_XML_TAGS[:hash]
           inner_xml = object.each_with_object(+'') do |(key, value), str|
-            str << "<#{key}>#{object_to_xml(value)}</#{key}>"
+            tag = tag_name(key)
+            str << "<#{tag}>#{object_to_xml(value)}</#{tag}>"
           end
 
           "#{prefix}#{inner_xml}#{suffix}"
+        end
+
+        def tag_name(key)
+          name = key.to_s.downcase
+          name.match?(XML_NAME) ? name : 'object'
         end
 
         def array_to_xml(object)

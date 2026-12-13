@@ -5,7 +5,7 @@ module Html2rss
     ##
     # Planner for the runtime request policy and budgets of a feed run.
     #
-    # HTTP request slots (pagination, document GETs, strategy fallback) are planned
+    # HTTP request slots (pagination, document GETs, next-strategy hops) are planned
     # from configuration options.
     class RuntimePolicy
       # Policy plus Budget from one config expansion (shared meters for a feed run).

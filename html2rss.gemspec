@@ -25,9 +25,8 @@ Gem::Specification.new do |spec|
           'public gem pushes.'
   end
 
-  spec.files = `git ls-files -z`.split("\x0").select do |f|
-    f.match(%r{^(lib/|exe/|schema/|README.md|LICENSE|html2rss.gemspec)})
-  end
+  spec.files = Dir.glob(%w[lib/**/* exe/**/* schema/**/*]).select { |f| File.file?(f) } +
+               %w[README.md LICENSE html2rss.gemspec]
   spec.bindir        = 'exe'
   spec.executables   = spec.files.grep(%r{^exe/}) { |f| File.basename(f) }
   spec.require_paths = ['lib']

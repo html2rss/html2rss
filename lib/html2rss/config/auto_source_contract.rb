@@ -53,8 +53,9 @@ module Html2rss
       end
     end
 
-    # Runtime source of truth for validating auto-source config values.
-    AutoSourceContract = Dry::Schema.Params do
+    # Runtime source of truth for validating auto-source config values. Strict (no coercion) so callers
+    # that persist auto_source values (html2rss-web Refine tokens) get exactly what validation saw.
+    AutoSourceContract = Dry::Schema.JSON do
       optional(:limit).filled(:integer, gt?: 0)
       optional(:max_pages).filled(:integer, gt?: 0)
       optional(:entry_resolution).hash do
