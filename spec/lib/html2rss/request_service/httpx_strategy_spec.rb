@@ -297,6 +297,16 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
         expect(described_class.new(page).execute.status).to eq(200)
       end
 
+      it 'treats Authorization like Cookie on a hop to a differently spelled same origin' do # rubocop:disable RSpec/ExampleLength -- redirect setup
+        stub_request(:get, 'https://example.com')
+          .to_return(status: 301, headers: { 'Location' => 'HTTPS://EXAMPLE.COM:443/final' })
+        stub_request(:get, 'https://example.com/final')
+          .with(headers: { 'Authorization' => 'Bearer secret', 'Cookie' => 'session=1' })
+          .to_return(status: 200, body: '<html>x</html>', headers: { 'Content-Type' => 'text/html' })
+
+        expect(execute.status).to eq(200)
+      end
+
       it 'keeps caller headers on a same-origin hop' do
         stub_request(:get, 'https://example.com').to_return(status: 302, headers: { 'Location' => '/final' })
         stub_request(:get, 'https://example.com/final')

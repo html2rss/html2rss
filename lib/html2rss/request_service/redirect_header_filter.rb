@@ -46,12 +46,13 @@ module Html2rss
       module InstanceMethods
         private
 
+        # Replaces HTTPX's own Authorization rule (it skips +super+), so this module alone decides.
         # HTTPX hands in a +URI+; {Html2rss::Url} drops default ports so origins compare like {Policy} does.
         # +:header_origin+ is required: every session that loads this plugin sets it.
-        def redirect_request_headers(_original_uri, redirect_uri, _headers, session_options)
+        def redirect_request_headers(_original_uri, redirect_uri, headers, session_options)
           target = Html2rss::Url.from_absolute(redirect_uri.to_s)
           HTTPX::Headers.new(RedirectHeaderFilter.headers_for(target, origin: session_options.header_origin,
-                                                                      headers: super.to_h))
+                                                                      headers: headers.to_h))
         end
       end
     end
