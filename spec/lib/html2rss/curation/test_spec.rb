@@ -459,7 +459,7 @@ RSpec.describe Html2rss::Curation::Test do
 
     context 'when live extraction raises a classified fetch error' do
       {
-        Html2rss::RequestService::PrivateNetworkDenied.new('10.0.0.1 denied') => :blocked,
+        Html2rss::RequestService::PrivateNetworkDenied.new('10.0.0.1 denied') => :private_network,
         Html2rss::RequestService::BlockedSurfaceDetected.new('HTTP 403', status: 403) => :blocked,
         Html2rss::RequestService::RequestTimedOut.new('slow') => :timeout
       }.each do |raised, kind|
