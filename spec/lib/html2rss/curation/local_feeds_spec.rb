@@ -22,7 +22,9 @@ RSpec.describe Html2rss::Curation::LocalFeeds do
   describe '.feeds_directory' do
     it 'fails with guidance when the directory is unset', :aggregate_failures do
       ClimateControl.modify(HTML2RSS_REGISTRY_DIR: nil) do
-        expect { described_class.bundle }.to raise_error(described_class::NotConfiguredError, /HTML2RSS_REGISTRY_DIR/)
+        expect do
+          described_class.feeds_directory
+        end.to raise_error(described_class::NotConfiguredError, /HTML2RSS_REGISTRY_DIR/)
       end
     end
 
