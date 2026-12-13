@@ -47,7 +47,7 @@ registry:
   aliases: []   # optional previous ids after a rename
 ```
 
-Ids and aliases use `[a-z0-9._/-]`; no segment may be empty or dot-only, end in `.yml`, or contain `.tmp-`; an alias may not equal the id or repeat.
+Ids use `[a-z0-9._/-]`; no segment may be empty or dot-only, end in `.yml`, or contain `.tmp-`. Aliases are URL names only, never paths: `[A-Za-z0-9][A-Za-z0-9._-]*`, at most 128 characters, so legacy names such as `my_feed` or `heiseOnline` stay valid; an alias may not equal the id or repeat.
 
 ## Feeds directory (writable)
 
