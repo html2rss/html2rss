@@ -108,7 +108,7 @@ module Html2rss
         def self.audit(items, vocabulary:)
           metrics = {
             item_count: items.size,
-            unique_url_count: items.filter_map { |item| url_identity(item.link) }.uniq.size,
+            unique_url_count: unique_url_count(items),
             **title_metrics(items.map { |item| Article::Title.collapse(item.title).to_s }.reject(&:empty?), vocabulary),
             list_description_count: Navigation.list_description_count(items)
           }.freeze
@@ -157,12 +157,18 @@ module Html2rss
         def self.short_titles?(metrics) = metrics.fetch(:short_title_count).positive?
         private_class_method :short_titles?
 
-        def self.url_identity(link)
-          Url.from_absolute(Url.sanitize(link)).article_identity
-        rescue InvalidUrl
-          nil
+        # Distinct article URLs among the items, compared by {Url#article_identity}. A page whose every item
+        # links a non-empty anchor (+page#v2+, +page#v3+: release notes, warning lists) counts each distinct
+        # anchor, since its feed guids and links stay unique; a page with any anchorless item (+/post+ beside
+        # +/post#comments+) counts once.
+        def self.unique_url_count(items)
+          urls = items.filter_map { |item| Url.sanitize(item.link) }
+          urls.group_by(&:article_identity).sum do |_identity, page_urls|
+            anchors = page_urls.map { |url| url.fragment.to_s }
+            anchors.include?('') ? 1 : anchors.uniq.size
+          end
         end
-        private_class_method :url_identity
+        private_class_method :unique_url_count
 
         # Items the audit never sees. Selector matches dropped for having no URL ({Selectors#admission_drops}) show
         # as +dropped_without_url+: a count of matched nodes, not of rendered items (those always have a URL), so a
