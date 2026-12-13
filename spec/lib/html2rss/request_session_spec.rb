@@ -397,7 +397,7 @@ RSpec.describe Html2rss::RequestSession do
     end
 
     it 'rejects relative urls' do
-      expect { session.remember!('/news') }.to raise_error(Html2rss::Url::InvalidUrlError)
+      expect { session.remember!('/news') }.to raise_error(Html2rss::InvalidUrl)
     end
   end
 

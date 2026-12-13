@@ -473,7 +473,7 @@ module Html2rss
         return final unless Url.from_absolute(@url).same_document?(Url.from_absolute(final))
 
         nil
-      rescue Html2rss::Url::InvalidUrlError
+      rescue Html2rss::InvalidUrl
         nil
       end
     end

@@ -113,9 +113,9 @@ RSpec.describe Html2rss::AutoSource::Scraper do
     context 'when no suitable scraper is found' do
       let(:parsed_body) { Nokogiri::HTML('<html><body></body></html>') }
 
-      it 'raises NoScraperFound error' do
+      it 'raises NoItemsError error' do
         expect { described_class.from(parsed_body) }
-          .to raise_error(Html2rss::AutoSource::Scraper::NoScraperFound, /unsupported extraction surface for auto mode/)
+          .to raise_error(Html2rss::NoItemsError, /unsupported extraction surface for auto mode/)
       end
     end
 
@@ -127,10 +127,10 @@ RSpec.describe Html2rss::AutoSource::Scraper do
         )
       end
 
-      it 'raises a blocked-surface categorized NoScraperFound error', :aggregate_failures do
+      it 'raises a blocked-surface categorized NoItemsError error', :aggregate_failures do
         expect { described_class.from(parsed_body) }
-          .to raise_error(Html2rss::AutoSource::Scraper::NoScraperFound) { |error|
-            expect(error.category).to eq(:blocked_surface)
+          .to raise_error(Html2rss::NoItemsError) { |error|
+            expect(error.surface_category).to eq(:blocked_surface)
             expect(error.message).to include('blocked surface likely (anti-bot or interstitial)')
           }
       end
@@ -143,10 +143,10 @@ RSpec.describe Html2rss::AutoSource::Scraper do
         )
       end
 
-      it 'raises an app-shell categorized NoScraperFound error', :aggregate_failures do
+      it 'raises an app-shell categorized NoItemsError error', :aggregate_failures do
         expect { described_class.from(parsed_body) }
-          .to raise_error(Html2rss::AutoSource::Scraper::NoScraperFound) { |error|
-            expect(error.category).to eq(:app_shell)
+          .to raise_error(Html2rss::NoItemsError) { |error|
+            expect(error.surface_category).to eq(:app_shell)
             expect(error.message).to include('app-shell surface detected')
           }
       end
@@ -181,8 +181,8 @@ RSpec.describe Html2rss::AutoSource::Scraper do
 
       it 'still classifies as app_shell by measuring only visible text', :aggregate_failures do
         expect { described_class.from(parsed_body) }
-          .to raise_error(Html2rss::AutoSource::Scraper::NoScraperFound) { |error|
-            expect(error.category).to eq(:app_shell)
+          .to raise_error(Html2rss::NoItemsError) { |error|
+            expect(error.surface_category).to eq(:app_shell)
             expect(error.message).to include('app-shell surface detected')
           }
       end
@@ -260,7 +260,7 @@ RSpec.describe Html2rss::AutoSource::Scraper do
       opts = Html2rss::AutoSource::DEFAULT_CONFIG[:scraper].transform_values { |config| config.merge(enabled: false) }
 
       expect { described_class.from(parsed_body, opts) }
-        .to raise_error(Html2rss::AutoSource::Scraper::NoScraperFound, /unsupported extraction surface/)
+        .to raise_error(Html2rss::NoItemsError, /unsupported extraction surface/)
     end
 
     it 'ignores scrapers whose options are absent from opts' do
@@ -369,11 +369,11 @@ RSpec.describe Html2rss::AutoSource::Scraper do
   end
 
   describe '.no_scraper_found_for' do
-    it 'builds a NoScraperFound carrying the classified category', :aggregate_failures do
+    it 'builds a NoItemsError carrying the classified category', :aggregate_failures do
       error = described_class.no_scraper_found_for(Nokogiri::HTML('<html><body></body></html>'))
 
-      expect(error).to be_a(Html2rss::AutoSource::Scraper::NoScraperFound)
-      expect(error.category).to eq(:unsupported_surface)
+      expect(error).to be_a(Html2rss::NoItemsError)
+      expect(error.surface_category).to eq(:unsupported_surface)
     end
 
     it 'uses the raw body for blocked-surface classification' do
@@ -381,14 +381,22 @@ RSpec.describe Html2rss::AutoSource::Scraper do
                      '<body>Checking your browser before accessing example.com.</body></html>'
       error = described_class.no_scraper_found_for(Nokogiri::HTML('<html><body></body></html>'), body: interstitial)
 
-      expect(error.category).to eq(:blocked_surface)
+      expect(error.surface_category).to eq(:blocked_surface)
     end
   end
 
-  describe Html2rss::AutoSource::Scraper::NoScraperFound do
+  describe '.no_scraper_found' do
     it 'raises a clear error for unknown categories' do
-      expect { described_class.new(category: :bogus) }
-        .to raise_error(Html2rss::InvalidOption, /Unknown category: :bogus/)
+      expect { described_class.no_scraper_found(:bogus) }
+        .to raise_error(Html2rss::InvalidOption, 'Unknown category: :bogus. Valid categories are: ' \
+                                                 "#{Html2rss::AutoSource::SurfaceCategory::MESSAGES.keys.join(', ')}")
+    end
+
+    it 'names the category in the message and as surface_category', :aggregate_failures do
+      error = described_class.no_scraper_found(:app_shell)
+
+      expect(error.message).to eq("No scrapers found: #{Html2rss::AutoSource::SurfaceCategory::MESSAGES.fetch(:app_shell)}")
+      expect(error).to have_attributes(surface_category: :app_shell, attempts: [], kind: :empty)
     end
   end
 end

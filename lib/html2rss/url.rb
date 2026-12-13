@@ -43,12 +43,6 @@ module Html2rss
     NO_NAMES = Set.new.freeze
     private_constant :NO_NAMES
 
-    # Raised when a string cannot be parsed or resolved to a valid URL.
-    class InvalidUrlError < Html2rss::ConfigError
-      # @return [Symbol]
-      def kind = :invalid_url
-    end
-
     # Regular expression for basic URI format validation
     URI_REGEXP = Addressable::URI::URIREGEX
     # Schemes accepted by channel URL validation.
@@ -81,14 +75,14 @@ module Html2rss
     # @param relative_url [String, Html2rss::Url] the relative URL to resolve
     # @param base_url [String, Html2rss::Url] the base URL to resolve against
     # @return [Url] the resolved, normalized absolute URL
-    # @raise [InvalidUrlError] if the URL cannot be parsed
+    # @raise [InvalidUrl] if the URL cannot be parsed
     def self.from_relative(relative_url, base_url)
       url = parse(text_of(relative_url).strip, text_of(base_url)[SCHEME_PREFIX, 1])
       return new(normalized(url)) if url.absolute?
 
       join_parsed_base(base_url, url)
     rescue Addressable::URI::InvalidURIError
-      raise InvalidUrlError, 'URL could not be parsed'
+      raise InvalidUrl, 'URL could not be parsed'
     end
 
     # @param base_url [String, Url]
@@ -165,7 +159,7 @@ module Html2rss
       return unless match
 
       new(normalized(parse(match[0])))
-    rescue Addressable::URI::InvalidURIError, InvalidUrlError
+    rescue Addressable::URI::InvalidURIError, InvalidUrl
       nil
     end
 
@@ -174,15 +168,15 @@ module Html2rss
     #
     # @param url_string [String, Html2rss::Url] the absolute URL to parse
     # @return [Url] the parsed and normalized URL
-    # @raise [InvalidUrlError] if the URL is not absolute or cannot be parsed
+    # @raise [InvalidUrl] if the URL is not absolute or cannot be parsed
     def self.from_absolute(url_string)
       return url_string if url_string.is_a?(self)
 
       new(normalized(parse(text_of(url_string).lstrip))).tap do |url|
-        raise InvalidUrlError, 'URL must be absolute' unless url.absolute?
+        raise InvalidUrl, 'URL must be absolute' unless url.absolute?
       end
     rescue Addressable::URI::InvalidURIError
-      raise InvalidUrlError, 'URL must be absolute'
+      raise InvalidUrl, 'URL must be absolute'
     end
 
     ##
@@ -191,13 +185,13 @@ module Html2rss
     #
     # @param url_string [String] the URL string to validate and parse
     # @return [Url] the validated and parsed URL
-    # @raise [InvalidUrlError] if the URL doesn't meet channel requirements
+    # @raise [InvalidUrl] if the URL doesn't meet channel requirements
     # @example Creating a channel URL
     #   Url.for_channel('https://example.com')
     #   # => #<Html2rss::Url:... @uri=#<Addressable::URI:... URI:https://example.com>>
     # @example Invalid channel URL
     #   Url.for_channel('/relative/path')
-    #   # => raises InvalidUrlError: "URL must be absolute"
+    #   # => raises InvalidUrl: "URL must be absolute"
     def self.for_channel(url_string)
       stripped = url_string.to_s.lstrip
       return nil if stripped.empty?
@@ -210,7 +204,7 @@ module Html2rss
     #
     # @param url_string [String, Html2rss::Url] the URL to validate and parse
     # @return [Url] the validated and parsed URL
-    # @raise [InvalidUrlError] if the URL is not absolute or not http(s)
+    # @raise [InvalidUrl] if the URL is not absolute or not http(s)
     def self.from_absolute_web(url_string)
       from_absolute(url_string).tap { validate_scheme(_1) }
     end
@@ -229,7 +223,7 @@ module Html2rss
 
       url = from_relative(ref, base_url)
       url if !web_only || url.web?
-    rescue InvalidUrlError
+    rescue InvalidUrl
       nil
     end
 
@@ -245,7 +239,7 @@ module Html2rss
       tags.each do |sel, attr|
         val = doc.at_css(sel)&.[](attr)
         return from_absolute(val)
-      rescue InvalidUrlError
+      rescue InvalidUrl
         nil
       end
       nil
@@ -255,17 +249,17 @@ module Html2rss
     # Validates that a URL meets channel requirements.
     #
     # @param url [Url] the URL to validate
-    # @raise [InvalidUrlError] if the URL doesn't meet channel requirements
+    # @raise [InvalidUrl] if the URL doesn't meet channel requirements
     def self.validate_channel_url(url)
       has_forbidden_at = url.user
       has_forbidden_at ||= [url.query, url.fragment].compact.any? { |value| value.include?('@') }
-      raise InvalidUrlError, 'URL must not contain an @ character' if has_forbidden_at
+      raise InvalidUrl, 'URL must not contain an @ character' if has_forbidden_at
 
       validate_scheme(url)
     end
 
     def self.validate_scheme(url)
-      raise InvalidUrlError, "URL scheme '#{url.scheme}' is not supported" unless url.web?
+      raise InvalidUrl, "URL scheme '#{url.scheme}' is not supported" unless url.web?
     end
 
     private_class_method :validate_channel_url, :validate_scheme
@@ -276,7 +270,7 @@ module Html2rss
     #
     # @param uri [Addressable::URI] the normalized Addressable::URI (internal use only)
     def initialize(uri)
-      raise InvalidUrlError, 'URL host is invalid' unless valid_host?(uri.host)
+      raise InvalidUrl, 'URL host is invalid' unless valid_host?(uri.host)
 
       @uri = uri
       @path_segments = path.split('/').reject(&:empty?).freeze

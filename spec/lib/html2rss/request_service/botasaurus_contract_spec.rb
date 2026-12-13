@@ -261,7 +261,7 @@ RSpec.describe Html2rss::RequestService::BotasaurusContract do
 
       it 'fails loud instead of reading a non-envelope body' do
         expect { parsed }.to raise_error(
-          Html2rss::RequestService::BotasaurusServiceError,
+          Html2rss::RequestService::BotasaurusServiceFailed,
           /requires (error|diagnostics|error_category)/
         )
       end
@@ -272,7 +272,7 @@ RSpec.describe Html2rss::RequestService::BotasaurusContract do
 
       it 'fails loud because html is required' do
         expect { parsed }.to raise_error(
-          Html2rss::RequestService::BotasaurusServiceError,
+          Html2rss::RequestService::BotasaurusServiceFailed,
           /requires html/
         )
       end

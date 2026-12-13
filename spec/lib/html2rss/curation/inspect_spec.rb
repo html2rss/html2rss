@@ -191,7 +191,7 @@ RSpec.describe Html2rss::Curation::Inspect do
 
   it 'reports none_found when no scraper matches' do
     allow(Html2rss::AutoSource::Scraper).to receive(:from).and_raise(
-      Html2rss::AutoSource::Scraper::NoScraperFound.new(category: :unsupported_surface)
+      Html2rss::AutoSource::Scraper.no_scraper_found(:unsupported_surface)
     )
 
     expect(described_class.scraper_info(Nokogiri::HTML::Document.parse(html)))

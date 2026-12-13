@@ -91,7 +91,7 @@ module Html2rss
           return unless str
 
           Url.from_relative(str, url)
-        rescue Html2rss::Url::InvalidUrlError
+        rescue Html2rss::InvalidUrl
           nil
         end
 
@@ -100,7 +100,7 @@ module Html2rss
           return unless str
 
           Url.from_absolute(str)
-        rescue Html2rss::Url::InvalidUrlError
+        rescue Html2rss::InvalidUrl
           nil
         end
 

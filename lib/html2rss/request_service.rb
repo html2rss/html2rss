@@ -13,14 +13,8 @@ module Html2rss
     # Raised when an unknown request strategy is requested.
     class UnknownStrategy < Html2rss::ConfigError; end
 
-    # Raised when a URL cannot be parsed or validated.
-    class InvalidUrl < Html2rss::ConfigError
-      # @return [Symbol]
-      def kind = :invalid_url
-    end
-
     # Raised when a URL uses an unsupported scheme.
-    class UnsupportedUrlScheme < Html2rss::ConfigError
+    class UnsupportedUrlScheme < Html2rss::InvalidUrl
       # @return [String, nil] the https form of a downgraded redirect target, the URL to retry with
       attr_reader :retry_url
 
@@ -31,9 +25,6 @@ module Html2rss
         @retry_url = retry_url&.to_s
         super(message)
       end
-
-      # @return [Symbol]
-      def kind = :invalid_url
 
       # @return [Hash{Symbol => Object}] sparse diagnostics including +retry_url+ when known
       def diagnostics = { **super, retry_url: }.compact
@@ -167,7 +158,7 @@ module Html2rss
     end
 
     # Raised when Botasaurus configuration is missing or invalid.
-    class BotasaurusConfigurationError < Html2rss::EnvironmentError
+    class BotasaurusNotConfigured < Html2rss::EnvironmentError
       # Short empty-feed guidance owned once (composed by {Html2rss::FeedPipeline.empty_feed_error}).
       EMPTY_FEED_HINT = 'Configure BOTASAURUS_SCRAPER_URL to enable the Botasaurus request strategy.'
     end
@@ -176,7 +167,7 @@ module Html2rss
     class BotasaurusConnectionFailed < Html2rss::FetchError; end
 
     # Raised when Botasaurus responds but the scrape fails (upstream error, bad payload).
-    class BotasaurusServiceError < Html2rss::FetchError
+    class BotasaurusServiceFailed < Html2rss::FetchError
       # @return [Symbol]
       def kind = :upstream_status
     end

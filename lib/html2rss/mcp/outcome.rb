@@ -364,18 +364,18 @@ module Html2rss
           timed_out ? Playbook::ERROR_TIMEOUT_GUIDANCE : Playbook::ERROR_INSPECT_GUIDANCE
         end
 
-        # Terminal: an internal bug, a rejected caller option, or a deterministic request policy rejection
-        # that inspect would hit again.
+        # Terminal: an internal bug, a ConfigError (the caller must fix the input), or a deterministic request
+        # policy rejection that inspect would hit again.
         def terminal_error?(error)
           return true unless error.is_a?(Error)
           return true if exhausted_extraction?(error)
 
-          error.kind == :config || FeedPipeline::AutoStrategy::NON_RETRYABLE_ERRORS.any? { |klass| error.is_a?(klass) }
+          error.is_a?(ConfigError) || FeedPipeline::AutoStrategy::NON_RETRYABLE_ERRORS.any? { |klass| error.is_a?(klass) }
         end
 
         # An empty extraction that no strategy can read, or one where Botasaurus already ran: inspect finds nothing new.
         def exhausted_extraction?(error)
-          return false unless error.is_a?(NoFeedItemsExtracted)
+          return false unless error.is_a?(NoItemsError)
 
           UNREADABLE_SURFACES.include?(error.surface_category.to_s) ||
             error.attempts.any? { |attempt| attempt[:strategy].to_s == 'botasaurus' }

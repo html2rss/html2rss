@@ -53,14 +53,14 @@ module Html2rss
     # @param attempts [Array<Hash{Symbol => Object}>] tier attempt diagnostics
     # @param surface_category [Symbol, nil] Scraper surface classification
     # @param response [RequestService::Response, nil] the page that yielded nothing, outlined for the caller
-    # @return [NoFeedItemsExtracted]
+    # @return [NoItemsError]
     def self.empty_feed_error(attempts:, surface_category: nil, response: nil)
       if SURFACE_HINT_CATEGORIES.include?(surface_category)
         surface = AutoSource::SurfaceCategory::MESSAGES.fetch(surface_category)
       end
       guidance = [surface, botasaurus_hint(attempts, surface)].compact.join(' ')
       dom_outline = response ? Curation::DomOutline.for_response(response, empty: true) : []
-      NoFeedItemsExtracted.new(attempts:, surface_category:, guidance: guidance.empty? ? nil : guidance, dom_outline:)
+      NoItemsError.new(attempts:, surface_category:, guidance: guidance.empty? ? nil : guidance, dom_outline:)
     end
 
     # @param attempts [Array<Hash{Symbol => Object}>]
@@ -69,7 +69,7 @@ module Html2rss
     def self.botasaurus_hint(attempts, surface)
       return if surface&.include?('BOTASAURUS_SCRAPER_URL')
 
-      RequestService::BotasaurusConfigurationError::EMPTY_FEED_HINT if attempts.any? { _1[:error_kind] == :environment }
+      RequestService::BotasaurusNotConfigured::EMPTY_FEED_HINT if attempts.any? { _1[:error_kind] == :environment }
     end
     private_class_method :botasaurus_hint
 

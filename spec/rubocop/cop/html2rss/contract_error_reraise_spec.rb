@@ -346,7 +346,7 @@ RSpec.describe RuboCop::Cop::Html2rss::ContractErrorReraise, :config do
       expect_no_offenses(<<~RUBY)
         begin
           work
-        rescue Html2rss::Url::InvalidUrlError, ArgumentError
+        rescue Html2rss::InvalidUrl, ArgumentError
           nil
         rescue Html2rss::ContractError
           nil

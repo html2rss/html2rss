@@ -166,7 +166,7 @@ RSpec.describe Html2rss::AutoSource::LinkDestination::DestinationFacts do
 
     unbuildable.map(&:last).each do |address|
       it "refuses the unparseable link #{address[0, 40]} before facts are built" do
-        expect { Html2rss::Url.from_absolute(address) }.to raise_error(Html2rss::Url::InvalidUrlError)
+        expect { Html2rss::Url.from_absolute(address) }.to raise_error(Html2rss::InvalidUrl)
       end
     end
   end

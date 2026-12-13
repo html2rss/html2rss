@@ -143,7 +143,7 @@ module Html2rss
           return if raw_url.to_s.empty?
 
           Html2rss::Url.from_relative(raw_url, url)
-        rescue Html2rss::Url::InvalidUrlError
+        rescue Html2rss::InvalidUrl
           nil
         end
       end

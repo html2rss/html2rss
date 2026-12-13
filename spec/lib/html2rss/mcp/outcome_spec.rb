@@ -652,8 +652,8 @@ RSpec.describe Html2rss::MCP::Outcome do
 
   describe '.from_error' do
     let(:outlined) do
-      Html2rss::NoFeedItemsExtracted.new(attempts: [{ strategy: :default, items_count: 0 }],
-                                         dom_outline: [{ selector: 'div.entry-header', count: 4 }])
+      Html2rss::NoItemsError.new(attempts: [{ strategy: :default, items_count: 0 }],
+                                 dom_outline: [{ selector: 'div.entry-header', count: 4 }])
     end
 
     it 'carries dom_outline from an empty extraction and names it in guidance', :aggregate_failures do
@@ -664,21 +664,21 @@ RSpec.describe Html2rss::MCP::Outcome do
     end
 
     it 'leaves dom_outline out when the empty page had none', :aggregate_failures do
-      plain = Html2rss::NoFeedItemsExtracted.new(attempts: [{ strategy: :default, items_count: 0 }])
+      plain = Html2rss::NoItemsError.new(attempts: [{ strategy: :default, items_count: 0 }])
       result = described_class.from_error(plain, url: 'https://example.com', tool: 'scrape')
 
       expect(result.payload).not_to have_key(:dom_outline)
       expect(result.guidance).not_to include('dom_outline')
     end
 
-    it 'maps BotasaurusConfigurationError to read_runtime without leaking env', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- class/message only
-      error = Html2rss::RequestService::BotasaurusConfigurationError.new('BOTASAURUS_SCRAPER_URL is required')
+    it 'maps BotasaurusNotConfigured to read_runtime without leaking env', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- class/message only
+      error = Html2rss::RequestService::BotasaurusNotConfigured.new('BOTASAURUS_SCRAPER_URL is required')
       outcome = described_class.from_error(error)
 
       expect(outcome.ok).to be(false)
       expect(outcome.next_step.name).to eq(:read_runtime)
       expect(outcome.payload).to eq(
-        class: 'Html2rss::RequestService::BotasaurusConfigurationError',
+        class: 'Html2rss::RequestService::BotasaurusNotConfigured',
         kind: :environment,
         message: 'BOTASAURUS_SCRAPER_URL is required'
       )
@@ -693,11 +693,11 @@ RSpec.describe Html2rss::MCP::Outcome do
       'an unsupported surface' => [:unsupported_surface, [:default], :stop],
       'a high-entropy surface' => [:high_entropy_surface, [:default], :stop]
     }.each do |label, (surface, strategies, step)|
-      it "maps NoFeedItemsExtracted on #{label} to #{step}" do
-        error = Html2rss::NoFeedItemsExtracted.new(attempts: strategies.map do |strategy|
+      it "maps NoItemsError on #{label} to #{step}" do
+        error = Html2rss::NoItemsError.new(attempts: strategies.map do |strategy|
           { strategy:, items_count: 0 }
         end,
-                                                   surface_category: surface)
+                                           surface_category: surface)
 
         expect(described_class.from_error(error).next_step.name).to eq(step)
       end
@@ -719,7 +719,7 @@ RSpec.describe Html2rss::MCP::Outcome do
     end
 
     it 'points a failed Botasaurus configuration at the runtime guidance' do
-      error = Html2rss::RequestService::BotasaurusConfigurationError.new('unset')
+      error = Html2rss::RequestService::BotasaurusNotConfigured.new('unset')
 
       expect(described_class.from_error(error).guidance).to eq(described_class::NextStep[:read_runtime].guidance)
     end
@@ -798,7 +798,7 @@ RSpec.describe Html2rss::MCP::Outcome do
     end
 
     it 'maps a subclass of a deterministic rejection to stop' do
-      subclass = Class.new(Html2rss::RequestService::InvalidUrl)
+      subclass = Class.new(Html2rss::RequestService::DeterministicHttpStatus)
 
       expect(described_class.from_error(subclass.new('no')).next_step.name).to eq(:stop)
     end
