@@ -115,6 +115,27 @@
         "title"
       ]
     },
+    "registry": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[a-z0-9._/-]+$"
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+            "maxLength": 128
+          }
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
     "headers": {
       "type": "object",
       "description": "HTTP headers applied to every request.",

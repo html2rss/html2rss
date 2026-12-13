@@ -193,6 +193,16 @@ RSpec.describe Html2rss::Config::Schema do
     end
   end
 
+  describe 'registry schema' do
+    it 'constrains registry id and aliases with the validator patterns', :aggregate_failures do
+      registry = described_class.json_schema.dig('properties', 'registry', 'properties')
+      pattern = Html2rss::Config::Validator::REGISTRY_ID_JSON_SCHEMA_PATTERN
+      expect(registry.dig('id', 'pattern')).to eq(pattern)
+      expect(registry.dig('aliases', 'items'))
+        .to include('pattern' => Html2rss::Config::Validator::REGISTRY_ALIAS_JSON_SCHEMA_PATTERN, 'maxLength' => 128)
+    end
+  end
+
   describe 'exported patterns' do
     subject(:json_schema) { described_class.json_schema }
 

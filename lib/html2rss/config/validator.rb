@@ -23,6 +23,22 @@ module Html2rss
         'security', 'travel', 'environment', 'consumer', 'civic', 'product', 'research',
         'health', 'culture', 'education', 'rights', 'transport'
       ].freeze
+      # Allowed characters for explicit feed identity in `registry.id` (it is a bundle path).
+      REGISTRY_ID_FORMAT = %r{\A[a-z0-9._/-]+\z}
+      # JSON Schema `pattern` for +REGISTRY_ID_FORMAT+ (full-string match).
+      REGISTRY_ID_JSON_SCHEMA_PATTERN = '^[a-z0-9._/-]+$'
+
+      # Legacy feed names accepted as `registry.aliases`: URL names only, never file paths, so no slash and
+      # mixed case is allowed. The leading alphanumeric also rules out empty and dot-only names.
+      REGISTRY_ALIAS_FORMAT = /\A[A-Za-z0-9][A-Za-z0-9._-]*\z/
+      # JSON Schema `pattern` for +REGISTRY_ALIAS_FORMAT+ (full-string match).
+      REGISTRY_ALIAS_JSON_SCHEMA_PATTERN = '^[A-Za-z0-9][A-Za-z0-9._-]*$'
+      # Longest accepted alias.
+      REGISTRY_ALIAS_MAX_LENGTH = 128
+
+      # A path segment is unusable in an id when it is empty or dot-only, ends in `.yml`, or holds `.tmp-`
+      # (each would collide with a bundle file name or the temp files beside it).
+      UNSAFE_ID_SEGMENT = /\A\.*\z|\.yml\z|\.tmp-/
 
       # Contract for the top-level `channel` section.
       ChannelConfig = Dry::Schema.Params do
@@ -41,6 +57,13 @@ module Html2rss
         required(:title).filled(:string)
         optional(:summary).maybe(:string, max_size?: 160)
         optional(:topics).value(:array, min_size?: 1).each(:string, included_in?: DIRECTORY_TOPICS)
+      end
+
+      # Contract for explicit feed identity in bundled registry configs.
+      RegistryConfig = Dry::Schema.Params do
+        required(:id).filled(:string, format?: REGISTRY_ID_FORMAT)
+        optional(:aliases).value(:array).each(:string, format?: REGISTRY_ALIAS_FORMAT,
+                                                       max_size?: REGISTRY_ALIAS_MAX_LENGTH)
       end
 
       # Contract for a stylesheet entry in `stylesheets`.
@@ -110,10 +133,28 @@ module Html2rss
         optional(:exclude).array(ExcludeFilter)
       end
 
+      # The one owner of whether +id+ is a usable `registry.id`: the allowed characters plus the segment
+      # rules of {UNSAFE_ID_SEGMENT}.
+      #
+      # @param id [String]
+      # @return [Boolean]
+      def self.registry_id?(id)
+        id.match?(REGISTRY_ID_FORMAT) && id.split('/', -1).none?(UNSAFE_ID_SEGMENT)
+      end
+
+      # The one owner of whether +name+ is a usable `registry.aliases` entry (a URL name, never a path).
+      #
+      # @param name [String]
+      # @return [Boolean]
+      def self.registry_alias?(name)
+        name.size <= REGISTRY_ALIAS_MAX_LENGTH && name.match?(REGISTRY_ALIAS_FORMAT)
+      end
+
       params do
         optional(:strategy).filled(:symbol)
         required(:channel).hash(ChannelConfig)
         optional(:directory).hash(DirectoryConfig)
+        optional(:registry).hash(RegistryConfig)
         optional(:headers).hash
         optional(:stylesheets).array(StylesheetConfig)
         optional(:auto_source).hash(Config::AutoSourceContract)
@@ -130,6 +171,24 @@ module Html2rss
             key([:headers, key]).failure("must be a String, but got #{header_value.class}")
           end
         end
+      end
+
+      rule(:registry) do
+        next unless value
+
+        unless Validator.registry_id?(value[:id])
+          key(%i[registry id])
+            .failure('must not have empty or dot-only segments, or segments ending in .yml or containing .tmp-')
+        end
+        value[:aliases].to_a.each_with_index do |name, index|
+          next if Validator.registry_alias?(name)
+
+          key([:registry, :aliases, index])
+            .failure('must be up to 128 letters, digits, ".", "_" or "-" and start with a letter or digit')
+        end
+        aliases = value[:aliases].to_a
+        key(%i[registry aliases]).failure('must not repeat the id') if aliases.include?(value[:id])
+        key(%i[registry aliases]).failure('must not contain duplicates') if aliases.uniq.size != aliases.size
       end
 
       rule(:dynamic_params_error) do

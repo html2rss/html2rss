@@ -12,6 +12,58 @@ RSpec.describe Html2rss::Config::Validator do
     }
   end
 
+  describe '.registry_id?' do
+    it 'accepts ids whose segments are plain names' do
+      expect(%w[a a/b a.b-c_d x.yml.bak a.tmp].map { described_class.registry_id?(_1) }).to all(be(true))
+    end
+
+    it 'rejects bad characters and unsafe segments' do
+      bad = ['', 'A', 'a b', 'a//b', '/a', 'a/', '.', '..', 'a/../b', 'a.yml', 'a/b.yml', 'a.tmp-1', 'a/b.tmp-x']
+      expect(bad.map { described_class.registry_id?(_1) }).to all(be(false))
+    end
+  end
+
+  describe '.registry_alias?' do
+    it 'accepts legacy feed names' do
+      expect(['my_feed', 'heiseOnline', 'foo-bar.v2', 'a', '1', 'a' * 128].map { described_class.registry_alias?(_1) })
+        .to all(be(true))
+    end
+
+    it 'rejects paths, dot-only, empty and overlong names' do
+      bad = ['', '.', '..', '../x', 'a/b', '/a', '-a', '_a', '.a', 'a b', 'a' * 129]
+      expect(bad.map { described_class.registry_alias?(_1) }).to all(be(false))
+    end
+  end
+
+  describe 'registry identity' do
+    def registry_result(registry) = described_class.new.call(base.merge(registry:))
+
+    it 'accepts a valid registry id with aliases' do
+      expect(registry_result({ id: 'example.com/news', aliases: ['example.com-old'] })).to be_success
+    end
+
+    it 'accepts legacy feed names as aliases but keeps mixed-case ids rejected', :aggregate_failures do
+      expect(registry_result({ id: 'example.com/news', aliases: %w[my_feed heiseOnline foo-bar.v2] })).to be_success
+      expect(registry_result({ id: 'heiseOnline' })).to be_failure
+    end
+
+    [
+      { id: 'Example.com/News' },
+      { id: 'example.com/news', aliases: ['bad id'] },
+      { aliases: [] },
+      { id: 'a//b' }, { id: '/a' }, { id: 'a/' }, { id: '.' }, { id: 'a/..' }, { id: 'a/./b' },
+      { id: 'a.yml' }, { id: 'a.yml/b' }, { id: 'a.tmp-1' }, { id: 'a/b.tmp-x/c' },
+      { id: 'a', aliases: ['b//c'] }, { id: 'a', aliases: ['..'] },
+      { id: 'a', aliases: ['../x'] }, { id: 'a', aliases: ['a/b'] }, { id: 'a', aliases: ['.'] },
+      { id: 'a', aliases: [''] }, { id: 'a', aliases: ['b' * 129] }, { id: 'a', aliases: ['a'] },
+      { id: 'a', aliases: %w[b b] }
+    ].each do |registry|
+      it "rejects #{registry.inspect}" do
+        expect(registry_result(registry)).to be_failure
+      end
+    end
+  end
+
   describe 'selectors path bubbling' do
     let(:config) do
       base.merge(

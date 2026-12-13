@@ -114,11 +114,30 @@ module Html2rss
             { 'required' => ['auto_source'] }
           ]
 
-          topics = schema.dig(:properties, :directory, :properties, :topics)
-          topics[:minItems] = 1 if topics.is_a?(Hash)
+          apply_directory_schema!(schema)
           schema.dig(:properties, :channel, :properties, :time_zone)[:description] = TIME_ZONE_DESCRIPTION
           apply_botasaurus_schema!(schema)
           apply_filters_descriptions!(schema)
+          apply_registry_schema!(schema)
+        end
+
+        def apply_directory_schema!(schema)
+          topics = schema.dig(:properties, :directory, :properties, :topics)
+          topics[:minItems] = 1 if topics.is_a?(Hash)
+        end
+
+        def apply_registry_schema!(schema)
+          registry = schema.dig(:properties, :registry, :properties)
+          return unless registry.is_a?(Hash)
+
+          pattern = Html2rss::Config::Validator::REGISTRY_ID_JSON_SCHEMA_PATTERN
+          registry.fetch(:id)[:pattern] = pattern
+          aliases = registry[:aliases]
+          return unless aliases.is_a?(Hash)
+
+          validator = Html2rss::Config::Validator
+          aliases[:items] = { type: 'string', pattern: validator::REGISTRY_ALIAS_JSON_SCHEMA_PATTERN,
+                              maxLength: validator::REGISTRY_ALIAS_MAX_LENGTH }
         end
 
         TIME_ZONE_DESCRIPTION = 'IANA time zone identifier, e.g. Europe/Berlin; unknown identifiers fail validation.'
