@@ -170,6 +170,14 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
     end
   end
 
+  it 'raises MalformedResponse instead of parsing a labeled gzip body that fails to inflate' do
+    stub_request(:get, 'https://example.com')
+      .to_return(status: 200, body: Zlib.gzip('<html>x</html>')[0...-8] + ("\0" * 8),
+                 headers: { 'Content-Type' => 'text/html', 'Content-Encoding' => 'gzip' })
+
+    expect { execute }.to raise_error(Html2rss::RequestService::MalformedResponse)
+  end
+
   describe 'redirect handling' do
     it 'follows redirects and validates hops', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- redirect verification
       stub_request(:get, 'https://example.com')

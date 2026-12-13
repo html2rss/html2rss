@@ -32,13 +32,16 @@ RSpec.describe Html2rss::RequestService::CompressedBody do
     end
 
     {
-      'labeled zlib deflate' => [{ 'content-encoding' => 'deflate' }, ->(data) { Zlib.deflate(data)[0...-8] }],
-      'labeled brotli' => [{ 'content-encoding' => 'br' }, ->(data) { Brotli.deflate(data)[0...-4] }]
-    }.each do |label, (stream_headers, truncate)|
-      it "returns a truncated #{label} body unchanged" do
-        truncated = truncate.call(payload)
-
-        expect(described_class.decode(truncated, headers: stream_headers, limit: payload.bytesize)).to eq(truncated)
+      'truncated labeled zlib deflate' => [{ 'content-encoding' => 'deflate' }, lambda { |data|
+        Zlib.deflate(data)[0...-8]
+      }],
+      'truncated labeled brotli' => [{ 'content-encoding' => 'br' }, ->(data) { Brotli.deflate(data)[0...-4] }],
+      'truncated labeled gzip' => [{ 'content-encoding' => 'gzip' }, ->(data) { Zlib.gzip(data)[0...-12] }],
+      'bad-CRC labeled gzip' => [{ 'content-encoding' => 'gzip' }, ->(data) { Zlib.gzip(data)[0...-8] + ("\0" * 8) }]
+    }.each do |label, (stream_headers, corrupt)|
+      it "raises MalformedResponse for a #{label} body" do
+        expect { described_class.decode(corrupt.call(payload), headers: stream_headers, limit: payload.bytesize) }
+          .to raise_error(Html2rss::RequestService::MalformedResponse, /not valid/)
       end
     end
 
@@ -50,6 +53,14 @@ RSpec.describe Html2rss::RequestService::CompressedBody do
       described_class.decode(Brotli.deflate(payload), headers: { 'content-encoding' => 'br' }, limit: payload.bytesize)
       expect(decompressor).to have_received(:process)
         .with(anything, output_buffer_limit: described_class::CHUNK_BYTES).at_least(:twice)
+    end
+
+    it 'returns an empty labeled body unchanged' do
+      expect(described_class.decode('', headers: { 'content-encoding' => 'gzip' }, limit: 1)).to eq('')
+    end
+
+    it 'passes a body with an encoding core cannot decode through unchanged' do
+      expect(described_class.decode('plain', headers: { 'content-encoding' => 'identity' }, limit: 10)).to eq('plain')
     end
 
     it 'inflates a body of exactly the limit' do
@@ -238,8 +249,8 @@ RSpec.describe Html2rss::RequestService::CompressedBody do
       let(:headers) { { 'content-encoding' => 'gzip' } }
       let(:body) { 'not gzip' }
 
-      it 'returns original body' do
-        expect(decoded).to eq('not gzip')
+      it 'raises MalformedResponse' do
+        expect { decoded }.to raise_error(Html2rss::RequestService::MalformedResponse, /not valid gzip/)
       end
     end
 
@@ -247,8 +258,8 @@ RSpec.describe Html2rss::RequestService::CompressedBody do
       let(:headers) { { 'content-encoding' => 'deflate' } }
       let(:body) { 'not deflate' }
 
-      it 'returns original body' do
-        expect(decoded).to eq('not deflate')
+      it 'raises MalformedResponse' do
+        expect { decoded }.to raise_error(Html2rss::RequestService::MalformedResponse, /not valid deflate/)
       end
     end
 

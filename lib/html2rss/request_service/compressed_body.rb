@@ -6,7 +6,9 @@ require 'zlib'
 
 module Html2rss
   class RequestService
-    # Decodes gzip/brotli bodies when Content-Encoding is missing or the type is octet-stream.
+    # Decodes the declared Content-Encoding, and sniffs gzip/brotli bodies when it is missing or the type is
+    # octet-stream. A declared encoding that fails to inflate raises {MalformedResponse}; a sniffed one falls back
+    # to the raw body.
     # Every inflater streams into a buffer bounded by the caller's limit, so a decompression bomb
     # raises {ResponseTooLarge} before its full inflated body is allocated.
     class CompressedBody
@@ -22,6 +24,7 @@ module Html2rss
       # @param limit [Integer] maximum inflated size in bytes
       # @return [String, nil] decoded body when compressed; otherwise the original body
       # @raise [ResponseTooLarge] when inflating would exceed +limit+
+      # @raise [MalformedResponse] when a declared Content-Encoding fails to inflate
       def self.decode(body, headers: {}, limit: Policy::MAX_FEED_RESPONSE_BYTES)
         raw = body.to_s.b
         new(raw, headers, limit).decoded_body || body
@@ -46,9 +49,9 @@ module Html2rss
 
       def decode_labeled
         encodings = content_encodings
-        return if encodings.empty?
+        return if encodings.empty? || @raw.empty?
 
-        encodings.reverse.reduce(@raw) { |buffer, encoding| inflate(buffer, encoding) || buffer }
+        encodings.reverse.reduce(@raw) { |buffer, encoding| inflate(buffer, encoding) }
       end
 
       def decode_unlabeled
@@ -59,14 +62,18 @@ module Html2rss
         inflated if inflated&.match?(HTML_BODY_SNIFF)
       end
 
+      # A declared encoding that fails to inflate is a corrupt body: it never reaches the parser as raw bytes.
+      # Encodings core cannot decode (identity, zstd, ...) pass through unchanged.
       def inflate(raw, encoding)
-        case encoding
-        when 'gzip' then uncompress_gzip(raw)
-        when 'br' then try_brotli(raw)
-        when 'deflate' then inflate_deflate(raw)
-        end
-      rescue Zlib::Error, Brotli::Error, ArgumentError
-        nil
+        inflated = case encoding
+                   when 'gzip' then uncompress_gzip(raw)
+                   when 'br' then try_brotli(raw)
+                   when 'deflate' then inflate_deflate(raw)
+                   else raw
+                   end
+        inflated || raise(MalformedResponse, "Response body is not valid #{encoding}")
+      rescue Zlib::Error
+        raise MalformedResponse, "Response body is not valid #{encoding}"
       end
 
       # zlib-wrapped deflate first; servers that send raw deflate fall back to a headerless stream.
