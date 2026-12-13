@@ -50,13 +50,12 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
   end
 
   describe '.local_today' do
-    it 'is the current calendar day in the zone, UTC when blank or invalid', :aggregate_failures do
+    it 'is the current calendar day in the zone, UTC when blank', :aggregate_failures do
       allow(Time).to receive(:now).and_return(Time.utc(2026, 11, 20, 23, 30))
 
       expect(described_class.local_today(time_zone: 'Asia/Tokyo')).to eq(Date.new(2026, 11, 21))
       expect(described_class.local_today(time_zone: '')).to eq(Date.new(2026, 11, 20))
       expect(described_class.local_today(time_zone: nil)).to eq(Date.new(2026, 11, 20))
-      expect(described_class.local_today(time_zone: 'Not/AZone')).to eq(Date.new(2026, 11, 20))
     end
   end
 
@@ -129,14 +128,6 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
     it 'does not parse long teaser lines as dates' do
       teaser = "On 12 March 2024 the company ordered additional dual-fuel vessels for the Asia route #{'word ' * 40}"
       expect(described_class.earliest([], leftover_lines: [teaser])).to be_nil
-    end
-
-    it 'falls back to UTC when the channel time zone is invalid', :aggregate_failures do
-      result = described_class.earliest([], leftover_lines: ['12 March 2024'], time_zone: 'Not/AZone')
-
-      expect(result).to be_a(DateTime)
-      expect(result.to_date).to eq(Date.new(2024, 3, 12))
-      expect(result.zone).to eq('+00:00')
     end
 
     it 'picks standard time when the local clock time is ambiguous', :aggregate_failures do

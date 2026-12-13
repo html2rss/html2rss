@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'dry-validation'
+require 'tzinfo'
 
 module Html2rss
   class Config
@@ -197,6 +198,14 @@ module Html2rss
             Html2rss::Url.from_absolute_web(image_string)
           rescue Html2rss::Url::InvalidUrlError => error
             key(%i[channel image]).failure(error.message)
+          end
+        end
+
+        if (time_zone = values.dig(:channel, :time_zone)) && !time_zone.empty?
+          begin
+            TZInfo::Timezone.get(time_zone)
+          rescue TZInfo::InvalidTimezoneIdentifier
+            key(%i[channel time_zone]).failure('is not a known IANA time zone identifier')
           end
         end
       end

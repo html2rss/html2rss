@@ -46,7 +46,8 @@
           "type": [
             "null",
             "string"
-          ]
+          ],
+          "description": "IANA time zone identifier, e.g. Europe/Berlin; unknown identifiers fail validation."
         },
         "author": {
           "type": [
