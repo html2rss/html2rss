@@ -359,8 +359,8 @@ module Html2rss
 
         # A timeout where every attempted strategy timed out: repeating the request is unlikely to help.
         def inspect_guidance(error)
-          attempts = error.is_a?(RequestService::RequestTimedOut) ? error.attempts.to_a : []
-          timed_out = attempts.any? && attempts.all? { _1[:error_class] == RequestService::RequestTimedOut.name }
+          attempts = error.kind == :timeout ? error.attempts.to_a : []
+          timed_out = attempts.any? && attempts.all? { _1[:error_kind] == :timeout }
           timed_out ? Playbook::ERROR_TIMEOUT_GUIDANCE : Playbook::ERROR_INSPECT_GUIDANCE
         end
 
@@ -370,7 +370,7 @@ module Html2rss
           return true unless error.is_a?(Error)
           return true if exhausted_extraction?(error)
 
-          [InvalidOption, *FeedPipeline::AutoStrategy::NON_RETRYABLE_ERRORS].any? { |klass| error.is_a?(klass) }
+          error.kind == :config || FeedPipeline::AutoStrategy::NON_RETRYABLE_ERRORS.any? { |klass| error.is_a?(klass) }
         end
 
         # An empty extraction that no strategy can read, or one where Botasaurus already ran: inspect finds nothing new.
@@ -387,8 +387,9 @@ module Html2rss
         end
 
         def classified_error_step(error)
+          return NextStep[:read_runtime] if error.is_a?(Error) && error.kind == :environment
+
           case error
-          when RequestService::BotasaurusConfigurationError then NextStep[:read_runtime]
           when Contract::UnpublishedRequestError, Contract::InvalidArgumentsError,
                ConfigArgument::ExclusiveInputError then NextStep[:validate]
           else terminal_error?(error) ? NextStep[:stop] : NextStep[:inspect]

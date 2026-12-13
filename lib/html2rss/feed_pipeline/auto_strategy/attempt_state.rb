@@ -44,12 +44,12 @@ module Html2rss
         end
 
         # @param strategy [Symbol] strategy that raised
-        # @param error [Exception] caught error
+        # @param error [Html2rss::Error] caught error
         # @param elapsed_ms [Integer, nil] monotonic hop duration in milliseconds
         # @return [void]
         def record_error(strategy:, error:, elapsed_ms: nil)
-          meta = error.transport_meta if error.is_a?(Error)
-          append_attempt(strategy:, error_class: error.class.name, transport_meta: meta, elapsed_ms:)
+          append_attempt(strategy:, error_class: error.class.name, error_kind: error.kind,
+                         transport_meta: error.transport_meta, elapsed_ms:)
           @last_error = error
           return unless TERMINAL_TRANSPORT_ERRORS.any? { |klass| error.is_a?(klass) }
 
@@ -91,7 +91,7 @@ module Html2rss
         # @raise [Html2rss::Error, StandardError]
         def raise_failure!
           if (error = failure_error)
-            error.attempts = attempts if error.is_a?(Error)
+            error.attempts = attempts
             raise error
           end
 
@@ -102,8 +102,10 @@ module Html2rss
 
         private
 
-        def append_attempt(strategy:, items_count: nil, error_class: nil, transport_meta: nil, elapsed_ms: nil)
+        # +error_class+ is telemetry for people; consumers branch on the {ErrorKind} name in +error_kind+.
+        def append_attempt(strategy:, transport_meta:, elapsed_ms:, items_count: nil, error_class: nil, error_kind: nil) # rubocop:disable Metrics/ParameterLists
           attempt = { strategy:, items_count:, error_class: }
+          attempt[:error_kind] = error_kind unless error_kind.nil?
           attempt[:elapsed_ms] = elapsed_ms unless elapsed_ms.nil?
           attempt[:transport_meta] = transport_meta if transport_meta&.any?
           @attempts << attempt

@@ -1376,7 +1376,8 @@ RSpec.describe Html2rss::FeedPipeline do
           {
             strategy: :botasaurus,
             items_count: nil,
-            error_class: 'Html2rss::RequestService::BotasaurusConfigurationError'
+            error_class: 'Html2rss::RequestService::BotasaurusConfigurationError',
+            error_kind: :environment
           }
         ]
       end
