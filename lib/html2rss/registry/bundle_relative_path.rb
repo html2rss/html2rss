@@ -15,11 +15,11 @@ module Html2rss
       ##
       # @param relative_path [String, Symbol]
       # @return [String] normalized relative path
-      # @raise [ManifestError] when the path is not a safe configs/ entry
+      # @raise [InvalidManifest] when the path is not a safe configs/ entry
       def validate_config_path!(relative_path)
         path = normalize(relative_path)
-        raise ManifestError, "Invalid file path #{relative_path.inspect}" unless path.start_with?(CONFIGS_PREFIX)
-        raise ManifestError, "Path traversal in #{path.inspect}" if path.split('/').include?('..')
+        raise InvalidManifest, "Invalid file path #{relative_path.inspect}" unless path.start_with?(CONFIGS_PREFIX)
+        raise InvalidManifest, "Path traversal in #{path.inspect}" if path.split('/').include?('..')
 
         path
       end
@@ -28,14 +28,14 @@ module Html2rss
       # @param bundle_dir [String]
       # @param relative_path [String, Symbol]
       # @return [String] absolute path under +bundle_dir/configs/+
-      # @raise [VerificationError] when the path escapes +configs/+
+      # @raise [PathEscapesBundle] when the path escapes +configs/+
       def resolve_config!(bundle_dir, relative_path)
         safe_relative = validate_config_path!(relative_path)
         configs_root = File.expand_path(CONFIGS_PREFIX.chop, bundle_dir)
         absolute = File.expand_path(safe_relative, bundle_dir)
         return absolute if absolute.start_with?("#{configs_root}/")
 
-        raise VerificationError, "Path escapes configs/: #{relative_path.inspect}"
+        raise PathEscapesBundle, "Path escapes configs/: #{relative_path.inspect}"
       end
 
       ##

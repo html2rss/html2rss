@@ -44,7 +44,7 @@ RSpec.describe Html2rss::Registry::Manifest do
 
     it 'rejects paths outside configs/' do
       expect { described_class.file_index(dir, ['manifest.json']) }
-        .to raise_error(Html2rss::Registry::ManifestError, /Invalid file path/)
+        .to raise_error(Html2rss::Registry::InvalidManifest, /Invalid file path/)
     end
   end
 
@@ -65,7 +65,7 @@ RSpec.describe Html2rss::Registry::Manifest do
     end
 
     it 'rejects keys outside configs/' do
-      expect { build_from.call('etc/passwd' => 'a' * 64) }.to raise_error(Html2rss::Registry::ManifestError)
+      expect { build_from.call('etc/passwd' => 'a' * 64) }.to raise_error(Html2rss::Registry::InvalidManifest)
     end
 
     it 'emits files sorted by path in to_h' do
@@ -97,7 +97,7 @@ RSpec.describe Html2rss::Registry::Manifest do
 
       expect do
         described_class.parse(JSON.generate(payload))
-      end.to raise_error(Html2rss::Registry::ManifestError, /Path traversal/)
+      end.to raise_error(Html2rss::Registry::InvalidManifest, /Path traversal/)
     end
 
     {
@@ -117,21 +117,21 @@ RSpec.describe Html2rss::Registry::Manifest do
     }.each do |name, (override, message)|
       it "rejects #{name}" do
         json = override.is_a?(Hash) ? JSON.generate(good_document.merge(override)) : override
-        expect { described_class.parse(json) }.to raise_error(Html2rss::Registry::ManifestError, message)
+        expect { described_class.parse(json) }.to raise_error(Html2rss::Registry::InvalidManifest, message)
       end
     end
 
     %i[format files registry_id version public_key_id].each do |key|
       it "rejects a document without the #{key} key at all" do
         expect { described_class.parse(JSON.generate(good_document.except(key))) }
-          .to raise_error(Html2rss::Registry::ManifestError)
+          .to raise_error(Html2rss::Registry::InvalidManifest)
       end
     end
 
     it 'names the parser error and the offending path in messages', :aggregate_failures do
-      expect { described_class.parse('{') }.to raise_error(Html2rss::Registry::ManifestError, /JSON: .*\S/)
+      expect { described_class.parse('{') }.to raise_error(Html2rss::Registry::InvalidManifest, /JSON: .*\S/)
       expect { described_class.parse(JSON.generate(good_document.merge(files: { 'configs/z.yml' => 'x' }))) }
-        .to raise_error(Html2rss::Registry::ManifestError, %r{Invalid digest for configs/z.yml})
+        .to raise_error(Html2rss::Registry::InvalidManifest, %r{Invalid digest for configs/z.yml})
     end
   end
 end

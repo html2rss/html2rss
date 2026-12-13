@@ -31,7 +31,7 @@ module Html2rss
           files: document.fetch(:files).transform_keys(&:to_s)
         )
       rescue JSON::ParserError => error
-        raise ManifestError, "Invalid manifest JSON: #{error.message}"
+        raise InvalidManifest, "Invalid manifest JSON: #{error.message}"
       end
 
       ##
@@ -71,15 +71,15 @@ module Html2rss
       end
 
       def self.validate_required_fields!(document)
-        raise ManifestError, 'Missing format' unless document[:format] == FORMAT
+        raise InvalidManifest, 'Missing format' unless document[:format] == FORMAT
 
         REQUIRED_STRING_FIELDS.each do |field|
-          raise ManifestError, "Missing #{field}" if document[field].to_s.empty?
+          raise InvalidManifest, "Missing #{field}" if document[field].to_s.empty?
         end
 
         return if document[:files].is_a?(Hash) && document[:files].any?
 
-        raise ManifestError, 'Missing files'
+        raise InvalidManifest, 'Missing files'
       end
 
       ##
@@ -90,7 +90,7 @@ module Html2rss
         BundleRelativePath.validate_config_path!(path)
         return if digest.to_s.match?(/\A[0-9a-f]{64}\z/)
 
-        raise ManifestError, "Invalid digest for #{path}"
+        raise InvalidManifest, "Invalid digest for #{path}"
       end
 
       ##
