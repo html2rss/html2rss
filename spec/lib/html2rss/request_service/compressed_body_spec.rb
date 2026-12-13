@@ -6,13 +6,17 @@ require 'stringio'
 require 'zlib'
 
 RSpec.describe Html2rss::RequestService::CompressedBody do
-  subject(:decoded) { described_class.decode(body, headers:) }
+  subject(:decoded) { described_class.decode(body, headers:, limit: 1_048_576) }
 
   let(:html) { '<!DOCTYPE html><html><body><div>decoded stream</div></body></html>' }
   let(:headers) { {} }
 
   describe 'inflate limit' do
     let(:payload) { 'a' * 200_000 }
+
+    it 'requires the caller to name the limit' do
+      expect { described_class.decode(Zlib.gzip('x')) }.to raise_error(ArgumentError, /limit/)
+    end
 
     {
       'labeled gzip' => [{ 'content-encoding' => 'gzip' }, ->(data) { Zlib.gzip(data) }],
@@ -107,7 +111,7 @@ RSpec.describe Html2rss::RequestService::CompressedBody do
     end
 
     it 'inflates the gzip body' do
-      expect(described_class.decode(gzip_body)).to eq(html)
+      expect(described_class.decode(gzip_body, limit: 1_048_576)).to eq(html)
     end
   end
 
@@ -118,7 +122,7 @@ RSpec.describe Html2rss::RequestService::CompressedBody do
     end
 
     it 'returns the original body' do
-      expect(described_class.decode(truncated)).to eq(truncated)
+      expect(described_class.decode(truncated, limit: 1_048_576)).to eq(truncated)
     end
   end
 

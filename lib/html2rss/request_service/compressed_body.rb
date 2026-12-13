@@ -25,7 +25,7 @@ module Html2rss
       # @return [String, nil] decoded body when compressed; otherwise the original body
       # @raise [ResponseTooLarge] when inflating would exceed +limit+
       # @raise [MalformedResponse] when a declared Content-Encoding fails to inflate
-      def self.decode(body, headers: {}, limit: Policy::MAX_FEED_RESPONSE_BYTES)
+      def self.decode(body, limit:, headers: {})
         raw = body.to_s.b
         new(raw, headers, limit).decoded_body || body
       end
