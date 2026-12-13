@@ -101,6 +101,14 @@ RSpec.describe Html2rss::Config::Validator do
         { channel: { url: 'ftp://example.com' } },
         [[%i[channel url], "URL scheme 'ftp' is not supported"]]
       ],
+      'host-less channel url' => [
+        { channel: { url: 'http:///feed' } },
+        [[%i[channel url], 'URL must have a host']]
+      ],
+      'host-less channel image' => [
+        { channel: { url: 'https://example.com', image: 'https:/x.com/i.png' } },
+        [[%i[channel image], 'URL must have a host']]
+      ],
       'channel url with @ in query' => [
         { channel: { url: 'https://example.com/?q=@x' } },
         [[%i[channel url], 'URL must not contain an @ character']]
