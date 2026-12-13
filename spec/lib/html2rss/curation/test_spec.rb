@@ -231,22 +231,22 @@ RSpec.describe Html2rss::Curation::Test do
         expect(result.rss).to be_nil
       end
 
-      context 'when selector items were dropped for having no URL' do # rubocop:disable RSpec/NestedGroups
+      context 'when a broad selector matched more URL-less nodes than it rendered items' do # rubocop:disable RSpec/NestedGroups
         let(:outcome_admission_drops) { { 'missing_url' => 3 } }
 
-        it 'warns items_without_url and counts the drops', :aggregate_failures do
-          result = described_class.call(valid_config)
+        it 'reports the URL-less matches as dropped, apart from item_count', :aggregate_failures do
+          report = described_class.call(valid_config).quality_report
 
-          expect(result.quality_report.warnings).to include(:items_without_url)
-          expect(result.quality_report.metrics[:items_without_url]).to eq(3)
+          expect(report.warnings).to include(:dropped_without_url)
+          expect(report.metrics).to include(item_count: 2, dropped_without_url: 3)
         end
       end
 
-      it 'does not warn items_without_url when nothing was dropped', :aggregate_failures do
+      it 'does not warn dropped_without_url when nothing was dropped', :aggregate_failures do
         result = described_class.call(valid_config)
 
-        expect(result.quality_report.warnings).not_to include(:items_without_url)
-        expect(result.quality_report.metrics).not_to have_key(:items_without_url)
+        expect(result.quality_report.warnings).not_to include(:dropped_without_url)
+        expect(result.quality_report.metrics).not_to have_key(:dropped_without_url)
       end
 
       it 'keeps the fetched page body when the item count is below min_items' do
