@@ -762,6 +762,19 @@ RSpec.describe Html2rss::MCP::Outcome do
       expect(described_class.from_error(Encoding::CompatibilityError.new('x')).next_step.name).to eq(:stop)
     end
 
+    it 'maps every config-kind error to stop, by kind', :aggregate_failures do
+      [Html2rss::Config::InvalidConfig, Html2rss::RequestService::UnknownStrategy,
+       Html2rss::Selectors::InvalidSelectorName].each do |klass|
+        expect(described_class.from_error(klass.new('no')).next_step.name).to eq(:stop)
+      end
+    end
+
+    it 'maps every environment-kind error to read_runtime' do
+      error = Html2rss::MCP::Server::HttpTransportUnavailable.new('no rack')
+
+      expect(described_class.from_error(error).next_step.name).to eq(:read_runtime)
+    end
+
     it 'maps each deterministic rejection to stop', :aggregate_failures do
       Html2rss::FeedPipeline::AutoStrategy::NON_RETRYABLE_ERRORS.each do |klass|
         expect(described_class.from_error(klass.new('no')).next_step.name).to eq(:stop)
@@ -820,18 +833,42 @@ RSpec.describe Html2rss::MCP::Outcome do
 
     context 'when every attempted strategy timed out' do
       let(:timeout) { Html2rss::RequestService::RequestTimedOut }
-      let(:error) { timeout.new('slow').tap { _1.attempts = [{ error_class: timeout.name }] * 2 } }
+      let(:error) do
+        timeout.new('slow').tap do |error|
+          error.attempts = [{ error_class: timeout.name, error_kind: :timeout }] * 2
+        end
+      end
 
       it 'says a retry is unlikely to help' do
         expect(described_class.from_error(error).guidance).to eq(described_class::Playbook::ERROR_TIMEOUT_GUIDANCE)
       end
     end
 
+    context 'when a timeout subclass carries only timed-out attempts' do
+      let(:error) do
+        Class.new(Html2rss::RequestService::RequestTimedOut).new('slow').tap { _1.attempts = [{ error_kind: :timeout }] }
+      end
+
+      it 'says a retry is unlikely to help' do
+        expect(described_class.from_error(error).guidance).to eq(described_class::Playbook::ERROR_TIMEOUT_GUIDANCE)
+      end
+    end
+
+    context 'when a connection failure carries only timed-out attempts' do
+      let(:error) do
+        Html2rss::RequestService::ConnectionFailed.new('reset').tap { _1.attempts = [{ error_kind: :timeout }] }
+      end
+
+      it 'keeps the retry guidance' do
+        expect(described_class.from_error(error).guidance).to eq(described_class::Playbook::ERROR_INSPECT_GUIDANCE)
+      end
+    end
+
     context 'when another strategy failed differently before the timeout' do
       let(:timeout) { Html2rss::RequestService::RequestTimedOut }
       let(:error) do
-        classes = ['Html2rss::RequestService::ConnectionFailed', timeout.name]
-        timeout.new('slow').tap { |error| error.attempts = classes.map { |name| { error_class: name } } }
+        kinds = %i[connection timeout]
+        timeout.new('slow').tap { |error| error.attempts = kinds.map { |kind| { error_kind: kind } } }
       end
 
       it 'keeps the retry guidance' do

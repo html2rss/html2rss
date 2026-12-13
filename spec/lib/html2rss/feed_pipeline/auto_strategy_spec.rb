@@ -54,8 +54,22 @@ RSpec.describe Html2rss::FeedPipeline::AutoStrategy do
       expect(state.attempts.last).to include(transport_meta: { 'error_category' => 'denied' }, elapsed_ms: 12)
     end
 
+    it 'records the error kind as data next to the class name for telemetry' do
+      state.record_error(strategy: :default, error: Html2rss::RequestService::RequestTimedOut.new('slow'),
+                         elapsed_ms: 3)
+
+      expect(state.attempts.last).to eq(strategy: :default, items_count: nil, elapsed_ms: 3,
+                                        error_class: 'Html2rss::RequestService::RequestTimedOut', error_kind: :timeout)
+    end
+
+    it 'records no error fields for an item hop' do
+      state.record_items(strategy: :default, items_count: 2)
+
+      expect(state.attempts.last).to eq(strategy: :default, items_count: 2, error_class: nil)
+    end
+
     it 'remembers a non-terminal error without storing it as terminal transport' do
-      error = RuntimeError.new('boom')
+      error = Html2rss::RequestService::UnsupportedResponseContentType.new('boom')
       state.record_error(strategy: :default, error:)
 
       expect(state).to have_attributes(last_error: error, terminal_transport_error: nil)
@@ -68,11 +82,11 @@ RSpec.describe Html2rss::FeedPipeline::AutoStrategy do
       expect(state.terminal_transport_error).to eq(error)
     end
 
-    it 're-raises a non-Html2rss error without attaching attempts' do
-      error = RuntimeError.new('boom')
+    it 're-raises the last error with the attempts attached', :aggregate_failures do
+      error = Html2rss::RequestService::UnsupportedResponseContentType.new('boom')
       state.record_error(strategy: :default, error:)
 
-      expect { state.raise_failure! }.to raise_error(error)
+      expect { state.raise_failure! }.to raise_error(error) { expect(error.attempts).to eq(state.attempts) }
     end
 
     it 'raises NoFeedItemsExtracted when nothing failed' do

@@ -69,8 +69,7 @@ module Html2rss
     def self.botasaurus_hint(attempts, surface)
       return if surface&.include?('BOTASAURUS_SCRAPER_URL')
 
-      name = RequestService::BotasaurusConfigurationError.name
-      RequestService::BotasaurusConfigurationError::EMPTY_FEED_HINT if attempts.any? { |a| a[:error_class] == name }
+      RequestService::BotasaurusConfigurationError::EMPTY_FEED_HINT if attempts.any? { _1[:error_kind] == :environment }
     end
     private_class_method :botasaurus_hint
 
