@@ -102,6 +102,48 @@ RSpec.describe Html2rss::Selectors::PostProcessors::Gsub do
     end
   end
 
+  describe 'trailing regexp flags' do
+    {
+      'i ignores case' => ['/FOO/i', 'a foo', 'a X'],
+      'm lets a dot match a newline' => ['/a.b/m', "a\nb", 'X'],
+      'x ignores pattern whitespace' => ['/a b # comment/x', 'ab a b', 'X a b'],
+      'combined im' => ['/A.B/im', "a\nb", 'X'],
+      'a repeated flag' => ['/FOO/ii', 'foo', 'X'],
+      'the last slash closing the pattern' => ['/a/b/i', 'A/B', 'X'],
+      'no flags' => ['/foo/', 'foo FOO', 'X FOO'],
+      'an unwrapped pattern' => ['foo', 'foo FOO', 'X FOO'],
+      'slash-wrapped literal text with a leading slash' => ['//news/de/', 'see /news/de', 'see X'],
+      'a non-letter suffix' => ['/a/1', 'x/a/1', 'xX']
+    }.each do |label, (pattern, input, expected)|
+      it "honors #{label}" do
+        step_env = Html2rss::Selectors::StepEnv.new(step_config: { pattern:, replacement: 'X' })
+
+        expect(described_class.new(input, step_env).call).to eq(expected)
+      end
+    end
+
+    it 'keeps the options on the compiled Regexp' do
+      expect(described_class.compiled_pattern('/f/mix').options)
+        .to eq(Regexp::IGNORECASE | Regexp::MULTILINE | Regexp::EXTENDED)
+    end
+
+    it 'parses the source in extended mode so a comment may hold unbalanced syntax' do
+      expect(described_class.compiled_pattern('/a # (/x')).to match('a')
+    end
+
+    it 'names each unsupported flag once' do
+      expect { described_class.compiled_pattern('/foo/gig') }
+        .to raise_error(Html2rss::InvalidOption, /unsupported regexp flags `g`;/)
+    end
+
+    %w[/foo/g /foo/q /foo/iG /news/de].each do |pattern|
+      it "rejects #{pattern} naming the pattern and the allowed flags" do
+        expect { described_class.compiled_pattern(pattern) }
+          .to raise_error(Html2rss::InvalidOption, /pattern #{Regexp.escape(pattern)} .*allowed flags: i, m, x/)
+      end
+    end
+  end
+
   # Ordinary YAML must stay valid. Nested quantifiers, the character cap, and unparsable
   # patterns are the rejects. Overlapping alternation stays accepted (star-height residual).
   describe '.compiled_pattern' do
