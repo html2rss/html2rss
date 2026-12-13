@@ -12,7 +12,7 @@ SHELL_SCRIPTS = \
 	bin/ready \
 	bin/setup
 
-.PHONY: help lint-changed test-fast test lint lint-yard shellcheck schema validate-fixtures docs quick ready clean perf-baseline perf-baseline-selectors perf-baseline-feed perf-check corpus-baseline compare-revisions language-check mutant-test mutant
+.PHONY: help lint-changed test-fast test lint lint-yard shellcheck schema validate-fixtures docs quick ready clean perf-baseline perf-baseline-selectors perf-baseline-feed perf-check corpus-baseline compare-revisions language-check mutant-test mutant worktree
 
 help: ## Show available commands
 	@echo "Available commands:"
@@ -34,6 +34,7 @@ help: ## Show available commands
 	@echo "  make ready   - Run the local PR readiness checks"
 	@echo "  make mutant-test - Run the suite through mutant's test runner"
 	@echo "  make mutant  - Run mutation analysis for SUBJECT"
+	@echo "  make worktree NAME=<name> [BASE=<ref>] - Create an agent worktree"
 	@echo "  make clean   - Clean build artifacts"
 
 lint-changed: ## Run RuboCop only on changed Ruby files
@@ -108,6 +109,13 @@ mutant-test: ## Run the suite through mutant's test runner
 
 mutant: ## Run mutation analysis for SUBJECT
 	MUTANT_JOBS=$${MUTANT_JOBS:-2} $(RUBY_RUNNER)bundle exec mutant run --usage opensource $(SUBJECT)
+
+worktree: ## Create .claude/worktrees/NAME on a new branch [BASE=origin/master]; shares the main checkout's vendor/bundle
+	@test -n "$(NAME)" || { echo "usage: make worktree NAME=<name> [BASE=<ref>]" >&2; exit 1; }
+	@root=$$(cd "$$(git rev-parse --git-common-dir)/.." && pwd) && \
+		git worktree add -b "$(NAME)" "$$root/.claude/worktrees/$(NAME)" "$(or $(BASE),origin/master)" && \
+		mkdir -p "$$root/.claude/worktrees/$(NAME)/.bundle" && \
+		printf -- '---\nBUNDLE_PATH: "%s/vendor/bundle"\n' "$$root" > "$$root/.claude/worktrees/$(NAME)/.bundle/config"
 
 clean: ## Clean build artifacts
 	rm -rf coverage/ doc/ docs/ tmp/ html2rss-*.gem .rspec_status

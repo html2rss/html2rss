@@ -51,6 +51,7 @@ User/agent surfaces (CLI, MCP, `next_step`, contributor docs) share nine verbs (
 ## Operating Checklist
 
 - Run Ruby, Bundler, Rake, RuboCop, Reek, YARD, and RSpec via `mise exec -- ...` or Make targets (`make quick` for changed-file lint and targeted specs; `make ready` for pre-merge checks).
+- Agent worktrees: `make worktree NAME=<name> [BASE=<ref>]` creates `.claude/worktrees/<name>` on a new branch and points its `.bundle/config` at the main checkout's `vendor/bundle`.
 - When changing config options in `lib/html2rss/selectors/config.rb` or `lib/html2rss/config/validator.rb`, update `lib/html2rss/config/schema.rb` (`Html2rss::Config::Schema`) and run `make schema` to sync `schema/html2rss-config.schema.json`.
 - Catalog metadata on `directory` (`title`, `summary`, `topics`) is validated in `DirectoryConfig`. When changing rules, run `make schema` and coordinate `html2rss-configs` validation plus `Html2rss::Configs::Catalog`.
 - Keep YARD lint clean without baseline/todo suppression files. `docs/` is generated YARD HTML only (`make docs` / `make clean`); never commit source markdown there.

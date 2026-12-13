@@ -4,8 +4,14 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
 
+# RuboCop merges the outermost parent .rubocop.yml up to the last Gemfile it finds.
+# In a worktree nested in the main checkout that loads the main checkout's cops,
+# so pin this checkout's own config explicitly.
+export RUBOCOP_CONFIG="$repo_root/.rubocop.yml"
+runner='require "rubocop"; argv = ["--cache", "false", "-c", ENV.fetch("RUBOCOP_CONFIG")] + ARGV; exit RuboCop::CLI.new.run(argv)'
+
 if command -v mise >/dev/null 2>&1; then
-  exec mise exec -- bundle exec ruby -e 'require "rubocop"; argv = %w[--cache false] + ARGV; exit RuboCop::CLI.new.run(argv)' -- "$@"
+  exec mise exec -- bundle exec ruby -e "$runner" -- "$@"
 fi
 
-exec bundle exec ruby -e 'require "rubocop"; argv = %w[--cache false] + ARGV; exit RuboCop::CLI.new.run(argv)' -- "$@"
+exec bundle exec ruby -e "$runner" -- "$@"
