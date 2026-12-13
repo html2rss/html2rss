@@ -25,7 +25,6 @@ module Html2rss
         # @param origin [Html2rss::Url] URL whose origin may receive every caller header
         def initialize(origin)
           @origin = origin
-          @left_origin = false
         end
 
         ##
@@ -36,7 +35,7 @@ module Html2rss
           @left_origin ||= !Policy.same_origin?(url, @origin)
           return headers unless @left_origin
 
-          headers.select { |name, _value| CROSS_ORIGIN_HEADERS.include?(name.to_s.downcase) }
+          headers.select { |name, _value| CROSS_ORIGIN_HEADERS.include?(name.downcase) }
         end
       end
 
@@ -61,10 +60,10 @@ module Html2rss
 
         # Replaces HTTPX's own Authorization rule (it skips +super+), so {Scope} alone decides.
         # HTTPX hands in a +URI+; {Html2rss::Url} drops default ports so origins compare like {Policy} does.
+        # HTTPX only calls +#delete+ and +#to_h+ on the result, so a Hash serves.
         # +:redirect_headers+ is required: every session that loads this plugin sets it.
         def redirect_request_headers(_original_uri, redirect_uri, headers, session_options)
-          target = Html2rss::Url.from_absolute(redirect_uri.to_s)
-          HTTPX::Headers.new(session_options.redirect_headers.call(target, headers.to_h))
+          session_options.redirect_headers.call(Url.from_absolute(redirect_uri), headers.to_h)
         end
       end
     end
