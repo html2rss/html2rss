@@ -71,23 +71,23 @@ module Html2rss
 
       # zlib-wrapped deflate first; servers that send raw deflate fall back to a headerless stream.
       def inflate_deflate(raw)
-        inflate_zlib(raw, Zlib::MAX_WBITS)
+        inflate_zlib(raw)
       rescue Zlib::DataError
         inflate_zlib(raw, -Zlib::MAX_WBITS)
       end
 
-      def inflate_zlib(raw, window_bits)
+      def inflate_zlib(raw, window_bits = Zlib::MAX_WBITS)
         inflater = Zlib::Inflate.new(window_bits)
-        buffer = +''.b
+        buffer = +''
         inflater.inflate(raw) { |chunk| append(buffer, chunk) }
         buffer if inflater.finished?
       ensure
-        inflater&.close
+        inflater.close
       end
 
       def uncompress_gzip(raw)
         Zlib::GzipReader.wrap(StringIO.new(raw)) do |gzip|
-          buffer = +''.b
+          buffer = +''
           while (chunk = gzip.read(CHUNK_BYTES))
             append(buffer, chunk)
           end
@@ -99,7 +99,7 @@ module Html2rss
 
       def try_brotli(raw)
         decompressor = Brotli::Decompressor.new
-        buffer = append(+''.b, decompressor.process(raw, output_buffer_limit: CHUNK_BYTES))
+        buffer = append(+'', decompressor.process(raw, output_buffer_limit: CHUNK_BYTES))
         until decompressor.can_accept_more_data || decompressor.finished?
           append(buffer, decompressor.process('', output_buffer_limit: CHUNK_BYTES))
         end
@@ -111,7 +111,7 @@ module Html2rss
       def append(buffer, chunk)
         raise ResponseTooLarge, "Response exceeded #{@limit} bytes" if buffer.bytesize + chunk.bytesize > @limit
 
-        buffer << chunk.b
+        buffer << chunk
       end
 
       def content_encodings

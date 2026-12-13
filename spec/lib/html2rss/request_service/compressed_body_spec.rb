@@ -31,6 +31,27 @@ RSpec.describe Html2rss::RequestService::CompressedBody do
       end
     end
 
+    {
+      'labeled zlib deflate' => [{ 'content-encoding' => 'deflate' }, ->(data) { Zlib.deflate(data)[0...-8] }],
+      'labeled brotli' => [{ 'content-encoding' => 'br' }, ->(data) { Brotli.deflate(data)[0...-4] }]
+    }.each do |label, (stream_headers, truncate)|
+      it "returns a truncated #{label} body unchanged" do
+        truncated = truncate.call(payload)
+
+        expect(described_class.decode(truncated, headers: stream_headers, limit: payload.bytesize)).to eq(truncated)
+      end
+    end
+
+    it 'asks brotli for bounded output steps' do # rubocop:disable RSpec/ExampleLength -- spies on the real decompressor
+      decompressor = Brotli::Decompressor.new
+      allow(Brotli::Decompressor).to receive(:new).and_return(decompressor)
+      allow(decompressor).to receive(:process).and_call_original
+
+      described_class.decode(Brotli.deflate(payload), headers: { 'content-encoding' => 'br' }, limit: payload.bytesize)
+      expect(decompressor).to have_received(:process)
+        .with(anything, output_buffer_limit: described_class::CHUNK_BYTES).at_least(:twice)
+    end
+
     it 'inflates a body of exactly the limit' do
       expect(described_class.decode(Zlib.gzip(payload), limit: payload.bytesize)).to eq(payload)
     end
