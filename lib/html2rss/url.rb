@@ -150,7 +150,8 @@ module Html2rss
 
     ##
     # Creates a URL by sanitizing a raw URL string.
-    # Removes spaces and extracts the first valid URL from the string.
+    # Removes spaces and extracts the first valid URL from the string. An http(s) URL without a host
+    # (+http:///a.jpg+) is none; +mailto:+ has no host by design and stays.
     #
     # @param raw_url [String] the raw URL string to sanitize
     # @return [Url, nil] the sanitized URL, or nil if no valid URL found
@@ -158,7 +159,8 @@ module Html2rss
       match = text_of(raw_url).match(%r{(?:https?:[/\\]{2}|ftp://|mailto:)[^\s<>"]+})
       return unless match
 
-      new(normalized(parse(match[0])))
+      url = new(normalized(parse(match[0])))
+      url if url.web? || !SUPPORTED_SCHEMES.include?(url.scheme)
     rescue Addressable::URI::InvalidURIError, InvalidUrl
       nil
     end

@@ -221,6 +221,13 @@ RSpec.describe Html2rss::Url do
       expect(described_class.sanitize('see http://[bad/x now')).to be_nil
     end
 
+    it 'is nil for an http(s) URL without a host, and keeps host-less mailto', :aggregate_failures do
+      expect(described_class.sanitize('see http:///a.jpg now')).to be_nil
+      expect(described_class.sanitize('https:\\\\/a.jpg')).to be_nil
+      expect(described_class.sanitize('mailto:a@example.com').to_s).to eq('mailto:a@example.com')
+      expect(described_class.sanitize('http:/a.jpg or http://example.com/a.jpg').to_s).to eq('http://example.com/a.jpg')
+    end
+
     {
       nil => nil,
       ' ' => nil,
