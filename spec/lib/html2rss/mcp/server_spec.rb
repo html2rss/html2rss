@@ -820,7 +820,7 @@ RSpec.describe Html2rss::MCP::Server do
           'catalog_fingerprint' => Html2rss::MCP::Contract.catalog_fingerprint,
           'tools' => Html2rss::MCP::Contract.catalog_tools,
           'botasaurus_configured' => true,
-          'registry_configured' => false,
+          'feeds_directory_configured' => false,
           'private_networks_allowed' => false,
           'response_cache_ttl' => nil
         )

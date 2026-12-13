@@ -9,31 +9,52 @@ RSpec.describe Html2rss::Registry::BundleRelativePath do
         .to eq('configs/example.com/feed.yml')
     end
 
+    it 'strips one leading ./ and accepts symbols', :aggregate_failures do
+      expect(described_class.validate_config_path!('./configs/a.yml')).to eq('configs/a.yml')
+      expect(described_class.validate_config_path!(:'configs/a.yml')).to eq('configs/a.yml')
+    end
+
     [
-      ['configs/../evil.yml', /Path traversal/],
-      ['etc/passwd', /Invalid file path/],
-      ['/configs/abs.yml', /Invalid file path/]
+      ['configs/../evil.yml', %r{Path traversal in "configs/\.\./evil.yml"}],
+      ['configs/a/..', /Path traversal/],
+      ['etc/passwd', %r{Invalid file path "etc/passwd"}],
+      ['/configs/abs.yml', /Invalid file path/],
+      ['configs', /Invalid file path/],
+      ['./etc/passwd', %r{Invalid file path "\./etc/passwd"}],
+      ['configs/', %r{Invalid file path "configs/"}],
+      ['configs/.', /Path traversal/],
+      ['configs/./a.yml', /Path traversal/],
+      ['configs//a.yml', /Invalid file path/],
+      ['configs/a/', /Invalid file path/]
     ].each do |path, message|
       it "rejects #{path.inspect}" do
         expect { described_class.validate_config_path!(path) }
           .to raise_error(Html2rss::Registry::InvalidManifest, message)
       end
     end
-  end
 
-  describe 'errors' do
+    it 'rejects traversal however deep it hides' do
+      deep = "configs/#{'a/' * 300}../x.yml"
+      expect do
+        described_class.validate_config_path!(deep)
+      end.to raise_error(Html2rss::Registry::InvalidManifest, /traversal/)
+    end
+
     it 'files a rejected path under ConfigError with kind config', :aggregate_failures do
       expect { described_class.validate_config_path!('etc/passwd') }
         .to raise_error(Html2rss::ConfigError) { |error| expect(error.kind).to eq(:config) }
-      expect(Html2rss::Registry::PathEscapesBundle.ancestors).to include(Html2rss::ConfigError)
     end
   end
 
   describe '.resolve_config!' do
     it 'resolves paths under configs/' do
-      bundle_dir = '/tmp/example-bundle'
-      absolute = described_class.resolve_config!(bundle_dir, 'configs/example.com/news.yml')
-      expect(absolute).to eq(File.expand_path('configs/example.com/news.yml', bundle_dir))
+      absolute = described_class.resolve_config!('/tmp/example-bundle', 'configs/example.com/news.yml')
+      expect(absolute).to eq('/tmp/example-bundle/configs/example.com/news.yml')
+    end
+
+    it 'rejects paths outside configs/' do
+      expect { described_class.resolve_config!('/tmp/example-bundle', 'configs/') }
+        .to raise_error(Html2rss::Registry::InvalidManifest)
     end
   end
 end

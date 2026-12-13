@@ -18,6 +18,7 @@ Release notes: https://github.com/html2rss/html2rss/releases
 - `capture` emits `registry.id` when a usable id can be derived (or `id` is passed) and emits `directory.*` (title, topics, summary) only when opted in (`directory: true`, `topics:` or `summary:`); saved feeds stay out of any catalog unless they carry `directory.*`. MCP contract version 9.
 - `apply` with `save` returns the saved feed `id` and a `path` relative to the feeds directory, never an absolute server path. MCP contract version 9.
 - **Breaking:** `PrivateNetworkDenied` now reports `Error#kind` `private_network` (was `blocked`) and `BotasaurusConnectionFailed` reports `scraper_unavailable` (was `connection`); `retryable?` is unchanged. Callers that branch on kind, and MCP `payload.kind`, `strategy_attempts[].error_kind` and `test` `payload.error_kind`, see the new values. MCP contract version 11.
+- `html2rss://runtime` reports `feeds_directory_configured` instead of `registry_configured`. MCP contract version 12.
 
 ## [0.19.1](https://github.com/html2rss/html2rss/compare/v0.19.0...v0.19.1) (2026-05-01)
 

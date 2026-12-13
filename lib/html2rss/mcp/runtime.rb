@@ -12,7 +12,7 @@ module Html2rss
         :catalog_fingerprint,
         :tools,
         :botasaurus_configured,
-        :registry_configured,
+        :feeds_directory_configured,
         :private_networks_allowed,
         :response_cache_ttl
       )
@@ -45,7 +45,7 @@ module Html2rss
             catalog_fingerprint: Contract.catalog_fingerprint,
             tools: Contract.catalog_tools,
             botasaurus_configured: RequestService.botasaurus_configured?,
-            registry_configured: Curation::LocalFeeds.configured?,
+            feeds_directory_configured: Curation::LocalFeeds.configured?,
             private_networks_allowed: RequestService.private_networks_allowed?,
             response_cache_ttl: RequestService.response_cache&.ttl
           )
