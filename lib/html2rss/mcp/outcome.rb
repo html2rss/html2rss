@@ -335,8 +335,8 @@ module Html2rss
         def dropped_without_url_hint(report)
           return unless report.dropped_without_url?
 
-          " #{report.metrics.fetch(:dropped_without_url)} selector matches were dropped for having no URL: " \
-            'narrow selectors.items to the article nodes or fix the selectors.url selector ' \
+          " Selector matches dropped for having no URL: #{report.metrics.fetch(:dropped_without_url)}. " \
+            'Narrow selectors.items to the article nodes or fix the selectors.url selector ' \
             '(it must match a link on each item).'
         end
 

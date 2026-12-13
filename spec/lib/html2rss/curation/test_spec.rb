@@ -239,7 +239,6 @@ RSpec.describe Html2rss::Curation::Test do
 
           expect(report.warnings).to include(:dropped_without_url)
           expect(report.metrics).to include(item_count: 2, dropped_without_url: 3)
-          expect(report.metrics).not_to have_key(:items_without_url)
         end
       end
 

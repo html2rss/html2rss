@@ -57,7 +57,7 @@ RSpec.describe Html2rss::Curation::Test::QualityReport do
   end
 
   describe '#dropped_without_url?' do
-    it 'is true only when selector items were dropped for having no URL', :aggregate_failures do
+    it 'is true only when selector matches were dropped for having no URL', :aggregate_failures do
       expect(quality_report_with(dropped_without_url: 2).dropped_without_url?).to be(true)
       expect(quality_report_with.dropped_without_url?).to be(false)
     end

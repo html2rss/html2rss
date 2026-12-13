@@ -520,7 +520,7 @@ RSpec.describe Html2rss::MCP::Outcome do
         'Extracted 0 items (minimum required: 1) ' \
         "#{described_class::Playbook.guidance(described_class::NextStep[:stop], :test_failed)} " \
         'Review payload.quality_report warnings: dropped_without_url. ' \
-        '2 selector matches were dropped for having no URL: narrow selectors.items to the article nodes ' \
+        'Selector matches dropped for having no URL: 2. Narrow selectors.items to the article nodes ' \
         'or fix the selectors.url selector (it must match a link on each item).'
       )
     end
