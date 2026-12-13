@@ -154,13 +154,14 @@ module Html2rss
         Time.now
       end
 
+      # The config +image+, else the page's +og:image+ resolved against {RequestService::Response#base_url}
+      # (a relative or protocol-relative reference takes the page's base); only http(s) URLs count.
       def image_for(response, overrides)
         return overrides[:image] if overrides[:image]
         return unless response.html_response?
 
-        if (image_url = response.parsed_body.at_css('meta[property="og:image"]')&.[]('content'))
-          Url.sanitize(image_url)
-        end
+        image_url = response.parsed_body.at_css('meta[property="og:image"]')&.[]('content')
+        Url.resolve_web(image_url, response.base_url)
       end
     end
 

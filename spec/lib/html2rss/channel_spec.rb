@@ -336,6 +336,66 @@ RSpec.describe Html2rss::Channel do
       end
     end
 
+    context 'with a relative og:image' do
+      let(:url) { Html2rss::Url.from_absolute('https://example.com/blog/post') }
+      let(:body) { build_html_with_property.call(property: 'og:image', content: '/img/cover.jpg') }
+
+      it 'resolves it against the page URL' do
+        expect(instance.image.to_s).to eq('https://example.com/img/cover.jpg')
+      end
+    end
+
+    context 'with a path-relative og:image and a <base href>' do
+      let(:url) { Html2rss::Url.from_absolute('https://example.com/blog/post') }
+      let(:body) do
+        '<head><base href="https://cdn.example.org/assets/">' \
+          '<meta property="og:image" content="img/cover.jpg"></head>'
+      end
+
+      it 'resolves it against the base URL' do
+        expect(instance.image.to_s).to eq('https://cdn.example.org/assets/img/cover.jpg')
+      end
+    end
+
+    context 'with a protocol-relative og:image' do
+      let(:url) { Html2rss::Url.from_absolute('http://example.com/') }
+      let(:body) { build_html_with_property.call(property: 'og:image', content: '//cdn.example.com/x.jpg') }
+
+      it 'takes the page scheme' do
+        expect(instance.image.to_s).to eq('http://cdn.example.com/x.jpg')
+      end
+    end
+
+    context 'with a data: og:image' do
+      let(:body) { build_html_with_property.call(property: 'og:image', content: 'data:image/png;base64,AAAA') }
+
+      it { expect(instance.image).to be_nil }
+    end
+
+    context 'with a javascript: og:image' do
+      let(:body) { build_html_with_property.call(property: 'og:image', content: 'javascript:alert(1)') }
+
+      it { expect(instance.image).to be_nil }
+    end
+
+    context 'with a relative og:image and an image override' do
+      let(:overrides) { { image: Html2rss::Url.from_absolute('https://example.com/override.jpg') } }
+      let(:body) { build_html_with_property.call(property: 'og:image', content: '/img/cover.jpg') }
+
+      it 'keeps the override' do
+        expect(instance.image.to_s).to eq('https://example.com/override.jpg')
+      end
+    end
+
+    context 'with a relative og:image and a nil image override' do
+      let(:overrides) { { image: nil } }
+      let(:body) { build_html_with_property.call(property: 'og:image', content: '/img/cover.jpg') }
+
+      it 'falls back to the resolved og:image' do
+        expect(instance.image.to_s).to eq('https://example.com/img/cover.jpg')
+      end
+    end
+
     context 'without html_response' do
       let(:body) { '' }
       let(:headers) { { 'content-type' => 'application/json' } }
