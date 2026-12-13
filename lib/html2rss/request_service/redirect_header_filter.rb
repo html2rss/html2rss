@@ -11,7 +11,8 @@ module Html2rss
     # HTTPX +:follow_redirects+ strips only Authorization, and only when the previous hop's origin
     # differs, while it re-sends the first request's headers on every hop. This plugin keeps caller
     # headers (Authorization, Cookie, config +headers+) only for URLs on the origin of the URL the
-    # caller asked for (+:header_origin+); every other hop gets {CROSS_ORIGIN_HEADERS} alone.
+    # caller asked for, or of the page a follow-up came from (+:header_origin+); every other hop
+    # gets {CROSS_ORIGIN_HEADERS} alone.
     module RedirectHeaderFilter
       # Request headers that may follow a request to another origin (scheme, host or port differs).
       CROSS_ORIGIN_HEADERS = %w[user-agent accept accept-language accept-encoding].freeze

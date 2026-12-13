@@ -278,6 +278,25 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
         end
       end
 
+      it 'sends only the safe headers on a cross-origin advertised-feed follow-up', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- follow-up setup
+        feed = ctx.follow_up(url: 'https://feeds.example.net/rss', relation: :advertised_feed)
+        stub_request(:get, 'https://feeds.example.net/rss').to_return(status: 200, body: '<rss></rss>')
+
+        described_class.new(feed).execute
+        expect(sent.call('https://feeds.example.net/rss')).to all(include(*safe_headers.keys.map(&:downcase)))
+        expect(sent.call('https://feeds.example.net/rss').flat_map(&:keys))
+          .not_to include('authorization', 'cookie', 'x-api-key')
+      end
+
+      it 'keeps caller headers on a same-origin follow-up' do
+        page = ctx.follow_up(url: 'https://example.com/page/2', relation: :pagination)
+        stub_request(:get, 'https://example.com/page/2')
+          .with(headers: { 'Authorization' => 'Bearer secret', 'Cookie' => 'session=1', 'X-Api-Key' => 'k' })
+          .to_return(status: 200, body: '<html>x</html>', headers: { 'Content-Type' => 'text/html' })
+
+        expect(described_class.new(page).execute.status).to eq(200)
+      end
+
       it 'keeps caller headers on a same-origin hop' do
         stub_request(:get, 'https://example.com').to_return(status: 302, headers: { 'Location' => '/final' })
         stub_request(:get, 'https://example.com/final')
@@ -466,7 +485,7 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
 
     expect { execute }.to raise_error(Html2rss::RequestService::RequestTimedOut)
     expect(options).to include(decompress_response_body: false, resolver_class: :system, max_redirects: 3,
-                               follow_insecure_redirects: false, header_origin: ctx.url)
+                               follow_insecure_redirects: false, header_origin: ctx.origin_url)
   end
 
   describe 'per-request deadline ceiling' do
