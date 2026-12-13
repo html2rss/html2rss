@@ -70,13 +70,10 @@ module Html2rss
   end
 
   # Raised when a caller-supplied option value is malformed or out of range.
-  class InvalidOption < Error
-    # @return [Symbol]
-    def kind = :config
-  end
+  class InvalidOption < ConfigError; end
 
   # Raised when auto fallback exhausts all concrete tiers and extractors find no feed items.
-  class NoFeedItemsExtracted < Error
+  class NoFeedItemsExtracted < NoItemsError
     ##
     # @param attempts [Array<Hash{Symbol => Object}>] tier attempt diagnostics
     # @param surface_category [Symbol, nil] optional Scraper surface classification
@@ -97,9 +94,6 @@ module Html2rss
 
     # @return [Array<Hash>] repeated containers of the empty page; empty when the page was not HTML
     attr_reader :dom_outline
-
-    # @return [Symbol]
-    def kind = :empty
 
     ##
     # @return [Hash{Symbol => Object}] the base diagnostics plus +:dom_outline+ when the page had one

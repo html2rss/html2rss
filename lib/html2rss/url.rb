@@ -44,7 +44,7 @@ module Html2rss
     private_constant :NO_NAMES
 
     # Raised when a string cannot be parsed or resolved to a valid URL.
-    class InvalidUrlError < Html2rss::Error
+    class InvalidUrlError < Html2rss::ConfigError
       # @return [Symbol]
       def kind = :invalid_url
     end

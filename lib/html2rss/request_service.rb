@@ -11,19 +11,16 @@ module Html2rss
     extend ResponseCaching
 
     # Raised when an unknown request strategy is requested.
-    class UnknownStrategy < Html2rss::Error
-      # @return [Symbol]
-      def kind = :config
-    end
+    class UnknownStrategy < Html2rss::ConfigError; end
 
     # Raised when a URL cannot be parsed or validated.
-    class InvalidUrl < Html2rss::Error
+    class InvalidUrl < Html2rss::ConfigError
       # @return [Symbol]
       def kind = :invalid_url
     end
 
     # Raised when a URL uses an unsupported scheme.
-    class UnsupportedUrlScheme < Html2rss::Error
+    class UnsupportedUrlScheme < Html2rss::ConfigError
       # @return [String, nil] the https form of a downgraded redirect target, the URL to retry with
       attr_reader :retry_url
 
@@ -44,7 +41,7 @@ module Html2rss
 
     # Raised when the entry response carries a permanent HTTP status (a missing or refused page),
     # so no strategy, extraction or entry resolution can change the outcome.
-    class DeterministicHttpStatus < Html2rss::Error
+    class DeterministicHttpStatus < Html2rss::FetchError
       # Statuses that mean the page is permanently unavailable rather than an anti-bot challenge.
       STATUSES = Set[400, 404, 410, 422, 451].freeze
 
@@ -83,47 +80,41 @@ module Html2rss
     end
 
     # Raised when a response type cannot be parsed.
-    class UnsupportedResponseContentType < Html2rss::Error
+    class UnsupportedResponseContentType < Html2rss::FetchError
       # @return [Symbol]
       def kind = :upstream_status
     end
 
     # Raised when HTTP request slot limits are exceeded.
-    class RequestBudgetExceeded < Html2rss::Error
+    class RequestBudgetExceeded < Html2rss::FetchError
       # @return [Symbol]
       def kind = :budget
     end
 
     # Raised when policy denies private-network access.
-    class PrivateNetworkDenied < Html2rss::Error
+    class PrivateNetworkDenied < Html2rss::BlockedError
       # The policy in one sentence, shared by error messages and MCP tool descriptions.
       POLICY = 'Private, loopback and link-local targets are denied unless the operator sets ' \
                'HTML2RSS_ALLOW_PRIVATE_NETWORKS=1 on the process.'
-
-      # @return [Symbol]
-      def kind = :blocked
     end
 
     # Raised when cross-origin follow-up requests are denied.
-    class CrossOriginFollowUpDenied < Html2rss::Error
-      # @return [Symbol]
-      def kind = :blocked
-    end
+    class CrossOriginFollowUpDenied < Html2rss::BlockedError; end
 
     # Raised when a response exceeds configured size limits.
-    class ResponseTooLarge < Html2rss::Error
+    class ResponseTooLarge < Html2rss::FetchError
       # @return [Symbol]
       def kind = :budget
     end
 
     # Raised when HTTP redirect limits are exceeded.
-    class RedirectLimitReached < Html2rss::Error
+    class RedirectLimitReached < Html2rss::FetchError
       # @return [Symbol]
       def kind = :budget
     end
 
     # Raised when blocked content surfaces are detected.
-    class BlockedSurfaceDetected < Html2rss::Error
+    class BlockedSurfaceDetected < Html2rss::BlockedError
       # Entry statuses that mean the site refused us (auth wall, forbidden, rate limit): the body is never content.
       STATUSES = Set[401, 403, 429].freeze
 
@@ -143,29 +134,23 @@ module Html2rss
         super(message)
       end
 
-      # @return [Symbol]
-      def kind = :blocked
-
       # @return [Hash{Symbol => Object}] sparse diagnostics including the HTTP +status+ and the +entry_url+
       def diagnostics = { **super, status:, entry_url: url&.to_s }.compact
     end
 
     # Raised when the target connection fails before a response document exists.
-    class ConnectionFailed < Html2rss::Error
-      # @return [Symbol]
-      def kind = :connection
-    end
+    class ConnectionFailed < Html2rss::FetchError; end
 
     # Raised when the site answers with something the transport cannot use: a redirect to an unparseable
     # URL or a corrupt compressed body. Repeating the same request gets the same answer, but another
     # strategy (a rendering browser) may still read the page, so the auto chain falls back.
-    class MalformedResponse < Html2rss::Error
+    class MalformedResponse < Html2rss::FetchError
       # @return [Symbol]
       def kind = :upstream_status
     end
 
     # Raised when a request times out.
-    class RequestTimedOut < Html2rss::Error
+    class RequestTimedOut < Html2rss::FetchError
       ##
       # @param message [String, nil] timeout failure summary
       # @param timeout_phase [String, nil] scrape-api stage when known (+queue+/+boot+/+work+)
@@ -182,22 +167,16 @@ module Html2rss
     end
 
     # Raised when Botasaurus configuration is missing or invalid.
-    class BotasaurusConfigurationError < Html2rss::Error
+    class BotasaurusConfigurationError < Html2rss::EnvironmentError
       # Short empty-feed guidance owned once (composed by {Html2rss::FeedPipeline.empty_feed_error}).
       EMPTY_FEED_HINT = 'Configure BOTASAURUS_SCRAPER_URL to enable the Botasaurus request strategy.'
-
-      # @return [Symbol]
-      def kind = :environment
     end
 
     # Raised when the Botasaurus service cannot be reached (network / DNS / SSL).
-    class BotasaurusConnectionFailed < Html2rss::Error
-      # @return [Symbol]
-      def kind = :connection
-    end
+    class BotasaurusConnectionFailed < Html2rss::FetchError; end
 
     # Raised when Botasaurus responds but the scrape fails (upstream error, bad payload).
-    class BotasaurusServiceError < Html2rss::Error
+    class BotasaurusServiceError < Html2rss::FetchError
       # @return [Symbol]
       def kind = :upstream_status
     end

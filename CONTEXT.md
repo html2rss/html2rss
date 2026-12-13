@@ -8,7 +8,7 @@ References point left/down only; `Html` and `Article` never reference `AutoSourc
 
 | Layer         | Namespaces                                                                          |
 | ------------- | ----------------------------------------------------------------------------------- |
-| kernel        | `Error`, `ContractError`, `ErrorKind`, `Url`, `StringUtil`, `HashUtil`, `WordCount`, `Vocabulary`, `Log`, `Option`, `Defaults` |
+| kernel        | `Error` and its categories (`ConfigError`, `FetchError`, `BlockedError`, `NoItemsError`, `EnvironmentError`), `ContractError`, `ErrorKind`, `Url`, `StringUtil`, `HashUtil`, `WordCount`, `Vocabulary`, `Log`, `Option`, `Defaults` |
 | fetch         | `RequestService`, `RequestSession`                                                  |
 | DOM           | `Html` (incl. `Html::SST`)                                                          |
 | extract       | `Selectors`, `AutoSource`, `Syndication`                                            |
@@ -301,6 +301,13 @@ Extractor and post-processor names live in `Selectors::Extractors::NAME_TO_CLASS
 ## Error handling
 
 `lib/` raises only `Html2rss::Error` subclasses, enforced by `Html2rss/LocalErrorClass`. A core class is any exception class Ruby defines at boot (the cop lists them from a gem-free `ruby --disable=all`: `ArgumentError`, `IOError`, `LoadError`, `Errno::*`, `Encoding::*`, `IO::*`, ...), spelled bare, `::`- or `Object::`-qualified. The cop flags raising one (or an instance built from one), raising a string-producing expression (an implicit `RuntimeError`: a literal, `format`/`sprintf`, `x.to_s`/`inspect`/`join`/`message`, a method on a string, `+`/`<<`/`%` with a string operand, or a local variable assigned one in the same method or file scope), raising through `self.raise`/`self.fail`, subclassing one (`class X < IOError`, `Class.new(IOError)`) and aliasing one (`Alias = ArgumentError`). Re-raising (`raise`, `raise error`), raising a method's return value, and raising a library's own class (`Thor::Error`, `Timeout::Error`: not defined at boot) stay allowed; only the `Html2rss::Error < StandardError` root may subclass a core class.
+Every caller-facing error sits under exactly one category, chosen by what the caller does next; callers rescue the category and branch on `Error#kind` (the closed `ErrorKind`), never on class names or messages. A category sets the default kind, a leaf overrides it only when it differs:
+- `ConfigError` (`config`): fix the input. `InvalidOption`, `Config::InvalidConfig` (with structured `issues`), `ParamsMissing`, `UnknownStrategy`, selector and post-processor name errors; the URL errors keep kind `invalid_url`.
+- `FetchError` (`connection`): the fetch failed. `ConnectionFailed`, `RequestTimedOut` (`timeout`), `DeterministicHttpStatus` / `UnsupportedResponseContentType` / `MalformedResponse` (a redirect to an unparseable URL, a corrupt body) / Botasaurus service failures (`upstream_status`), request limits (`budget`). The transport edge (`RequestService::Strategy#handle_error`) translates third-party timeouts, malformed redirect targets and bodies (URI, Addressable, Zlib) and socket, TLS, IO and HTTPX failures into these, keeping the original as `cause`.
+- `BlockedError` (`blocked`): the site or the request policy refused.
+- `NoItemsError` (`empty`): fetched, nothing extracted.
+- `EnvironmentError` (`environment`): the deployment lacks a service URL or optional gem.
+
 One class per owner and meaning:
 - `InvalidOption`: a caller-supplied value outside its accepted set (option setters, closed-set `self.[]` lookups, builder options). The CLI reports it as a user message.
 - `<Owner>::InvalidError < Html2rss::ContractError`: an object built from wrong parts, a programmer error (`SST` incl. `Html::SST::Normalizer` input, `Config::IssueMapper` (unmapped Dry predicate), `Config::ValidationIssue` (code outside `CODES`), `Selectors::OptionSpec` (unmapped `OPTIONS` type), `AutoSource::Segment`, `Status`, `FeedResult`, `MCP::Outcome`, `Article::Enclosure`, `Article::Deduplicator`, `Html` extractors, `RequestService::Context`, `EntryResolution`). `AutoSource::ScraperContractError` (a scraper yielding neither `Article` nor `Hash`) is a `ContractError` too.
