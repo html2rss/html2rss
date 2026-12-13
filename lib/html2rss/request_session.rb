@@ -20,8 +20,10 @@ module Html2rss
       # @return [RequestSession] configured request session
       # rubocop:disable-next Metrics/ParameterLists -- scrape_url override stays beside config
       def build(config:, strategy:, budget:, policy:, scrape_url: nil, logger: Html2rss::Log)
+        # Caller headers stay anchored on the configured URL even when a resolved entry page is fetched instead.
         context = RequestService::Context.new(
-          url: scrape_url || config.url, headers: config.headers, request: config.request, policy:, budget:
+          url: scrape_url || config.url, credential_origin: config.url,
+          headers: config.headers, request: config.request, policy:, budget:
         )
         new(context:, strategy:, logger:)
       end
@@ -145,10 +147,7 @@ module Html2rss
     def allowance_context(max_requests)
       remaining = context.budget.remaining_timeout_seconds
       budget = RequestService::Budget.new(max_requests:, total_timeout_seconds: [remaining.ceil, 1].max)
-      RequestService::Context.new(
-        url:, headers: context.headers, request: context.request, policy: context.policy, budget:,
-        origin_url: context.origin_url
-      )
+      context.follow_up(url:, relation: :initial, budget:)
     end
 
     # The reusing relation's policy covers the requested URL and the URL a redirect ended on.

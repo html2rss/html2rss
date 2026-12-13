@@ -6,10 +6,71 @@ require 'stringio'
 require 'zlib'
 
 RSpec.describe Html2rss::RequestService::CompressedBody do
-  subject(:decoded) { described_class.decode(body, headers:) }
+  subject(:decoded) { described_class.decode(body, headers:, limit: 1_048_576) }
 
   let(:html) { '<!DOCTYPE html><html><body><div>decoded stream</div></body></html>' }
   let(:headers) { {} }
+
+  describe 'inflate limit' do
+    let(:payload) { 'a' * 200_000 }
+
+    it 'requires the caller to name the limit' do
+      expect { described_class.decode(Zlib.gzip('x')) }.to raise_error(ArgumentError, /limit/)
+    end
+
+    {
+      'labeled gzip' => [{ 'content-encoding' => 'gzip' }, ->(data) { Zlib.gzip(data) }],
+      'labeled zlib deflate' => [{ 'content-encoding' => 'deflate' }, ->(data) { Zlib.deflate(data) }],
+      'labeled raw deflate' => [{ 'content-encoding' => 'deflate' },
+                                ->(data) { Zlib::Deflate.new(9, -Zlib::MAX_WBITS).deflate(data, Zlib::FINISH) }],
+      'labeled brotli' => [{ 'content-encoding' => 'br' }, ->(data) { Brotli.deflate(data) }],
+      'unlabeled gzip' => [{}, ->(data) { Zlib.gzip(data) }],
+      'unlabeled octet-stream brotli' => [{ 'content-type' => 'application/octet-stream' }, lambda { |data|
+        Brotli.deflate(data)
+      }]
+    }.each do |label, (stream_headers, encode)|
+      it "raises ResponseTooLarge once #{label} output passes the limit" do
+        expect { described_class.decode(encode.call(payload), headers: stream_headers, limit: payload.bytesize - 1) }
+          .to raise_error(Html2rss::RequestService::ResponseTooLarge, /exceeded #{payload.bytesize - 1} bytes/)
+      end
+    end
+
+    {
+      'truncated labeled zlib deflate' => [{ 'content-encoding' => 'deflate' }, lambda { |data|
+        Zlib.deflate(data)[0...-8]
+      }],
+      'truncated labeled brotli' => [{ 'content-encoding' => 'br' }, ->(data) { Brotli.deflate(data)[0...-4] }],
+      'truncated labeled gzip' => [{ 'content-encoding' => 'gzip' }, ->(data) { Zlib.gzip(data)[0...-12] }],
+      'bad-CRC labeled gzip' => [{ 'content-encoding' => 'gzip' }, ->(data) { Zlib.gzip(data)[0...-8] + ("\0" * 8) }]
+    }.each do |label, (stream_headers, corrupt)|
+      it "raises MalformedResponse for a #{label} body" do
+        expect { described_class.decode(corrupt.call(payload), headers: stream_headers, limit: payload.bytesize) }
+          .to raise_error(Html2rss::RequestService::MalformedResponse, /not valid/)
+      end
+    end
+
+    it 'asks brotli for bounded output steps' do # rubocop:disable RSpec/ExampleLength -- spies on the real decompressor
+      decompressor = Brotli::Decompressor.new
+      allow(Brotli::Decompressor).to receive(:new).and_return(decompressor)
+      allow(decompressor).to receive(:process).and_call_original
+
+      described_class.decode(Brotli.deflate(payload), headers: { 'content-encoding' => 'br' }, limit: payload.bytesize)
+      expect(decompressor).to have_received(:process)
+        .with(anything, output_buffer_limit: described_class::CHUNK_BYTES).at_least(:twice)
+    end
+
+    it 'returns an empty labeled body unchanged' do
+      expect(described_class.decode('', headers: { 'content-encoding' => 'gzip' }, limit: 1)).to eq('')
+    end
+
+    it 'passes a body with an encoding core cannot decode through unchanged' do
+      expect(described_class.decode('plain', headers: { 'content-encoding' => 'identity' }, limit: 10)).to eq('plain')
+    end
+
+    it 'inflates a body of exactly the limit' do
+      expect(described_class.decode(Zlib.gzip(payload), limit: payload.bytesize)).to eq(payload)
+    end
+  end
 
   it 'reuses Response::HTML_BODY_SNIFF instead of a lockstep copy' do
     expect(described_class::HTML_BODY_SNIFF).to equal(Html2rss::RequestService::Response::HTML_BODY_SNIFF)
@@ -50,7 +111,7 @@ RSpec.describe Html2rss::RequestService::CompressedBody do
     end
 
     it 'inflates the gzip body' do
-      expect(described_class.decode(gzip_body)).to eq(html)
+      expect(described_class.decode(gzip_body, limit: 1_048_576)).to eq(html)
     end
   end
 
@@ -61,7 +122,7 @@ RSpec.describe Html2rss::RequestService::CompressedBody do
     end
 
     it 'returns the original body' do
-      expect(described_class.decode(truncated)).to eq(truncated)
+      expect(described_class.decode(truncated, limit: 1_048_576)).to eq(truncated)
     end
   end
 
@@ -103,11 +164,7 @@ RSpec.describe Html2rss::RequestService::CompressedBody do
 
   context 'when unlabeled octet-stream brotli inflates to UTF-16 HTML' do
     let(:headers) { { 'content-type' => 'application/octet-stream' } }
-    let(:body) { Brotli.deflate(html) }
-
-    before do
-      allow(Brotli).to receive(:inflate).and_return(html.encode(Encoding::UTF_16LE))
-    end
+    let(:body) { Brotli.deflate(html.encode(Encoding::UTF_16LE).b) }
 
     it 'leaves the body unchanged' do
       expect(decoded).to eq(body)
@@ -196,8 +253,8 @@ RSpec.describe Html2rss::RequestService::CompressedBody do
       let(:headers) { { 'content-encoding' => 'gzip' } }
       let(:body) { 'not gzip' }
 
-      it 'returns original body' do
-        expect(decoded).to eq('not gzip')
+      it 'raises MalformedResponse' do
+        expect { decoded }.to raise_error(Html2rss::RequestService::MalformedResponse, /not valid gzip/)
       end
     end
 
@@ -205,8 +262,8 @@ RSpec.describe Html2rss::RequestService::CompressedBody do
       let(:headers) { { 'content-encoding' => 'deflate' } }
       let(:body) { 'not deflate' }
 
-      it 'returns original body' do
-        expect(decoded).to eq('not deflate')
+      it 'raises MalformedResponse' do
+        expect { decoded }.to raise_error(Html2rss::RequestService::MalformedResponse, /not valid deflate/)
       end
     end
 
@@ -241,13 +298,14 @@ RSpec.describe Html2rss::RequestService::CompressedBody do
         expect(decoded).to eq(html)
       end
 
-      it 'closes the fallback inflater', :aggregate_failures do
-        inflater = instance_double(Zlib::Inflate, inflate: html, close: nil)
-        allow(Zlib::Inflate).to receive(:inflate).and_raise(Zlib::DataError)
-        allow(Zlib::Inflate).to receive(:new).with(-Zlib::MAX_WBITS).and_return(inflater)
+      it 'closes the zlib and the fallback inflater', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- spies on both inflaters
+        inflaters = []
+        allow(Zlib::Inflate).to receive(:new).and_wrap_original do |new, bits|
+          new.call(bits).tap { |inflater| inflaters << inflater }
+        end
 
         expect(decoded).to eq(html)
-        expect(inflater).to have_received(:close)
+        expect(inflaters).to contain_exactly(be_closed, be_closed)
       end
     end
 

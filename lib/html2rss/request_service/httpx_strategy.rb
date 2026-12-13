@@ -35,7 +35,7 @@ module Html2rss
         # @return [HTTPX::Session]
         def base_session
           @base_session ||= HTTPX
-                            .plugin(:follow_redirects)
+                            .plugin(RedirectHeaderFilter)
                             .plugin(:callbacks)
                             .plugin(:brotli)
                             .plugin(:retries, **RETRY_OPTIONS)
@@ -85,6 +85,7 @@ module Html2rss
         @terminal_redirect_retried = false
         @request_url_override = nil
         @current_url = request_url
+        @header_scope = RedirectHeaderFilter::Scope.new(ctx.credential_origin)
       end
 
       # Retries HTTPX timeouts in Ruby while the shared monotonic deadline has time left.
@@ -177,7 +178,7 @@ module Html2rss
       # GET only. Overflow here is HTTPX retry recursion; the same error from
       # redirect handling or body decode must stay loud.
       def http_get(session)
-        session.get(request_url.to_s, headers: ctx.headers)
+        session.get(request_url.to_s, headers: @header_scope.headers_for(request_url, ctx.headers))
       rescue SystemStackError
         raise HTTPX::ConnectionError, 'HTTPX retry recursion exhausted'
       end
@@ -213,12 +214,20 @@ module Html2rss
         remaining = remaining_timeout_seconds(deadline)
         {
           timeout: session_timeouts(remaining),
-          max_redirects: ctx.policy.max_redirects,
-          follow_insecure_redirects: false,
+          # HTTPX inflates each received chunk unbounded (106 brotli bytes can hold 64 MiB);
+          # {CompressedBody} inflates the whole body under {Policy#max_inflate_bytes} instead.
+          decompress_response_body: false,
           resolver_class: :system,
-          redirect_on: redirect_callback,
+          **redirect_options,
           **RETRY_OPTIONS.merge(max_retries: 0)
         }
+      end
+
+      # Caller headers keep to the chain's origin until it leaves ({RedirectHeaderFilter::Scope}).
+      def redirect_options
+        scope = @header_scope
+        { max_redirects: ctx.policy.max_redirects, follow_insecure_redirects: false, redirect_on: redirect_callback,
+          redirect_headers: ->(url, headers) { scope.headers_for(url, headers) } }
       end
 
       def session_timeouts(remaining)
@@ -249,7 +258,7 @@ module Html2rss
       def build_response(response)
         headers = response.headers.to_h
         Response.new(
-          body: CompressedBody.decode(response.body.to_s, headers:),
+          body: CompressedBody.decode(response.body.to_s, headers:, limit: ctx.policy.max_inflate_bytes),
           headers:,
           url: response_url(response),
           status: response.status

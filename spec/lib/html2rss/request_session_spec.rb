@@ -67,6 +67,17 @@ RSpec.describe Html2rss::RequestSession do
       expect(session.url.to_s).to eq('https://example.com/feed-source')
     end
 
+    it 'keeps the configured url as the credential origin when scrape_url overrides it' do # rubocop:disable RSpec/ExampleLength -- context capture
+      contexts = []
+      allow(Html2rss::RequestService::Context).to receive(:new).and_wrap_original do |new, **options|
+        new.call(**options).tap { |context| contexts << context }
+      end
+      described_class.build(config:, strategy: :botasaurus, budget: resources.budget, policy: resources.policy,
+                            scrape_url: 'https://example.com/feed-source', logger:)
+
+      expect(contexts.map(&:credential_origin)).to eq([Html2rss::Url.from_absolute('https://example.com/blog')])
+    end
+
     it 'hands the logger to the session for operational warnings', :aggregate_failures do
       session = described_class.build(
         config:, strategy: :botasaurus, budget: resources.budget, policy: resources.policy, logger:
@@ -447,6 +458,69 @@ RSpec.describe Html2rss::RequestSession do
         .not_to raise_error
       expect { allowance.follow_up(url: 'https://example.com/3', relation: :auto_source, origin_url: session.url) }
         .to raise_error(Html2rss::RequestService::RequestBudgetExceeded)
+    end
+  end
+
+  describe 'caller headers on follow-ups' do
+    let(:session) do
+      resolver = instance_double(Resolv)
+      allow(resolver).to receive(:each_address).and_yield('93.184.216.34')
+      context = Html2rss::RequestService::Context.new(
+        url: 'https://example.com/news', policy: Html2rss::RequestService::Policy.new(resolver:, max_requests: 5),
+        budget: Html2rss::RequestService::Budget.new(max_requests: 5, total_timeout_seconds: 30),
+        headers: { 'User-Agent' => 'ua', 'Authorization' => 'Bearer s', 'Cookie' => 'c=1', 'X-Api-Key' => 'k' }
+      )
+      described_class.new(context:, strategy: :default, logger:)
+    end
+    let(:sent_keys) do
+      lambda do |url|
+        WebMock::RequestRegistry.instance.requested_signatures.hash.keys
+                                .select { |signature| signature.uri == WebMock::Util::URI.normalize_uri(url) }
+                                .flat_map { |signature| signature.headers.keys.map(&:downcase) }
+      end
+    end
+    let(:html) { { status: 200, body: '<html>x</html>', headers: { 'Content-Type' => 'text/html' } } }
+
+    before { WebMock.enable! }
+
+    it 'sends only the cross-origin headers to the target of a cross-origin initial redirect', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- redirect then follow-up
+      stub_request(:get, 'https://example.com/news')
+        .to_return(status: 301, headers: { 'Location' => 'https://other.example.net/news' })
+      stub_request(:get, 'https://other.example.net/news').to_return(html)
+      stub_request(:get, 'https://other.example.net/sitemap.xml').to_return(html)
+
+      initial = session.fetch_initial_response
+      session.follow_up(url: 'https://other.example.net/sitemap.xml', relation: :auto_source, origin_url: initial.url)
+
+      sent = sent_keys.call('https://other.example.net/sitemap.xml')
+      expect(sent).to include('user-agent')
+      expect(sent - Html2rss::RequestService::RedirectHeaderFilter::CROSS_ORIGIN_HEADERS).to be_empty
+    end
+
+    # rubocop:disable-next RSpec/ExampleLength -- redirect then allowance follow-up
+    it 'sends only the cross-origin headers from an allowance after a cross-origin redirect', :aggregate_failures do
+      stub_request(:get, 'https://example.com/news')
+        .to_return(status: 301, headers: { 'Location' => 'https://other.example.net/news' })
+      stub_request(:get, 'https://other.example.net/news').to_return(html)
+      stub_request(:get, 'https://other.example.net/wp-json/wp/v2/posts').to_return(html)
+
+      initial = session.fetch_initial_response
+      session.with_budget_allowance(1).follow_up(url: 'https://other.example.net/wp-json/wp/v2/posts',
+                                                 relation: :auto_source, origin_url: initial.url)
+
+      sent = sent_keys.call('https://other.example.net/wp-json/wp/v2/posts')
+      expect(sent).to include('user-agent')
+      expect(sent - Html2rss::RequestService::RedirectHeaderFilter::CROSS_ORIGIN_HEADERS).to be_empty
+    end
+
+    it 'keeps every caller header on a pager follow-up when nothing redirected' do
+      stub_request(:get, 'https://example.com/news').to_return(html)
+      stub_request(:get, 'https://example.com/news?page=2').to_return(html)
+
+      initial = session.fetch_initial_response
+      session.follow_up(url: 'https://example.com/news?page=2', relation: :pagination, origin_url: initial.url)
+
+      expect(sent_keys.call('https://example.com/news?page=2')).to include('authorization', 'cookie', 'x-api-key')
     end
   end
 end

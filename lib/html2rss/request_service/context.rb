@@ -16,6 +16,8 @@ module Html2rss
       # @param request_options [Hash] runtime request options
       # @option request_options [Symbol] :relation why this request is being made
       # @option request_options [String, Html2rss::Url, nil] :origin_url originating URL for same-origin checks
+      # @option request_options [String, Html2rss::Url, nil] :credential_origin the session's configured request URL;
+      #   caller headers keep to its origin for the whole session (defaults to +url+)
       # @option request_options [Policy] :policy runtime request policy
       # @option request_options [Budget] :budget shared request budget for the feed build
       # @option request_options [FeedAdvertisement, nil] :advertisement page proof for an +:advertised_feed+ follow-up
@@ -42,6 +44,13 @@ module Html2rss
       # @return [Html2rss::Url] the initial URL for the feed build
       attr_reader :origin_url
 
+      # The session's configured request URL. Caller headers (Authorization, Cookie, config +headers+) keep to
+      # its origin for the whole session ({RedirectHeaderFilter::Scope}); unlike {#origin_url}, follow-ups never
+      # move it, even after the initial request redirected elsewhere.
+      #
+      # @return [Html2rss::Url]
+      attr_reader :credential_origin
+
       # @return [Policy] the runtime request policy
       attr_reader :policy
 
@@ -52,15 +61,17 @@ module Html2rss
       attr_reader :advertisement
 
       ##
-      # Builds a follow-up request context sharing headers, budget, and policy.
+      # Builds a follow-up request context sharing headers, credential origin, policy, and (unless given) budget.
       #
       # @param url [String, Html2rss::Url] the follow-up URL
       # @param relation [Symbol] why the follow-up is being made
       # @param origin_url [String, Html2rss::Url] effective origin for same-origin checks
       # @param advertisement [FeedAdvertisement, nil] page proof for an +:advertised_feed+ follow-up
+      # @param budget [Budget] request budget, the shared one unless a separate allowance is given
       # @return [Context] derived request context
-      def follow_up(url:, relation:, origin_url: self.origin_url, advertisement: nil)
-        self.class.new(url:, headers:, request:, relation:, origin_url:, policy:, budget:, advertisement:)
+      def follow_up(url:, relation:, origin_url: self.origin_url, advertisement: nil, budget: self.budget)
+        self.class.new(url:, headers:, request:, relation:, origin_url:, credential_origin:, policy:, budget:,
+                       advertisement:)
       end
 
       private
@@ -71,6 +82,7 @@ module Html2rss
         raise InvalidError, 'policy must not be nil' if @policy.nil?
 
         @origin_url = normalized_origin_url(request_options[:origin_url])
+        @credential_origin = Url.from_absolute(request_options[:credential_origin] || @url)
         @advertisement = request_options[:advertisement]
         @budget = request_options.fetch(:budget) { raise InvalidError, 'budget is required' }
         raise InvalidError, 'budget must not be nil' if @budget.nil?

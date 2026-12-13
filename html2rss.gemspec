@@ -32,7 +32,7 @@ Gem::Specification.new do |spec|
   spec.require_paths = ['lib']
 
   spec.add_dependency 'addressable', '~> 2.7'
-  spec.add_dependency 'brotli'
+  spec.add_dependency 'brotli', '>= 0.8'
   spec.add_dependency 'dry-validation'
   spec.add_dependency 'httpx', '~> 1.8'
   spec.add_dependency 'kramdown'

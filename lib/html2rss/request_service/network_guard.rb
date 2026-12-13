@@ -37,6 +37,10 @@ module Html2rss
       # 6to4 (RFC 3056); bits 16..47 embed an IPv4 address. Decoded only to deny private embeds;
       # the HTTPX filter still denies all of 2002::/16 at connect.
       SIX_TO_FOUR_PREFIX = IPAddr.new('2002::/16')
+      # A host whose last label is a number (WHATWG "ends in a number") is an IPv4 address to a browser.
+      # Unless it is a canonical literal, libcs disagree on it (0177.0.0.1 is 127.0.0.1 to glibc,
+      # 177.0.0.1 to macOS), so such alternate notations are denied without resolving.
+      NUMERIC_LABEL = /\A(?:0x\h*|\d+)\z/i
 
       ##
       # @param allow_private_networks [Boolean] whether private network targets are allowed
@@ -119,7 +123,8 @@ module Html2rss
 
       # +host+ comes from {Html2rss::Url}, which lowercases it and drops a trailing dot.
       def blocked_host?(host)
-        LOCAL_HOSTS.include?(host) || MetadataEndpoints::HOSTS.include?(host) || host.end_with?('.localhost')
+        LOCAL_HOSTS.include?(host) || MetadataEndpoints::HOSTS.include?(host) || host.end_with?('.localhost') ||
+          (NUMERIC_LABEL.match?(host.split('.').last) && parse_ip(host).nil?)
       end
 
       def resolved_ip_addresses(host)

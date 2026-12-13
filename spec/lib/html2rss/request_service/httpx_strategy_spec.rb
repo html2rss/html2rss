@@ -16,6 +16,7 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       connect_timeout_seconds: 5,
       read_timeout_seconds: 10,
       max_stream_bytes: 1_048_576,
+      max_inflate_bytes: 1_048_576,
       max_decompressed_bytes_for: 5_242_880,
       max_decompressed_bytes: 5_242_880,
       allow_private_networks?: false,
@@ -149,6 +150,34 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
     end
   end
 
+  # Each bomb inflates far past every ceiling, then breaks (zeroed checksum, or a truncated brotli stream): an
+  # inflate-then-measure decoder hits the break, falls back to the small raw body and returns it; only a bounded
+  # decoder raises first.
+  {
+    'unlabeled gzip' => [{}, ->(data) { Zlib.gzip(data)[0...-8] + ("\0" * 8) }],
+    'unlabeled octet-stream brotli' => [{ 'Content-Type' => 'application/octet-stream' },
+                                        ->(data) { Brotli.deflate(data, quality: 1)[0...-2] }],
+    'labeled gzip' => [{ 'Content-Encoding' => 'gzip' }, ->(data) { Zlib.gzip(data)[0...-8] + ("\0" * 8) }],
+    'labeled deflate' => [{ 'Content-Encoding' => 'deflate' }, ->(data) { Zlib.deflate(data)[0...-4] + ("\0" * 4) }],
+    'labeled brotli' => [{ 'Content-Encoding' => 'br' }, ->(data) { Brotli.deflate(data, quality: 1)[0...-2] }]
+  }.each do |label, (headers, bomb)|
+    it "refuses a #{label} body that inflates past the decompressed ceiling" do
+      stub_request(:get, 'https://example.com')
+        .to_return(status: 200, body: bomb.call('a' * 16 * 1_048_576), headers: { 'Content-Type' => 'text/html',
+                                                                                  **headers })
+
+      expect { execute }.to raise_error(Html2rss::RequestService::ResponseTooLarge)
+    end
+  end
+
+  it 'raises MalformedResponse instead of parsing a labeled gzip body that fails to inflate' do
+    stub_request(:get, 'https://example.com')
+      .to_return(status: 200, body: Zlib.gzip('<html>x</html>')[0...-8] + ("\0" * 8),
+                 headers: { 'Content-Type' => 'text/html', 'Content-Encoding' => 'gzip' })
+
+    expect { execute }.to raise_error(Html2rss::RequestService::MalformedResponse)
+  end
+
   describe 'redirect handling' do
     it 'follows redirects and validates hops', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- redirect verification
       stub_request(:get, 'https://example.com')
@@ -217,6 +246,111 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       expect(result.body).to eq('<html>terminal-success</html>')
       expect(result.url.to_s).to eq('https://example.com/terminal')
       expect(budget).to have_received(:consume!).once
+    end
+
+    context 'with caller-supplied headers' do
+      let(:ctx) do
+        Html2rss::RequestService::Context.new(
+          url: 'https://example.com', policy:, budget:,
+          headers: { 'User-Agent' => 'html2rss-spec', 'Accept' => 'text/html', 'Accept-Language' => 'en',
+                     'Authorization' => 'Bearer secret', 'Cookie' => 'session=1', 'X-Api-Key' => 'k' }
+        )
+      end
+      let(:safe_headers) { { 'User-Agent' => 'html2rss-spec', 'Accept' => 'text/html', 'Accept-Language' => 'en' } }
+      let(:sent) do
+        lambda do |url|
+          WebMock::RequestRegistry.instance.requested_signatures.hash.keys
+                                  .select { |signature| signature.uri == WebMock::Util::URI.normalize_uri(url) }
+                                  .map { |signature| signature.headers.transform_keys(&:downcase) }
+                                  .tap { |sent_headers| raise "no request to #{url}" if sent_headers.empty? }
+        end
+      end
+
+      {
+        'a hop to another host' => %w[https://other.example.net/final],
+        'a hop to another port' => %w[https://example.com:8443/final],
+        'a same-origin hop after leaving the origin' => %w[https://other.example.net/1 https://other.example.net/final]
+      }.each do |label, hops|
+        it "sends only User-Agent, Accept, Accept-Language and Accept-Encoding on #{label}", :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- redirect chain setup
+          ['https://example.com', *hops].each_cons(2) do |from, to|
+            stub_request(:get, from).to_return(status: 302, headers: { 'Location' => to })
+          end
+          stub_request(:get, hops.last).to_return(status: 200, body: '<html>x</html>',
+                                                  headers: { 'Content-Type' => 'text/html' })
+
+          execute
+          hops.each do |hop|
+            expect(sent.call(hop)).to all(include(*safe_headers.keys.map(&:downcase), 'accept-encoding'))
+            expect(sent.call(hop).flat_map(&:keys)).not_to include('authorization', 'cookie', 'x-api-key')
+          end
+        end
+      end
+
+      it 'sends only the safe headers on a cross-origin advertised-feed follow-up', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- follow-up setup
+        feed = ctx.follow_up(url: 'https://feeds.example.net/rss', relation: :advertised_feed)
+        stub_request(:get, 'https://feeds.example.net/rss').to_return(status: 200, body: '<rss></rss>')
+
+        described_class.new(feed).execute
+        expect(sent.call('https://feeds.example.net/rss')).to all(include(*safe_headers.keys.map(&:downcase)))
+        expect(sent.call('https://feeds.example.net/rss').flat_map(&:keys))
+          .not_to include('authorization', 'cookie', 'x-api-key')
+      end
+
+      it 'keeps caller headers on a same-origin follow-up' do
+        page = ctx.follow_up(url: 'https://example.com/page/2', relation: :pagination)
+        stub_request(:get, 'https://example.com/page/2')
+          .with(headers: { 'Authorization' => 'Bearer secret', 'Cookie' => 'session=1', 'X-Api-Key' => 'k' })
+          .to_return(status: 200, body: '<html>x</html>', headers: { 'Content-Type' => 'text/html' })
+
+        expect(described_class.new(page).execute.status).to eq(200)
+      end
+
+      it 'treats Authorization like Cookie on a hop to a differently spelled same origin' do # rubocop:disable RSpec/ExampleLength -- redirect setup
+        stub_request(:get, 'https://example.com')
+          .to_return(status: 301, headers: { 'Location' => 'HTTPS://EXAMPLE.COM:443/final' })
+        stub_request(:get, 'https://example.com/final')
+          .with(headers: { 'Authorization' => 'Bearer secret', 'Cookie' => 'session=1' })
+          .to_return(status: 200, body: '<html>x</html>', headers: { 'Content-Type' => 'text/html' })
+
+        expect(execute.status).to eq(200)
+      end
+
+      [{}, { 'Retry-After' => '0' }].each do |delay|
+        it "keeps caller headers stripped after a chain returns to the origin #{delay}", :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- redirect chain setup
+          stub_request(:get, 'https://example.com')
+            .to_return(status: 302, headers: { 'Location' => 'https://other.example.net/x', **delay })
+          stub_request(:get, 'https://other.example.net/x')
+            .to_return(status: 302, headers: { 'Location' => 'https://example.com/final' })
+          stub_request(:get, 'https://example.com/final')
+            .to_return(status: 200, body: '<html>x</html>', headers: { 'Content-Type' => 'text/html' })
+
+          execute
+          expect(sent.call('https://example.com/final')).to all(include(*safe_headers.keys.map(&:downcase)))
+          expect(sent.call('https://example.com/final').flat_map(&:keys))
+            .not_to include('authorization', 'cookie', 'x-api-key')
+        end
+      end
+
+      it 'keeps caller headers on a same-origin hop' do
+        stub_request(:get, 'https://example.com').to_return(status: 302, headers: { 'Location' => '/final' })
+        stub_request(:get, 'https://example.com/final')
+          .with(headers: { 'Authorization' => 'Bearer secret', 'Cookie' => 'session=1', 'X-Api-Key' => 'k' })
+          .to_return(status: 200, body: '<html>x</html>', headers: { 'Content-Type' => 'text/html' })
+
+        expect(execute.status).to eq(200)
+      end
+
+      it 'drops caller credentials when retrying a cross-origin terminal redirect', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- redirect chain setup
+        (%w[https://example.com] + (1..4).map { |hop| "https://other.example.net/#{hop}" }).each_cons(2) do |from, to|
+          stub_request(:get, from).to_return(status: 302, headers: { 'Location' => to })
+        end
+        stub_request(:get, 'https://other.example.net/4')
+          .to_return(status: 200, body: '<html>x</html>', headers: { 'Content-Type' => 'text/html' })
+
+        expect(execute.status).to eq(200)
+        expect(sent.call('https://other.example.net/4').flat_map(&:keys)).not_to include('authorization', 'cookie',
+                                                                                         'x-api-key')
+      end
     end
 
     it 'returns the response without raising RedirectLimitReached for 304 Not Modified' do
@@ -373,6 +507,19 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       expect(session).to have_received(:get).exactly(4).times
       expect(budget).to have_received(:consume!).once
     end
+  end
+
+  it 'leaves inflation to CompressedBody and anchors redirect headers to the requested URL', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- session option capture
+    options = {}
+    session = instance_double(described_class.base_session.class)
+    allow(described_class).to receive(:base_ssrf_session).and_return(session)
+    allow(session).to receive(:with) { |given| options.replace(given) && session }
+    allow(session).to receive_messages(on_response_started: session, on_response_body_chunk: session)
+    allow(session).to receive(:get).and_raise(Html2rss::RequestService::RequestTimedOut)
+
+    expect { execute }.to raise_error(Html2rss::RequestService::RequestTimedOut)
+    expect(options).to include(decompress_response_body: false, resolver_class: :system, max_redirects: 3,
+                               follow_insecure_redirects: false, redirect_headers: an_instance_of(Proc))
   end
 
   describe 'per-request deadline ceiling' do
