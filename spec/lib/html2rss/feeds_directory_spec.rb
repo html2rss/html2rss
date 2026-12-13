@@ -495,7 +495,7 @@ RSpec.describe Html2rss::FeedsDirectory do
 
     before { allow(Html2rss::RequestService).to receive(:execute) { |ctx, **| ctx.budget.consume! && response } }
 
-    around { |example| ClimateControl.modify(HTML2RSS_REGISTRY_DIR: dir, &example) }
+    around { |example| ClimateControl.modify(HTML2RSS_FEEDS_DIR: dir, &example) }
 
     it 'saves on apply, lists, and removes through the facade', :aggregate_failures do
       result = Html2rss.apply(config, save: true)
@@ -530,7 +530,7 @@ RSpec.describe Html2rss::FeedsDirectory do
     end
 
     it 'fails before fetching when the directory is unset', :aggregate_failures do
-      ClimateControl.modify(HTML2RSS_REGISTRY_DIR: nil) do
+      ClimateControl.modify(HTML2RSS_FEEDS_DIR: nil) do
         expect { Html2rss.apply(config, save: true) }.to raise_error(Html2rss::Curation::LocalFeeds::NotConfigured)
         expect(Html2rss::RequestService).not_to have_received(:execute)
       end

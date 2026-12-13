@@ -46,7 +46,7 @@ Config -> Request -> Extraction -> Processing -> Building -> Output
 | test     | Schema + live extraction (min items)                          |
 | apply    | Ship RSS from config (CLI and MCP fail on zero items)         |
 | scrape   | Articles now (one-shot auto-source)                           |
-| feeds    | List feeds saved with `apply --save` in a local feeds directory (needs `HTML2RSS_REGISTRY_DIR`) |
+| feeds    | List feeds saved with `apply --save` in a local feeds directory (needs `HTML2RSS_FEEDS_DIR`) |
 | remove   | Remove a saved feed by id                                     |
 
 Golden path: optional **inspect → recon → capture → test → apply**. Side door: **validate**. One-shot: **scrape**.
@@ -78,7 +78,7 @@ html2rss test feed.yml --min-items 5
 html2rss apply feed.yml
 
 # Keep shipped feeds in a local feeds directory for your own instance, not for html2rss-configs
-# contributions (HTML2RSS_REGISTRY_DIR=/path/to/feeds-directory)
+# contributions (HTML2RSS_FEEDS_DIR=/path/to/feeds-directory)
 html2rss apply feed.yml --save [--id example.com/news] [--force]
 html2rss feeds [--json]
 html2rss remove example.com/news
@@ -167,7 +167,7 @@ Module guide: [`lib/html2rss/mcp/README.md`](lib/html2rss/mcp/README.md).
 | `validate`      | Schema-check a `config` hash XOR `yaml` string (`isError` on failure)          |
 | `test`          | Schema + live extraction; `quality_report.enhance_gains` when enhance on; optional `compare_enhance` (counts non-empty values only; reports `guids_changed`, `items_added`) |
 | `apply`         | RSS in `payload.rss`; `isError` when zero items; `quality_report` may include `enhance_gains`; `save: true` keeps the config in a local feeds directory for your own instance, not for html2rss-configs contributions (`payload.saved`: `id`, `url`, `title`, `saved_at`, `digest`, `path`) |
-| `feeds`         | Saved feeds in `payload.feeds` (`id`, `url`, `title`, `saved_at`, `digest`); `isError` when `HTML2RSS_REGISTRY_DIR` is unset |
+| `feeds`         | Saved feeds in `payload.feeds` (`id`, `url`, `title`, `saved_at`, `digest`); `isError` when `HTML2RSS_FEEDS_DIR` is unset |
 | `remove`        | Remove a saved feed by `id` (`payload.removed`)                                                         |
 
 ### Resources

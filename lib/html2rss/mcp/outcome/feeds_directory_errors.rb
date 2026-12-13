@@ -12,11 +12,11 @@ module Html2rss
           FeedsDirectory::IdCollision => 'Pass a different `id` or `force: true`.',
           FeedsDirectory::InvalidId => 'Pass an `id` that fits the format the error message states.',
           FeedsDirectory::UnknownId => 'Call `feeds` to list ids.',
-          Curation::LocalFeeds::NotConfigured => 'Set HTML2RSS_REGISTRY_DIR to the feeds directory.'
+          Curation::LocalFeeds::NotConfigured => 'Set HTML2RSS_FEEDS_DIR to the feeds directory.'
         }.freeze
 
         # {Curation::LocalFeeds::NotConfigured} on +apply+, which can also drop +save+.
-        APPLY_NOT_CONFIGURED = 'Set HTML2RSS_REGISTRY_DIR, or retry without `save`.'
+        APPLY_NOT_CONFIGURED = 'Set HTML2RSS_FEEDS_DIR, or retry without `save`.'
 
         module_function
 

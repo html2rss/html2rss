@@ -13,7 +13,7 @@ MCP exposes the same nine user-facing verbs as the CLI and gem facades. Full con
 | test     | `test`     | Schema + live extraction                                     |
 | apply    | `apply`    | Ship RSS from config (`Curation::Apply::Result`; zero items = isError) |
 | scrape   | `scrape`   | Articles now (one-shot)                                      |
-| feeds    | `feeds`    | List saved feeds (`FeedsDirectory`, a local feeds directory for your own instance, not for html2rss-configs contributions; needs `HTML2RSS_REGISTRY_DIR`) |
+| feeds    | `feeds`    | List saved feeds (`FeedsDirectory`, a local feeds directory for your own instance, not for html2rss-configs contributions; needs `HTML2RSS_FEEDS_DIR`) |
 | remove   | `remove`   | Remove a saved feed by id from that feeds directory             |
 
 Batch: `batch_inspect`, `batch_recon`, `batch_scrape`.
@@ -78,7 +78,7 @@ Missing or schema-breaking tool arguments (any tool) come back as the same error
 | apply with rendered items / none                                                      | `done` / `stop` |
 | feeds, remove, apply `save` success / any error (unset directory, collision, invalid or unknown id) | `done` / `stop` |
 
-Apply with `save` succeeds with `payload.saved` (the feed `id` and its `path` relative to the feeds directory, never an absolute server path) and one-sentence guidance. Saved configs are stored verbatim, including any `headers` (which can hold credentials), so keep the feeds directory private. Feeds directory errors carry their own fix instead of the generic stop guidance: collision (`id` or `force: true`), invalid id (the `registry.id` format), unknown id (call `feeds`), unset directory (set `HTML2RSS_REGISTRY_DIR`; on `apply` also retry without `save`).
+Apply with `save` succeeds with `payload.saved` (the feed `id` and its `path` relative to the feeds directory, never an absolute server path) and one-sentence guidance. Saved configs are stored verbatim, including any `headers` (which can hold credentials), so keep the feeds directory private. Feeds directory errors carry their own fix instead of the generic stop guidance: collision (`id` or `force: true`), invalid id (the `registry.id` format), unknown id (call `feeds`), unset directory (set `HTML2RSS_FEEDS_DIR`; on `apply` also retry without `save`).
 
 Batch rows: a row whose URL raised (any batch verb) carries the single-URL error fields (`class`, `message`, sparse diagnostics) and `next_step`, built by `Outcome.from_error` as if a single call to that verb had raised; other `batch_inspect` and `batch_recon` rows carry the `next_step` a single call would give. The top level stays `done` when any URL succeeded (guidance counts the failures), and keeps the verb's own step when none did.
 

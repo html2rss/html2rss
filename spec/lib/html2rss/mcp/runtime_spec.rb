@@ -21,7 +21,7 @@ RSpec.describe Html2rss::MCP::Runtime do
     end
 
     it 'reports registry_configured as a boolean, never the path', :aggregate_failures do
-      ClimateControl.modify(HTML2RSS_REGISTRY_DIR: '/var/secret/feeds') do
+      ClimateControl.modify(HTML2RSS_FEEDS_DIR: '/var/secret/feeds') do
         expect(wire).to include(registry_configured: true)
         expect(wire.values.join).not_to include('/var/secret')
       end

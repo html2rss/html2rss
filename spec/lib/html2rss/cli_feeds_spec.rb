@@ -9,7 +9,7 @@ RSpec.describe Html2rss::CLI, '#feeds' do
   let(:feeds_dir) { File.join(dir, 'registry') }
   let(:run) do
     lambda do |*args|
-      ClimateControl.modify(HTML2RSS_REGISTRY_DIR: feeds_dir) { capture_cli.call(args) }
+      ClimateControl.modify(HTML2RSS_FEEDS_DIR: feeds_dir) { capture_cli.call(args) }
     end
   end
   let(:capture_cli) do
@@ -66,9 +66,9 @@ RSpec.describe Html2rss::CLI, '#feeds' do
 
   [%w[feeds], %w[remove x], %w[apply CONFIG --save]].each do |args|
     it "exits 1 with guidance for #{args.first} when the directory is unset", :aggregate_failures do
-      ClimateControl.modify(HTML2RSS_REGISTRY_DIR: nil) do
+      ClimateControl.modify(HTML2RSS_FEEDS_DIR: nil) do
         expect { described_class.start(args.map { _1 == 'CONFIG' ? config_file : _1 }) }
-          .to raise_error(SystemExit) { expect(_1.status).to eq(1) }.and output(/HTML2RSS_REGISTRY_DIR/).to_stderr
+          .to raise_error(SystemExit) { expect(_1.status).to eq(1) }.and output(/HTML2RSS_FEEDS_DIR/).to_stderr
       end
     end
   end

@@ -136,7 +136,7 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
       request_service::BlockedSurfaceDetected.new('blocked'),
       request_service::BotasaurusNotConfigured.new('unset'),
       Html2rss::InvalidOption.new('bad option'),
-      Html2rss::Curation::LocalFeeds::NotConfigured.new('Set HTML2RSS_REGISTRY_DIR to a writable directory.'),
+      Html2rss::Curation::LocalFeeds::NotConfigured.new('Set HTML2RSS_FEEDS_DIR to a writable directory.'),
       Html2rss::FeedsDirectory::IdCollision.new('Feed x already exists; pass force to replace it.'),
       Html2rss::FeedsDirectory::UnknownId.new('No saved feed x.'),
       Html2rss::FeedsDirectory::InvalidId.new('Feed id "" must match.'),
@@ -290,8 +290,8 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
     end
   end
 
-  { 'apply' => 'set HTML2RSS_REGISTRY_DIR, or retry without `save`',
-    'feeds' => 'set HTML2RSS_REGISTRY_DIR to the feeds directory' }.each do |tool, fix|
+  { 'apply' => 'set HTML2RSS_FEEDS_DIR, or retry without `save`',
+    'feeds' => 'set HTML2RSS_FEEDS_DIR to the feeds directory' }.each do |tool, fix|
     it "tells an unset directory on #{tool} its own fix and ends in read_runtime", :aggregate_failures do
       failure = outcome.from_error(Html2rss::Curation::LocalFeeds::NotConfigured.new('unset'), tool:)
 

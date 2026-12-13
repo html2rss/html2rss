@@ -15,10 +15,10 @@ RSpec.describe Html2rss::MCP::Outcome::FeedsDirectoryErrors do
 
     it 'offers dropping save only on apply', :aggregate_failures do
       expect(described_class.guidance(not_configured,
-                                      'apply')).to eq('Set HTML2RSS_REGISTRY_DIR, or retry without `save`.')
+                                      'apply')).to eq('Set HTML2RSS_FEEDS_DIR, or retry without `save`.')
       expect(described_class.guidance(not_configured,
-                                      'feeds')).to eq('Set HTML2RSS_REGISTRY_DIR to the feeds directory.')
-      expect(described_class.guidance(not_configured, nil)).to eq('Set HTML2RSS_REGISTRY_DIR to the feeds directory.')
+                                      'feeds')).to eq('Set HTML2RSS_FEEDS_DIR to the feeds directory.')
+      expect(described_class.guidance(not_configured, nil)).to eq('Set HTML2RSS_FEEDS_DIR to the feeds directory.')
     end
 
     it 'has nothing to say about other errors' do

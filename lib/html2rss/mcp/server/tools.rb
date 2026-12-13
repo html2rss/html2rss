@@ -159,7 +159,7 @@ module Html2rss
                          'isError when the feed has zero items (ship gate). payload.item_count is RSS item count. ' \
                          'Use after test succeeds. save: true keeps the config of a non-empty feed in the ' \
                          'local feeds directory for your own instance, not for html2rss-configs contributions ' \
-                         '(needs HTML2RSS_REGISTRY_DIR on the MCP process); payload.saved names it. ' \
+                         '(needs HTML2RSS_FEEDS_DIR on the MCP process); payload.saved names it. ' \
                          'id defaults to URL host and path; force replaces an existing id.',
             input_schema: Contract::APPLY_INPUT_SCHEMA,
             annotations: Contract::ANNOTATIONS_WRITE,
@@ -172,7 +172,7 @@ module Html2rss
             title: 'Feeds',
             description: 'List the feeds saved with apply save: true (payload.feeds: id, url, title, saved_at, ' \
                          'digest) in a local feeds directory for your own instance, not for html2rss-configs ' \
-                         'contributions. isError when HTML2RSS_REGISTRY_DIR is unset on the MCP process.',
+                         'contributions. isError when HTML2RSS_FEEDS_DIR is unset on the MCP process.',
             input_schema: Contract::FEEDS_INPUT_SCHEMA,
             annotations: Contract::ANNOTATIONS_FEEDS,
             call: ->(**) { Outcome.feeds(entries: Html2rss.feeds) }
@@ -182,7 +182,7 @@ module Html2rss
             title: 'Remove',
             description: 'Remove a saved feed by id (payload.removed) from the local feeds directory for your own ' \
                          'instance, not for html2rss-configs contributions. isError for an unknown id or when ' \
-                         'HTML2RSS_REGISTRY_DIR is unset on the MCP process.',
+                         'HTML2RSS_FEEDS_DIR is unset on the MCP process.',
             input_schema: Contract::REMOVE_INPUT_SCHEMA,
             annotations: Contract::ANNOTATIONS_REMOVE,
             call: ->(id:, **) { Outcome.remove(entry: Html2rss.remove(id)) }

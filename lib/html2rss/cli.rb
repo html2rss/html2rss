@@ -194,7 +194,7 @@ module Html2rss
     method_option :params, type: :hash, default: {}
     method_option :save, type: :boolean, default: false,
                          desc: 'Keep the config in a local feeds directory for your own instance, not ' \
-                               'html2rss-configs (needs HTML2RSS_REGISTRY_DIR)'
+                               'html2rss-configs (needs HTML2RSS_FEEDS_DIR)'
     method_option :id, type: :string, desc: 'Feed id with --save (default: URL host and path)'
     method_option :force, type: :boolean, default: false, desc: 'Replace an existing feed id with --save'
     # @param source [String, nil] YAML file path or '-'
@@ -210,7 +210,7 @@ module Html2rss
     end
 
     desc 'feeds', 'List the feeds saved with apply --save in your local feeds directory, ' \
-                  'not html2rss-configs (needs HTML2RSS_REGISTRY_DIR)'
+                  'not html2rss-configs (needs HTML2RSS_FEEDS_DIR)'
     method_option :json, type: :boolean, default: false, desc: 'Output the list as JSON'
     # @return [void]
     def feeds
@@ -224,7 +224,7 @@ module Html2rss
     end
 
     desc 'remove ID', 'Remove a feed saved with apply --save from your local feeds directory, ' \
-                      'not html2rss-configs (needs HTML2RSS_REGISTRY_DIR)'
+                      'not html2rss-configs (needs HTML2RSS_FEEDS_DIR)'
     # @param id [String] feed id as listed by `feeds`
     # @return [void]
     def remove(id)

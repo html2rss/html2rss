@@ -51,7 +51,7 @@ Ids use `[a-z0-9._/-]`; no segment may be empty or dot-only, end in `.yml`, or c
 
 ## Feeds directory (writable)
 
-`Html2rss::FeedsDirectory.new(dir)` is the one writer of a local, unsigned registry.v1 layout (the feeds directory). It reads no environment; `Curation::LocalFeeds` resolves `HTML2RSS_REGISTRY_DIR` for the CLI, MCP and `Html2rss.feeds`/`remove`.
+`Html2rss::FeedsDirectory.new(dir)` is the one writer of a local, unsigned registry.v1 layout (the feeds directory). It reads no environment; `Curation::LocalFeeds` resolves `HTML2RSS_FEEDS_DIR` for the CLI, MCP and `Html2rss.feeds`/`remove`.
 
 Entry points:
 

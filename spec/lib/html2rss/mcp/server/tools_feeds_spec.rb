@@ -25,7 +25,7 @@ RSpec.describe Html2rss::MCP::Server::Tools, '.feeds' do
     allow(Html2rss::RequestService).to receive(:execute) { |ctx, **| ctx.budget.consume! && response }
   end
 
-  around { |example| ClimateControl.modify(HTML2RSS_REGISTRY_DIR: dir, &example) }
+  around { |example| ClimateControl.modify(HTML2RSS_FEEDS_DIR: dir, &example) }
 
   after { FileUtils.remove_entry(dir) }
 
@@ -59,17 +59,17 @@ RSpec.describe Html2rss::MCP::Server::Tools, '.feeds' do
   end
 
   it 'raises the guidance for every feeds directory call when the directory is unset', :aggregate_failures do
-    ClimateControl.modify(HTML2RSS_REGISTRY_DIR: nil) do
+    ClimateControl.modify(HTML2RSS_FEEDS_DIR: nil) do
       calls.each { expect(&_1).to raise_error(Html2rss::Curation::LocalFeeds::NotConfigured) }
     end
   end
 
   it 'maps the unset-directory error to a read_runtime envelope', :aggregate_failures do
-    error = Html2rss::Curation::LocalFeeds::NotConfigured.new('Set HTML2RSS_REGISTRY_DIR.')
+    error = Html2rss::Curation::LocalFeeds::NotConfigured.new('Set HTML2RSS_FEEDS_DIR.')
     failure = Html2rss::MCP::Outcome.from_error(error, tool: 'feeds')
 
     expect(failure).to have_attributes(ok: false, next_step: have_attributes(name: :read_runtime))
-    expect(failure.payload[:message]).to include('HTML2RSS_REGISTRY_DIR')
+    expect(failure.payload[:message]).to include('HTML2RSS_FEEDS_DIR')
   end
 
   it 'maps a feeds directory error to a stop envelope that carries the message', :aggregate_failures do
