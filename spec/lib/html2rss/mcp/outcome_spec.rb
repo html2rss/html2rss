@@ -312,6 +312,42 @@ RSpec.describe Html2rss::MCP::Outcome do
       )
     end
 
+    describe 'default registry id hint' do
+      let(:queried_config) do
+        { registry: { id: 'example.com/list' }, channel: { url: 'https://example.com/list?page=2' } }
+      end
+      let(:unhinted_configs) do
+        [{ registry: { id: 'example.com/list' }, channel: { url: 'https://example.com/list' } },
+         { channel: { url: 'https://example.com/list?page=2' } },
+         { registry: { id: 'example.com/list' } },
+         { registry: { id: 'example.com/list' }, channel: { url: 'http://exa mple.com/?x=1' } }]
+      end
+      let(:hint) do
+        "#{described_class::NextStep[:test].guidance} The URL has a query string that payload.registry_id " \
+          '(example.com/list) drops: pass `id` to capture when another feed from this site shares that path.'
+      end
+
+      it 'appends the id hint when the id was derived from a URL with a query string', :aggregate_failures do
+        outcome = capture.call(config: queried_config)
+
+        expect(outcome.guidance).to eq(hint)
+        expect(outcome.payload[:registry_id]).to eq('example.com/list')
+      end
+
+      it 'skips the hint when the caller supplied the id' do
+        result = Html2rss::Curation::Capture::CaptureResult.new(**base, config: queried_config)
+        outcome = described_class.capture(result:, requested_strategy: 'auto', id_supplied: true)
+
+        expect(outcome.guidance).to eq(described_class::NextStep[:test].guidance)
+      end
+
+      it 'skips the hint when the URL has no query string or the config has no id or url', :aggregate_failures do
+        unhinted_configs.each do |config|
+          expect(capture.call(config:).guidance).to eq(described_class::NextStep[:test].guidance)
+        end
+      end
+    end
+
     it 'keeps the draft ok and points at test when native_feed is absent', :aggregate_failures do
       outcome = capture.call(articles_count: 1, has_selectors: true)
 
@@ -594,6 +630,19 @@ RSpec.describe Html2rss::MCP::Outcome do
   end
 
   describe '.apply' do
+    it 'tells a saved apply where the bundle is', :aggregate_failures do
+      saved = { id: 'a', path: 'configs/a.yml' }
+      outcome = described_class.apply(rss: '<rss/>', item_count: 1, saved:)
+
+      expect(outcome.guidance).to eq(described_class::Playbook::SAVED_GUIDANCE)
+      expect(outcome.payload[:saved]).to eq(saved)
+    end
+
+    it 'keeps the stop guidance for an empty feed even when a saved hash is passed' do
+      expect(described_class.apply(rss: '<rss/>', item_count: 0, saved: { id: 'a' }).guidance)
+        .not_to eq(described_class::Playbook::SAVED_GUIDANCE)
+    end
+
     it 'points at done when RSS items exist', :aggregate_failures do
       outcome = described_class.apply(rss: '<rss/>', item_count: 1)
 
@@ -654,6 +703,14 @@ RSpec.describe Html2rss::MCP::Outcome do
     let(:outlined) do
       Html2rss::NoItemsError.new(attempts: [{ strategy: :default, items_count: 0 }],
                                  dom_outline: [{ selector: 'div.entry-header', count: 4 }])
+    end
+
+    it 'ends a bundle error in stop with its own fix', :aggregate_failures do
+      error = Html2rss::FeedsDirectory::UnknownId.new('No saved feed x.')
+      outcome = described_class.from_error(error, tool: 'remove')
+
+      expect(outcome.next_step.name).to eq(:stop)
+      expect(outcome.guidance).to eq('Call `feeds` to list ids.')
     end
 
     it 'carries dom_outline from an empty extraction and names it in guidance', :aggregate_failures do

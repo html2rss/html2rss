@@ -129,7 +129,8 @@ module Html2rss
         # @param quality_report [QualityReport, nil]
         # @param enhance_compare [Hash, nil]
         # @param response_body [String, nil] fetched page HTML copied from the pipeline response
-        # @param dom_outline [Array<Hash>] {DomOutline} of the page; empty unless the run rendered zero items
+        # @param dom_outline [Array<Hash>] {DomOutline} of the page; empty unless the run rendered zero items or
+        #   its rescued error carried one ({NoItemsError#dom_outline})
         # @param error [Html2rss::Error, nil] the error an +:execution+ failure rescued; nil otherwise
         def initialize(success:, item_count:, sample_items:, channel_title:, channel_url:, # rubocop:disable Metrics/ParameterLists
                        strategy_used:, duration_seconds:, validation_issues:, error_message:,
@@ -322,6 +323,7 @@ module Html2rss
           failure_kind: FailureKind[:execution],
           rss: nil,
           quality_report: nil,
+          dom_outline: error.diagnostics.fetch(:dom_outline, []),
           error:
         )
       end

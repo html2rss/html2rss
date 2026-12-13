@@ -44,18 +44,30 @@ module Html2rss
       ].freeze
       private_constant :REQUEST_KEYS
 
-      Options = Data.define(:topics, :title, :summary, :force, :enhance)
+      Options = Data.define(:topics, :title, :summary, :force, :enhance, :id, :directory)
 
       ##
       # Capture-only inputs; every member is optional.
       class Options
-        # @param topics [Array<String>, nil] directory topics override
-        # @param title [String, nil] title override
-        # @param summary [String, nil] summary override
-        # @param force [Boolean] whether to ignore native feed detection
-        # @param enhance [Boolean, nil] +false+ turns enhance off (default on)
+        # Value of each member the caller leaves out.
+        DEFAULTS = { topics: nil, title: nil, summary: nil, force: false, enhance: nil, id: nil,
+                     directory: false }.freeze
+
+        # @param options [Hash{Symbol => Object}] see the options below
+        # @option options [Array<String>, nil] :topics directory topics override
+        # @option options [String, nil] :title title override
+        # @option options [String, nil] :summary summary override
+        # @option options [Boolean] :force whether to ignore native feed detection
+        # @option options [Boolean, nil] :enhance +false+ turns enhance off (default on)
+        # @option options [String, nil] :id +registry.id+ override (default: {FeedsDirectory::FeedId.default})
+        # @option options [Boolean] :directory emit +directory.topics+ and +directory.summary+;
+        #   implied by +topics+ or +summary+
         # @raise [Html2rss::InvalidOption] when +topics+ holds a value outside {Config::Validator::DIRECTORY_TOPICS}
-        def initialize(topics: nil, title: nil, summary: nil, force: false, enhance: nil)
+        # @raise [FeedsDirectory::InvalidId] when +id+ is not a usable +registry.id+
+        def initialize(**options)
+          options = DEFAULTS.merge(options)
+          id, topics = options.values_at(:id, :topics)
+          FeedsDirectory::Feed.valid_id!(id) unless id.nil?
           unknown = Array(topics).reject { |topic| Config::Validator::DIRECTORY_TOPICS.include?(topic) }
           unless unknown.empty?
             raise InvalidOption,
@@ -65,12 +77,18 @@ module Html2rss
 
           super
         end
+
+        ##
+        # @return [Boolean] whether the caller asked for catalog metadata
+        def directory_metadata?
+          directory || !topics.nil? || !summary.nil?
+        end
       end
 
       CaptureResult = Data.define(
         :config, :yaml, :articles_count, :channel_title, :has_selectors, :segment_strategy,
         :admission_drops, :selected_strategy, :inferred_topics, :native_feed, :suggested_channel_url,
-        :candidates, :pages_read
+        :candidates, :pages_read, :dom_outline
       )
 
       ##
@@ -91,9 +109,11 @@ module Html2rss
         # @param suggested_channel_url [String, nil]
         # @param candidates [Hash{Symbol=>Array}, nil] ranked selector buckets from {SelectorCandidates}
         # @param pages_read [Integer] rel=next pages the run extracted when +max_pages+ was given (else 0)
+        # @param dom_outline [Array<Hash>] {DomOutline} of the page; empty unless no items selector candidate was
+        #   derived (+segment_strategy+ +:default+)
         def initialize(config:, articles_count:, channel_title:, has_selectors:, segment_strategy:, # rubocop:disable Metrics/MethodLength
                        yaml: nil, admission_drops: {}, selected_strategy: nil, inferred_topics: [], native_feed: nil,
-                       suggested_channel_url: nil, candidates: nil, pages_read: 0)
+                       suggested_channel_url: nil, candidates: nil, pages_read: 0, dom_outline: [])
           super(
             config:,
             yaml: yaml || "#{SCHEMA_MODELINE}\n#{Config.to_yaml(config)}",
@@ -107,7 +127,8 @@ module Html2rss
             native_feed:,
             suggested_channel_url:,
             candidates: candidates || SelectorCandidates.empty,
-            pages_read:
+            pages_read:,
+            dom_outline:
           )
         end
         # rubocop:enable Metrics/ParameterLists
@@ -131,6 +152,8 @@ module Html2rss
         # @option options [String, nil] :summary optional summary override
         # @option options [Boolean] :force whether to ignore native feed detection
         # @option options [Boolean, nil] :enhance +false+ turns enhance off (default on)
+        # @option options [String, nil] :id +registry.id+ override (default: derived from the url)
+        # @option options [Boolean] :directory emit +directory.topics+ and +directory.summary+
         # @option options [Integer, nil] :max_redirects optional redirect limit override
         # @option options [Integer, nil] :max_requests optional request budget override
         # @option options [Integer, nil] :total_timeout_seconds optional wall-clock bound (seconds) for the whole
@@ -158,6 +181,8 @@ module Html2rss
       # @option options [String, nil] :summary see {Options}
       # @option options [Boolean, nil] :force see {Options}
       # @option options [Boolean, nil] :enhance see {Options}
+      # @option options [String, nil] :id see {Options}
+      # @option options [Boolean, nil] :directory see {Options}
       def initialize(url, strategy: :auto, **options)
         @strategy = strategy
         @request = Config::AutoSourceRequest.from_shortcut(url, strategy:, **options.slice(*REQUEST_KEYS))
@@ -174,11 +199,13 @@ module Html2rss
         selectors, segment_strategy, candidates = derive_selectors(outcome.response, outcome.articles)
         selectors = paginated(selectors)
         ch_title = @options.title || channel_title_from(outcome.response)
-        topics = @options.topics || infer_topics("#{@url} #{ch_title}")
+        id = feed_id
+        topics = directory_topics(ch_title)
         native_feed = probe_native_feed(outcome.response) unless @options.force
 
         config = {
-          directory: build_directory(ch_title, topics),
+          registry: ({ id: } if id),
+          directory: build_directory(ch_title || id, topics),
           channel: build_channel(outcome.response, ch_title),
           selectors: selectors.empty? ? nil : selectors,
           **strategy_stamp(outcome),
@@ -197,19 +224,33 @@ module Html2rss
           native_feed:,
           suggested_channel_url: suggested_channel_url(outcome),
           candidates:,
-          pages_read: outcome.pages_read
+          pages_read: outcome.pages_read,
+          dom_outline: DomOutline.for_response(outcome.response, empty: segment_strategy == :default)
         )
       end
 
       private
 
+      # Identity is decided here, so every destination (configs repo, local feeds directory, apply save) shares one id.
+      # @return [String, nil] nil when the url yields no usable default id (no host, dot segments)
+      def feed_id
+        return @options.id if @options.id
+
+        id = FeedsDirectory::FeedId.default(@url)
+        id if Config::Validator.registry_id?(id)
+      end
+
+      def directory_topics(title)
+        return [] unless @options.directory_metadata?
+
+        @options.topics || infer_topics("#{@url} #{title}")
+      end
+
       def build_directory(title, topics)
+        return unless @options.directory_metadata?
+
         summary_text = @options.summary || "#{title} updates and announcements."
-        {
-          topics: topics.take(2),
-          title:,
-          summary: summary_text[0, 160]
-        }.compact
+        { topics: topics.take(2), title:, summary: summary_text[0, 160] }.compact
       end
 
       def probe_native_feed(response)

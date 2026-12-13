@@ -185,7 +185,7 @@ RSpec.describe Html2rss::MCP::Server::Tools do
       lambda do |empty:, item_count:|
         report = instance_double(Html2rss::Curation::Test::QualityReport, to_h: {})
         instance_double(Html2rss::Curation::Apply::Result, empty?: empty, item_count:, to_rss: rss,
-                                                           quality_report: report)
+                                                           quality_report: report, saved: nil)
       end
     end
 

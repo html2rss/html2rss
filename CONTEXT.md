@@ -26,7 +26,9 @@ Per consumer: the curation gates (Recon, Capture, Test) share one entry point, `
 
 ## Frozen contract
 
-Parallel curation work shares this vocabulary. User/agent surfaces (CLI, MCP, `next_step`, docs) use **seven verbs only** — no `_url` / `_config` suffixes on wire names.
+Parallel curation work shares this vocabulary. User/agent surfaces (CLI, MCP, `next_step`, docs) use **nine verbs only** — no `_url` / `_config` suffixes on wire names.
+
+Capture decides feed identity: its config always carries `registry.id` (`FeedId.default(url)` or the caller's `id`, validated by `FeedsDirectory::Feed.valid_id!`); `directory.*` (`title`, `topics`, `summary`) appears only with `directory: true` (or explicit `topics`/`summary`). MCP capture reports `payload.registry_id` and, for a URL with a query string (which the default id drops), guidance names `id`. MCP contract version 8.
 
 ### User-facing verb table
 
@@ -34,11 +36,13 @@ Parallel curation work shares this vocabulary. User/agent surfaces (CLI, MCP, `n
 | -------- | --------------------- | ------------------- | -------- | -------- | ---------------------------------- |
 | inspect  | Diagnostics           | `Curation::Inspect` | inspect  | inspect  | `Html2rss.inspect`                 |
 | recon    | Verdict + native_feed | `Curation::Recon`   | recon    | recon    | `Html2rss.recon`, `.batch_recon`   |
-| capture  | YAML draft            | `Curation::Capture` | capture  | capture  | `Html2rss.capture`                 |
+| capture  | YAML draft + identity | `Curation::Capture` | capture  | capture  | `Html2rss.capture`                 |
 | validate | Schema only           | `Config`            | validate | validate | `Html2rss.validate`                |
 | test     | Schema + live         | `Curation::Test`    | test     | test     | `Html2rss.test`                    |
 | apply    | Ship RSS              | `Curation::Apply`   | apply    | apply    | `Html2rss.apply`                   |
 | scrape   | Articles now          | `Html2rss.scrape`   | scrape   | scrape   | `Html2rss.scrape`, `.batch_scrape` |
+| feeds    | List saved feeds      | `FeedsDirectory` | feeds  | feeds    | `Html2rss.feeds`                   |
+| remove   | Delete a saved feed   | `FeedsDirectory` | remove | remove   | `Html2rss.remove`                  |
 
 Batch variants: `batch_inspect`, `batch_recon`, `batch_scrape` (CLI/MCP/facade — same bare prefix, no `_urls` suffix).
 
@@ -54,7 +58,9 @@ Pipeline internals keep existing names — do not rename `Html2rss.feed` / `feed
 | ------------------------------- | -------------------- | ------------------- |
 | `Html2rss.feed` / `feed_result` | Pipeline entrypoints | called by **apply** |
 
-**`apply`** is owned by `Curation::Apply.call` → `Curation::Apply::Result` (feed result, RSS, lazy memoized `quality_report`, `empty?` ship gate); CLI and MCP only render it. **`scrape`** builds an auto-source config and calls **`feed_result`**. `max_pages` (scrape, capture; `auto_source.max_pages`) reads that many rel=next pages through `RequestSession#page_responses`, the one pager; unset reads page 1 only; `batch_scrape` has no `max_pages`. `Curation::DomOutline` is the one owner of the zero-item `dom_outline` (`payload.dom_outline` of `test`, and of the `NoItemsError` error payload that `scrape` and `capture` return). Facades delegate — they are not renames of pipeline entrypoints.
+**`apply`** is owned by `Curation::Apply.call` → `Curation::Apply::Result` (feed result, RSS, lazy memoized `quality_report`, `empty?` ship gate); CLI and MCP only render it. **`scrape`** builds an auto-source config and calls **`feed_result`**. `max_pages` (scrape, capture; `auto_source.max_pages`) reads that many rel=next pages through `RequestSession#page_responses`, the one pager; unset reads page 1 only; `batch_scrape` has no `max_pages`. `Curation::DomOutline` is the one owner of the zero-item `dom_outline` (`payload.dom_outline` of `test`, including a `NoItemsError` execution failure, of the `NoItemsError` error payload that `scrape` and `capture` return, and `CaptureResult#dom_outline` when capture derives no items candidate). Facades delegate — they are not renames of pipeline entrypoints.
+
+**Feeds directory:** This is a local feeds directory for your own instance, not for html2rss-configs contributions. `apply` with `save` (CLI `--save`, MCP `save: true`, `Html2rss.apply(save:)`) keeps the config of a non-empty feed under `$HTML2RSS_FEEDS_DIR` as `configs/<registry.id>.yml` plus an unsigned registry.v1 `manifest.json` (`registry_id` `local`, `public_key_id` `local`, `version` a UTC `%Y%m%d%H%M%S%L` stamp) that `FeedsDirectory` builds only through `Registry::Manifest`, so a later `:integrity_only` load can mount the directory. `FeedsDirectory` owns the id (explicit `id`, else the config's `registry.id`, else the URL host plus path, validated against `Config::Validator::REGISTRY_ID_FORMAT`), collisions (an error unless `force`), one locked in-place write (`flock` on `<dir>/.lock`, temp file plus rename per config, manifest last as the commit point; `import` for verbatim operator YAML) and the `FeedsDirectory::Entry` wire shape (`id`, `url`, `title`, `saved_at` as file mtime, `digest` as listed in the manifest) that CLI `feeds`/`remove` and MCP `feeds`/`remove` render. The manifest, not the directory listing, is the list of record; removing the last feed deletes `manifest.json` (registry.v1 requires at least one file) and `remove` deletes emptied `configs/<host>/...` directories. A saved `apply` carries `payload.saved.directory` (the absolute bundle directory); the entry `title` is the channel title, else the built feed's channel title. Bundle errors (`IdCollision`, `InvalidId`, `UnknownId`, `NotConfigured`) end in `stop` with the one fix as guidance (`Outcome::BundleErrors`), never "for this URL". `Curation::LocalFeeds` owns the `HTML2RSS_FEEDS_DIR` lookup (`configured?`, `bundle`, `NotConfigured`); with it unset, `save`, `feeds` and `remove` fail with guidance (CLI exit 1, MCP `isError`); `html2rss://runtime` reports `registry_configured`, never the path.
 
 ### File ownership matrix
 
@@ -76,7 +82,7 @@ Curation::Inspect.call(url:, strategy:) → Report
 Curation::Inspect.batch(urls:, ...) → [Report]
 Curation::Batch.batch_inspect / batch_recon / batch_scrape
 Html2rss.inspect / .apply / .scrape / .batch_scrape / .batch_inspect / .batch_recon
-Outcome::Playbook.instructions, Outcome factories typed, Tool.title on MCP::Server::Tools::Tool, NextStep::ALL / Playbook::GUIDANCE keys == verbs plus `done` / `read_runtime` / `stop` (`stop` = nothing left to call for this input, do not retry; `mcp_contract_version` 8)
+Outcome::Playbook.instructions, Outcome factories typed, Tool.title on MCP::Server::Tools::Tool, NextStep::ALL / Playbook::GUIDANCE keys == verbs plus `done` / `read_runtime` / `stop` (`stop` = nothing left to call for this input, do not retry; `mcp_contract_version` 11)
 ```
 
 Instruction prose SSOT: `Outcome::Playbook`. Module guide: `lib/html2rss/mcp/README.md`.
@@ -302,11 +308,11 @@ Extractor and post-processor names live in `Selectors::Extractors::NAME_TO_CLASS
 
 `lib/` raises only `Html2rss::Error` subclasses, enforced by `Html2rss/LocalErrorClass`. A core class is any exception class Ruby defines at boot (the cop lists them from a gem-free `ruby --disable=all`: `ArgumentError`, `IOError`, `LoadError`, `Errno::*`, `Encoding::*`, `IO::*`, ...), spelled bare, `::`- or `Object::`-qualified. The cop flags raising one (or an instance built from one), raising a string-producing expression (an implicit `RuntimeError`: a literal, `format`/`sprintf`, `x.to_s`/`inspect`/`join`/`message`, a method on a string, `+`/`<<`/`%` with a string operand, or a local variable assigned one in the same method or file scope), raising through `self.raise`/`self.fail`, subclassing one (`class X < IOError`, `Class.new(IOError)`) and aliasing one (`Alias = ArgumentError`). Re-raising (`raise`, `raise error`), raising a method's return value, and raising a library's own class (`Thor::Error`, `Timeout::Error`: not defined at boot) stay allowed; only the roots `Html2rss::Error < StandardError` and `Html2rss::ContractError < StandardError` may subclass a core class.
 Every caller-facing error sits under exactly one category, chosen by what the caller does next; callers rescue the category and branch on `Error#kind` (the closed `ErrorKind`), never on class names or messages. A category sets the default kind, a leaf overrides it only when it differs:
-- `ConfigError` (`config`): fix the input. `InvalidOption`, `Config::InvalidConfig` (with structured `issues`), `ParamsMissing`, `UnknownStrategy`, selector and post-processor name errors, `Registry::InvalidManifest` (a manifest document or file entry that is malformed or names an unsafe path) and `Registry::PathEscapesBundle`; `InvalidUrl` (one class for URL parsing and request validation, and its `UnsupportedUrlScheme`) keeps kind `invalid_url`.
-- `FetchError` (`connection`): the fetch failed. `ConnectionFailed`, `RequestTimedOut` (`timeout`), `DeterministicHttpStatus` / `UnsupportedResponseContentType` / `MalformedResponse` (a redirect to an unparseable URL, a corrupt body) / Botasaurus service failures (`upstream_status`), request limits (`budget`). The transport edge (`RequestService::Strategy#handle_error`) translates third-party timeouts, malformed redirect targets and bodies (URI, Addressable, Zlib) and socket, TLS, IO and HTTPX failures into these, keeping the original as `cause`.
-- `BlockedError` (`blocked`): the site or the request policy refused.
+- `ConfigError` (`config`): fix the input. `InvalidOption`, `Config::InvalidConfig` (with structured `issues`), `ParamsMissing`, `UnknownStrategy`, selector and post-processor name errors, `Registry::InvalidManifest` (a manifest document or file entry that is malformed or names an unsafe path) and `Registry::PathEscapesBundle`, and the `FeedsDirectory` input errors `InvalidId`, `IdCollision`, `UnknownId` and `InvalidFeed`; `InvalidUrl` (one class for URL parsing and request validation, and its `UnsupportedUrlScheme`) keeps kind `invalid_url`.
+- `FetchError` (`connection`): the fetch failed. `ConnectionFailed`, `RequestTimedOut` (`timeout`), `DeterministicHttpStatus` / `UnsupportedResponseContentType` / `MalformedResponse` (a redirect to an unparseable URL, a corrupt body) / Botasaurus service failures (`upstream_status`), an unreachable Botasaurus service (`BotasaurusConnectionFailed`, `scraper_unavailable`), request limits (`budget`). The transport edge (`RequestService::Strategy#handle_error`) translates third-party timeouts, malformed redirect targets and bodies (URI, Addressable, Zlib) and socket, TLS, IO and HTTPX failures into these, keeping the original as `cause`.
+- `BlockedError` (`blocked`): the site or the request policy refused. `PrivateNetworkDenied` (`private_network`) names the operator policy, not the site.
 - `NoItemsError` (`empty`): fetched, nothing extracted.
-- `EnvironmentError` (`environment`): the deployment lacks a service URL or optional gem.
+- `EnvironmentError` (`environment`): the deployment lacks a service URL, an optional gem or a usable feeds directory (`Curation::LocalFeeds::NotConfigured`, `FeedsDirectory::StorageFailed`; its message names paths relative to the directory).
 
 One class per owner and meaning:
 - `InvalidOption`: a caller-supplied value outside its accepted set (option setters, closed-set `self.[]` lookups, builder options). The CLI reports it as a user message.

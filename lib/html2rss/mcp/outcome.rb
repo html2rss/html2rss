@@ -92,13 +92,14 @@ module Html2rss
         ##
         # @param result [Html2rss::Curation::Capture::CaptureResult]
         # @param requested_strategy [String, Symbol]
+        # @param id_supplied [Boolean] whether the caller passed +id+ (the default-id hint is then moot)
         # @option pages [Integer, nil] :max_pages the requested page count
         # @option pages [Integer, nil] :limit the requested article cap (default {AutoSource::DEFAULT_LIMIT})
         # @return [Outcome]
-        def capture(result:, requested_strategy:, **pages)
+        def capture(result:, requested_strategy:, id_supplied: false, **pages)
           next_step, reason = capture_decision(articles_count: result.articles_count,
                                                has_selectors: result.has_selectors, native_feed: result.native_feed)
-          base = Playbook.guidance(next_step, reason)
+          base = capture_guidance(result, next_step, reason, id_supplied)
           guidance = pages_guidance(base, result.articles_count, CAPTURE_PAGES_HINT,
                                     pages.merge(pages_read: result.pages_read))
           new(ok: true, next_step:, guidance:, payload: capture_payload(result, requested_strategy))
@@ -161,13 +162,32 @@ module Html2rss
         # @param item_count [Integer]
         # @param empty [Boolean] {FeedResult#empty?} (ship gate); defaults to zero items
         # @param quality_report [Hash, nil] optional ship-quality audit summary
+        # @param saved [Hash, nil] the feeds directory entry wire hash, when the feed was saved
         # @return [Outcome]
-        def apply(rss:, item_count:, empty: item_count.zero?, quality_report: nil)
+        def apply(rss:, item_count:, empty: item_count.zero?, quality_report: nil, saved: nil)
           ok = !empty
           next_step, reason = ok ? [NextStep[:done]] : [NextStep[:stop], :apply_empty]
+          guidance = saved && ok ? Playbook::SAVED_GUIDANCE : Playbook.guidance(next_step, reason)
           payload = { rss:, item_count: }
           payload[:quality_report] = quality_report if quality_report
-          new(ok:, next_step:, guidance: Playbook.guidance(next_step, reason), payload:)
+          payload[:saved] = saved if saved
+          new(ok:, next_step:, guidance:, payload:)
+        end
+
+        ##
+        # @param entries [Array<FeedsDirectory::Entry>]
+        # @return [Outcome]
+        def feeds(entries:)
+          new(ok: true, next_step: NextStep[:done], guidance: Playbook.guidance(NextStep[:done]),
+              payload: { feeds: entries.map(&:to_h), total: entries.size })
+        end
+
+        ##
+        # @param entry [FeedsDirectory::Entry] the removed feed
+        # @return [Outcome]
+        def remove(entry:)
+          new(ok: true, next_step: NextStep[:done], guidance: Playbook.guidance(NextStep[:done]),
+              payload: { removed: entry.to_h })
         end
 
         ##
@@ -178,7 +198,7 @@ module Html2rss
         def from_error(error, url: nil, tool: nil)
           next_step = next_step_for_error(error, tool)
           payload = error_payload(error, url)
-          guidance = outline_guidance(error_guidance(next_step, error, payload), payload)
+          guidance = outline_guidance(error_guidance(next_step, error, payload, tool), payload)
           new(ok: false, next_step:, guidance:, payload:)
         end
 
@@ -318,6 +338,21 @@ module Html2rss
           ' Items were dropped for having no URL: fix the selectors.url selector (it must match a link on each item).'
         end
 
+        def capture_guidance(result, next_step, reason, id_supplied)
+          base = Playbook.guidance(next_step, reason)
+          id = result.config.dig(:registry, :id)
+          return base if id_supplied || !id || !query_url?(result.config.dig(:channel, :url))
+
+          "#{base} The URL has a query string that payload.registry_id (#{id}) drops: pass `id` to capture " \
+            'when another feed from this site shares that path.'
+        end
+
+        def query_url?(url)
+          !URI.parse(url.to_s).query.to_s.empty?
+        rescue URI::InvalidURIError
+          false
+        end
+
         def capture_payload(result, requested_strategy)
           {
             yaml: result.yaml, articles_count: result.articles_count, has_selectors: result.has_selectors,
@@ -328,13 +363,16 @@ module Html2rss
 
         def optional_capture_fields(result)
           {
-            native_feed: result.native_feed&.to_s,
+            registry_id: result.config.dig(:registry, :id),
             pages_read: (result.pages_read if result.pages_read.positive?),
-            suggested_channel_url: result.suggested_channel_url&.to_s,
-            segment_strategy: result.segment_strategy&.to_s,
-            selected_strategy: result.selected_strategy&.to_s,
-            admission_drops: (result.admission_drops if result.admission_drops.any?)
+            admission_drops: (result.admission_drops if result.admission_drops.any?),
+            **capture_wire_strings(result)
           }.compact
+        end
+
+        def capture_wire_strings(result)
+          { native_feed: result.native_feed&.to_s, suggested_channel_url: result.suggested_channel_url&.to_s,
+            segment_strategy: result.segment_strategy&.to_s, selected_strategy: result.selected_strategy&.to_s }
         end
 
         def error_payload(error, url)
@@ -344,7 +382,10 @@ module Html2rss
           payload
         end
 
-        def error_guidance(next_step, error, payload)
+        def error_guidance(next_step, error, payload, tool)
+          specific = FeedsDirectoryErrors.guidance(error, tool)
+          return specific if specific
+
           case next_step.name
           when :inspect then inspect_guidance(error)
           when :stop then stop_guidance(next_step, payload)

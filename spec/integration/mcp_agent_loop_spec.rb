@@ -8,6 +8,13 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
   let(:outcome) { Html2rss::MCP::Outcome }
   let(:request_service) { Html2rss::RequestService }
   let(:scrape_url) { 'https://example.com/page' }
+  let(:saved_feed) do
+    { id: 'example.com/news', url: scrape_url, title: 'C', saved_at: '2026-01-01T00:00:00Z', digest: 'a' * 64 }
+  end
+  let(:saved_entry) do
+    Html2rss::FeedsDirectory::Entry.new(id: 'example.com/news', url: scrape_url, title: 'C',
+                                        saved_at: Time.utc(2026), digest: 'a' * 64)
+  end
   let(:capture_base) do
     { config: {}, yaml: "channel:\n  url: https://example.com\n", articles_count: 3, has_selectors: true,
       channel_title: 'Example', segment_strategy: nil }
@@ -25,7 +32,9 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
                                requested_strategy: :auto),
       validate: outcome.validate(report: Html2rss::Config::ValidationReport.ok),
       test: outcome.test(test_result(success: true)),
-      apply: outcome.apply(rss: '<rss/>', item_count: 2)
+      apply: outcome.apply(rss: '<rss/>', item_count: 2),
+      feeds: outcome.feeds(entries: [saved_entry]),
+      remove: outcome.remove(entry: saved_entry)
     }
   end
   let(:empty_capture) do
@@ -127,6 +136,10 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
       request_service::BlockedSurfaceDetected.new('blocked'),
       request_service::BotasaurusNotConfigured.new('unset'),
       Html2rss::InvalidOption.new('bad option'),
+      Html2rss::Curation::LocalFeeds::NotConfigured.new('Set HTML2RSS_FEEDS_DIR to a writable directory.'),
+      Html2rss::FeedsDirectory::IdCollision.new('Feed x already exists; pass force to replace it.'),
+      Html2rss::FeedsDirectory::UnknownId.new('No saved feed x.'),
+      Html2rss::FeedsDirectory::InvalidId.new('Feed id "" must match.'),
       Html2rss::MCP::Contract::InvalidArgumentsError.new('Missing required arguments: url'),
       Html2rss::MCP::Contract::UnpublishedRequestError.new('unpublished'),
       outlined_error,
@@ -138,7 +151,7 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
   end
   let(:always_failing) do
     lambda do |error|
-      %w[scrape inspect recon capture validate test apply].to_h do |tool|
+      %w[scrape inspect recon capture validate test apply feeds remove].to_h do |tool|
         [tool.to_sym, outcome.from_error(error, url: scrape_url, tool:)]
       end
     end
@@ -182,7 +195,9 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
     from_errors = errors.flat_map do |error|
       always_failing.call(error).map { |tool, failure| [tool, failure] }
     end
-    extras = [[:scrape, resolved_scrape], [:inspect, outcome.from_error(errors.first)],
+    saved_apply = outcome.apply(rss: '<rss/>', item_count: 2, saved: saved_feed.merge(path: 'configs/a.yml'))
+    extras = [[:scrape, resolved_scrape], [:capture, queried], [:inspect, outcome.from_error(errors.first)],
+              [:apply, saved_apply],
               [:test, outcome.test(test_result(success: true, quality_report: warned_report))],
               [:test, outcome.test(test_result(failure_kind: min_items_kind, dom_outline: outline))],
               [:validate, outcome.validate(report: Html2rss::Config::ValidationReport.failure([]))]]
@@ -204,6 +219,12 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
                                                 defer_reason: nil)
   end
 
+  let(:queried) do
+    config = { registry: { id: 'example.com/list' }, channel: { url: 'https://example.com/list?page=2' } }
+    outcome.capture(result: Html2rss::Curation::Capture::CaptureResult.new(**capture_base, config:),
+                    requested_strategy: :auto)
+  end
+
   # rubocop:disable-next RSpec/ExampleLength -- one walk over a table
   it 'reaches done or stop within 5 hops from every outcome in every page world', :aggregate_failures do
     worlds.each do |world, overrides|
@@ -221,6 +242,62 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
       table.each_value do |start|
         expect(walk.call(start, table)).not_to eq(:cycle), "#{error.class}: #{start.next_step.name} never terminates"
       end
+    end
+  end
+
+  it 'names payload.registry_id and `id` when the captured URL has a query string', :aggregate_failures do
+    expect(queried.payload[:registry_id]).to eq('example.com/list')
+    expect(queried.guidance).to include('payload.registry_id (example.com/list)', 'pass `id`')
+    expect(walk.call(queried, healthy)).not_to eq(:cycle)
+  end
+
+  it 'skips the default-id hint when the caller supplied the id' do
+    config = { registry: { id: 'example.com/mine' }, channel: { url: 'https://example.com/list?page=2' } }
+    supplied = outcome.capture(result: Html2rss::Curation::Capture::CaptureResult.new(**capture_base, config:),
+                               requested_strategy: :auto, id_supplied: true)
+
+    expect(supplied.guidance).not_to include('pass `id`')
+  end
+
+  it 'leaves the id out of capture guidance when the URL has no query string', :aggregate_failures do
+    config = { registry: { id: 'example.com/list' }, channel: { url: 'https://example.com/list' } }
+    plain = outcome.capture(result: Html2rss::Curation::Capture::CaptureResult.new(**capture_base, config:),
+                            requested_strategy: :auto)
+
+    expect(plain.payload[:registry_id]).to eq('example.com/list')
+    expect(plain.guidance).not_to include('pass `id`')
+  end
+
+  it 'tells a saved apply where the bundle is and ends the loop', :aggregate_failures do
+    saved = outcome.apply(rss: '<rss/>', item_count: 2, saved: saved_feed.merge(path: 'configs/a.yml'))
+    expect(saved.next_step.name).to eq(:done)
+    expect(saved.guidance).to include('payload.saved.path', 'local feeds directory')
+    expect(saved.payload.dig(:saved, :path)).to eq('configs/a.yml')
+  end
+
+  bundle_fixes = {
+    'an id collision' => [:IdCollision, 'apply', 'pass a different `id` or `force: true`'],
+    'an invalid id' => [:InvalidId, 'apply', 'fits the format the error message states'],
+    'an unknown id' => [:UnknownId, 'remove', 'call `feeds` to list ids']
+  }
+  bundle_fixes.each do |name, (error_class, tool, fix)|
+    it "gives #{name} its own fix and ends in stop", :aggregate_failures do
+      failure = outcome.from_error(Html2rss::FeedsDirectory.const_get(error_class).new('x'), tool:)
+
+      expect(failure.next_step.name).to eq(:stop)
+      expect(failure.guidance.downcase).to include(fix.downcase)
+      expect(failure.guidance).not_to include('this URL')
+    end
+  end
+
+  { 'apply' => 'set HTML2RSS_FEEDS_DIR, or retry without `save`',
+    'feeds' => 'set HTML2RSS_FEEDS_DIR to the feeds directory' }.each do |tool, fix|
+    it "tells an unset directory on #{tool} its own fix and ends in read_runtime", :aggregate_failures do
+      failure = outcome.from_error(Html2rss::Curation::LocalFeeds::NotConfigured.new('unset'), tool:)
+
+      expect(failure.next_step.name).to eq(:read_runtime)
+      expect(failure.guidance.downcase).to include(fix.downcase)
+      expect(failure.guidance).not_to include('this URL')
     end
   end
 

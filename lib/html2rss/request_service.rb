@@ -87,6 +87,9 @@ module Html2rss
       # The policy in one sentence, shared by error messages and MCP tool descriptions.
       POLICY = 'Private, loopback and link-local targets are denied unless the operator sets ' \
                'HTML2RSS_ALLOW_PRIVATE_NETWORKS=1 on the process.'
+
+      # @return [Symbol]
+      def kind = :private_network
     end
 
     # Raised when cross-origin follow-up requests are denied.
@@ -164,7 +167,10 @@ module Html2rss
     end
 
     # Raised when the Botasaurus service cannot be reached (network / DNS / SSL).
-    class BotasaurusConnectionFailed < Html2rss::FetchError; end
+    class BotasaurusConnectionFailed < Html2rss::FetchError
+      # @return [Symbol]
+      def kind = :scraper_unavailable
+    end
 
     # Raised when Botasaurus responds but the scrape fails (upstream error, bad payload).
     class BotasaurusServiceFailed < Html2rss::FetchError

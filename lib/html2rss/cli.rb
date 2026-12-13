@@ -119,6 +119,9 @@ module Html2rss
     method_option :title, type: :string, desc: 'Directory and channel title override'
     method_option :summary, type: :string, desc: 'Directory summary override'
     method_option :enhance, type: :boolean, desc: 'Force enhance: true on items selector'
+    method_option :id, type: :string, desc: 'registry.id override (default: URL host and path, query dropped)'
+    method_option :directory, type: :boolean,
+                              desc: 'Add directory.title, topics and summary (for html2rss-configs)', default: false
     method_option :force, type: :boolean, desc: 'Bypass native feed check', default: false
     method_option :limit, type: :numeric, desc: 'Article limit (default: 50)'
     method_option :max_pages, type: :numeric, desc: 'rel=next pages to read, first included (default: 1)'
@@ -189,6 +192,11 @@ module Html2rss
     feed_emit_options
     desc 'apply [CONFIG_INPUT] [feed_name]', 'Print RSS built from YAML config to stdout (fails on 0 items)'
     method_option :params, type: :hash, default: {}
+    method_option :save, type: :boolean, default: false,
+                         desc: 'Keep the config in a local feeds directory for your own instance, not ' \
+                               'html2rss-configs (needs HTML2RSS_FEEDS_DIR)'
+    method_option :id, type: :string, desc: 'Feed id with --save (default: URL host and path)'
+    method_option :force, type: :boolean, default: false, desc: 'Replace an existing feed id with --save'
     # @param source [String, nil] YAML file path or '-'
     # @param feed_name [String, nil] optional named feed
     # @return [void]
@@ -198,7 +206,29 @@ module Html2rss
       apply_runtime_request_overrides!(config)
       apply_local_file_input!(config, options[:input]) if options[:input]
 
-      print_feed(Html2rss.apply(config)) { |feed_res| raise Thor::Error, EMPTY_FEED_MESSAGE if feed_res.empty? }
+      ship(Html2rss.apply(config, **save_options))
+    end
+
+    desc 'feeds', 'List the feeds saved with apply --save in your local feeds directory, ' \
+                  'not html2rss-configs (needs HTML2RSS_FEEDS_DIR)'
+    method_option :json, type: :boolean, default: false, desc: 'Output the list as JSON'
+    # @return [void]
+    def feeds
+      entries = Html2rss.feeds
+      if options[:json]
+        puts(JSON.pretty_generate(feeds: entries.map(&:to_h),
+                                  total: entries.size))
+      else
+        Render.feeds(entries)
+      end
+    end
+
+    desc 'remove ID', 'Remove a feed saved with apply --save from your local feeds directory, ' \
+                      'not html2rss-configs (needs HTML2RSS_FEEDS_DIR)'
+    # @param id [String] feed id as listed by `feeds`
+    # @return [void]
+    def remove(id)
+      puts "Removed #{Html2rss.remove(id).id}"
     end
 
     feed_transport_options
@@ -400,6 +430,13 @@ module Html2rss
       [:local_file, file_path, detected_url]
     end
 
+    def ship(result)
+      print_feed(result) { |feed_res| raise Thor::Error, EMPTY_FEED_MESSAGE if feed_res.empty? }
+      say_error "Saved #{result.saved.id}" if options[:save]
+    end
+
+    def save_options = options.to_h.transform_keys(&:to_sym).slice(:save, :id, :force)
+
     def request_controls
       Html2rss::Config::RequestControls.from_cli_options(
         strategy: options[:strategy],
@@ -433,8 +470,9 @@ module Html2rss
     end
 
     def capture_options
-      %i[items_selector title summary force enhance limit max_pages max_redirects max_requests]
-        .to_h { |key| [key, options[key]] }
+      options.slice(*%w[items_selector title summary force enhance limit max_pages id directory
+                        max_redirects max_requests])
+             .transform_keys(&:to_sym)
     end
 
     def scrape_overrides

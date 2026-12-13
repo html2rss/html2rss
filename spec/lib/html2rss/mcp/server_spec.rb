@@ -64,7 +64,7 @@ RSpec.describe Html2rss::MCP::Server do
       expect(protocol_server.configuration.validate_tool_call_results?).to be(true)
       expect(protocol_server.tools.keys).to contain_exactly(
         'scrape', 'inspect', 'recon', 'batch_scrape', 'batch_inspect', 'batch_recon',
-        'capture', 'validate', 'test', 'apply'
+        'capture', 'validate', 'test', 'apply', 'feeds', 'remove'
       )
       expect(protocol_server.tools.keys).to match_array(
         Html2rss::MCP::Server::Tools::TOOLS.map(&:name)
@@ -276,6 +276,13 @@ RSpec.describe Html2rss::MCP::Server do
           requested_strategy: 'auto'
         )
         expect(envelope.dig(:payload, :yaml)).to include('yaml-language-server')
+      end
+
+      it 'forwards id and directory to the capture', :aggregate_failures do
+        call_tool.call('capture', { url: 'https://example.com', id: 'example.com/news-en', directory: true })
+
+        expect(Html2rss::Curation::Capture).to have_received(:build)
+          .with('https://example.com', strategy: :auto, id: 'example.com/news-en', directory: true)
       end
 
       it 'keeps local_file_path out of the schema and drops it when passed', :aggregate_failures do
@@ -813,6 +820,7 @@ RSpec.describe Html2rss::MCP::Server do
           'catalog_fingerprint' => Html2rss::MCP::Contract.catalog_fingerprint,
           'tools' => Html2rss::MCP::Contract.catalog_tools,
           'botasaurus_configured' => true,
+          'registry_configured' => false,
           'private_networks_allowed' => false,
           'response_cache_ttl' => nil
         )
@@ -853,7 +861,7 @@ RSpec.describe Html2rss::MCP::Server do
       result = prompt.template({ url: 'https://example.com' }, server_context: nil)
       text = result.to_h.dig(:messages, 0, :content, :text)
 
-      expect(text).to include('enhance defaults to true').and include('directory.topics')
+      expect(text).to include('enhance defaults to true').and include('directory: true')
       expect(text).to include('payload.yaml').and include('payload.item_count')
       expect(text).not_to include('_meta')
     end

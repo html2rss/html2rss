@@ -16,7 +16,7 @@ module Html2rss
       ALL_ACCEPTED_STRATEGIES = (STRATEGIES + MIGRATION_STRATEGIES).freeze
 
       # Bump when tool names, required inputs, or envelope semantics change (independent of gem +VERSION+).
-      MCP_CONTRACT_VERSION = 8
+      MCP_CONTRACT_VERSION = 11
       public_constant :MCP_CONTRACT_VERSION
 
       # Raised when apply/validate config uses an unpublished MCP request adapter.
@@ -71,12 +71,33 @@ module Html2rss
         oneOf: XOR_ONE_OF
       }.freeze
 
-      # Input schema for +apply+ (required URL plus config XOR yaml).
+      # JSON Schema property for the feeds directory feed id (+apply+ with +save+, and +remove+).
+      FEED_ID_PROPERTY = {
+        type: 'string',
+        pattern: Config::Validator::REGISTRY_ID_JSON_SCHEMA_PATTERN,
+        description: 'Feed id in the local feeds directory, e.g. example.com/news'
+      }.freeze
+
+      # Input schema for +apply+ (required URL plus config XOR yaml, optional feeds directory save).
       APPLY_INPUT_SCHEMA = {
         type: 'object',
-        properties: { url: URL_PROPERTY, **CONFIG_XOR_PROPERTIES }.freeze,
+        properties: {
+          url: URL_PROPERTY, **CONFIG_XOR_PROPERTIES,
+          save: { type: 'boolean', default: false,
+                  description: 'Keep the config in the local feeds directory (needs HTML2RSS_FEEDS_DIR)' },
+          id: FEED_ID_PROPERTY.merge(description: 'Feed id when saving (default: URL host and path)'),
+          force: { type: 'boolean', default: false, description: 'Replace an existing saved feed with this id' }
+        }.freeze,
         required: %w[url],
         oneOf: XOR_ONE_OF
+      }.freeze
+
+      # Input schema for +feeds+ (no arguments).
+      FEEDS_INPUT_SCHEMA = { type: 'object', properties: {}.freeze }.freeze
+
+      # Input schema for +remove+.
+      REMOVE_INPUT_SCHEMA = {
+        type: 'object', properties: { id: FEED_ID_PROPERTY }.freeze, required: %w[id]
       }.freeze
 
       # Input schema for +test+.
@@ -153,6 +174,9 @@ module Html2rss
           }.freeze,
           title: { type: 'string', description: 'Channel title override' },
           summary: { type: 'string', description: 'Directory summary override' },
+          id: FEED_ID_PROPERTY.merge(description: 'registry.id override (default: URL host and path, query dropped)'),
+          directory: { type: 'boolean', default: false,
+                       description: 'Add directory.title, topics and summary (for html2rss-configs)' },
           enhance: { type: 'boolean', description: 'Force enhance on or off' },
           limit: { type: 'integer', minimum: 1, description: 'Max articles to keep' },
           max_pages: MAX_PAGES_PROPERTY,
@@ -223,6 +247,15 @@ module Html2rss
 
       # Tool annotations for +validate+ (closed world).
       ANNOTATIONS_VALIDATE = ANNOTATIONS_OPEN_WORLD.merge(open_world_hint: false).freeze
+
+      # Tool annotations for +apply+: it writes the feeds directory when +save+ is set.
+      ANNOTATIONS_WRITE = ANNOTATIONS_OPEN_WORLD.merge(read_only_hint: false, idempotent_hint: false).freeze
+
+      # Tool annotations for +feeds+ (local read, closed world).
+      ANNOTATIONS_FEEDS = ANNOTATIONS_VALIDATE
+
+      # Tool annotations for +remove+ (local destructive write).
+      ANNOTATIONS_REMOVE = ANNOTATIONS_VALIDATE.merge(read_only_hint: false, destructive_hint: true).freeze
 
       # @api private
       CATALOG_ENTRY_LINE = lambda do |entry|

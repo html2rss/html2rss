@@ -1,6 +1,6 @@
 # MCP — curation wire surface
 
-MCP exposes the same seven user-facing verbs as the CLI and gem facades. Full contract and ownership: `CONTEXT.md` § Frozen contract. Contributor law: `AGENTS.md` § Curation CLI / MCP.
+MCP exposes the same nine user-facing verbs as the CLI and gem facades. Full contract and ownership: `CONTEXT.md` § Frozen contract. Contributor law: `AGENTS.md` § Curation CLI / MCP.
 
 ## Verb table
 
@@ -13,6 +13,8 @@ MCP exposes the same seven user-facing verbs as the CLI and gem facades. Full co
 | test     | `test`     | Schema + live extraction                                     |
 | apply    | `apply`    | Ship RSS from config (`Curation::Apply::Result`; zero items = isError) |
 | scrape   | `scrape`   | Articles now (one-shot)                                      |
+| feeds    | `feeds`    | List saved feeds (`FeedsDirectory`, a local feeds directory for your own instance, not for html2rss-configs contributions; needs `HTML2RSS_FEEDS_DIR`) |
+| remove   | `remove`   | Remove a saved feed by id from that feeds directory             |
 
 Batch: `batch_inspect`, `batch_recon`, `batch_scrape`.
 
@@ -21,7 +23,7 @@ Batch: `batch_inspect`, `batch_recon`, `batch_scrape`.
 ## Decision tree
 
 1. **Articles now (no saved config)?** → `scrape` (or `batch_scrape` for multiple URLs). `strategy: "auto"` runs default (HTTPX) → Botasaurus; do not retry with explicit `default` after `auto`.
-2. **Reusable feed YAML?** → `capture` → `test` → `apply`. `capture` returns YAML in `payload.yaml`. Strive `enhance: true` (false only when chrome leaks). `test` runs schema + live extraction; optional `compare_enhance` compares enhance off vs on (`enhance_compare.delta`: non-empty keys added, descriptions gained that differ from the title, `guids_changed`, `items_added`). `apply` is the ship gate (`isError` on zero items). Both `test` and `apply` may include `quality_report.enhance_gains` when `selectors.items.enhance` is true.
+2. **Reusable feed YAML?** → `capture` → `test` → `apply`. `capture` returns YAML in `payload.yaml` with `registry.id` (also `payload.registry_id`), so every destination shares one feed id; pass `id` to override, and when the URL has a query string (the default id drops it) guidance says so. `directory.*` is emitted only when opted in: `directory: true` adds `directory.title`, `directory.topics` and `directory.summary` for html2rss-configs (a saved feed without it stays out of any catalog). Strive `enhance: true` (false only when chrome leaks). `test` runs schema + live extraction; optional `compare_enhance` compares enhance off vs on (`enhance_compare.delta`: non-empty keys added, descriptions gained that differ from the title, `guids_changed`, `items_added`). `apply` is the ship gate (`isError` on zero items). Both `test` and `apply` may include `quality_report.enhance_gains` when `selectors.items.enhance` is true.
 3. **Weak scrape/capture or recon?** → `inspect` (or `batch_inspect`). When alternates warrant it, follow `next_step` to `recon`.
 4. **Config already in hand?** → `validate` (schema only) → `test` → `apply`.
    - `validate` failures return `payload.issues` (array of `{ path, code, message, expected, actual }`) — not a nested `errors` hash.
@@ -30,7 +32,7 @@ Batch: `batch_inspect`, `batch_recon`, `batch_scrape`.
 
 `scrape` and `capture` accept `max_pages` (default 1): the rel=next pages read, first included, so items beyond page 1 are reachable; `limit` still caps the total. `batch_scrape` does not take it. `scrape` and each successful `batch_scrape` row carry `scrape_url` (the page the items were extracted from) and, only when entry resolution swapped the requested URL for a better page or feed (or kept it because every better page lay outside the requested section: `reason: no_in_scope_winner`, `out_of_scope_skipped`), `entry_resolution` (`applied`, `probe_count`, `reason`, `winner_score`). Optional `resolution_scope` (`section` default, `site`) on `scrape` and `batch_scrape` widens how far resolution may leave the requested URL. Compare `scrape_url` to the requested URL.
 
-When `test` renders zero items on an HTML page, or `scrape` and `capture` fail with an empty extraction (error payload), `payload.dom_outline` lists the page's repeated containers (`selector`, `count`, `sample`, optional `href`; at most 20 entries, 4 KB, 80-character snippets), so the selector can be derived without fetching the page. Non-empty results carry no outline. `Curation::DomOutline` owns it.
+When `test` renders zero items on an HTML page or fails with a `NoItemsError` (`error_kind` `empty`), or `scrape` and `capture` fail with an empty extraction (error payload), `payload.dom_outline` lists the page's repeated containers (`selector`, `count`, `sample`, optional `href`; at most 20 entries, 4 KB, 80-character snippets), so the selector can be derived without fetching the page. Non-empty results carry no outline. A successful capture that derived no items candidate exposes the outline only on the Ruby `CaptureResult#dom_outline`, not on the MCP `capture` payload. `Curation::DomOutline` owns it.
 
 Prefer `capture` for durable configs; `scrape` / `batch_scrape` for one-shot extraction. Follow envelope `next_step` and `guidance`; do not parse scrape text as a raw item array.
 
@@ -74,6 +76,9 @@ Missing or schema-breaking tool arguments (any tool) come back as the same error
 | capture with no articles                                                              | `stop`         |
 | test success / schema failure / any other failure                                     | `apply` / `validate` / `stop` |
 | apply with rendered items / none                                                      | `done` / `stop` |
+| feeds, remove, apply `save` success / any error (unset directory, collision, invalid or unknown id) | `done` / `stop` |
+
+Apply with `save` succeeds with `payload.saved` (the feed `id` and its `path` relative to the feeds directory, never an absolute server path) and one-sentence guidance. Saved configs are stored verbatim, including any `headers` (which can hold credentials), so keep the feeds directory private. Feeds directory errors carry their own fix instead of the generic stop guidance: collision (`id` or `force: true`), invalid id (the `registry.id` format), unknown id (call `feeds`), unset directory (set `HTML2RSS_FEEDS_DIR`; on `apply` also retry without `save`).
 
 Batch rows: a row whose URL raised (any batch verb) carries the single-URL error fields (`class`, `message`, sparse diagnostics) and `next_step`, built by `Outcome.from_error` as if a single call to that verb had raised; other `batch_inspect` and `batch_recon` rows carry the `next_step` a single call would give. The top level stays `done` when any URL succeeded (guidance counts the failures), and keeps the verb's own step when none did.
 
@@ -99,14 +104,14 @@ Do not duplicate playbook prose in `server.rb`.
 | `html2rss://schema`     | Full JSON Schema for feed configurations                   |
 | `html2rss://extractors` | Registered extractor names                                 |
 | `html2rss://strategies` | Published MCP strategies (`auto`, `default`, `httpx`, `botasaurus`) |
-| `html2rss://runtime`    | `version`, `mcp_contract_version`, `catalog_fingerprint`, `tools`, `botasaurus_configured`, `private_networks_allowed`, `response_cache_ttl` (never the scraper URL). Fingerprint covers tool names, required keys, and `oneOf` branches; bump `mcp_contract_version` for envelope semantics. |
+| `html2rss://runtime`    | `version`, `mcp_contract_version`, `catalog_fingerprint`, `tools`, `botasaurus_configured`, `registry_configured` (boolean, never the path), `private_networks_allowed`, `response_cache_ttl` (never the scraper URL). Fingerprint covers tool names, required keys, and `oneOf` branches; bump `mcp_contract_version` for envelope semantics. |
 
 ## Prompts
 
 | Name                  | Description                                                  |
 | --------------------- | ------------------------------------------------------------ |
 | `scrape-webpage`      | One `scrape` call; `inspect` only if weak or recon needed    |
-| `capture-feed-config` | Capture YAML → test → apply; catalog rewrite; strive enhance |
+| `capture-feed-config` | Capture YAML → test → apply; `directory: true` for catalog feeds; strive enhance |
 
 ## Response cache
 

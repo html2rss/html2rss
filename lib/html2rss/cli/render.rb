@@ -12,6 +12,19 @@ module Html2rss
 
       class << self
         ##
+        # @param entries [Array<Html2rss::FeedsDirectory::Entry>]
+        # @return [void]
+        def feeds(entries)
+          return puts('No saved feeds.') if entries.empty?
+
+          entries.each do |entry|
+            data = entry.to_h
+            puts [data[:id], data[:url], data[:title], data[:saved_at], data[:digest][0, 12],
+                  ("invalid: #{data[:invalid]}" if data[:invalid])].compact.join("\t")
+          end
+        end
+
+        ##
         # @param results [Array<Hash>]
         # @return [void]
         def inspect_cards(results)
