@@ -206,6 +206,50 @@ RSpec.describe Html2rss::Curation::Capture do
       expect(derive.call(html, articles_for.call(3, host: 'https://other.example.net'))).to eq(['article', :list])
     end
 
+    it 'matches a page link when its article adds untracked feed params' do
+      html = page.call((1..3).map { card.call(_1) }.join)
+      tracked = (1..3).map { Html2rss::Article.new(id: _1.to_s, url: "https://example.com/a#{_1}?wt_mc=feed.atom.item7") }
+
+      expect(derive.call(html, tracked)).to eq(['article', :list])
+    end
+
+    it 'matches a page link that adds a placement param the article lacks' do
+      html = page.call((1..3).map { card.call(_1, href: "/a#{_1}?pos=top") }.join)
+
+      expect(derive.call(html, articles_for.call(3))).to eq(['article', :list])
+    end
+
+    it 'matches a trailing-slash page link and skips articles without a url' do
+      html = page.call((1..3).map { card.call(_1, href: "/a#{_1}/") }.join)
+
+      expect(derive.call(html, [Html2rss::Article.new(id: '0'), *articles_for.call(3)])).to eq(['article', :list])
+    end
+
+    it 'keeps articles apart when a significant query param differs', :aggregate_failures do
+      html = page.call((1..3).map { card.call(_1, href: "/news?id=#{_1}") }.join)
+      articles = ->(ids) { ids.map { Html2rss::Article.new(id: _1.to_s, url: "https://example.com/news?id=#{_1}") } }
+
+      expect(derive.call(html, articles.call([1, 2, 3]))).to eq(['article', :list])
+      expect(derive.call(html, articles.call([7, 8, 9]))).to eq([default_selector, :default])
+    end
+
+    it 'derives the item containers of a page whose articles come from its tracked native feed', :aggregate_failures do
+      page_url = 'https://www.example.com/news/'
+      html = File.read(File.expand_path('../../../fixtures/capture/tracked_feed_links.html', __dir__),
+                       encoding: Encoding::UTF_8)
+      hrefs = Nokogiri::HTML(html).css('article a[href]').map { _1['href'] }.uniq
+      articles = hrefs.each_with_index.map do |href, index|
+        Html2rss::Article.new(id: index.to_s, url: "#{Html2rss::Url.resolve_web(href, page_url)}?wt_mc=feed.atom.item7")
+      end
+      stub_outcome(html_response(html, page_url:), articles:, url: page_url)
+
+      result = described_class.new(page_url).build
+      selector = result.candidates[:items].first[:selector]
+
+      expect(result.segment_strategy).not_to eq(:default)
+      expect(Nokogiri::HTML(html).css(selector).size).to eq(Nokogiri::HTML(html).css('article').size)
+    end
+
     it 'needs two matched segments', :aggregate_failures do
       html = page.call((1..3).map { card.call(_1) }.join)
 
@@ -273,6 +317,13 @@ RSpec.describe Html2rss::Curation::Capture do
       body = (1..3).map { card.call(_1, tag: 'div', klass: "c k#{_1}") }.join
 
       expect(derive.call(page.call("<main>#{body}</main>"), articles_for.call(3))).to eq(['div.c', :list])
+    end
+
+    it 'picks the alphabetically first plain css identifier among the classes every root shares' do
+      shared = '[&_a]:x-2 card md:p-4 box 9col tile'
+      body = (1..3).map { card.call(_1, tag: 'div', klass: _1 == 3 ? "zeta #{shared} alpha" : shared) }.join
+
+      expect(derive.call(page.call("<main>#{body}</main>"), articles_for.call(3))).to eq(['div.box', :list])
     end
   end
 

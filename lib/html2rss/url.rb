@@ -480,6 +480,22 @@ module Html2rss
     def article_identity(ignoring: NO_NAMES) = [*article_location, article_params(ignoring:)]
 
     ##
+    # Whether +other+ links the same article as this URL when the two come from different sources (a page
+    # link and a feed item): the slash-stripped path matches and one side's {#article_params} include all
+    # of the other's, so a param only one side adds (a feed-only tracking or placement param) is ignored
+    # while a differing one (+?id=1+ vs +?id=2+) is not. Host and port are ignored, unlike {#article_identity}.
+    #
+    # @param other [Url]
+    # @return [Boolean]
+    def same_article?(other)
+      return false unless path.chomp('/') == other.path.chomp('/')
+
+      mine = article_params
+      theirs = other.article_params
+      (mine - theirs).empty? || (theirs - mine).empty?
+    end
+
+    ##
     # The part of {#article_identity} before the query: host, port, and slash-stripped path.
     #
     # @return [Array] equal for URLs on one page path

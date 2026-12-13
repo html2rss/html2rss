@@ -75,7 +75,7 @@ html2rss capture https://example.com --explain   # quality JSON on stderr; YAML 
 1. **Request** — `FeedPipeline` (AutoStrategy when `:auto`)
 2. **Discover** — AutoSource extracts admitted articles
 3. **Segment** — try SST Segmenter strategies `:list` → `:cluster` → `:semantic`
-4. **Gate** — keep a derived items selector when ≥ `MIN_SELECTOR_MATCHES` (2) articles match
+4. **Gate** — keep a derived items selector when ≥ `MIN_SELECTOR_MATCHES` (2) articles match. A segment's primary link matches an article per `Url#same_article?` (same path, host ignored, params differing only by ones a single side adds); shared-class selectors use only classes that are plain CSS identifiers (utility classes such as `md:p-4` are skipped).
 5. **Assemble** — `{ items: { selector:, enhance: } }` plus channel. HTML derivation misses fall back to `Selectors::DEFAULT_ITEMS_SELECTOR` (`segment_strategy: :default`) instead of omitting selectors.
 
 ## Constraints

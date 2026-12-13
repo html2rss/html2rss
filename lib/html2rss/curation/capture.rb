@@ -21,6 +21,10 @@ module Html2rss
 
       # Minimum matched segment/article pairs required to emit an items selector.
       MIN_SELECTOR_MATCHES = 2
+      # Start of a class usable verbatim after +.+ in an items selector.
+      CSS_IDENTIFIER_START = /\A-?[_a-zA-Z]/
+      # A character that needs escaping in a class selector (utility classes such as +md:p-4+ or +[&_a]:x+).
+      CSS_NON_IDENTIFIER_CHAR = /[^\w-]/
       # Directory topic inferred from the url and title, in priority order (the first two matches win).
       TOPIC_PATTERNS = {
         'tech' => /tech|developer|software|cloud|api|compute|ai|data|model|hardware|cyber/,
@@ -370,24 +374,23 @@ module Html2rss
         ].filter_map { |kind, selector| [kind, selector] if selector }
       end
 
+      # Feed and structured articles keep the URL their source declared, which may differ from the page
+      # link by params only one side carries; {Url#same_article?} owns that rule.
       def match_segments_to_articles(segments, articles)
-        articles_by_url = articles.each_with_object({}) do |article, hash|
-          url_str = article.url.to_s
-          hash[url_str] = article unless url_str.empty?
-        end
+        linked = articles.select(&:url)
 
         segments.filter_map do |segment|
           next unless segment.primary_link
 
-          article = find_matching_article(segment, articles_by_url)
+          article = find_matching_article(segment, linked)
           { segment:, article: } if article
         end
       end
 
-      def find_matching_article(segment, articles_by_url)
-        return unless (resolved = Url.resolve_web(segment.primary_link.attrs.href, @url, web_only: false))
+      def find_matching_article(segment, articles)
+        return unless (link = Url.resolve_web(segment.primary_link.attrs.href, @url, web_only: false))
 
-        articles_by_url[resolved.to_s] || articles_by_url.values.find { |a| a.url.to_s.end_with?(resolved.path.to_s) }
+        articles.find { |article| link.same_article?(article.url) }
       end
 
       def lift_heading_link_roots(roots, vocabulary)
@@ -443,11 +446,15 @@ module Html2rss
       end
 
       def shared_class_items_selector(roots)
+        # Roots are never empty: capture needs MIN_SELECTOR_MATCHES matched segments first.
         shared = roots.map { |root| root.attrs.class_names }.reduce { |left, right| left & right }
-        return nil if shared.nil? || shared.empty?
+        shared = shared.select { |name| css_identifier?(name) }
+        return nil if shared.empty?
 
         "#{roots.first.name}.#{shared.min}"
       end
+
+      def css_identifier?(name) = CSS_IDENTIFIER_START.match?(name) && !CSS_NON_IDENTIFIER_CHAR.match?(name)
 
       def unique_tag_items_selector(roots)
         names = roots.map { |root| root.name.to_s }.uniq
