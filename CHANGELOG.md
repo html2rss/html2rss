@@ -4,6 +4,12 @@ Release notes: https://github.com/html2rss/html2rss/releases
 
 ## Unreleased
 
+### Security
+
+- caller headers (config `headers`, Cookie, Authorization) stay with the configured URL's origin for the whole session, across redirects and follow-ups; other origins get only User-Agent, Accept, Accept-Language and Accept-Encoding. If an authenticated feed's URL redirects (`http://` → `https://`, apex → www), configure the final URL
+- compressed responses are inflated within a size ceiling (`max_inflate_bytes`, 32 MiB); a body that declares an encoding but fails to inflate raises `MalformedResponse`
+- with private networks disallowed, the network guard denies numeric and alternate-notation hosts (octal, hex, integer) without resolving them
+
 ### Features
 
 - `registry.aliases` accept legacy feed names (`my_feed`, `heiseOnline`, `foo-bar.v2`; letters, digits, `.`, `_`, `-`, up to 128 characters, no slash) so migrated feeds keep their URLs; `registry.id` stays strict

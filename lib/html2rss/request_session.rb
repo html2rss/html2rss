@@ -20,8 +20,10 @@ module Html2rss
       # @return [RequestSession] configured request session
       # rubocop:disable-next Metrics/ParameterLists -- scrape_url override stays beside config
       def build(config:, strategy:, budget:, policy:, scrape_url: nil, logger: Html2rss::Log)
+        # Caller headers stay anchored on the configured URL even when a resolved entry page is fetched instead.
         context = RequestService::Context.new(
-          url: scrape_url || config.url, headers: config.headers, request: config.request, policy:, budget:
+          url: scrape_url || config.url, credential_origin: config.url,
+          headers: config.headers, request: config.request, policy:, budget:
         )
         new(context:, strategy:, logger:)
       end
