@@ -101,7 +101,7 @@ module Html2rss
   # {.feed_result} instead.
   #
   # @param raw_config [Hash{Symbol => Object}] feed configuration
-  # @param save [Boolean] keep a non-empty feed in the local feeds directory (+HTML2RSS_REGISTRY_DIR+)
+  # @param save [Boolean] keep a non-empty feed in the local feeds directory (+HTML2RSS_FEEDS_DIR+)
   # @param id [String, nil] feed id; defaults to the URL host and path
   # @param force [Boolean] replace an existing feeds directory feed with the same id
   # @return [Html2rss::Curation::Apply::Result] responds to +to_rss+, +to_json_feed+, +status+, +empty?+, +saved+
@@ -110,7 +110,7 @@ module Html2rss
   end
 
   ##
-  # Lists the feeds saved with +apply(save: true)+ in +HTML2RSS_REGISTRY_DIR+.
+  # Lists the feeds saved with +apply(save: true)+ in +HTML2RSS_FEEDS_DIR+.
   #
   # @return [Array<Html2rss::FeedsDirectory::Entry>]
   # @raise [Html2rss::Curation::LocalFeeds::NotConfigured] when the directory is unset

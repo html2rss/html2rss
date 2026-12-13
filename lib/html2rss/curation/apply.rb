@@ -81,7 +81,7 @@ module Html2rss
 
       ##
       # @param raw_config [Hash{Symbol => Object}] feed configuration
-      # @param save [Boolean] keep a non-empty feed's config in the {FeedsDirectory} (+HTML2RSS_REGISTRY_DIR+)
+      # @param save [Boolean] keep a non-empty feed's config in the {FeedsDirectory} (+HTML2RSS_FEEDS_DIR+)
       # @param id [String, nil] feed id (see {FeedsDirectory#save})
       # @param force [Boolean] replace an existing feeds directory feed with the same id
       # @return [Result]

@@ -101,7 +101,7 @@ RSpec.describe Html2rss::CLI do
             params: { type: :hash, default: {}, enum: nil, aliases: [], description: nil },
             save: { type: :boolean, default: false, enum: nil, aliases: [],
                     description: 'Keep the config in a local feeds directory for your own instance, not ' \
-                                 'html2rss-configs (needs HTML2RSS_REGISTRY_DIR)' },
+                                 'html2rss-configs (needs HTML2RSS_FEEDS_DIR)' },
             id: { type: :string, default: nil, enum: nil, aliases: [],
                   description: 'Feed id with --save (default: URL host and path)' },
             force: { type: :boolean, default: false, enum: nil, aliases: [],
@@ -110,13 +110,13 @@ RSpec.describe Html2rss::CLI do
         },
         'feeds' => {
           usage: 'feeds', description: 'List the feeds saved with apply --save in your local feeds directory, ' \
-                                       'not html2rss-configs (needs HTML2RSS_REGISTRY_DIR)',
+                                       'not html2rss-configs (needs HTML2RSS_FEEDS_DIR)',
           options: { json: { type: :boolean, default: false, enum: nil, aliases: [],
                              description: 'Output the list as JSON' } }
         },
         'remove' => {
           usage: 'remove ID', description: 'Remove a feed saved with apply --save from your local feeds directory, ' \
-                                           'not html2rss-configs (needs HTML2RSS_REGISTRY_DIR)',
+                                           'not html2rss-configs (needs HTML2RSS_FEEDS_DIR)',
           options: {}
         },
         'scrape' => {
