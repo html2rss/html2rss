@@ -145,10 +145,7 @@ module Html2rss
     def allowance_context(max_requests)
       remaining = context.budget.remaining_timeout_seconds
       budget = RequestService::Budget.new(max_requests:, total_timeout_seconds: [remaining.ceil, 1].max)
-      RequestService::Context.new(
-        url:, headers: context.headers, request: context.request, policy: context.policy, budget:,
-        origin_url: context.origin_url
-      )
+      context.follow_up(url:, relation: :initial, budget:)
     end
 
     # The reusing relation's policy covers the requested URL and the URL a redirect ended on.

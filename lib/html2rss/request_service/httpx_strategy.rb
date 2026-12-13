@@ -85,7 +85,7 @@ module Html2rss
         @terminal_redirect_retried = false
         @request_url_override = nil
         @current_url = request_url
-        @header_scope = RedirectHeaderFilter::Scope.new(ctx.origin_url)
+        @header_scope = RedirectHeaderFilter::Scope.new(ctx.credential_origin)
       end
 
       # Retries HTTPX timeouts in Ruby while the shared monotonic deadline has time left.

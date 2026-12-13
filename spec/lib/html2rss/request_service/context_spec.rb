@@ -167,6 +167,25 @@ RSpec.describe Html2rss::RequestService::Context do
       )
     end
 
+    it 'normalizes a credential origin given as a string' do
+      context = described_class.new(url: 'https://example.com/b', credential_origin: 'https://example.com/a', policy:,
+                                    budget:)
+
+      expect(context.credential_origin).to eq(Html2rss::Url.from_absolute('https://example.com/a'))
+    end
+
+    it 'anchors caller headers on the configured URL by default' do
+      expect(instance.credential_origin).to eq(Html2rss::Url.from_absolute('https://example.com'))
+    end
+
+    it 'keeps the credential origin whatever origin_url a follow-up names', :aggregate_failures do
+      redirected = instance.follow_up(url: 'https://other.example.net/sitemap.xml', relation: :auto_source,
+                                      origin_url: 'https://other.example.net/')
+
+      expect(redirected.origin_url).to eq(Html2rss::Url.from_absolute('https://other.example.net/'))
+      expect(redirected.credential_origin).to eq(instance.credential_origin)
+    end
+
     it 'shares origin, policy, budget, and request settings with the derived context', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
       expect(follow_up.origin_url).to eq(instance.origin_url)
       expect(follow_up.policy).to eq(policy)
