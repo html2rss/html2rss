@@ -77,7 +77,7 @@ html2rss test feed.yml --min-items 5
 html2rss apply feed.yml
 
 # Keep shipped feeds in a local feeds directory for your own instance, not for html2rss-configs
-# contributions (HTML2RSS_REGISTRY_DIR=/path/to/bundle)
+# contributions (HTML2RSS_REGISTRY_DIR=/path/to/feeds-directory)
 html2rss apply feed.yml --save [--id example.com/news] [--force]
 html2rss feeds [--json]
 html2rss remove example.com/news

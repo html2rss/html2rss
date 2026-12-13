@@ -161,7 +161,7 @@ module Html2rss
         # @param item_count [Integer]
         # @param empty [Boolean] {FeedResult#empty?} (ship gate); defaults to zero items
         # @param quality_report [Hash, nil] optional ship-quality audit summary
-        # @param saved [Hash, nil] the inventory entry wire hash, when the feed was saved
+        # @param saved [Hash, nil] the feeds directory entry wire hash, when the feed was saved
         # @return [Outcome]
         def apply(rss:, item_count:, empty: item_count.zero?, quality_report: nil, saved: nil)
           ok = !empty
@@ -364,7 +364,7 @@ module Html2rss
         end
 
         def error_guidance(next_step, error, payload, tool)
-          specific = BundleErrors.guidance(error, tool)
+          specific = FeedsDirectoryErrors.guidance(error, tool)
           return specific if specific
 
           case next_step.name

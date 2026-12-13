@@ -4,7 +4,7 @@
 ## Layout
 
 ```
-{bundle}/
+{feeds directory}/
   manifest.json
   configs/
     **/*.yml
@@ -51,13 +51,13 @@ Ids and aliases use `[a-z0-9._/-]`; no segment may be empty or dot-only, end in 
 
 ## Feeds directory (writable)
 
-`Html2rss::FeedsDirectory.new(dir)` is the one writer of a local, unsigned registry.v1 bundle (the feeds directory). It reads no environment; `Curation::LocalFeeds` resolves `HTML2RSS_REGISTRY_DIR` for the CLI, MCP and `Html2rss.feeds`/`remove`.
+`Html2rss::FeedsDirectory.new(dir)` is the one writer of a local, unsigned registry.v1 layout (the feeds directory). It reads no environment; `Curation::LocalFeeds` resolves `HTML2RSS_REGISTRY_DIR` for the CLI, MCP and `Html2rss.feeds`/`remove`.
 
 Entry points:
 
 - `save(raw_config, id:, force:, directory:)` is the agent path. It derives the id (explicit `id`, else `registry.id`, else `FeedId.default(channel.url)`), serializes the config, and returns an `Entry`. `directory.*` (catalog metadata) is written only when the config carries it or `directory:` supplies it, so a saved feed stays private by default.
-- `import(yaml_texts, force: false)` is the operator path. Each YAML text is stored byte for byte (its manifest digest is the digest of the source), needs its own `registry.id` and `directory.title` (nothing is derived or injected), and must not repeat an id within the set. The call returns the sorted ids. Walking files and directories stays with the caller.
-- `list` and `remove(id)` read and shrink the bundle.
+- `import(yaml_texts, force: false)` is the operator path. Each YAML text is stored byte for byte (its manifest digest is the digest of the source), needs its own `registry.id` (nothing is derived or injected; `directory.*` is optional, as for `save`), and must not repeat an id within the set. The call returns the sorted ids. Walking files and directories stays with the caller.
+- `list` and `remove(id)` read and shrink the feeds directory.
 
 Both writers run the same config validation and validate everything before the first write, including that no target path is an existing directory or sits below an existing file. The manifest `version` is the UTC millisecond clock, or one more than the previous version when the clock has not moved past it. Nothing is written outside the feeds directory:
 

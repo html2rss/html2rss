@@ -7,6 +7,8 @@ Release notes: https://github.com/html2rss/html2rss/releases
 ### Features
 
 - opt-in article-page enrichment (`enrich: { article_metadata: true }`): items missing `published_at`, author or image get those fields from their own page's JSON-LD and meta tags; `enriched`, `enrich_failed` and `enrich_skipped_cross_origin` appear in the status shown by `--explain`
+- local feeds directory (`HTML2RSS_REGISTRY_DIR`) for your own instance: `apply --save` keeps a feed (CLI `--save`/`--id`/`--force`, MCP `apply` with `save`, `Html2rss.apply(save: true)`); the new `feeds` and `remove ID` verbs (CLI, MCP tools, `Html2rss.feeds` / `Html2rss.remove`) list and delete saved feeds. A saved config hand-edited into invalid YAML or a non-mapping lists as invalid and can still be removed; errors name paths relative to the feeds directory only
+- config keys `registry.id` and `registry.aliases` give a feed an explicit identity (ids and aliases use `[a-z0-9._/-]`); `FeedsDirectory#import` takes `directory.*` as optional, like `save`
 
 ## [0.19.1](https://github.com/html2rss/html2rss/compare/v0.19.0...v0.19.1) (2026-05-01)
 

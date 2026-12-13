@@ -4,7 +4,7 @@ require 'climate_control'
 require 'tmpdir'
 
 RSpec.describe Html2rss::MCP::Server::Tools, '.feeds' do
-  let(:dir) { Dir.mktmpdir('html2rss-mcp-inventory') }
+  let(:dir) { Dir.mktmpdir('html2rss-mcp-feeds-directory') }
   let(:tools) { described_class::TOOLS.to_h { [_1.name, _1.call] } }
   let(:config) do
     { channel: { title: 'Example News' }, strategy: :default,
@@ -59,7 +59,7 @@ RSpec.describe Html2rss::MCP::Server::Tools, '.feeds' do
     expect(apply.call(save: true, id: 'harbor').payload[:saved]).to include(id: 'harbor')
   end
 
-  it 'raises the guidance for every inventory call when the directory is unset', :aggregate_failures do
+  it 'raises the guidance for every feeds directory call when the directory is unset', :aggregate_failures do
     ClimateControl.modify(HTML2RSS_REGISTRY_DIR: nil) do
       calls.each { expect(&_1).to raise_error(Html2rss::Curation::LocalFeeds::NotConfiguredError) }
     end
@@ -73,7 +73,7 @@ RSpec.describe Html2rss::MCP::Server::Tools, '.feeds' do
     expect(failure.payload[:message]).to include('HTML2RSS_REGISTRY_DIR')
   end
 
-  it 'maps an inventory error to a stop envelope that carries the message', :aggregate_failures do
+  it 'maps a feeds directory error to a stop envelope that carries the message', :aggregate_failures do
     error = Html2rss::FeedsDirectory::IdCollisionError.new('Feed x already exists; pass force to replace it.')
     failure = Html2rss::MCP::Outcome.from_error(error, tool: 'apply')
 

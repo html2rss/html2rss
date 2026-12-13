@@ -6,8 +6,8 @@ require 'yaml'
 
 module Html2rss
   ##
-  # A writable local registry.v1 bundle: YAML feed files under +configs/+ plus an unsigned +manifest.json+
-  # built by {Registry::Manifest}, which a later +:integrity_only+ load can mount.
+  # A writable local feeds directory in the registry.v1 layout: YAML feed files under +configs/+ plus an
+  # unsigned +manifest.json+ built by {Registry::Manifest}, which a later +:integrity_only+ load can mount.
   #
   # CLI and MCP render the same {Entry} values. The manifest is the list of record and the commit point.
   # Every write holds an exclusive +flock+ on +<dir>/.lock+, validates everything first (all or nothing),
@@ -15,7 +15,7 @@ module Html2rss
   # the same way. An IO error in the middle of a write can leave force-overwritten configs with stale digests
   # and new files unlisted until the next successful write. A +remove+ rewrites the manifest first, then
   # deletes the file, so a crash leaves at most an unlisted file. A concurrent verifying reader can also see
-  # a digest mismatch while a force-overwrite waits for its manifest. An empty bundle has no +manifest.json+
+  # a digest mismatch while a force-overwrite waits for its manifest. An empty feeds directory has no +manifest.json+
   # (a registry.v1 manifest must list a file). A corrupt +manifest.json+ raises {Registry::ManifestError}; delete it and
   # save again to recover.
   class FeedsDirectory
@@ -34,16 +34,19 @@ module Html2rss
     # Raised when saving over an existing feed id without +force+.
     class IdCollisionError < Html2rss::InvalidOption; end
 
-    # Raised when removing an id the bundle does not list.
+    # Raised when removing an id the feeds directory does not list.
     class UnknownIdError < Html2rss::InvalidOption; end
 
     # Raised when the config to save does not validate.
     class InvalidFeedError < Html2rss::InvalidOption; end
 
-    # @return [String] the absolute bundle root
+    # Raised when the filesystem refuses an operation; its message names paths relative to the feeds directory.
+    class StorageError < Html2rss::Error; end
+
+    # @return [String] the absolute feeds directory root
     attr_reader :directory
 
-    # @param directory [String] bundle root
+    # @param directory [String] feeds directory root
     def initialize(directory)
       @directory = File.expand_path(directory)
     end
@@ -70,8 +73,8 @@ module Html2rss
 
     ##
     # Operator path: stores each YAML text verbatim (the digest is of the source bytes) under its own
-    # +registry.id+, all or nothing. Nothing is derived: +registry.id+ and
-    # +directory.title+ must already be there.
+    # +registry.id+, all or nothing under the lock. Nothing is derived: +registry.id+ must already be
+    # there; +directory.*+ is optional, as for {#save}.
     #
     # @param yaml_texts [Array<String>] one feed config per text
     # @param force [Boolean] replace listed feeds with the same id (default: raise {IdCollisionError})
@@ -89,7 +92,9 @@ module Html2rss
 
     ##
     # @return [Array<Entry>] the listed feeds, sorted by id
-    def list = manifest_files.then { |files| files.keys.map { entry_for(_1, files) } }.sort_by(&:id)
+    def list
+      Feed.guard(@directory) { manifest_files.then { |files| files.keys.map { entry_for(_1, files) } }.sort_by(&:id) }
+    end
 
     ##
     # @param id [String]
@@ -116,7 +121,7 @@ module Html2rss
     end
 
     def put(files)
-      files.each { |path, content| write_atomic(absolute(path), content) }
+      files.each { |path, content| Feed.write_atomic(absolute(path), content) }
       write_manifest(listed_paths | files.keys)
     end
 
@@ -161,27 +166,20 @@ module Html2rss
         file_index: Registry::Manifest.file_index(@directory, present),
         registry_id: REGISTRY_ID, version: next_version, public_key_id: PUBLIC_KEY_ID
       )
-      write_atomic(manifest_path, built.to_json)
+      Feed.write_atomic(manifest_path, built.to_json)
     end
 
     # The clock version, or one more than the previous manifest's when the clock has not moved past it.
     def next_version = [Time.now.utc.strftime(VERSION_FORMAT).to_i, manifest&.version.to_s.to_i + 1].max.to_s
 
-    def write_atomic(path, content)
-      FileUtils.mkdir_p(File.dirname(path))
-      temp = "#{path}.tmp-#{Process.pid}"
-      File.binwrite(temp, content)
-      File.rename(temp, path)
-    ensure
-      FileUtils.rm_f(temp) if temp
-    end
-
     # Runs the block holding the exclusive lock in the feeds directory.
     def locked
-      FileUtils.mkdir_p(@directory)
-      File.open(File.join(@directory, LOCK_FILE), File::CREAT | File::RDWR) do |lock|
-        lock.flock(File::LOCK_EX)
-        yield
+      Feed.guard(@directory) do
+        FileUtils.mkdir_p(@directory)
+        File.open(File.join(@directory, LOCK_FILE), File::CREAT | File::RDWR) do |lock|
+          lock.flock(File::LOCK_EX)
+          yield
+        end
       end
     end
   end

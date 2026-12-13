@@ -231,15 +231,15 @@ module Html2rss
           # @param url [String]
           # @param config [Hash, nil]
           # @param yaml [String, nil]
-          # @option inventory [Boolean] :save keep the config in the local inventory
-          # @option inventory [String] :id inventory id
-          # @option inventory [Boolean] :force replace an existing inventory id
+          # @option save_options [Boolean] :save keep the config in the local feeds directory
+          # @option save_options [String] :id feed id
+          # @option save_options [Boolean] :force replace an existing feed id
           # @return [Outcome]
-          def apply_outcome(url:, config: nil, yaml: nil, **inventory)
+          def apply_outcome(url:, config: nil, yaml: nil, **save_options)
             feed_config = ConfigArgument.parse(config:, yaml:).config
             feed_config[:channel] ||= {}
             feed_config[:channel][:url] ||= url
-            result = Html2rss.apply(feed_config, **inventory)
+            result = Html2rss.apply(feed_config, **save_options)
             Outcome.apply(rss: result.to_rss.to_s, item_count: result.item_count, empty: result.empty?,
                           quality_report: result.quality_report.to_h, saved: saved_wire(result))
           end

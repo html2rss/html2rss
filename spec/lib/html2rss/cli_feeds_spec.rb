@@ -4,12 +4,12 @@ require 'climate_control'
 require 'tmpdir'
 
 RSpec.describe Html2rss::CLI, '#feeds' do
-  let(:dir) { Dir.mktmpdir('html2rss-cli-inventory') }
+  let(:dir) { Dir.mktmpdir('html2rss-cli-feeds-directory') }
   let(:config_file) { File.join(dir, 'in.yml') }
-  let(:inventory_dir) { File.join(dir, 'registry') }
+  let(:feeds_dir) { File.join(dir, 'registry') }
   let(:run) do
     lambda do |*args|
-      ClimateControl.modify(HTML2RSS_REGISTRY_DIR: inventory_dir) { capture_cli.call(args) }
+      ClimateControl.modify(HTML2RSS_REGISTRY_DIR: feeds_dir) { capture_cli.call(args) }
     end
   end
   let(:capture_cli) do

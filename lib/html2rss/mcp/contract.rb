@@ -71,22 +71,22 @@ module Html2rss
         oneOf: XOR_ONE_OF
       }.freeze
 
-      # JSON Schema property for the inventory feed id (+apply+ with +save+, and +remove+).
+      # JSON Schema property for the feeds directory feed id (+apply+ with +save+, and +remove+).
       FEED_ID_PROPERTY = {
         type: 'string',
         pattern: Config::Validator::REGISTRY_ID_JSON_SCHEMA_PATTERN,
-        description: 'Feed id in the local inventory, e.g. example.com/news'
+        description: 'Feed id in the local feeds directory, e.g. example.com/news'
       }.freeze
 
-      # Input schema for +apply+ (required URL plus config XOR yaml, optional inventory save).
+      # Input schema for +apply+ (required URL plus config XOR yaml, optional feeds directory save).
       APPLY_INPUT_SCHEMA = {
         type: 'object',
         properties: {
           url: URL_PROPERTY, **CONFIG_XOR_PROPERTIES,
           save: { type: 'boolean', default: false,
-                  description: 'Keep the config in the local inventory (needs HTML2RSS_REGISTRY_DIR)' },
-          id: FEED_ID_PROPERTY.merge(description: 'Inventory id when saving (default: URL host and path)'),
-          force: { type: 'boolean', default: false, description: 'Replace an existing inventory feed with this id' }
+                  description: 'Keep the config in the local feeds directory (needs HTML2RSS_REGISTRY_DIR)' },
+          id: FEED_ID_PROPERTY.merge(description: 'Feed id when saving (default: URL host and path)'),
+          force: { type: 'boolean', default: false, description: 'Replace an existing saved feed with this id' }
         }.freeze,
         required: %w[url],
         oneOf: XOR_ONE_OF
@@ -245,7 +245,7 @@ module Html2rss
       # Tool annotations for +validate+ (closed world).
       ANNOTATIONS_VALIDATE = ANNOTATIONS_OPEN_WORLD.merge(open_world_hint: false).freeze
 
-      # Tool annotations for +apply+: it writes the inventory when +save+ is set.
+      # Tool annotations for +apply+: it writes the feeds directory when +save+ is set.
       ANNOTATIONS_WRITE = ANNOTATIONS_OPEN_WORLD.merge(read_only_hint: false, idempotent_hint: false).freeze
 
       # Tool annotations for +feeds+ (local read, closed world).
