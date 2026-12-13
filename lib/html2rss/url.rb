@@ -262,7 +262,10 @@ module Html2rss
     end
 
     def self.validate_scheme(url)
-      raise InvalidUrl, "URL scheme '#{url.scheme}' is not supported" unless url.web?
+      return if url.web?
+      raise InvalidUrl, 'URL must have a host' if SUPPORTED_SCHEMES.include?(url.scheme)
+
+      raise InvalidUrl, "URL scheme '#{url.scheme}' is not supported"
     end
 
     private_class_method :validate_channel_url, :validate_scheme

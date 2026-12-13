@@ -893,6 +893,13 @@ RSpec.describe Html2rss::Url do
       expect { described_class.from_absolute_web('/i.png') }
         .to raise_error(Html2rss::InvalidUrl, 'URL must be absolute')
     end
+
+    it 'rejects http(s) URLs without a host', :aggregate_failures do
+      %w[https:/x.com/i.png https:x.com/i.png http:///i.png].each do |url|
+        expect { described_class.from_absolute_web(url) }.to raise_error(Html2rss::InvalidUrl, 'URL must have a host')
+      end
+      expect { described_class.for_channel('http:///') }.to raise_error(Html2rss::InvalidUrl, 'URL must have a host')
+    end
   end
 
   describe '.resolve_web' do
