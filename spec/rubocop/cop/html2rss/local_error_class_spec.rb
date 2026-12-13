@@ -177,7 +177,7 @@ RSpec.describe RuboCop::Cop::Html2rss::LocalErrorClass, :config do
       expect_no_offenses(<<~RUBY)
         raise InvalidError, 'bad'
         raise Html2rss::InvalidOption, 'bad'
-        raise Url::InvalidUrlError.new('bad')
+        raise InvalidUrl.new('bad')
       RUBY
     end
 

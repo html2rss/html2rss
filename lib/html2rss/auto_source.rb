@@ -120,11 +120,11 @@ module Html2rss
     # @return [Array<Html2rss::Article>] extracted articles
     def articles
       @articles ||= extract_articles
-    rescue Html2rss::AutoSource::Scraper::NoScraperFound => error
+    rescue Html2rss::NoItemsError => error
       Log.event(
         :warn, 'auto_source.no_scraper',
         host: url.host,
-        category: error.category,
+        category: error.surface_category,
         message: "#{self.class}: no scraper matched #{url} (#{error.message})"
       )
       @admission_drops = {}.freeze
@@ -186,10 +186,10 @@ module Html2rss
 
     def extract_json_document_articles
       instance = Scraper.build_instance(Scraper::JsonDocument, scraper_context)
-      raise Scraper::NoScraperFound.new(category: :unsupported_surface) unless instance&.extractable?
+      raise Scraper.no_scraper_found(:unsupported_surface) unless instance&.extractable?
 
       articles = run_scraper(instance)
-      raise Scraper::NoScraperFound.new(category: :unsupported_surface) if articles.empty?
+      raise Scraper.no_scraper_found(:unsupported_surface) if articles.empty?
 
       finish_articles(articles)
     end

@@ -183,7 +183,7 @@ module Html2rss
 
             Log.debug("Schema#Thing.url: no usable url in schema_object: #{schema_object.inspect}")
             nil
-          rescue Url::InvalidUrlError
+          rescue InvalidUrl
             Log.debug("Schema#Thing.url: unusable url #{value.inspect}")
             nil
           end
@@ -202,7 +202,7 @@ module Html2rss
             return unless value.is_a?(String) && value.match?(%r{\Ahttps?://}i)
 
             Url.from_absolute(value.strip).without_fragment
-          rescue Url::InvalidUrlError
+          rescue InvalidUrl
             nil
           end
 
@@ -249,7 +249,7 @@ module Html2rss
 
             norm_url = normalized_id_url(text, reference_url:)
             reference_url && norm_url.host == reference_url.host ? normalized_id_value(norm_url) : text
-          rescue Html2rss::Url::InvalidUrlError
+          rescue Html2rss::InvalidUrl
             text
           end
 
@@ -273,7 +273,7 @@ module Html2rss
           # @return [Html2rss::Url, nil] normalized absolute URL for schema resolution
           def normalized_base_url(url)
             Url.from_absolute(url) unless url.to_s.strip.empty?
-          rescue Html2rss::Url::InvalidUrlError
+          rescue Html2rss::InvalidUrl
             nil
           end
         end

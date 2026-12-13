@@ -85,7 +85,7 @@ module Html2rss
           )
         end
 
-        # Raises the terminal transport error, last error, or NoFeedItemsExtracted with attempts attached.
+        # Raises the terminal transport error, last error, or NoItemsError with attempts attached.
         #
         # @return [void] always raises
         # @raise [Html2rss::Error, StandardError]
@@ -113,7 +113,7 @@ module Html2rss
 
         def failure_error
           return @terminal_transport_error if @terminal_transport_error
-          return if @last_error.nil? || @last_error.is_a?(RequestService::BotasaurusConfigurationError)
+          return if @last_error.nil? || @last_error.is_a?(RequestService::BotasaurusNotConfigured)
 
           @last_error
         end

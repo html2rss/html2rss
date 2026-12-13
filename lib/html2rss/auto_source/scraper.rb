@@ -45,29 +45,6 @@ module Html2rss
       CAPTURED_RESPONSE_SCRAPERS = Set[XhrArticles].freeze
 
       ##
-      # Error raised when no suitable scraper is found.
-      class NoScraperFound < Html2rss::NoItemsError
-        # @param message [String, nil] custom error message override
-        # @param category [Symbol] no-scraper classification
-        def initialize(message = nil, category: :unsupported_surface)
-          validate_category!(category)
-          @category = category
-          super(message || "No scrapers found: #{Html2rss::AutoSource::SurfaceCategory::MESSAGES.fetch(@category)}")
-        end
-
-        attr_reader :category
-
-        private
-
-        def validate_category!(category)
-          return if Html2rss::AutoSource::SurfaceCategory::MESSAGES.key?(category)
-
-          valid_categories = Html2rss::AutoSource::SurfaceCategory::MESSAGES.keys.join(', ')
-          raise InvalidOption, "Unknown category: #{category.inspect}. Valid categories are: #{valid_categories}"
-        end
-      end
-
-      ##
       # Returns an array of scraper classes that claim to find articles in the parsed body.
       # @param parsed_body [Nokogiri::HTML::Document] The parsed HTML document.
       # @param opts [Hash] The options hash.
@@ -118,9 +95,21 @@ module Html2rss
       ##
       # @param parsed_body [Nokogiri::HTML::Document]
       # @param body [String, nil] raw response body (preferred for blocked-surface checks)
-      # @return [NoScraperFound]
+      # @return [NoItemsError]
       def self.no_scraper_found_for(parsed_body, body: nil)
-        NoScraperFound.new(category: Html2rss::AutoSource::SurfaceCategory.classify(parsed_body, body:))
+        no_scraper_found(Html2rss::AutoSource::SurfaceCategory.classify(parsed_body, body:))
+      end
+
+      ##
+      # @param category [Symbol] a {SurfaceCategory::MESSAGES} key
+      # @return [NoItemsError] the no-scraper failure for +category+
+      # @raise [InvalidOption] for an unknown category
+      def self.no_scraper_found(category)
+        message = SurfaceCategory::MESSAGES.fetch(category) do
+          valid_categories = SurfaceCategory::MESSAGES.keys.join(', ')
+          raise InvalidOption, "Unknown category: #{category.inspect}. Valid categories are: #{valid_categories}"
+        end
+        NoItemsError.new("No scrapers found: #{message}", surface_category: category)
       end
 
       def self.construction_kwargs(scraper, context)

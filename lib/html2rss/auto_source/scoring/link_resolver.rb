@@ -46,7 +46,7 @@ module Html2rss
           return unless href
 
           @by_href[href] ||= build_facts(href)
-        rescue Html2rss::Url::InvalidUrlError
+        rescue Html2rss::InvalidUrl
           nil
         end
 

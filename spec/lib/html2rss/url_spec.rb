@@ -54,7 +54,7 @@ RSpec.describe Html2rss::Url do
     let(:comparisons) do
       (edge_refs + fixture_refs).product(bases).filter_map do |ref, base|
         [ref, base, normalized.call(ref.strip, base), described_class.from_relative(ref, base).to_s]
-      rescue Addressable::URI::InvalidURIError, Html2rss::Url::InvalidUrlError
+      rescue Addressable::URI::InvalidURIError, Html2rss::InvalidUrl
         nil
       end
     end
@@ -70,15 +70,15 @@ RSpec.describe Html2rss::Url do
     let(:attempt) do
       lambda do |&build|
         build.call
-      rescue described_class::InvalidUrlError => error
+      rescue Html2rss::InvalidUrl => error
         error
       end
     end
 
-    it 'resolves any reference against an absolute base to an absolute Url or InvalidUrlError', :property do
+    it 'resolves any reference against an absolute base to an absolute Url or InvalidUrl', :property do
       forall(TextGenerators.any_text) do |text|
         outcome = attempt.call { described_class.from_relative(text, 'https://example.com/a/b/') }
-        expect(outcome).to be_a(described_class::InvalidUrlError).or be_absolute
+        expect(outcome).to be_a(Html2rss::InvalidUrl).or be_absolute
       end
     end
 
@@ -92,13 +92,13 @@ RSpec.describe Html2rss::Url do
       end
     end
 
-    it 'raises InvalidUrlError for text that is not valid UTF-8' do
-      expect { described_class.from_relative("/a\x80", base_url) }.to raise_error(Html2rss::Url::InvalidUrlError)
+    it 'raises InvalidUrl for text that is not valid UTF-8' do
+      expect { described_class.from_relative("/a\x80", base_url) }.to raise_error(Html2rss::InvalidUrl)
     end
 
-    it 'raises InvalidUrlError for malformed URLs' do
+    it 'raises InvalidUrl for malformed URLs' do
       expect { described_class.from_relative('http://example .com', base_url) }
-        .to raise_error(Html2rss::Url::InvalidUrlError, 'URL could not be parsed')
+        .to raise_error(Html2rss::InvalidUrl, 'URL could not be parsed')
     end
 
     it 'resolves against an already-parsed Html2rss::Url without changing the result' do
@@ -294,18 +294,18 @@ RSpec.describe Html2rss::Url do
         'a control character' => "http://a\u0001b.example/a"
       }.each do |name, raw|
         it "rejects #{name}" do
-          expect { described_class.from_absolute(raw) }.to raise_error(described_class::InvalidUrlError)
+          expect { described_class.from_absolute(raw) }.to raise_error(Html2rss::InvalidUrl)
         end
       end
 
       it 'rejects a malformed host resolved from a relative reference' do
         expect { described_class.from_relative('http://[bad/x', 'https://example.com/') }
-          .to raise_error(described_class::InvalidUrlError)
+          .to raise_error(Html2rss::InvalidUrl)
       end
 
       it 'rejects a malformed host on direct construction' do
         expect { described_class.new(Addressable::URI.parse('http://-bad/x')) }
-          .to raise_error(described_class::InvalidUrlError, 'URL host is invalid')
+          .to raise_error(Html2rss::InvalidUrl, 'URL host is invalid')
       end
 
       it 'accepts an unnormalized Unicode host on direct construction' do
@@ -315,7 +315,7 @@ RSpec.describe Html2rss::Url do
       it 'rejects a bracketed host that is not an IPv6 address on direct construction' do
         uri = Addressable::URI.parse('http://x/a').tap { _1.host = '[v1.x]' }
 
-        expect { described_class.new(uri) }.to raise_error(described_class::InvalidUrlError)
+        expect { described_class.new(uri) }.to raise_error(Html2rss::InvalidUrl)
       end
 
       it 'keeps a hostless URL valid' do
@@ -328,15 +328,15 @@ RSpec.describe Html2rss::Url do
     let(:attempt) do
       lambda do |&build|
         build.call
-      rescue described_class::InvalidUrlError => error
+      rescue Html2rss::InvalidUrl => error
         error
       end
     end
 
-    it 'yields an absolute Url or InvalidUrlError, never a core error, and is idempotent', :property do
+    it 'yields an absolute Url or InvalidUrl, never a core error, and is idempotent', :property do
       forall(TextGenerators.any_text) do |text|
         url = attempt.call { described_class.from_absolute(text) }
-        next if url.is_a?(described_class::InvalidUrlError)
+        next if url.is_a?(Html2rss::InvalidUrl)
 
         expect(described_class.from_absolute(url.to_s)).to eq(url)
       end
@@ -355,7 +355,7 @@ RSpec.describe Html2rss::Url do
     it 'rejects relative URLs' do
       expect do
         described_class.from_absolute('/path')
-      end.to raise_error(Html2rss::Url::InvalidUrlError, 'URL must be absolute')
+      end.to raise_error(Html2rss::InvalidUrl, 'URL must be absolute')
     end
 
     it 'strips surrounding whitespace' do
@@ -368,11 +368,11 @@ RSpec.describe Html2rss::Url do
 
     it 'rejects an unparsable URL' do
       expect { described_class.from_absolute('http://example .com') }
-        .to raise_error(Html2rss::Url::InvalidUrlError, 'URL must be absolute')
+        .to raise_error(Html2rss::InvalidUrl, 'URL must be absolute')
     end
 
     it 'coerces non-string input with to_s' do
-      expect { described_class.from_absolute(1) }.to raise_error(Html2rss::Url::InvalidUrlError, 'URL must be absolute')
+      expect { described_class.from_absolute(1) }.to raise_error(Html2rss::InvalidUrl, 'URL must be absolute')
     end
 
     it 'returns a subclass instance unchanged' do
@@ -886,12 +886,12 @@ RSpec.describe Html2rss::Url do
 
     it 'rejects other schemes' do
       expect { described_class.from_absolute_web('ftp://example.com/i.png') }
-        .to raise_error(Html2rss::Url::InvalidUrlError, "URL scheme 'ftp' is not supported")
+        .to raise_error(Html2rss::InvalidUrl, "URL scheme 'ftp' is not supported")
     end
 
     it 'rejects relative URLs' do
       expect { described_class.from_absolute_web('/i.png') }
-        .to raise_error(Html2rss::Url::InvalidUrlError, 'URL must be absolute')
+        .to raise_error(Html2rss::InvalidUrl, 'URL must be absolute')
     end
   end
 
@@ -961,9 +961,9 @@ RSpec.describe Html2rss::Url do
         './relative/path',
         '../relative/path'
       ].each do |relative_url|
-        it "raises InvalidUrlError for relative URL #{relative_url.inspect}" do
+        it "raises InvalidUrl for relative URL #{relative_url.inspect}" do
           expect { described_class.for_channel(relative_url) }
-            .to raise_error(Html2rss::Url::InvalidUrlError, 'URL must be absolute')
+            .to raise_error(Html2rss::InvalidUrl, 'URL must be absolute')
         end
       end
     end
@@ -975,9 +975,9 @@ RSpec.describe Html2rss::Url do
         'https://example.com?param=value@test',
         'https://example.com/#frag@test'
       ].each do |url_with_at|
-        it "raises InvalidUrlError for URL with @ character: #{url_with_at.inspect}" do
+        it "raises InvalidUrl for URL with @ character: #{url_with_at.inspect}" do
           expect { described_class.for_channel(url_with_at) }
-            .to raise_error(Html2rss::Url::InvalidUrlError, 'URL must not contain an @ character')
+            .to raise_error(Html2rss::InvalidUrl, 'URL must not contain an @ character')
         end
       end
     end
@@ -989,15 +989,15 @@ RSpec.describe Html2rss::Url do
         'javascript:alert("test")',
         'data:text/plain,test'
       ].each do |unsupported_url|
-        it "raises InvalidUrlError for unsupported scheme: #{unsupported_url.inspect}" do
+        it "raises InvalidUrl for unsupported scheme: #{unsupported_url.inspect}" do
           expect { described_class.for_channel(unsupported_url) }
-            .to raise_error(Html2rss::Url::InvalidUrlError, /URL scheme '[^']+' is not supported/)
+            .to raise_error(Html2rss::InvalidUrl, /URL scheme '[^']+' is not supported/)
         end
       end
 
-      it 'raises InvalidUrlError for mailto URL (unsupported scheme)' do
+      it 'raises InvalidUrl for mailto URL (unsupported scheme)' do
         expect { described_class.for_channel('mailto:test@example.com') }
-          .to raise_error(Html2rss::Url::InvalidUrlError, "URL scheme 'mailto' is not supported")
+          .to raise_error(Html2rss::InvalidUrl, "URL scheme 'mailto' is not supported")
       end
     end
 
@@ -1020,14 +1020,14 @@ RSpec.describe Html2rss::Url do
     end
 
     context 'with malformed URLs' do
-      it 'raises InvalidUrlError for malformed URL' do
+      it 'raises InvalidUrl for malformed URL' do
         expect { described_class.for_channel('not-a-url') }
-          .to raise_error(Html2rss::Url::InvalidUrlError, 'URL must be absolute')
+          .to raise_error(Html2rss::InvalidUrl, 'URL must be absolute')
       end
 
-      it 'raises InvalidUrlError for URL with only scheme' do
+      it 'raises InvalidUrl for URL with only scheme' do
         expect { described_class.for_channel('https://') }
-          .to raise_error(Html2rss::Url::InvalidUrlError, 'URL must be absolute')
+          .to raise_error(Html2rss::InvalidUrl, 'URL must be absolute')
       end
     end
   end

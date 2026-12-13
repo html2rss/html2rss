@@ -131,7 +131,7 @@ module Html2rss
               return unless string
 
               Url.from_relative(string, base_url)
-            rescue Html2rss::Url::InvalidUrlError
+            rescue Html2rss::InvalidUrl
               Log.debug("#{log_key}: url=#{string}")
               nil
             end

@@ -141,7 +141,7 @@ RSpec.describe Html2rss::AutoSource::EntryResolution do
 
     expect do
       described_class.call(response:, session:, config: relative, articles: [], slots: 5)
-    end.to raise_error(Html2rss::Url::InvalidUrlError, 'URL must be absolute')
+    end.to raise_error(Html2rss::InvalidUrl, 'URL must be absolute')
   end
 
   it 'skips without a winner and without a response to reuse', :aggregate_failures do

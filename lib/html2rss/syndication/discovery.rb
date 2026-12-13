@@ -198,7 +198,7 @@ module Html2rss
 
         def absolute_url(base, path)
           Html2rss::Url.from_relative(path, base)
-        rescue Html2rss::Url::InvalidUrlError
+        rescue Html2rss::InvalidUrl
           nil
         end
       end

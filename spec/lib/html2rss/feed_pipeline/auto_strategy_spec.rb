@@ -89,8 +89,8 @@ RSpec.describe Html2rss::FeedPipeline::AutoStrategy do
       expect { state.raise_failure! }.to raise_error(error) { expect(error.attempts).to eq(state.attempts) }
     end
 
-    it 'raises NoFeedItemsExtracted when nothing failed' do
-      expect { state.raise_failure! }.to raise_error(Html2rss::NoFeedItemsExtracted)
+    it 'raises NoItemsError when nothing failed' do
+      expect { state.raise_failure! }.to raise_error(Html2rss::NoItemsError)
     end
 
     it 'classifies the last response on an empty failure', :aggregate_failures do
@@ -118,9 +118,9 @@ RSpec.describe Html2rss::FeedPipeline::AutoStrategy do
     end
 
     it 'ignores a Botasaurus configuration error when choosing the failure to raise', :aggregate_failures do
-      state.record_error(strategy: :botasaurus, error: Html2rss::RequestService::BotasaurusConfigurationError.new('x'))
+      state.record_error(strategy: :botasaurus, error: Html2rss::RequestService::BotasaurusNotConfigured.new('x'))
 
-      expect { state.raise_failure! }.to raise_error(Html2rss::NoFeedItemsExtracted)
+      expect { state.raise_failure! }.to raise_error(Html2rss::NoItemsError)
     end
 
     it 'stores the diagnostic built from the entry resolution result and marks the tournament run',
@@ -335,13 +335,13 @@ RSpec.describe Html2rss::FeedPipeline::AutoStrategy do
         }
       end
 
-      it 'raises NoFeedItemsExtracted' do
-        expect { pipeline.to_result }.to raise_error(Html2rss::NoFeedItemsExtracted)
+      it 'raises NoItemsError' do
+        expect { pipeline.to_result }.to raise_error(Html2rss::NoItemsError)
       end
 
       # rubocop:disable-next RSpec/ExampleLength -- fallback log and the last-hop silence
       it 'logs the fallback before the next strategy', :aggregate_failures do
-        expect { pipeline.to_result }.to raise_error(Html2rss::NoFeedItemsExtracted)
+        expect { pipeline.to_result }.to raise_error(Html2rss::NoItemsError)
         expect(Html2rss::Log).to have_received(:info).with(a_string_including('auto fallback default -> botasaurus'))
         expect(Html2rss::Log).not_to have_received(:info).with(a_string_including('botasaurus ->'))
         expect(Html2rss::Log).to have_received(:debug).with(
@@ -351,7 +351,7 @@ RSpec.describe Html2rss::FeedPipeline::AutoStrategy do
 
       # rubocop:disable-next RSpec/ExampleLength -- debug label plus structured payload
       it 'logs the zero-item hop with its budget remaining', :aggregate_failures do
-        expect { pipeline.to_result }.to raise_error(Html2rss::NoFeedItemsExtracted)
+        expect { pipeline.to_result }.to raise_error(Html2rss::NoItemsError)
         expect(Html2rss::Log).to have_received(:debug).with(
           a_string_matching(/strategy=default items=0 .* budget_remaining=\d+\.\d{3}\z/)
         )
@@ -365,7 +365,7 @@ RSpec.describe Html2rss::FeedPipeline::AutoStrategy do
       it 'asks entry resolution with the hop inputs and the slots left after a later strategy', :aggregate_failures do
         allow(Html2rss::AutoSource::EntryResolution).to receive(:call).and_call_original
 
-        expect { pipeline.to_result }.to raise_error(Html2rss::NoFeedItemsExtracted)
+        expect { pipeline.to_result }.to raise_error(Html2rss::NoItemsError)
         # 3 requests: default leaves 2, one reserved for botasaurus; botasaurus is last and keeps its 1.
         expect(Html2rss::AutoSource::EntryResolution).to have_received(:call).with(
           response: kind_of(Html2rss::RequestService::Response), session: kind_of(Html2rss::RequestSession),
@@ -426,7 +426,7 @@ RSpec.describe Html2rss::FeedPipeline::AutoStrategy do
 
       before do
         allow(pipeline).to receive(:request_session_for).and_wrap_original do |original, *args, strategy:, **kwargs|
-          raise Html2rss::Url::InvalidUrlError, 'bad url' if strategy == :default
+          raise Html2rss::InvalidUrl, 'bad url' if strategy == :default
 
           original.call(*args, strategy:, **kwargs)
         end
@@ -442,13 +442,13 @@ RSpec.describe Html2rss::FeedPipeline::AutoStrategy do
     context 'when default raises a non-fallback error' do # rubocop:disable RSpec/MultipleMemoizedHelpers
       let(:strategy_results) do
         {
-          default: Html2rss::RequestService::InvalidUrl.new('bad url'),
+          default: Html2rss::RequestService::UnsupportedUrlScheme.new('bad url'),
           botasaurus: item_response
         }
       end
 
       it 'aborts before the next strategy', :aggregate_failures do
-        expect { pipeline.to_result }.to raise_error(Html2rss::RequestService::InvalidUrl) do |error|
+        expect { pipeline.to_result }.to raise_error(Html2rss::RequestService::UnsupportedUrlScheme) do |error|
           expect(error.attempts).to include(hash_including(strategy: :default, elapsed_ms: be < 10_000))
         end
         expect(Html2rss::RequestService).not_to have_received(:execute).with(anything, strategy: :botasaurus)

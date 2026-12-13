@@ -47,7 +47,7 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
   let(:no_feed_items) do
     lambda do |surface, *strategies|
       attempts = strategies.map { |strategy| { strategy:, items_count: 0 } }
-      Html2rss::NoFeedItemsExtracted.new(attempts:, surface_category: surface)
+      Html2rss::NoItemsError.new(attempts:, surface_category: surface)
     end
   end
 
@@ -125,7 +125,7 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
       request_service::UnsupportedUrlScheme.new('downgraded', retry_url: 'https://example.com/a'),
       request_service::ConnectionFailed.new('refused'),
       request_service::BlockedSurfaceDetected.new('blocked'),
-      request_service::BotasaurusConfigurationError.new('unset'),
+      request_service::BotasaurusNotConfigured.new('unset'),
       Html2rss::InvalidOption.new('bad option'),
       Html2rss::MCP::Contract::InvalidArgumentsError.new('Missing required arguments: url'),
       Html2rss::MCP::Contract::UnpublishedRequestError.new('unpublished'),
@@ -191,8 +191,8 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
   let(:outline) { [{ selector: 'div.entry-header', count: 4, sample: 'Post 1', href: '/blog/post-1' }] }
   let(:min_items_kind) { Html2rss::Curation::Test::FailureKind[:min_items] }
   let(:outlined_error) do
-    Html2rss::NoFeedItemsExtracted.new(attempts: [{ strategy: :default, items_count: 0 }],
-                                       surface_category: :article_listing, dom_outline: outline)
+    Html2rss::NoItemsError.new(attempts: [{ strategy: :default, items_count: 0 }],
+                               surface_category: :article_listing, dom_outline: outline)
   end
   let(:resolved_scrape) do
     outcome.scrape(items: [{ title: 'A' }], requested_strategy: :auto, channel_title: 'C', scrape_url:,

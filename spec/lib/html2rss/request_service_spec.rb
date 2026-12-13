@@ -8,7 +8,6 @@ RSpec.describe Html2rss::RequestService do
   let(:error_types) do
     [
       described_class::UnknownStrategy,
-      described_class::InvalidUrl,
       described_class::UnsupportedUrlScheme,
       described_class::RequestBudgetExceeded,
       described_class::PrivateNetworkDenied,
@@ -16,9 +15,9 @@ RSpec.describe Html2rss::RequestService do
       described_class::ResponseTooLarge,
       described_class::RequestTimedOut,
       described_class::ConnectionFailed,
-      described_class::BotasaurusConfigurationError,
+      described_class::BotasaurusNotConfigured,
       described_class::BotasaurusConnectionFailed,
-      described_class::BotasaurusServiceError
+      described_class::BotasaurusServiceFailed
     ]
   end
 

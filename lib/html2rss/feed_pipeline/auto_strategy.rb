@@ -15,7 +15,6 @@ module Html2rss
       # Error classes that should abort the auto chain immediately.
       NON_RETRYABLE_ERRORS = [
         RequestService::UnknownStrategy,
-        RequestService::InvalidUrl,
         RequestService::UnsupportedUrlScheme,
         RequestService::RequestBudgetExceeded,
         RequestService::PrivateNetworkDenied,

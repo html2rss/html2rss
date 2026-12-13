@@ -40,7 +40,7 @@ module Html2rss
             return unless dates.one?
 
             Date.at_midnight(dates.first, time_zone:)
-          rescue Url::InvalidUrlError
+          rescue InvalidUrl
             nil
           end
 

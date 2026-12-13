@@ -104,8 +104,8 @@ module Html2rss
 
         begin
           Html2rss::AutoSource::Scraper.from(parsed).map(&:name)
-        rescue Html2rss::AutoSource::Scraper::NoScraperFound => error
-          { none_found: error.category.to_s }
+        rescue Html2rss::NoItemsError => error
+          { none_found: error.surface_category.to_s }
         end
       end
 
