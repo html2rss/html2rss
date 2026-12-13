@@ -10,8 +10,8 @@ Release notes: https://github.com/html2rss/html2rss/releases
 
 ### Changes
 
-- `capture` now emits `registry.id` and emits `directory.*` (title, topics, summary) only when opted in (`directory: true`, `topics:` or `summary:`); saved feeds stay out of any catalog unless they carry `directory.*`
-- `apply` with `save` returns the saved feed `id` and a `path` relative to the feeds directory, never an absolute server path
+- `capture` now emits `registry.id` and emits `directory.*` (title, topics, summary) only when opted in (`directory: true`, `topics:` or `summary:`); saved feeds stay out of any catalog unless they carry `directory.*`. MCP contract version 9.
+- `apply` with `save` returns the saved feed `id` and a `path` relative to the feeds directory, never an absolute server path. MCP contract version 9.
 
 ## [0.19.1](https://github.com/html2rss/html2rss/compare/v0.19.0...v0.19.1) (2026-05-01)
 
