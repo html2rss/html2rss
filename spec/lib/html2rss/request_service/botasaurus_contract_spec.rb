@@ -369,7 +369,7 @@ RSpec.describe Html2rss::RequestService::BotasaurusContract do
       expect(contract.request_payload[:cookies]).to eq('b' => 'stored')
     end
 
-    it 'sends cookies in payload[:cookies], never as a Cookie header', :aggregate_failures do
+    it 'sends configured and stored cookies in payload[:cookies], not as a Cookie header', :aggregate_failures do
       sent = described_class.new(
         url:, headers: { 'Accept' => 'text/html' }, options: { cookies: { a: 'cfg' } }, stored_cookies: { 'b' => 's' }
       ).request_payload
