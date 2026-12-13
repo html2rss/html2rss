@@ -42,7 +42,7 @@ module Html2rss
     ##
     # Stable failure classification, overridden per error class.
     #
-    # @return [Symbol] one of +:timeout+, +:blocked+, +:connection+, +:invalid_url+, +:budget+, +:other+
+    # @return [Symbol] one of {ErrorKind::ALL}'s keys
     def kind = :other
 
     ##
@@ -70,7 +70,10 @@ module Html2rss
   end
 
   # Raised when a caller-supplied option value is malformed or out of range.
-  class InvalidOption < Error; end
+  class InvalidOption < Error
+    # @return [Symbol]
+    def kind = :config
+  end
 
   # Raised when auto fallback exhausts all concrete tiers and extractors find no feed items.
   class NoFeedItemsExtracted < Error
@@ -94,6 +97,9 @@ module Html2rss
 
     # @return [Array<Hash>] repeated containers of the empty page; empty when the page was not HTML
     attr_reader :dom_outline
+
+    # @return [Symbol]
+    def kind = :empty
 
     ##
     # @return [Hash{Symbol => Object}] the base diagnostics plus +:dom_outline+ when the page had one

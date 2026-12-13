@@ -16,7 +16,10 @@ module Html2rss
   # {include:file:lib/html2rss/selectors/README.md}
   class Selectors
     # Raised when a selector key is missing or not allowed for extraction.
-    class InvalidSelectorName < Html2rss::Error; end
+    class InvalidSelectorName < Html2rss::Error
+      # @return [Symbol]
+      def kind = :config
+    end
 
     include Enumerable
 

@@ -11,7 +11,10 @@ module Html2rss
     extend ResponseCaching
 
     # Raised when an unknown request strategy is requested.
-    class UnknownStrategy < Html2rss::Error; end
+    class UnknownStrategy < Html2rss::Error
+      # @return [Symbol]
+      def kind = :config
+    end
 
     # Raised when a URL cannot be parsed or validated.
     class InvalidUrl < Html2rss::Error
@@ -72,12 +75,18 @@ module Html2rss
         super(message)
       end
 
-      # @return [Hash{Symbol => Object}] sparse diagnostics including the HTTP +status+
-      def diagnostics = { **super, status: }.compact
+      # @return [Symbol]
+      def kind = :upstream_status
+
+      # @return [Hash{Symbol => Object}] sparse diagnostics including the HTTP +status+ and the +entry_url+
+      def diagnostics = { **super, status:, entry_url: url&.to_s }.compact
     end
 
     # Raised when a response type cannot be parsed.
-    class UnsupportedResponseContentType < Html2rss::Error; end
+    class UnsupportedResponseContentType < Html2rss::Error
+      # @return [Symbol]
+      def kind = :upstream_status
+    end
 
     # Raised when HTTP request slot limits are exceeded.
     class RequestBudgetExceeded < Html2rss::Error
@@ -121,19 +130,24 @@ module Html2rss
       # @return [Integer, nil] the HTTP status of the entry response, when the block came from the status
       attr_reader :status
 
+      # @return [Html2rss::Url, nil] the entry URL, when the block came from the status
+      attr_reader :url
+
       ##
       # @param message [String]
       # @param status [Integer, nil]
-      def initialize(message, status: nil)
+      # @param url [Html2rss::Url, nil]
+      def initialize(message, status: nil, url: nil)
         @status = status
+        @url = url
         super(message)
       end
 
       # @return [Symbol]
       def kind = :blocked
 
-      # @return [Hash{Symbol => Object}] sparse diagnostics including the HTTP +status+
-      def diagnostics = { **super, status: }.compact
+      # @return [Hash{Symbol => Object}] sparse diagnostics including the HTTP +status+ and the +entry_url+
+      def diagnostics = { **super, status:, entry_url: url&.to_s }.compact
     end
 
     # Raised when the target connection fails before a response document exists.
@@ -163,6 +177,9 @@ module Html2rss
     class BotasaurusConfigurationError < Html2rss::Error
       # Short empty-feed guidance owned once (composed by {Html2rss::FeedPipeline.empty_feed_error}).
       EMPTY_FEED_HINT = 'Configure BOTASAURUS_SCRAPER_URL to enable the Botasaurus request strategy.'
+
+      # @return [Symbol]
+      def kind = :environment
     end
 
     # Raised when the Botasaurus service cannot be reached (network / DNS / SSL).
@@ -172,7 +189,10 @@ module Html2rss
     end
 
     # Raised when Botasaurus responds but the scrape fails (upstream error, bad payload).
-    class BotasaurusServiceError < Html2rss::Error; end
+    class BotasaurusServiceError < Html2rss::Error
+      # @return [Symbol]
+      def kind = :upstream_status
+    end
 
     # Map of supported strategy names to their implementation classes.
     # @return [Hash{Symbol => Class<Strategy>}]
@@ -220,7 +240,8 @@ module Html2rss
         DeterministicHttpStatus.check!(response)
         return unless BlockedSurfaceDetected::STATUSES.member?(response.status)
 
-        raise BlockedSurfaceDetected.new("HTTP #{response.status} for #{response.url}", status: response.status)
+        message = "HTTP #{response.status} for #{response.url}"
+        raise BlockedSurfaceDetected.new(message, status: response.status, url: response.url)
       end
 
       # @return [Boolean] whether +BOTASAURUS_SCRAPER_URL+ carries a value in this process

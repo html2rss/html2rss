@@ -2,13 +2,13 @@
 
 # Mutant binds examples from the described constant, so each error class gets its own top-level describe.
 {
-  Html2rss::InvalidOption => [:other, false],
+  Html2rss::InvalidOption => [:config, false],
   Html2rss::Url::InvalidUrlError => [:invalid_url, false],
-  Html2rss::RequestService::UnknownStrategy => [:other, false],
+  Html2rss::RequestService::UnknownStrategy => [:config, false],
   Html2rss::RequestService::InvalidUrl => [:invalid_url, false],
   Html2rss::RequestService::UnsupportedUrlScheme => [:invalid_url, false],
-  Html2rss::RequestService::UnsupportedResponseContentType => [:other, false],
-  Html2rss::RequestService::DeterministicHttpStatus => [:other, false],
+  Html2rss::RequestService::UnsupportedResponseContentType => [:upstream_status, false],
+  Html2rss::RequestService::DeterministicHttpStatus => [:upstream_status, false],
   Html2rss::RequestService::RequestBudgetExceeded => [:budget, false],
   Html2rss::RequestService::PrivateNetworkDenied => [:blocked, false],
   Html2rss::RequestService::CrossOriginFollowUpDenied => [:blocked, false],
@@ -17,9 +17,17 @@
   Html2rss::RequestService::BlockedSurfaceDetected => [:blocked, false],
   Html2rss::RequestService::ConnectionFailed => [:connection, true],
   Html2rss::RequestService::RequestTimedOut => [:timeout, true],
-  Html2rss::RequestService::BotasaurusConfigurationError => [:other, false],
+  Html2rss::RequestService::BotasaurusConfigurationError => [:environment, false],
   Html2rss::RequestService::BotasaurusConnectionFailed => [:connection, true],
-  Html2rss::RequestService::BotasaurusServiceError => [:other, false]
+  Html2rss::RequestService::BotasaurusServiceError => [:upstream_status, false],
+  Html2rss::Config::InvalidConfig => [:config, false],
+  Html2rss::Config::DynamicParams::ParamsMissing => [:config, false],
+  Html2rss::Selectors::InvalidSelectorName => [:config, false],
+  Html2rss::Selectors::PostProcessors::UnknownPostProcessorName => [:config, false],
+  Html2rss::Selectors::PostProcessors::MissingOption => [:config, false],
+  Html2rss::Selectors::PostProcessors::InvalidType => [:config, false],
+  Html2rss::AutoSource::Scraper::NoScraperFound => [:empty, false],
+  Html2rss::MCP::Server::HttpTransportUnavailable => [:environment, false]
 }.each do |klass, (kind, retryable)|
   RSpec.describe klass do
     subject(:error) { described_class.new('boom') }
