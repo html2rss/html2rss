@@ -81,7 +81,7 @@ RSpec.describe Html2rss::Curation::Capture do
 
     it 'rejects an unusable id with the bundle error', :aggregate_failures do
       %w[Bad_ID a//b ../x].each do |id|
-        expect { described_class.build(url, id:) }.to raise_error(Html2rss::FeedsDirectory::InvalidIdError)
+        expect { described_class.build(url, id:) }.to raise_error(Html2rss::FeedsDirectory::InvalidId)
       end
     end
 

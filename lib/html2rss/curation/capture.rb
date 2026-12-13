@@ -63,7 +63,7 @@ module Html2rss
         # @option options [Boolean] :directory emit +directory.topics+ and +directory.summary+;
         #   implied by +topics+ or +summary+
         # @raise [Html2rss::InvalidOption] when +topics+ holds a value outside {Config::Validator::DIRECTORY_TOPICS}
-        # @raise [FeedsDirectory::InvalidIdError] when +id+ is not a usable +registry.id+
+        # @raise [FeedsDirectory::InvalidId] when +id+ is not a usable +registry.id+
         def initialize(**options)
           options = DEFAULTS.merge(options)
           id, topics = options.values_at(:id, :topics)
