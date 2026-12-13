@@ -8,6 +8,7 @@ loader.inflector.inflect(
   'sst' => 'SST',
   'mcp' => 'MCP'
 )
+loader.ignore("#{__dir__}/html2rss/mcp/server/protocol_server.rb")
 loader.setup
 
 require 'logger'

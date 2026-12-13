@@ -5,7 +5,7 @@ module Html2rss
     Assessment = Data.define(:surface_category, :articles_count, :admission_drops)
 
     ##
-    # Cheap surface + admission facts shared by AutoFallback gates and EntryResolution probes.
+    # Cheap surface + admission facts shared by AutoStrategy gates and EntryResolution probes.
     # Classifies only: one AutoSource run at a fixed limit, never a second extract job.
     class Assessment
       # Fixed AutoSource limit for the cheap article count.

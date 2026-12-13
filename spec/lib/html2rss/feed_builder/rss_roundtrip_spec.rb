@@ -14,7 +14,15 @@ RSpec.describe Html2rss::FeedBuilder::Rss do
       forall(ArticleGenerators.description) do |description|
         parsed = RssRoundtrip.description_of(description, title: 'Headline')
         expect(parsed).not_to start_with('Headline')
-        expect(parsed).not_to be_empty unless Nokogiri::HTML5.fragment(description).text.strip.empty?
+        expect(parsed).not_to be_empty unless RssRoundtrip.visible_text(description).empty?
+      end
+    end
+
+    it 'renders a description of only script or style content as empty (sanitizer drops both)',
+       :aggregate_failures do
+      ['<style>p{}</style>', '<script>alert(1)</script>'].each do |description|
+        expect(RssRoundtrip.description_of(description, title: 'Headline')).to be_empty
+        expect(RssRoundtrip.visible_text(description)).to be_empty
       end
     end
 

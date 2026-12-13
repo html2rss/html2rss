@@ -6,7 +6,7 @@ require 'spec_helper'
 
 # The attempt lifecycle around the entry-resolution tournament: who spends which request slot, what the
 # retry records, and when the resolved URL turns sticky. Transport is stubbed per [strategy, url].
-RSpec.describe Html2rss::FeedPipeline::AutoFallback, '#call' do
+RSpec.describe Html2rss::FeedPipeline::AutoStrategy, '#call' do
   let(:origin) { 'https://example.com' }
   let(:html_headers) { { 'content-type' => 'text/html; charset=utf-8' } }
   let(:xml_headers) { { 'content-type' => 'application/xml' } }
@@ -168,7 +168,7 @@ RSpec.describe Html2rss::FeedPipeline::AutoFallback, '#call' do
       expect(Html2rss::Log).to have_received(:info).with(
         a_string_including('"event_name":"auto_fallback.zero_items"', '"host":"example.com"', '"strategy":"default"',
                            '"next_strategy":"botasaurus"',
-                           '"message":"Html2rss::FeedPipeline::AutoFallback: auto fallback default -> botasaurus ' \
+                           '"message":"Html2rss::FeedPipeline::AutoStrategy: auto fallback default -> botasaurus ' \
                            'after zero extracted')
       )
     end

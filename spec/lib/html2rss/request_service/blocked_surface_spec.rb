@@ -20,6 +20,14 @@ RSpec.describe Html2rss::RequestService::BlockedSurface do
       expect(described_class.interstitial?(challenge_fixture('clean.html'))).to be(false)
     end
 
+    it 'returns false for clean_datadome_tag.html' do
+      expect(described_class.interstitial?(challenge_fixture('clean_datadome_tag.html'))).to be(false)
+    end
+
+    it 'returns false for clean_cloudflare_passive.html (passive bot-management scripts only)' do
+      expect(described_class.interstitial?(challenge_fixture('clean_cloudflare_passive.html'))).to be(false)
+    end
+
     it 'returns false for nil' do
       expect(described_class.interstitial?(nil)).to be(false)
     end

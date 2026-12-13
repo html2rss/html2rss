@@ -149,11 +149,9 @@ module Html2rss
           end
 
           def localize(datetime, time_zone)
-            identifier = time_zone.to_s
-            identifier = 'UTC' if identifier.empty?
-            at_local(timezone_for(identifier), datetime)
+            at_local(timezone_for(time_zone), datetime)
           rescue TZInfo::PeriodNotFound
-            at_local(timezone_for('UTC'), datetime)
+            at_local(TZInfo::Timezone.get('UTC'), datetime)
           end
 
           def at_local(timezone, datetime)
@@ -161,10 +159,10 @@ module Html2rss
                                     datetime.hour, datetime.min, datetime.sec, 0, AMBIGUOUS_DST, &:first)
           end
 
-          def timezone_for(identifier)
-            TZInfo::Timezone.get(identifier)
-          rescue TZInfo::InvalidTimezoneIdentifier
-            TZInfo::Timezone.get('UTC')
+          # Blank reads as UTC; the config validator rejects unknown identifiers before runtime.
+          def timezone_for(time_zone)
+            identifier = time_zone.to_s
+            TZInfo::Timezone.get(identifier.empty? ? 'UTC' : identifier)
           end
         end
       end

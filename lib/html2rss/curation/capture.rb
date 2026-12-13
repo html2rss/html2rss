@@ -5,7 +5,7 @@ module Html2rss
     ##
     # Analyzes a URL and produces a durable feed config: items selector + metadata.
     #
-    # Fetches via {FeedPipeline} (including AutoFallback for +:auto+), extracts articles,
+    # Fetches via {FeedPipeline} (including AutoStrategy for +:auto+), extracts articles,
     # derives reusable items CSS selectors from SST segments, and infers directory catalog metadata.
     #
     # {include:file:lib/html2rss/curation/capture/README.md}

@@ -110,7 +110,7 @@ module Html2rss
       feed_result_for(config, outcome)
     end
 
-    # @api private Host seam for {AutoFallback} (and single-strategy path).
+    # @api private Host seam for {AutoStrategy} (and single-strategy path).
     # @param config [Html2rss::Config]
     # @param strategy [Symbol]
     # @param resources [Html2rss::FeedPipeline::RuntimePolicy::Resources]
@@ -126,7 +126,7 @@ module Html2rss
       )
     end
 
-    # @api private Host seam for {AutoFallback} (and single-strategy path).
+    # @api private Host seam for {AutoStrategy} (and single-strategy path).
     # @param config [Html2rss::Config]
     # @param response [Html2rss::RequestService::Response]
     # @param request_session [Html2rss::RequestSession]
@@ -227,8 +227,8 @@ module Html2rss
     end
 
     def run_auto_pipeline(config, resources:)
-      AutoFallback.new(
-        strategies: AutoFallback::CHAIN,
+      AutoStrategy.new(
+        strategies: AutoStrategy::CHAIN,
         budget: resources.budget,
         pipeline: self,
         config:,
