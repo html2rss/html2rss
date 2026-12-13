@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'dry-validation'
+require 'tzinfo'
 
 module Html2rss
   class Config
@@ -72,12 +73,9 @@ module Html2rss
         optional(:wait_timeout_seconds).filled(
           :integer, gteq?: botasaurus::MIN_WAIT_TIMEOUT_SECONDS, lteq?: botasaurus::MAX_WAIT_TIMEOUT_SECONDS
         )
-        optional(:scroll).filled(:bool)
-        optional(:block_images).filled(:bool)
-        optional(:block_images_and_css).filled(:bool)
-        optional(:block_trackers).filled(:bool)
-        optional(:wait_for_complete_page_load).filled(:bool)
-        optional(:headless).filled(:bool)
+        %i[scroll block_images block_images_and_css block_trackers wait_for_complete_page_load headless].each do |key|
+          optional(key).filled(:bool)
+        end
         optional(:proxy).filled(:string, format?: botasaurus::PROXY_FORMAT)
         optional(:user_agent).filled(:string)
         optional(:window_size).hash do
@@ -86,6 +84,7 @@ module Html2rss
           end
         end
         optional(:lang).filled(:string)
+        optional(:timezone).filled(:string)
         optional(:cookies).hash
         optional(:headers).hash
       end
@@ -210,6 +209,14 @@ module Html2rss
             Html2rss::Url.from_absolute_web(image_string)
           rescue Html2rss::Url::InvalidUrlError => error
             key(%i[channel image]).failure(error.message)
+          end
+        end
+
+        if (time_zone = values.dig(:channel, :time_zone)) && !time_zone.empty?
+          begin
+            TZInfo::Timezone.get(time_zone)
+          rescue TZInfo::InvalidTimezoneIdentifier
+            key(%i[channel time_zone]).failure('is not a known IANA time zone identifier')
           end
         end
       end

@@ -751,7 +751,7 @@ RSpec.describe Html2rss::MCP::Outcome do
     end
 
     it 'maps each deterministic rejection to stop', :aggregate_failures do
-      Html2rss::FeedPipeline::AutoFallback::NON_FALLBACK_ERRORS.each do |klass|
+      Html2rss::FeedPipeline::AutoStrategy::NON_RETRYABLE_ERRORS.each do |klass|
         expect(described_class.from_error(klass.new('no')).next_step.name).to eq(:stop)
       end
     end
@@ -771,7 +771,7 @@ RSpec.describe Html2rss::MCP::Outcome do
     end
 
     it 'keeps transient transport errors on inspect', :aggregate_failures do
-      Html2rss::FeedPipeline::AutoFallback::TERMINAL_TRANSPORT_ERRORS.each do |klass|
+      Html2rss::FeedPipeline::AutoStrategy::TERMINAL_TRANSPORT_ERRORS.each do |klass|
         expect(described_class.from_error(klass.new('later')).next_step.name).to eq(:inspect)
       end
     end

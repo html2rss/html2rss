@@ -70,7 +70,7 @@ RSpec.describe Html2rss::MCP::Server do
         Html2rss::MCP::Server::Tools::TOOLS.map(&:name)
       )
       expect(protocol_server.prompts.keys).to contain_exactly('scrape-webpage', 'capture-feed-config')
-      expect(protocol_server.instructions).to include('default (HTTPX) → Botasaurus AutoFallback')
+      expect(protocol_server.instructions).to include('default (HTTPX) → Botasaurus auto strategy')
       expect(protocol_server.instructions).to include('html2rss://runtime', 'catalog_fingerprint')
       expect(protocol_server.instructions).to include('so keep enhance true')
       expect(protocol_server.instructions).to include('payload.item_count')
@@ -838,7 +838,7 @@ RSpec.describe Html2rss::MCP::Server do
   end
 
   describe 'prompts' do
-    it 'embeds AutoFallback scrape guidance without an extra hop', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+    it 'embeds AutoStrategy scrape guidance without an extra hop', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
       prompt = protocol_server.prompts['scrape-webpage']
       result = prompt.template({ url: 'https://example.com' }, server_context: nil)
       text = result.to_h.dig(:messages, 0, :content, :text)

@@ -116,6 +116,7 @@ module Html2rss
 
           topics = schema.dig(:properties, :directory, :properties, :topics)
           topics[:minItems] = 1 if topics.is_a?(Hash)
+          schema.dig(:properties, :channel, :properties, :time_zone)[:description] = TIME_ZONE_DESCRIPTION
           apply_botasaurus_schema!(schema)
           apply_filters_descriptions!(schema)
           apply_registry_schema!(schema)
@@ -132,6 +133,9 @@ module Html2rss
 
           aliases[:items] = { type: 'string', pattern: }
         end
+
+        TIME_ZONE_DESCRIPTION = 'IANA time zone identifier, e.g. Europe/Berlin; unknown identifiers fail validation.'
+        private_constant :TIME_ZONE_DESCRIPTION
 
         MATCH_RULE = 'Case-insensitive substring, no regex; title or url.'
         private_constant :MATCH_RULE

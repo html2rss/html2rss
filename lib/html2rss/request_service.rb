@@ -6,7 +6,7 @@ module Html2rss
   # Provides concrete transport strategies (e.g. HttpxStrategy, BotasaurusStrategy).
   #
   # Feed-level +:auto+ is not registered here — {FeedPipeline::StrategyPlan} resolves
-  # it to a concrete strategy (or {FeedPipeline::AutoFallback} chain) before execute.
+  # it to a concrete strategy (or {FeedPipeline::AutoStrategy} chain) before execute.
   class RequestService
     extend ResponseCaching
 

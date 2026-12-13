@@ -191,12 +191,13 @@ RSpec.describe Html2rss::RequestService::BotasaurusContract do
 
     context 'when options include an unknown key' do
       let(:contract) do
-        described_class.new(url:, options: { scroll_to_bottom: true, lang: 'de' })
+        described_class.new(url:, options: { scroll_to_bottom: true, lang: 'de', timezone: 'Europe/Berlin' })
       end
 
       it 'drops the unknown key and keeps OpenAPI keys', :aggregate_failures do
         expect(payload).not_to have_key(:scroll_to_bottom)
         expect(payload[:lang]).to eq('de')
+        expect(payload[:timezone]).to eq('Europe/Berlin')
       end
     end
   end

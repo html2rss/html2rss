@@ -271,6 +271,8 @@ components:
       - botasaurus_version: 4.0.91
         service: botasaurus-scrape-api
         status: ok
+    IanaTimezone:
+      type: string
     NavigationMode:
       type: string
       enum:
@@ -512,6 +514,15 @@ components:
           description: Browser language passed to the driver.
           examples:
           - en-US
+        timezone:
+          anyOf:
+          - $ref: '#/components/schemas/IanaTimezone'
+          - type: 'null'
+          description: IANA timezone the browser reports to pages (Intl, Date, workers),
+            e.g. the upstream proxy's exit location. Defaults to SCRAPE_DEFAULT_TIMEZONE,
+            else the container's UTC. Browser tier only.
+          examples:
+          - Europe/Berlin
         headless:
           type: boolean
           title: Headless

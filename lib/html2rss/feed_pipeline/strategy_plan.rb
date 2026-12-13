@@ -3,18 +3,18 @@
 module Html2rss
   class FeedPipeline
     ##
-    # Feed-level request plan: +:auto+ (fallback chain) or a concrete transport strategy.
+    # Feed-level request plan: +:auto+ (strategy chain) or a concrete transport strategy.
     #
     # {RequestService} executes concrete adapters only. +:auto+ is resolved here before
     # any session or adapter call — plan vs transport locality.
     class StrategyPlan
       Auto = Data.define
 
-      # Feed-level auto plan: try {AutoFallback::CHAIN} until items are extracted.
+      # Feed-level auto plan: try {AutoStrategy::CHAIN} until items are extracted.
       class Auto
         # @return [Integer]
         def request_slots
-          [AutoFallback::CHAIN.size - 1, 0].max
+          [AutoStrategy::CHAIN.size - 1, 0].max
         end
       end
 
@@ -47,7 +47,7 @@ module Html2rss
 
         ##
         # Cheap single-request diagnostic default: +:auto+ → +:default+.
-        # Does not run {AutoFallback}. Prefer {resolve} for scrape/capture feeds.
+        # Does not run {AutoStrategy}. Prefer {resolve} for scrape/capture feeds.
         #
         # @param name [Symbol, String, nil] plan name (+nil+ → +:auto+)
         # @return [Symbol] concrete {RequestService} strategy

@@ -7,7 +7,7 @@ require 'nokogiri'
 RSpec.describe Html2rss::Error do
   it { expect(described_class).to be < StandardError }
 
-  it 'exposes mutable attempts and transport_meta for AutoFallback', :aggregate_failures do
+  it 'exposes mutable attempts and transport_meta for AutoStrategy', :aggregate_failures do
     error = described_class.new('boom')
     error.attempts = [{ strategy: :default, items_count: nil, error_class: 'RuntimeError' }]
     error.transport_meta = { 'request_id' => 'req-1' }

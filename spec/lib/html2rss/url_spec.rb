@@ -304,7 +304,7 @@ RSpec.describe Html2rss::Url do
       end
 
       it 'rejects a malformed host on direct construction' do
-        expect { described_class.new(Addressable::URI.parse('http://[bad/x')) }
+        expect { described_class.new(Addressable::URI.parse('http://-bad/x')) }
           .to raise_error(described_class::InvalidUrlError, 'URL host is invalid')
       end
 
@@ -312,8 +312,8 @@ RSpec.describe Html2rss::Url do
         expect { described_class.new(Addressable::URI.parse('http://bücher.example/a')) }.not_to raise_error
       end
 
-      it 'rejects an IPv6 literal that is not closed on direct construction' do
-        uri = Addressable::URI.parse('http://x/a').tap { _1.host = '[::1:' }
+      it 'rejects a bracketed host that is not an IPv6 address on direct construction' do
+        uri = Addressable::URI.parse('http://x/a').tap { _1.host = '[v1.x]' }
 
         expect { described_class.new(uri) }.to raise_error(described_class::InvalidUrlError)
       end
