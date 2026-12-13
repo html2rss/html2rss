@@ -175,6 +175,32 @@ RSpec.describe Html2rss::RequestService::NetworkGuard do
       expect { socket_guard.enforce_public_network!(url) }.not_to raise_error
     end
 
+    # Url rejects most of these hosts today; the guard must deny them on its own, whatever libc makes of them
+    # (macOS getaddrinfo reads 0177.0.0.1 as 177.0.0.1, glibc as 127.0.0.1).
+    %w[2130706433 0x7f.1 0177.0.0.1 0x7f000001 127.1 0x 0251.0376.0251.0376].each do |host|
+      it "denies the alternate IPv4 notation #{host} without resolving it" do
+        socket_guard = described_class.new(allow_private_networks: false)
+        numeric_url = instance_double(Html2rss::Url, host:, to_s: "http://#{host}/")
+
+        expect { socket_guard.enforce_public_network!(numeric_url) }.to raise_error(denied, /#{Regexp.escape(host)}/)
+      end
+    end
+
+    %w[http://[::ffff:127.0.0.1]/ http://[::ffff:7f00:1]/ http://[::ffff:a00:1]/].each do |literal|
+      it "denies the IPv4-mapped IPv6 literal #{literal}" do
+        socket_guard = described_class.new(allow_private_networks: false)
+
+        expect { socket_guard.enforce_public_network!(Html2rss::Url.from_absolute(literal)) }.to raise_error(denied)
+      end
+    end
+
+    it 'allows a canonical public IPv4 literal' do
+      socket_guard = described_class.new(allow_private_networks: false)
+
+      expect { socket_guard.enforce_public_network!(Html2rss::Url.from_absolute('http://8.8.8.8/')) }
+        .not_to raise_error
+    end
+
     it 'allows private targets when private networks are allowed' do
       open_guard = described_class.new(allow_private_networks: true, resolver:)
       allow(resolver).to receive(:each_address).with('localhost').and_yield('127.0.0.1')
