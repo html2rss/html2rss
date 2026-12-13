@@ -6,25 +6,22 @@ module RuboCop
       # Keeps programmer errors out of operational rescues: a clause that also catches
       # +Html2rss::ContractError+ must be preceded, in the same rescue, by a clause that re-raises it.
       #
-      # Flags a +rescue+ clause naming +Html2rss::Error+ (bare +Error+, +::+-qualified or not),
-      # +StandardError+, +Exception+, or no class at all (bare +rescue+, +rescue => e+, the +rescue+
-      # modifier), unless an earlier clause of the same +begin+/+def+/block catches +ContractError+
+      # +Html2rss::ContractError < StandardError+ is not an +Html2rss::Error+, so only the clauses that
+      # still catch it are checked: one naming +StandardError+, +Exception+, or no class at all (bare
+      # +rescue+, +rescue => e+, the +rescue+ modifier), unless an earlier clause of the same +begin+/+def+/block catches +ContractError+
       # (or anything broader) and ends in a bare +raise+ or +raise <variable>+. A clause whose own
       # body re-raises is never flagged (it swallows nothing). A re-raising clause that can leave early
       # (+return+ anywhere in its body; +next+/+break+ not enclosed by a block or loop inside the body)
       # swallows conditionally and does not count as a guard.
       #
-      # Unqualified +Error+ is read as +Html2rss::Error+ wherever it appears (conservative: flagged
-      # even outside +module Html2rss+); +Zlib::Error+, +RSS::Error+ and other qualified names are
-      # not. A splatted list (+rescue *ERRORS+) is not resolved: put +ContractError+ in the clause
+      # A splatted list (+rescue *ERRORS+) is not resolved: put +ContractError+ in the clause
       # that re-raises, and keep the splat list free of broad classes.
       # Never disable this cop inline.
       class ContractErrorReraise < Base
         MSG = 'Re-raise Html2rss::ContractError first: add `rescue Html2rss::ContractError` + `raise` before this clause.'
 
         CORE = %i[StandardError Exception].to_set.freeze
-        BROAD = (CORE | %i[Error]).freeze
-        GUARDS = (BROAD | %i[ContractError]).freeze
+        GUARDS = (CORE | %i[ContractError]).freeze
 
         # @param node [RuboCop::AST::RescueNode]
         # @return [void]
@@ -33,7 +30,7 @@ module RuboCop
           node.resbody_branches.each do |resbody|
             reraises = reraises?(resbody)
             guarded ||= reraises && catches?(resbody, GUARDS)
-            add_offense(resbody.loc.keyword) if !guarded && catches?(resbody, BROAD)
+            add_offense(resbody.loc.keyword) if !guarded && catches?(resbody, CORE)
           end
         end
 

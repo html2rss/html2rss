@@ -387,9 +387,11 @@ RSpec.describe Html2rss::AutoSource::Scraper do
 
   describe '.no_scraper_found' do
     it 'raises a clear error for unknown categories' do
+      valid = Html2rss::AutoSource::SurfaceCategory::MESSAGES.keys.join(', ')
+
       expect { described_class.no_scraper_found(:bogus) }
-        .to raise_error(Html2rss::InvalidOption, 'Unknown category: :bogus. Valid categories are: ' \
-                                                 "#{Html2rss::AutoSource::SurfaceCategory::MESSAGES.keys.join(', ')}")
+        .to raise_error(Html2rss::AutoSource::ScraperContractError,
+                        "Unknown category: :bogus. Valid categories are: #{valid}")
     end
 
     it 'names the category in the message and as surface_category', :aggregate_failures do

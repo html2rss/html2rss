@@ -22,9 +22,9 @@ module RuboCop
       # +raise+/+fail+ also count when called on +self+ or +Kernel+.
       #
       # Re-raising (+raise+, +raise error+), raising a value returned by a method, and raising a library's
-      # own class (+Thor::Error+, +Timeout::Error+: not defined at boot) stay allowed. Only the root
-      # +Html2rss::Error < StandardError+ may subclass a core class. Never disable this cop inline; define
-      # the error next to its owner.
+      # own class (+Thor::Error+, +Timeout::Error+: not defined at boot) stay allowed. Only the roots
+      # +Html2rss::Error < StandardError+ and +Html2rss::ContractError < StandardError+ may subclass a
+      # core class. Never disable this cop inline; define the error next to its owner.
       class LocalErrorClass < Base
         MSG = 'Raise or subclass an Html2rss::Error subclass defined next to its owner, not `%<name>s`.'
 
@@ -58,7 +58,7 @@ module RuboCop
         STRING_CONVERSIONS = %i[to_s to_str inspect join message full_message].to_set.freeze
         STRING_OPERATORS = %i[+ << %].to_set.freeze
 
-        ROOT_ERROR = 'Html2rss::Error'
+        ROOT_ERRORS = %w[Html2rss::Error Html2rss::ContractError].to_set.freeze
 
         # @param node [RuboCop::AST::SendNode]
         # @return [void]
@@ -160,7 +160,7 @@ module RuboCop
 
         def root_error?(node)
           namespaces = node.each_ancestor(:module, :class).map { |scope| scope.identifier.const_name }
-          [*namespaces.reverse, node.identifier.const_name].join('::') == ROOT_ERROR &&
+          ROOT_ERRORS.include?([*namespaces.reverse, node.identifier.const_name].join('::')) &&
             node.parent_class.short_name == :StandardError
         end
       end

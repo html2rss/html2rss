@@ -103,11 +103,11 @@ module Html2rss
       ##
       # @param category [Symbol] a {SurfaceCategory::MESSAGES} key
       # @return [NoItemsError] the no-scraper failure for +category+
-      # @raise [InvalidOption] for an unknown category
+      # @raise [ScraperContractError] for an unknown category (a programmer error)
       def self.no_scraper_found(category)
         message = SurfaceCategory::MESSAGES.fetch(category) do
           valid_categories = SurfaceCategory::MESSAGES.keys.join(', ')
-          raise InvalidOption, "Unknown category: #{category.inspect}. Valid categories are: #{valid_categories}"
+          raise ScraperContractError, "Unknown category: #{category.inspect}. Valid categories are: #{valid_categories}"
         end
         NoItemsError.new("No scrapers found: #{message}", surface_category: category)
       end

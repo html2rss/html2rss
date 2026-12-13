@@ -159,8 +159,6 @@ module Html2rss
             items: wire.fetch(:items), channel_title: wire.fetch(:channel_title),
             **wire.slice(:scrape_url, :entry_resolution)
           }
-        rescue Html2rss::ContractError
-          raise
         rescue Html2rss::Error => error
           { url: url.to_s, ok: false, error: error.message, failure: error }
         end
