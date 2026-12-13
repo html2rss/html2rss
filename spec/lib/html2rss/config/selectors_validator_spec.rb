@@ -207,6 +207,26 @@ RSpec.describe Html2rss::Config::SelectorsValidator do
       end
     end
 
+    context 'with a gsub pattern carrying supported flags' do
+      let(:config) do
+        { title: { post_process: [{ name: 'gsub', pattern: '/foo/imx', replacement: 'bar' }] } }
+      end
+
+      it { is_expected.to be_success }
+    end
+
+    context 'with a gsub pattern carrying an unsupported flag' do
+      let(:config) do
+        { title: { post_process: [{ name: 'gsub', pattern: '/foo/g', replacement: 'bar' }] } }
+      end
+
+      it 'fails naming the pattern and the allowed flags', :aggregate_failures do
+        expect(result).to be_failure
+        expect(result.errors.map(&:text))
+          .to include(a_string_matching(%r{/foo/g has unsupported regexp flags `g`; allowed flags: i, m, x}))
+      end
+    end
+
     context 'with overlapping gsub alternation' do
       let(:config) do
         { title: { post_process: [{ name: 'gsub', pattern: '(a|aa)+', replacement: 'x' }] } }
