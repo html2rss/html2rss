@@ -920,6 +920,33 @@ RSpec.describe Html2rss::Url do
       expect(described_class.resolve_web('javascript:alert(1)', 'https://example.com/')).to be_nil
       expect(described_class.resolve_web('http://exa mple.com/', 'https://example.com/')).to be_nil
     end
+
+    it 'is nil for an http(s) reference without a host, with or without a base', :aggregate_failures do
+      refs = %w[https:/x.com/a.jpg https:x.com/a.jpg http:///a.jpg]
+
+      expect(refs.map { described_class.resolve_web(_1) }).to eq([nil, nil, nil])
+      expect(refs.map { described_class.resolve_web(_1, 'https://example.com/p/') }).to eq([nil, nil, nil])
+    end
+
+    it 'is nil for an http(s) reference without a host when web_only is false' do
+      refs = %w[https:/x.com/a.jpg https:x.com/a.jpg http:///a.jpg]
+
+      expect(refs.map { described_class.resolve_web(_1, 'https://example.com/p/', web_only: false) })
+        .to eq([nil, nil, nil])
+    end
+
+    it 'keeps a host-less non-http(s) reference and resolves a relative one when web_only is false',
+       :aggregate_failures do
+      expect(described_class.resolve_web('mailto:a@example.com', 'https://example.com/', web_only: false).to_s)
+        .to eq('mailto:a@example.com')
+      expect(described_class.resolve_web('x.com/a.jpg', 'https://example.com/p/', web_only: false).to_s)
+        .to eq('https://example.com/p/x.com/a.jpg')
+    end
+
+    it 'resolves a relative reference that looks like a host against a valid base' do
+      expect(described_class.resolve_web('x.com/a.jpg', 'https://example.com/p/').to_s)
+        .to eq('https://example.com/p/x.com/a.jpg')
+    end
   end
 
   describe '#web?' do
@@ -928,6 +955,12 @@ RSpec.describe Html2rss::Url do
             .map { described_class.from_absolute(_1).web? }
 
       expect(web).to eq([true, true, false, false])
+    end
+
+    it 'is false for an http(s) URL without a host or with an empty one' do
+      web = %w[https:/x.com/a.jpg https:x.com/a.jpg http:///a.jpg].map { described_class.from_absolute(_1).web? }
+
+      expect(web).to eq([false, false, false])
     end
   end
 

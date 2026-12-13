@@ -213,16 +213,19 @@ module Html2rss
     # The one resolver for a declared web reference (a media file, an item link, a player +src+, an
     # advertised feed): +ref+ resolved against +base_url+ when relative, kept only when http(s) ({#web?}).
     # A +javascript:+, +data:+, +ftp:+ or +mailto:+ reference, or a relative one without a base, names none.
+    # An http(s) one without a host (+https:/x.com/a+, +https:x.com/a+, +http:///a+) names none in either mode:
+    # http(s) requires one (RFC 3986, WHATWG URL), while +mailto:+ and the like have none by design.
     #
     # @param ref [String, Html2rss::Url, nil] an absolute or relative URL, possibly padded with whitespace
     # @param base_url [String, Html2rss::Url, nil] the document the reference appears in
     # @param web_only [Boolean] keep only http(s); +false+ also keeps other schemes (+mailto:+ and the like)
-    # @return [Url, nil] the absolute URL, or nil when +ref+ is blank, unparseable or (with +web_only+) not http(s)
+    # @return [Url, nil] the absolute URL, or nil when +ref+ is blank, unparseable, a host-less http(s) URL or
+    #   (with +web_only+) not http(s)
     def self.resolve_web(ref, base_url = nil, web_only: true)
       return unless ref.to_s.match?(/\S/)
 
       url = from_relative(ref, base_url)
-      url if !web_only || url.web?
+      url if url.web? || !(web_only || SUPPORTED_SCHEMES.include?(url.scheme))
     rescue InvalidUrl
       nil
     end
@@ -314,9 +317,9 @@ module Html2rss
     # @return [Boolean] whether the URL includes scheme and host
     def absolute? = @uri.absolute?
 
-    # @return [Boolean] whether the URL is an absolute http(s) URL ({SUPPORTED_SCHEMES}), the only kind a feed
-    #   ships as a link, enclosure or player source
-    def web? = SUPPORTED_SCHEMES.include?(scheme)
+    # @return [Boolean] whether the URL is an absolute http(s) URL ({SUPPORTED_SCHEMES}) with a host, the only
+    #   kind a feed ships as a link, enclosure or player source
+    def web? = SUPPORTED_SCHEMES.include?(scheme) && !host.to_s.empty?
 
     ##
     # Returns the URL query string as a hash of string keys and values.
