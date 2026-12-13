@@ -14,7 +14,7 @@ RSpec.describe Html2rss::ErrorKind do
 
     it 'keeps the closed set stable' do
       expect(described_class::ALL.keys).to eq(%i[timeout blocked connection invalid_url budget config upstream_status
-                                                 empty environment other])
+                                                 empty environment other private_network scraper_unavailable])
     end
 
     it 'does not allow outside construction' do
@@ -23,9 +23,9 @@ RSpec.describe Html2rss::ErrorKind do
   end
 
   describe '#retryable?' do
-    it 'is true only for timeout and connection', :aggregate_failures do
+    it 'is true only for transient transport failures', :aggregate_failures do
       retryable = described_class::ALL.select { |_, kind| kind.retryable? }.keys
-      expect(retryable).to eq(%i[timeout connection])
+      expect(retryable).to eq(%i[timeout connection scraper_unavailable])
     end
   end
 end
