@@ -408,7 +408,7 @@ RSpec.describe Html2rss::Curation::Test do
           channel_url: 'https://example.com/news', strategy_used: :default, duration_seconds: 2.346,
           validation_issues: nil, error_message: 'Html2rss::Error: network failure',
           failure_kind: Html2rss::Curation::Test::FailureKind[:execution], rss: nil, quality_report: nil,
-          enhance_compare: nil, response_body: nil, error: an_instance_of(Html2rss::Error)
+          enhance_compare: nil, response_body: nil, dom_outline: [], error: an_instance_of(Html2rss::Error)
         )
       end
 
@@ -474,6 +474,17 @@ RSpec.describe Html2rss::Curation::Test do
           expect(result.to_h).to include(error_kind: kind, failure_kind: :execution)
           expect(result.to_h).not_to have_key(:error)
         end
+      end
+
+      it 'copies the dom_outline of a NoItemsError onto the result', :aggregate_failures do
+        outline = [{ selector: 'li.post', count: 3, sample: 'Hello', href: '/a' }]
+        pipeline = instance_double(Html2rss::FeedPipeline)
+        allow(pipeline).to receive(:to_outcome_and_result).and_raise(Html2rss::NoItemsError.new(dom_outline: outline))
+        allow(Html2rss::FeedPipeline).to receive(:new).and_return(pipeline)
+        result = described_class.call(valid_config)
+
+        expect(result.dom_outline).to eq(outline)
+        expect(result.to_h).to include(dom_outline: outline, error_kind: :empty)
       end
 
       it 'has no error on a schema failure' do
