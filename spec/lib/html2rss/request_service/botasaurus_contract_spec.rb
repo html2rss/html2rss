@@ -159,6 +159,16 @@ RSpec.describe Html2rss::RequestService::BotasaurusContract do
       end
     end
 
+    context 'when config headers carry credentials and a custom header' do
+      let(:contract) do
+        described_class.new(url:, headers: { 'Authorization' => 'Bearer t', 'X-Api-Key' => 'k' })
+      end
+
+      it 'forwards them in payload[:headers] for the scrape API to scope to the target origin' do
+        expect(payload[:headers]).to eq('Authorization' => 'Bearer t', 'X-Api-Key' => 'k')
+      end
+    end
+
     context 'when only browser-owned navigation headers are given' do
       let(:contract) do
         described_class.new(
@@ -357,6 +367,15 @@ RSpec.describe Html2rss::RequestService::BotasaurusContract do
       contract = described_class.new(url:, options: { cookies: nil }, stored_cookies: { 'b' => 'stored' })
 
       expect(contract.request_payload[:cookies]).to eq('b' => 'stored')
+    end
+
+    it 'sends cookies in payload[:cookies], never as a Cookie header', :aggregate_failures do
+      sent = described_class.new(
+        url:, headers: { 'Accept' => 'text/html' }, options: { cookies: { a: 'cfg' } }, stored_cookies: { 'b' => 's' }
+      ).request_payload
+
+      expect(sent[:cookies]).to eq('a' => 'cfg', 'b' => 's')
+      expect(sent[:headers].keys.map(&:downcase)).not_to include('cookie')
     end
 
     it 'inspects as the class and url only, without options or cookie values', :aggregate_failures do
