@@ -94,8 +94,9 @@ module Html2rss
       # The document base URL (WHATWG) that relative references in the body resolve against: the first
       # +<base href>+ of an HTML body in tree order (one inside +template+, +noscript+, +iframe+, +textarea+,
       # +title+ or +svg+ does not count) resolved against {#url}, when that is http(s); otherwise {#url}
-      # (no +<base>+, an empty +href+, a +javascript:+ or +data:+ one, or a non-HTML body). Only {Selectors} reads
-      # it, to resolve item links and enclosures; auto-source, pagination, discovery and every request keep {#url}.
+      # (no +<base>+, an empty +href+, a +javascript:+ or +data:+ one, or a non-HTML body). {Selectors} reads it
+      # to resolve item links and enclosures, and {Channel} to resolve the +og:image+; auto-source, pagination,
+      # discovery and every request keep {#url}.
       #
       # @return [Html2rss::Url] the URL a selector config's relative references resolve against
       def base_url
