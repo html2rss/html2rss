@@ -621,7 +621,7 @@ RSpec.describe Html2rss::MCP::Outcome do
 
   describe '.apply' do
     it 'tells a saved apply where the bundle is', :aggregate_failures do
-      saved = { id: 'a', directory: '/srv/bundle' }
+      saved = { id: 'a', path: 'configs/a.yml' }
       outcome = described_class.apply(rss: '<rss/>', item_count: 1, saved:)
 
       expect(outcome.guidance).to eq(described_class::Playbook::SAVED_GUIDANCE)

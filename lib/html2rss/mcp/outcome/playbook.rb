@@ -49,7 +49,7 @@ module Html2rss
         }.freeze
 
         # Guidance of a successful apply that saved the feed.
-        SAVED_GUIDANCE = 'Done: the feed is stored in the local feeds directory at payload.saved.directory; ' \
+        SAVED_GUIDANCE = 'Done: the feed is stored in the local feeds directory at payload.saved.path; ' \
                          'an html2rss-web instance serves it when its local registry path is that directory.'
 
         # Error envelopes carry class, message, the input url and sparse error diagnostics only.
@@ -87,7 +87,7 @@ module Html2rss
                  - Empty scrape is still success (articles-now). Follow next_step / guidance.
                  - Compare payload.scrape_url to the requested URL; when payload.entry_resolution is present the items come from that page.
               2. Need a reusable feed YAML? → capture → test → apply
-                 - capture returns YAML inside payload.yaml. Draft only: it carries registry.id and directory.title (pass id to override; the default drops a URL query string, see payload.registry_id). If destination is html2rss-configs, capture with directory: true for directory.topics and directory.summary, then set explicit channel title/url. Captured YAML has only an items selector, so keep enhance true; enhance false needs explicit title/url selectors.
+                 - capture returns YAML inside payload.yaml. Draft only: it carries registry.id (pass id to override; the default drops a URL query string, see payload.registry_id). If destination is html2rss-configs, capture with directory: true for directory.title, directory.topics and directory.summary, then set explicit channel title/url. Captured YAML has only an items selector, so keep enhance true; enhance false needs explicit title/url selectors.
                  - test runs schema + live extraction (min items). apply is the ship gate (isError on zero items). Confirm payload.item_count and payload.quality_report warnings (including enhance_gains when selectors.items.enhance is true). Use compare_enhance on test for enhance on/off diagnostics.
                  - validate alone is for schema-only checks; on success next_step is test.
               3. Weak scrape/capture or recon (final URL, status, https→http, rel=alternate feeds)? → inspect (or batch_inspect). Read likely_js_shell vs blocked_surface when articles_count is 0. When alternates warrant it, inspect next_step is recon.
@@ -96,7 +96,7 @@ module Html2rss
                  - runtime publishes version, mcp_contract_version, catalog_fingerprint, tools, botasaurus_configured, registry_configured, private_networks_allowed.
                  - Refresh tools/list when catalog_fingerprint differs from your cache.
 
-              6. Keep track of shipped feeds? → apply with save true (needs HTML2RSS_REGISTRY_DIR on this process; registry_configured in html2rss://runtime), then feeds to list and remove to delete by id. payload.saved names the saved feed and its local feeds directory directory (for your own instance, not for html2rss-configs contributions); an existing id needs force.
+              6. Keep track of shipped feeds? → apply with save true (needs HTML2RSS_REGISTRY_DIR on this process; registry_configured in html2rss://runtime), then feeds to list and remove to delete by id. payload.saved names the saved feed and its local feeds directory (for your own instance, not for html2rss-configs contributions); an existing id needs force.
 
               Prefer capture for durable config; scrape / batch_scrape for one-shot extraction.
               Follow envelope next_step and guidance. Botasaurus needs BOTASAURUS_SCRAPER_URL in this process env (read html2rss://runtime; the URL is never returned).

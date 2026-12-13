@@ -59,15 +59,15 @@ module Html2rss
         # @option options [String, nil] :summary summary override
         # @option options [Boolean] :force whether to ignore native feed detection
         # @option options [Boolean, nil] :enhance +false+ turns enhance off (default on)
-        # @option options [String, nil] :id +registry.id+ override (default: {Registry::LocalBundle::FeedId.default})
+        # @option options [String, nil] :id +registry.id+ override (default: {FeedsDirectory::FeedId.default})
         # @option options [Boolean] :directory emit +directory.topics+ and +directory.summary+;
         #   implied by +topics+ or +summary+
         # @raise [Html2rss::InvalidOption] when +topics+ holds a value outside {Config::Validator::DIRECTORY_TOPICS}
-        # @raise [Registry::LocalBundle::InvalidIdError] when +id+ is not a usable +registry.id+
+        # @raise [FeedsDirectory::InvalidIdError] when +id+ is not a usable +registry.id+
         def initialize(**options)
           options = DEFAULTS.merge(options)
           id, topics = options.values_at(:id, :topics)
-          Registry::LocalBundle::Feed.valid_id!(id) unless id.nil?
+          FeedsDirectory::Feed.valid_id!(id) unless id.nil?
           unknown = Array(topics).reject { |topic| Config::Validator::DIRECTORY_TOPICS.include?(topic) }
           unless unknown.empty?
             raise InvalidOption,
@@ -227,13 +227,13 @@ module Html2rss
 
       private
 
-      # Identity is decided here, so every destination (configs repo, local bundle, apply save) shares one id.
+      # Identity is decided here, so every destination (configs repo, local feeds directory, apply save) shares one id.
       # @return [String, nil] nil when the url yields no usable default id (no host, dot segments)
       def feed_id
         return @options.id if @options.id
 
-        id = Registry::LocalBundle::FeedId.default(@url)
-        id if Registry::LocalBundle::FeedId.usable?(id)
+        id = FeedsDirectory::FeedId.default(@url)
+        id if Config::Validator.registry_id?(id)
       end
 
       def directory_topics(title)
@@ -243,7 +243,7 @@ module Html2rss
       end
 
       def build_directory(title, topics)
-        return { title: }.compact unless @options.directory_metadata?
+        return unless @options.directory_metadata?
 
         summary_text = @options.summary || "#{title} updates and announcements."
         { topics: topics.take(2), title:, summary: summary_text[0, 160] }.compact

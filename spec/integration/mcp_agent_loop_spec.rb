@@ -195,7 +195,7 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
     from_errors = errors.flat_map do |error|
       always_failing.call(error).map { |tool, failure| [tool, failure] }
     end
-    saved_apply = outcome.apply(rss: '<rss/>', item_count: 2, saved: saved_feed.merge(directory: '/srv/bundle'))
+    saved_apply = outcome.apply(rss: '<rss/>', item_count: 2, saved: saved_feed.merge(path: 'configs/a.yml'))
     extras = [[:scrape, resolved_scrape], [:capture, queried], [:inspect, outcome.from_error(errors.first)],
               [:apply, saved_apply],
               [:test, outcome.test(test_result(success: true, quality_report: warned_report))],
@@ -269,10 +269,10 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
   end
 
   it 'tells a saved apply where the bundle is and ends the loop', :aggregate_failures do
-    saved = outcome.apply(rss: '<rss/>', item_count: 2, saved: saved_feed.merge(directory: '/srv/bundle'))
+    saved = outcome.apply(rss: '<rss/>', item_count: 2, saved: saved_feed.merge(path: 'configs/a.yml'))
     expect(saved.next_step.name).to eq(:done)
-    expect(saved.guidance).to include('payload.saved.directory', 'local feeds directory')
-    expect(saved.payload.dig(:saved, :directory)).to eq('/srv/bundle')
+    expect(saved.guidance).to include('payload.saved.path', 'local feeds directory')
+    expect(saved.payload.dig(:saved, :path)).to eq('configs/a.yml')
   end
 
   bundle_fixes = {

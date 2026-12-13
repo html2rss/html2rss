@@ -81,16 +81,16 @@ RSpec.describe Html2rss::Curation::Capture do
 
     it 'rejects an unusable id with the bundle error', :aggregate_failures do
       %w[Bad_ID a//b ../x].each do |id|
-        expect { described_class.build(url, id:) }.to raise_error(Html2rss::Registry::LocalBundle::InvalidIdError)
+        expect { described_class.build(url, id:) }.to raise_error(Html2rss::FeedsDirectory::InvalidIdError)
       end
     end
 
     it 'omits registry when no id can be derived from the url', :aggregate_failures do
       stub_outcome(html_response('<html></html>'), articles: [])
-      allow(Html2rss::Registry::LocalBundle::FeedId).to receive(:default).and_return('')
+      allow(Html2rss::FeedsDirectory::FeedId).to receive(:default).and_return('')
       config = described_class.build(url).config
       expect(config).not_to have_key(:registry)
-      expect(config[:directory]).to eq(title: 'example.com: Blog')
+      expect(config).not_to have_key(:directory)
     end
 
     it 'omits registry when the derived default id is unusable', :aggregate_failures do
@@ -405,7 +405,7 @@ RSpec.describe Html2rss::Curation::Capture do
       it 'invents no topics or summary unless directory metadata is asked for', :aggregate_failures do
         result = described_class.new('https://example.net/solar', title: 'Solar').build
         expect(result.inferred_topics).to eq([])
-        expect(result.config[:directory]).to eq(title: 'Solar')
+        expect(result.config).not_to have_key(:directory)
       end
 
       it 'treats explicit topics or summary as asking for directory metadata', :aggregate_failures do
@@ -499,7 +499,6 @@ RSpec.describe Html2rss::Curation::Capture do
       it 'derives the id, title and default selector', :aggregate_failures do
         expect(result.config).to eq(
           registry: { id: 'example.com/blog' },
-          directory: { title: 'Page Title' },
           channel: { url:, title: 'Page Title', time_zone: 'UTC' },
           selectors: { items: { selector: Html2rss::Selectors::DEFAULT_ITEMS_SELECTOR, enhance: true } }
         )
@@ -563,18 +562,18 @@ RSpec.describe Html2rss::Curation::Capture do
         expect(result.config[:channel]).to eq(url:, time_zone: 'UTC')
       end
 
-      it 'titles the directory entry with the id', :aggregate_failures do
-        config = described_class.new(url).build.config
+      it 'titles a requested directory entry with the id', :aggregate_failures do
+        config = described_class.new(url, directory: true).build.config
 
         expect(config[:registry]).to eq(id: 'example.com/blog')
-        expect(config[:directory]).to eq(title: 'example.com/blog')
+        expect(config[:directory]).to include(title: 'example.com/blog')
       end
 
-      it 'leaves the directory entry empty when no id is usable either', :aggregate_failures do
+      it 'omits the directory entry when no id is usable either', :aggregate_failures do
         config = described_class.build('https://example.com/a/../b').config
 
         expect(config).not_to have_key(:registry)
-        expect(config[:directory]).to eq({})
+        expect(config).not_to have_key(:directory)
       end
 
       it 'drops the nil title from requested directory metadata' do
@@ -718,7 +717,7 @@ RSpec.describe Html2rss::Curation::Capture do
         )
         expect(result.config[:channel]).to include(url:, title: a_string_matching(/\S/), time_zone: 'UTC')
         expect(result.config[:registry]).to eq(id: 'example.com/blog')
-        expect(result.config[:directory]).to eq(title: result.channel_title)
+        expect(result.config).not_to have_key(:directory)
         expect(result.yaml).to include('# yaml-language-server')
         expect(result.channel_title).to eq(result.config.dig(:channel, :title))
         expect(result.candidates[:items].first).to include(

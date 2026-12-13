@@ -106,9 +106,9 @@ module Html2rss
             description: 'Derive a reusable html2rss feed config from a URL. ' \
                          'Use when the goal is a durable YAML (then test → apply). ' \
                          'Returns YAML inside payload.yaml (same serializer as CLI capture). ' \
-                         'The YAML carries registry.id and directory.title; pass id to override the id ' \
+                         'The YAML carries registry.id; pass id to override the id ' \
                          '(a URL query string is dropped from the default) and directory: true for ' \
-                         'directory.topics and directory.summary (html2rss-configs catalog feeds). ' \
+                         'directory.title, directory.topics and directory.summary (html2rss-configs catalog feeds). ' \
                          'Draft only — catalog feeds still need explicit title/url; ' \
                          'enhance defaults to true: the YAML has only an items selector, ' \
                          'and enhance fills title and url. ' \
@@ -227,8 +227,9 @@ module Html2rss
           ##
           # @api private
           # @param result [Html2rss::Curation::Apply::Result]
-          # @return [Hash, nil] the saved entry wire hash with the bundle +directory+
-          def saved_wire(result) = result.saved&.to_h&.merge(directory: result.saved_directory)
+          # @return [Hash, nil] the saved entry wire hash with its +path+ relative to the feeds directory (never an
+          #   absolute server path)
+          def saved_wire(result) = result.saved&.then { _1.to_h.merge(path: _1.path) }
 
           ##
           # @api private

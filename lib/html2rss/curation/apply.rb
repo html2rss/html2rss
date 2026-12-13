@@ -38,12 +38,8 @@ module Html2rss
         # @return [self]
         def save_to(inventory, id: nil, force: false)
           @saved = inventory.save(@raw_config, id:, force:)
-          @saved_directory = inventory.directory
           self
         end
-
-        # @return [String, nil] the feeds directory the feed was saved to
-        attr_reader :saved_directory
 
         ##
         # The ship gate: true when the rendered RSS has no items. Extracted articles with nothing to show are

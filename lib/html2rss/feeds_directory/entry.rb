@@ -23,6 +23,10 @@ module Html2rss
       end
 
       ##
+      # @return [String] the config path relative to the feeds directory, e.g. +configs/example.com/news.yml+
+      def path = Feed.path(id)
+
+      ##
       # @return [Hash{Symbol => String, nil}] +saved_at+ is the file mtime in ISO 8601 (UTC)
       def to_h = { id:, url:, title:, saved_at: saved_at&.utc&.iso8601, digest: }
     end

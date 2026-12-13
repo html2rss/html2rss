@@ -28,7 +28,7 @@ Per consumer: the curation gates (Recon, Capture, Test) share one entry point, `
 
 Parallel curation work shares this vocabulary. User/agent surfaces (CLI, MCP, `next_step`, docs) use **nine verbs only** — no `_url` / `_config` suffixes on wire names.
 
-Capture decides feed identity: its config always carries `registry.id` (`FeedId.default(url)` or the caller's `id`, validated by `LocalBundle::Feed.valid_id!`) and `directory.title`; `directory.topics` and `directory.summary` appear only with `directory: true` (or explicit `topics`/`summary`). MCP capture reports `payload.registry_id` and, for a URL with a query string (which the default id drops), guidance names `id`. MCP contract version 8.
+Capture decides feed identity: its config always carries `registry.id` (`FeedId.default(url)` or the caller's `id`, validated by `FeedsDirectory::Feed.valid_id!`); `directory.*` (`title`, `topics`, `summary`) appears only with `directory: true` (or explicit `topics`/`summary`). MCP capture reports `payload.registry_id` and, for a URL with a query string (which the default id drops), guidance names `id`. MCP contract version 8.
 
 ### User-facing verb table
 

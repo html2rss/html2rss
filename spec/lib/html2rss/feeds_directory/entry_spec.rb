@@ -1,6 +1,14 @@
 # frozen_string_literal: true
 
 RSpec.describe Html2rss::FeedsDirectory::Entry do
+  describe '#path' do
+    it 'is the config path relative to the feeds directory' do
+      entry = described_class.new(id: 'a/b', url: nil, title: nil, saved_at: nil, digest: 'd')
+
+      expect(entry.path).to eq('configs/a/b.yml')
+    end
+  end
+
   describe '#to_h' do
     it 'is the wire shape with an ISO 8601 UTC saved_at' do
       entry = described_class.new(id: 'a', url: 'https://example.com', title: 'T',
