@@ -33,6 +33,9 @@ module Html2rss
         RequestService::ConnectionFailed
       ].freeze
 
+      # Remembers plain entry-fetch timeouts, so later runs for the URL skip to the next hop while Botasaurus can run.
+      TIMEOUT_MEMO = TimeoutMemo.new
+
       # One strategy attempt: the strategy, its successor, its session and the chain's run state.
       Hop = Data.define(:strategy, :next_strategy, :request_session, :state)
 
@@ -68,11 +71,36 @@ module Html2rss
       def run_attempts
         AttemptState.new.tap do |state|
           strategies.each_with_index do |strategy, index|
-            attempt(strategy:, next_strategy: strategies[index + 1], state:)
+            hop = { strategy:, next_strategy: strategies[index + 1], state: }
+            recent_timeout?(**hop) ? skip_recent_timeout(**hop) : attempt(**hop)
             break if state.succeeded? || state.aborted?
           end
+          forget_skip_without_fallback(state)
         end
       end
+
+      # The plain hop is skipped only when a later hop exists and Botasaurus can run, so the last hop always runs.
+      def recent_timeout?(strategy:, next_strategy:, **)
+        strategy == :default && next_strategy && RequestService.botasaurus_configured? &&
+          TIMEOUT_MEMO.recent?(**memo_target)
+      end
+
+      # A fresh timeout stands in for the skipped fetch, so the run fails and reports as the timed-out one did.
+      def skip_recent_timeout(strategy:, next_strategy:, state:)
+        message = "#{strategy} fetch timed out within the last #{TimeoutMemo::TTL_SECONDS}s; skipped"
+        error = RequestService::RequestTimedOut.new(message)
+        state.record_skip(strategy:, error:, reason: :recent_timeout)
+        log_skip(strategy:, next_strategy:, error:)
+      end
+
+      # Skipping pays off only while the fallback answers; with the scraper unavailable the next run tries plain again.
+      def forget_skip_without_fallback(state)
+        return unless state.skipped? && %i[scraper_unavailable environment].include?(state.last_error&.kind)
+
+        TIMEOUT_MEMO.forget(**memo_target)
+      end
+
+      def memo_target = { url: scrape_target.effective_url, policy: resources.policy }
 
       # rubocop:disable-next Metrics/MethodLength, Metrics/AbcSize -- hop timing + NON_RETRYABLE rescue stay co-located
       def attempt(strategy:, next_strategy:, state:)
@@ -80,7 +108,7 @@ module Html2rss
         request_session = pipeline.request_session_for(
           config, strategy:, resources:, scrape_url: scrape_target.effective_url
         )
-        response = request_session.fetch_initial_response
+        response = fetch_entry(request_session, strategy)
         RequestService.check_entry_status!(response)
         # Everything after the entry fetch leaves the next strategy its initial request slot.
         hop = Hop.new(strategy:, next_strategy:, request_session:, state:)
@@ -91,6 +119,16 @@ module Html2rss
       rescue Html2rss::Error => error
         state.record_error(strategy:, error:, elapsed_ms: monotonic_ms - started_ms)
         log_hop_error(strategy:, next_strategy:, error:, request_session:) if next_strategy && request_session
+      end
+
+      # Only a plain entry fetch that had its full time ceiling is remembered: a budget-shortened timeout says
+      # nothing about the site, and follow-up timeouts never reach here.
+      def fetch_entry(request_session, strategy)
+        full_ceiling = budget.remaining_timeout_seconds >= resources.policy.attempt_timeout_seconds
+        request_session.fetch_initial_response
+      rescue RequestService::RequestTimedOut
+        TIMEOUT_MEMO.record(**memo_target) if strategy == :default && full_ceiling
+        raise
       end
 
       # rubocop:disable-next Metrics/AbcSize -- extract + resolution delegate
@@ -211,6 +249,18 @@ module Html2rss
                    "after #{timed_out ? "timeout=#{error.class}" : "error=#{error.class}"} #{detail}"
         )
         Log.debug("#{self.class}: strategy=#{strategy} error=#{error.class}: #{error.message} #{detail}")
+      end
+
+      def log_skip(strategy:, next_strategy:, error:)
+        host = Url.from_absolute(scrape_target.effective_url).host
+        Log.event(
+          :info, 'auto_fallback.skipped',
+          host:, strategy: strategy.to_s, next_strategy: next_strategy.to_s, error_class: error.class.name,
+          reason: 'recent_timeout',
+          message: "#{self.class}: auto skipped #{strategy} -> #{next_strategy} after a recent timeout " \
+                   "host=#{host} elapsed=#{format('%.3f', budget.elapsed_seconds)}s " \
+                   "budget_remaining=#{budget_remaining_label}"
+        )
       end
 
       def log_info_hop_zero_items(hop, response)

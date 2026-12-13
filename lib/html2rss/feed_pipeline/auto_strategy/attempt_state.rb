@@ -31,6 +31,9 @@ module Html2rss
           @aborted = true
         end
 
+        # @return [Boolean] whether the chain skipped a hop (see {#record_skip})
+        def skipped? = attempts.any? { |attempt| attempt.key?(:skipped) }
+
         # @return [Boolean] whether entry resolution already ran for this chain
         def resolution_tried? = @resolution_tried
 
@@ -54,6 +57,17 @@ module Html2rss
           return unless TERMINAL_TRANSPORT_ERRORS.any? { |klass| error.is_a?(klass) }
 
           @terminal_transport_error = error
+        end
+
+        # Records a hop the chain skipped; +error+ stands in for the outcome that made it skip.
+        #
+        # @param strategy [Symbol] skipped strategy
+        # @param error [Html2rss::Error] stand-in failure, recorded like {#record_error}
+        # @param reason [Symbol] why the hop was skipped (e.g. +:recent_timeout+)
+        # @return [void]
+        def record_skip(strategy:, error:, reason:)
+          record_error(strategy:, error:)
+          @attempts.last[:skipped] = reason
         end
 
         # @param strategy [Symbol] strategy that returned a response

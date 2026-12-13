@@ -76,6 +76,8 @@ RSpec.configure do |config|
 
   # The MCP server installs a process-wide response cache at start; never let it leak across examples.
   config.after { Html2rss::RequestService.response_cache = nil }
+  # The auto chain's plain-fetch timeout memo is process-wide too; every example starts with an empty one.
+  config.before { Html2rss::FeedPipeline::AutoStrategy::TIMEOUT_MEMO.clear }
 
   config.expect_with :rspec do |c|
     c.syntax = :expect

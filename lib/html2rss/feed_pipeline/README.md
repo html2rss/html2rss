@@ -41,6 +41,12 @@ Retries share the feed's request/session policy. Pin a concrete strategy when yo
 
 A hop that returns zero items does **not** erase an earlier terminal transport failure (`RequestTimedOut`, `BlockedSurfaceDetected`, or `ConnectionFailed`). `MalformedResponse` (the site redirected to an unparseable URL or sent a corrupt body) is neither non-retryable nor terminal: the chain falls back, and a fallback that then extracts zero items raises `NoItemsError`, not `MalformedResponse`. `AutoStrategy` remembers that error across later hops and, when no later hop yields items, re-raises it with `attempts` attached. A later hop that extracts items still succeeds. Two zero-item hops with no terminal transport error still raise `NoItemsError`. True empty stays the web policy already in force: listing `EXTRACTION_EMPTY` is cacheable; `app_shell` and `high_entropy_surface` are not. `html2rss-web` `ErrorClassifier` maps the raised error to HTTP/cache policy; it does not invent a second cache rule for empty extraction.
 
+### Recent plain-fetch timeouts
+
+When the default hop's entry fetch raises `RequestTimedOut` after starting with its full time ceiling (`Policy#attempt_timeout_seconds`, connect plus read), `AutoStrategy::TimeoutMemo` remembers it for five minutes. The memo is process-local, bounded and thread-safe. Its key is the scrape URL plus the policy's `cache_key` and attempt ceiling, never the host. A timeout cut short by a tight run budget, a follow-up timeout and a Botasaurus timeout are not remembered.
+
+A later `:auto` run for the same key skips the default hop and goes straight to the next one, but only while a later hop exists and `BOTASAURUS_SCRAPER_URL` is set. The skipped hop spends no request slot. It is recorded in `attempts` as a fresh `RequestTimedOut` (`error_kind: :timeout`) with `skipped: :recent_timeout`, so a run that then fails still re-raises `RequestTimedOut`, and it logs `auto_fallback.skipped`. When the hop after a skip fails with `scraper_unavailable` or `environment`, the entry is dropped and the next run tries the plain fetch again. Explicit strategies never read the memo.
+
 ## Success signals
 
 - `Html2rss::RequestService::Response` includes transport metadata for the strategy that produced it.

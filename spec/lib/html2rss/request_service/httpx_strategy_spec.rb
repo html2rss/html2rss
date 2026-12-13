@@ -15,6 +15,7 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       total_timeout_seconds: 30,
       connect_timeout_seconds: 5,
       read_timeout_seconds: 10,
+      attempt_timeout_seconds: 15.0,
       max_stream_bytes: 1_048_576,
       max_inflate_bytes: 1_048_576,
       max_decompressed_bytes_for: 5_242_880,

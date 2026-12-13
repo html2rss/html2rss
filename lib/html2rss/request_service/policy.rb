@@ -112,6 +112,10 @@ module Html2rss
       end
 
       ##
+      # @return [Float] the longest one strategy execute may take: connect plus read timeout
+      def attempt_timeout_seconds = (connect_timeout_seconds + read_timeout_seconds).to_f
+
+      ##
       # @return [Array] the policy fields that shape a fetched response (for response caching)
       def cache_key
         [allow_private_networks?, max_redirects, max_response_bytes, max_decompressed_bytes]
