@@ -135,7 +135,9 @@ module Html2rss
           aliases = registry[:aliases]
           return unless aliases.is_a?(Hash)
 
-          aliases[:items] = { type: 'string', pattern: }
+          validator = Html2rss::Config::Validator
+          aliases[:items] = { type: 'string', pattern: validator::REGISTRY_ALIAS_JSON_SCHEMA_PATTERN,
+                              maxLength: validator::REGISTRY_ALIAS_MAX_LENGTH }
         end
 
         TIME_ZONE_DESCRIPTION = 'IANA time zone identifier, e.g. Europe/Berlin; unknown identifiers fail validation.'
