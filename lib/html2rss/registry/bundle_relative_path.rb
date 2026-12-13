@@ -25,18 +25,6 @@ module Html2rss
       end
 
       ##
-      # @param relative_path [String, Symbol]
-      # @return [String] normalized relative path
-      # @raise [ArchiveError] when the archive entry name is unsafe
-      def validate_archive_entry!(relative_path)
-        path = normalize(relative_path)
-        raise ArchiveError, "Absolute path in archive: #{relative_path}" if path.start_with?('/')
-        raise ArchiveError, "Path traversal in archive: #{relative_path}" if path.split('/').include?('..')
-
-        path
-      end
-
-      ##
       # @param bundle_dir [String]
       # @param relative_path [String, Symbol]
       # @return [String] absolute path under +bundle_dir/configs/+

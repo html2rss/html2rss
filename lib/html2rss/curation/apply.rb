@@ -5,7 +5,7 @@ module Html2rss
     ##
     # The apply verb: builds the feed from a config once and owns its result.
     #
-    # CLI, MCP and Ruby callers render the same {Result}; +save+ keeps a shipped feed in the {Registry::LocalBundle}.
+    # CLI, MCP and Ruby callers render the same {Result}; +save+ keeps a shipped feed in the {FeedsDirectory}.
     # The ship gate is {Result#empty?}: surfaces that
     # ship (CLI, MCP) refuse a feed with zero items, while {Html2rss.apply} returns the empty result
     # without raising.
@@ -16,7 +16,7 @@ module Html2rss
         # @return [Html2rss::FeedResult]
         attr_reader :feed_result
 
-        # @return [Registry::LocalBundle::Entry, nil] the saved feed, when {Apply.call} ran with +save+ on a feed
+        # @return [FeedsDirectory::Entry, nil] the saved feed, when {Apply.call} ran with +save+ on a feed
         attr_reader :saved
 
         ##
@@ -32,17 +32,17 @@ module Html2rss
         ##
         # Saves the config this result was built from to +inventory+ (callers gate on {#empty?}).
         #
-        # @param inventory [Registry::LocalBundle]
+        # @param inventory [FeedsDirectory]
         # @param id [String, nil]
         # @param force [Boolean]
         # @return [self]
         def save_to(inventory, id: nil, force: false)
-          @saved = inventory.save(@raw_config, id:, force:, title: to_rss.channel.title)
+          @saved = inventory.save(@raw_config, id:, force:)
           @saved_directory = inventory.directory
           self
         end
 
-        # @return [String, nil] the bundle directory the feed was saved to
+        # @return [String, nil] the feeds directory the feed was saved to
         attr_reader :saved_directory
 
         ##
@@ -85,8 +85,8 @@ module Html2rss
 
       ##
       # @param raw_config [Hash{Symbol => Object}] feed configuration
-      # @param save [Boolean] keep a non-empty feed's config in the {Registry::LocalBundle} (+HTML2RSS_REGISTRY_DIR+)
-      # @param id [String, nil] inventory id (see {Registry::LocalBundle#save})
+      # @param save [Boolean] keep a non-empty feed's config in the {FeedsDirectory} (+HTML2RSS_REGISTRY_DIR+)
+      # @param id [String, nil] inventory id (see {FeedsDirectory#save})
       # @param force [Boolean] replace an existing inventory feed with the same id
       # @return [Result]
       # @raise [InvalidOption] when +id+ or +force+ is given without +save+
@@ -94,7 +94,7 @@ module Html2rss
       def self.call(raw_config, save: false, id: nil, force: false)
         raise InvalidOption, 'id and force need save: true (--save)' if !save && (id || force)
 
-        inventory = LocalFeeds.bundle if save
+        inventory = LocalFeeds.feeds_directory if save
         outcome, feed_result = FeedPipeline.new(raw_config).to_outcome_and_result
         result = Result.new(raw_config:, pipeline_outcome: outcome, feed_result:)
         inventory && !result.empty? ? result.save_to(inventory, id:, force:) : result

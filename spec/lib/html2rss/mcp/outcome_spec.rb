@@ -696,7 +696,7 @@ RSpec.describe Html2rss::MCP::Outcome do
     end
 
     it 'ends a bundle error in stop with its own fix', :aggregate_failures do
-      error = Html2rss::Registry::LocalBundle::UnknownIdError.new('No saved feed x.')
+      error = Html2rss::FeedsDirectory::UnknownIdError.new('No saved feed x.')
       outcome = described_class.from_error(error, tool: 'remove')
 
       expect(outcome.next_step.name).to eq(:stop)

@@ -3,8 +3,8 @@
 require 'climate_control'
 require 'tmpdir'
 
-RSpec.describe Html2rss::Registry::LocalBundle do
-  let(:dir) { Dir.mktmpdir('html2rss-local-bundle') }
+RSpec.describe Html2rss::FeedsDirectory do
+  let(:dir) { Dir.mktmpdir('html2rss-feeds-directory') }
   let(:bundle) { described_class.new(dir) }
   let(:config) do
     {
@@ -24,12 +24,8 @@ RSpec.describe Html2rss::Registry::LocalBundle do
       ids = configs.map { _1.dig(:registry, :id) }
       [paths.map { |path, file| Digest::SHA256.file(file).hexdigest == manifest.files.fetch(path) }.all?,
        configs.all? { Html2rss::Config.validate(_1).success? }, ids == ids.uniq,
-       # CatalogBuilder.assemble_entry: directory.title, registry.id and channel.url must be present
-       configs.all? do |c|
-         c.values_at(:directory, :registry, :channel).zip(%i[title id url]).none? do |h, k|
-           h&.dig(k).to_s.strip.empty?
-         end
-       end]
+       # registry.id and channel.url must be present (directory.* is opt-in)
+       configs.all? { |c| [c.dig(:registry, :id), c.dig(:channel, :url)].none? { _1.to_s.strip.empty? } }]
     end
   end
 
@@ -66,26 +62,32 @@ RSpec.describe Html2rss::Registry::LocalBundle do
     end
   end
 
+  def saved_version = JSON.parse(File.read(File.join(dir, 'manifest.json')))['version'].to_i
+
+  def read_config(id) = YAML.safe_load_file("#{dir}/configs/#{id}.yml")
+
   describe '#save' do
     it 'saves a feed that a registry.v1 integrity_only load accepts', :aggregate_failures do
-      bundle.save(config, id: 'blog')
+      bundle.save(config, id: 'blog', directory: { title: 'Blog' })
 
-      expect(bundle.save(config)).to have_attributes(id: 'example.com/news', title: 'Example News')
+      expect(bundle.save(config, directory: { title: 'N' })).to have_attributes(id: 'example.com/news')
       expect(integrity_only_ok.call).to eq([true, true, true, true])
       expect(bundle.list.map(&:id)).to eq(%w[blog example.com/news])
       expect(File.file?(File.join(dir, 'manifest.sig'))).to be(false)
     end
 
-    {
-      'the channel title' => [{}, 'Example News'],
-      'the config directory title' => [{ directory: { title: 'Mine' } }, 'Mine'],
-      'the id without a channel title' => [{ channel: { url: 'https://example.com/x' } }, 'f']
-    }.each do |source, (override, expected)|
-      it "writes directory.title from #{source}" do
-        bundle.save(config.merge(override), id: 'f')
+    it 'writes no directory unless the config or the option carries one', :aggregate_failures do
+      saved = ->(id, **opts) { bundle.save(config.merge(opts.delete(:extra) || {}), id:, **opts) && read_config(id) }
 
-        expect(YAML.safe_load_file("#{dir}/configs/f.yml").dig('directory', 'title')).to eq(expected)
-      end
+      expect(saved.call('plain')).not_to have_key('directory')
+      expect(saved.call('own', extra: { directory: { title: 'M' } })['directory']).to eq('title' => 'M')
+      expect(saved.call('given', directory: { title: 'G' })['directory']).to eq('title' => 'G')
+    end
+
+    it 'merges the directory option over the config directory' do
+      bundle.save(config.merge(directory: { title: 'M', summary: 's' }), id: 'both', directory: { title: 'G' })
+
+      expect(read_config('both')['directory']).to eq('title' => 'G', 'summary' => 's')
     end
 
     it 'rejects a local-file config', :aggregate_failures do
@@ -110,12 +112,13 @@ RSpec.describe Html2rss::Registry::LocalBundle do
       expect(entry.to_h).to include(digest:, saved_at: match(/\A\d{4}-\d\d-\d\dT.*Z\z/))
     end
 
-    it 'falls back to the given title, then the id, for the entry title', :aggregate_failures do
+    it 'titles an entry by channel title, directory title, then id', :aggregate_failures do
       untitled = config.merge(channel: { url: 'https://example.com/news' })
 
-      expect(bundle.save(untitled, title: 'Built Title')).to have_attributes(title: 'Built Title')
-      expect(bundle.save(untitled, id: 'other')).to have_attributes(title: 'other')
-      expect(bundle.list.map(&:title)).to eq(['Built Title', 'other'])
+      bundle.save(untitled, id: 'other')
+      bundle.save(untitled, id: 'dir', directory: { title: 'Dir Title' })
+
+      expect(bundle.list.map(&:title)).to eq(['Dir Title', 'other'])
     end
 
     it 'keeps a registry.id and aliases the config already carries', :aggregate_failures do
@@ -128,6 +131,13 @@ RSpec.describe Html2rss::Registry::LocalBundle do
       bundle.save(config)
 
       expect(JSON.parse(File.read(File.join(dir, 'manifest.json')))['version']).to eq('20260102030405678')
+    end
+
+    it 'keeps the manifest version increasing when the clock does not advance', :aggregate_failures do
+      allow(Time).to receive(:now).and_return(*[Time.utc(2026, 1, 2, 3, 4, 5.678r)] * 2, Time.utc(2025, 1, 1))
+      versions = %w[a b c].map { |id| bundle.save(config, id:) && saved_version }
+
+      expect(versions).to eq([20_260_102_030_405_678, 20_260_102_030_405_679, 20_260_102_030_405_680])
     end
 
     it 'fails on a collision unless forced', :aggregate_failures do
@@ -307,11 +317,29 @@ RSpec.describe Html2rss::Registry::LocalBundle do
       expect(integrity_only_ok.call).to eq([true, true, true, true])
     end
 
-    it 'replaces an existing feed by default and refuses without force', :aggregate_failures do
+    it 'refuses an existing feed unless forced', :aggregate_failures do
       bundle.import([texts[:a]])
 
-      expect(bundle.import([texts[:a]])).to eq(%w[a])
-      expect { bundle.import([texts[:a]], force: false) }.to raise_error(described_class::IdCollisionError)
+      expect { bundle.import([texts[:a]]) }.to raise_error(described_class::IdCollisionError)
+      expect(bundle.import([texts[:a]], force: true)).to eq(%w[a])
+    end
+
+    it 'rejects an id whose file is an existing directory, writing nothing', :aggregate_failures do
+      FileUtils.mkdir_p(File.join(dir, 'configs/blocked.yml'))
+      blocked = texts[:a].sub('id: a', 'id: blocked')
+
+      expect { bundle.import([texts[:b], blocked], force: true) }.to raise_error(described_class::IdCollisionError)
+      expect { bundle.save(config, id: 'blocked', force: true) }.to raise_error(described_class::IdCollisionError)
+      expect(Dir.children(File.join(dir, 'configs'))).to eq(['blocked.yml'])
+    end
+
+    it 'rejects an id below an existing file, writing nothing', :aggregate_failures do
+      FileUtils.mkdir_p(File.join(dir, 'configs'))
+      File.write(File.join(dir, 'configs/x'), 'stray')
+
+      expect { bundle.import([texts[:b], texts[:a].sub('id: a', 'id: x/y')]) }
+        .to raise_error(described_class::IdCollisionError, %r{x/y})
+      expect(Dir.children(File.join(dir, 'configs'))).to eq(['x'])
     end
 
     {
@@ -448,11 +476,11 @@ RSpec.describe Html2rss::Registry::LocalBundle do
       expect(Html2rss.remove('example.com/news').id).to eq('example.com/news')
     end
 
-    it 'titles a saved feed with the built channel title when the config has none', :aggregate_failures do
+    it 'titles a saved feed by its id and adds no directory when the config has none', :aggregate_failures do
       saved = Html2rss.apply(config.merge(channel: { url: 'https://example.com/news' }), save: true).saved
 
-      expect(saved.title).to be_a(String).and(satisfy { !_1.empty? })
-      expect(saved.title).to eq(Html2rss.feeds.first.title)
+      expect(saved.title).to eq('example.com/news')
+      expect(YAML.safe_load_file("#{dir}/configs/example.com/news.yml")).not_to have_key('directory')
     end
 
     it 'rejects id or force without save', :aggregate_failures do

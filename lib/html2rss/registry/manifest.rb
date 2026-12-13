@@ -12,39 +12,10 @@ module Html2rss
       FORMAT = 'registry.v1'
       # Manifest file name inside a bundle directory.
       MANIFEST_FILE = 'manifest.json'
-      # Signature file name inside a bundle directory.
-      SIGNATURE_FILE = 'manifest.sig'
       # Required string manifest fields validated during parse.
       REQUIRED_STRING_FIELDS = %i[registry_id version public_key_id].freeze
 
       attr_reader :registry_id, :version, :public_key_id, :files
-
-      ##
-      # @param version [String]
-      # @return [String]
-      def self.normalize_version(version)
-        version.to_s.delete_prefix('v')
-      end
-
-      ##
-      # @param left [String]
-      # @param right [String]
-      # @return [Integer]
-      def self.compare_versions(left, right)
-        Gem::Version.new(normalize_version(left)) <=> Gem::Version.new(normalize_version(right))
-      rescue ArgumentError
-        normalize_version(left) <=> normalize_version(right)
-      end
-
-      ##
-      # @param manifest_version [String]
-      # @param max_version [String, nil]
-      # @return [Boolean]
-      def self.exceeds_max?(manifest_version, max_version)
-        return false if max_version.to_s.empty?
-
-        compare_versions(manifest_version, max_version).positive?
-      end
 
       ##
       # @param json [String]
@@ -83,13 +54,6 @@ module Html2rss
       end
 
       ##
-      # @param document [Hash{Symbol => Object}]
-      # @return [String]
-      def self.canonical_bytes_for(document)
-        JSON.generate(deep_sort(document))
-      end
-
-      ##
       # @param bundle_dir [String]
       # @param relative_paths [Array<String>]
       # @return [Hash{String => String}]
@@ -98,20 +62,6 @@ module Html2rss
           absolute_path = BundleRelativePath.resolve_config!(bundle_dir, relative_path)
           digest = Digest::SHA256.file(absolute_path).hexdigest
           index[BundleRelativePath.validate_config_path!(relative_path)] = digest
-        end
-      end
-
-      ##
-      # @param document [Hash]
-      # @return [Hash]
-      def self.deep_sort(document)
-        case document
-        when Hash
-          document.keys.sort.to_h { |key| [key, deep_sort(document[key])] }
-        when Array
-          document.map { |entry| deep_sort(entry) }
-        else
-          document
         end
       end
 
@@ -156,12 +106,6 @@ module Html2rss
       end
 
       ##
-      # @return [String] canonical JSON bytes used for signing
-      def canonical_bytes
-        self.class.canonical_bytes_for(to_h)
-      end
-
-      ##
       # @return [Hash{Symbol => Object}]
       def to_h
         {
@@ -179,7 +123,7 @@ module Html2rss
         "#{JSON.pretty_generate(to_h)}\n"
       end
 
-      private_class_method :validate_document!, :validate_required_fields!, :deep_sort
+      private_class_method :validate_document!, :validate_required_fields!
     end
   end
 end

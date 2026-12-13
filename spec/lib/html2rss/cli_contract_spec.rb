@@ -100,7 +100,7 @@ RSpec.describe Html2rss::CLI do
                        description: 'Print status JSON to stderr' },
             params: { type: :hash, default: {}, enum: nil, aliases: [], description: nil },
             save: { type: :boolean, default: false, enum: nil, aliases: [],
-                    description: 'Keep the config in a local unsigned bundle for your own instance, not ' \
+                    description: 'Keep the config in a local feeds directory for your own instance, not ' \
                                  'html2rss-configs (needs HTML2RSS_REGISTRY_DIR)' },
             id: { type: :string, default: nil, enum: nil, aliases: [],
                   description: 'Inventory id with --save (default: URL host and path)' },
@@ -109,13 +109,13 @@ RSpec.describe Html2rss::CLI do
           }
         },
         'feeds' => {
-          usage: 'feeds', description: 'List the feeds saved with apply --save in your local unsigned bundle, ' \
+          usage: 'feeds', description: 'List the feeds saved with apply --save in your local feeds directory, ' \
                                        'not html2rss-configs (needs HTML2RSS_REGISTRY_DIR)',
           options: { json: { type: :boolean, default: false, enum: nil, aliases: [],
                              description: 'Output the list as JSON' } }
         },
         'remove' => {
-          usage: 'remove ID', description: 'Remove a feed saved with apply --save from your local unsigned bundle, ' \
+          usage: 'remove ID', description: 'Remove a feed saved with apply --save from your local feeds directory, ' \
                                            'not html2rss-configs (needs HTML2RSS_REGISTRY_DIR)',
           options: {}
         },

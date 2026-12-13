@@ -25,18 +25,6 @@ RSpec.describe Html2rss::Registry::Manifest do
 
   after { FileUtils.remove_entry(dir) }
 
-  describe '.canonical_bytes_for' do
-    it 'deep-sorts keys for deterministic signing bytes' do
-      bytes = described_class.canonical_bytes_for(b: 1, a: { z: 2, m: 3 })
-      expect(bytes).to eq('{"a":{"m":3,"z":2},"b":1}')
-    end
-
-    it 'sorts hashes nested in arrays and leaves scalars alone' do
-      bytes = described_class.canonical_bytes_for(list: [{ b: 1, a: 2 }, 3], z: nil)
-      expect(bytes).to eq('{"list":[{"a":2,"b":1},3],"z":null}')
-    end
-  end
-
   describe '.file_index' do
     it 'maps relative paths to sha256 hex digests', :aggregate_failures do
       index = described_class.file_index(dir, [config_path])
@@ -65,9 +53,8 @@ RSpec.describe Html2rss::Registry::Manifest do
       ->(index) { described_class.build(file_index: index, registry_id: 'r', version: '1', public_key_id: 'k') }
     end
 
-    it 'emits registry.v1 metadata and file digests', :aggregate_failures do
+    it 'emits registry.v1 metadata and file digests' do
       expect([manifest.registry_id, manifest.files.keys]).to eq(['test', [config_path]])
-      expect(manifest.canonical_bytes).to eq(described_class.canonical_bytes_for(manifest.to_h))
     end
 
     it 'normalizes keys and freezes files', :aggregate_failures do
@@ -95,8 +82,8 @@ RSpec.describe Html2rss::Registry::Manifest do
   end
 
   describe '.parse' do
-    it 'round-trips canonical bytes' do
-      expect(described_class.parse(manifest.to_json).canonical_bytes).to eq(manifest.canonical_bytes)
+    it 'round-trips the manifest document' do
+      expect(described_class.parse(manifest.to_json).to_h).to eq(manifest.to_h)
     end
 
     it 'returns string file keys and a frozen files map', :aggregate_failures do
@@ -145,48 +132,6 @@ RSpec.describe Html2rss::Registry::Manifest do
       expect { described_class.parse('{') }.to raise_error(Html2rss::Registry::ManifestError, /JSON: .*\S/)
       expect { described_class.parse(JSON.generate(good_document.merge(files: { 'configs/z.yml' => 'x' }))) }
         .to raise_error(Html2rss::Registry::ManifestError, %r{Invalid digest for configs/z.yml})
-    end
-  end
-
-  describe '.normalize_version' do
-    it 'strips leading v' do
-      expect(described_class.normalize_version('v2026.08.23')).to eq('2026.08.23')
-    end
-
-    it 'stringifies non-string versions', :aggregate_failures do
-      expect(described_class.normalize_version(nil)).to eq('')
-      expect(described_class.normalize_version(12)).to eq('12')
-    end
-  end
-
-  describe '.compare_versions' do
-    it 'compares semantic/calendar versions numerically', :aggregate_failures do
-      expect(described_class.compare_versions('v2026.08.22', '2026.08.21')).to eq(1)
-      expect(described_class.compare_versions('2026.08.21', '2026.08.22')).to eq(-1)
-      expect(described_class.compare_versions('1.0.0', '1.0.0')).to eq(0)
-    end
-
-    it 'compares numerically rather than lexically and falls back to strings', :aggregate_failures do
-      expect(described_class.compare_versions('1.10.0', '1.9.0')).to eq(1)
-      expect(described_class.compare_versions('v1.9', '1.10')).to eq(-1)
-      expect(described_class.compare_versions('not a version', 'not b version')).to eq(-1)
-      expect(described_class.compare_versions('vx y', 'x y')).to eq(0)
-      expect(described_class.compare_versions('abc', '1.0')).to eq(1)
-    end
-  end
-
-  describe '.exceeds_max?' do
-    [
-      ['2026.08.22', '2026.08.21', true],
-      ['2026.08.21', '2026.08.22', false],
-      ['v2026.08.22', '2026.08.21', true],
-      ['2026.08.22', nil, false],
-      ['1.0.0', '', false],
-      ['1.0.0', '1.0.0', false]
-    ].each do |manifest_version, max_version, expected|
-      it "returns #{expected} for #{manifest_version} vs #{max_version.inspect}" do
-        expect(described_class.exceeds_max?(manifest_version, max_version)).to be(expected)
-      end
     end
   end
 end
