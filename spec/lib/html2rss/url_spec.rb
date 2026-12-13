@@ -565,6 +565,32 @@ RSpec.describe Html2rss::Url do
     end
   end
 
+  describe '#same_article?' do
+    let(:same) do
+      lambda { |left, right|
+        described_class.from_absolute(left).same_article?(described_class.from_absolute(right))
+      }
+    end
+
+    it 'matches across hosts and trailing slashes', :aggregate_failures do
+      expect(same.call('https://example.com/a1/', 'https://other.example.net/a1')).to be(true)
+      expect(same.call('https://example.com/a1', 'https://other.example.net/a1/')).to be(true)
+      expect(same.call('https://example.com/a1', 'https://example.com/a2')).to be(false)
+    end
+
+    it 'ignores params only one side carries, in either direction', :aggregate_failures do
+      expect(same.call('https://example.com/a1', 'https://example.com/a1?wt_mc=rss')).to be(true)
+      expect(same.call('https://example.com/a1?pos=top', 'https://example.com/a1')).to be(true)
+      expect(same.call('https://example.com/a?id=1', 'https://example.com/a?id=1&wt_mc=rss')).to be(true)
+      expect(same.call('https://example.com/a?id=1&pos=top', 'https://example.com/a?id=1')).to be(true)
+    end
+
+    it 'keeps a differing significant param apart', :aggregate_failures do
+      expect(same.call('https://example.com/a?id=1', 'https://example.com/a?id=7')).to be(false)
+      expect(same.call('https://example.com/a?id=1&pos=top', 'https://example.com/a?id=1&wt_mc=rss')).to be(false)
+    end
+  end
+
   describe '#article_identity' do
     let(:identity) { ->(raw) { described_class.from_absolute(raw).article_identity } }
 

@@ -213,6 +213,12 @@ RSpec.describe Html2rss::Curation::Capture do
       expect(derive.call(html, tracked)).to eq(['article', :list])
     end
 
+    it 'matches a page link that adds a placement param the article lacks' do
+      html = page.call((1..3).map { card.call(_1, href: "/a#{_1}?pos=top") }.join)
+
+      expect(derive.call(html, articles_for.call(3))).to eq(['article', :list])
+    end
+
     it 'matches a trailing-slash page link and skips articles without a url' do
       html = page.call((1..3).map { card.call(_1, href: "/a#{_1}/") }.join)
 
@@ -312,7 +318,7 @@ RSpec.describe Html2rss::Curation::Capture do
       expect(derive.call(page.call("<main>#{body}</main>"), articles_for.call(3))).to eq(['div.c', :list])
     end
 
-    it 'picks the first plain css identifier among the classes every root shares' do
+    it 'picks the alphabetically first plain css identifier among the classes every root shares' do
       shared = '[&_a]:x-2 card md:p-4 box 9col tile'
       body = (1..3).map { card.call(_1, tag: 'div', klass: _1 == 3 ? "zeta #{shared} alpha" : shared) }.join
 

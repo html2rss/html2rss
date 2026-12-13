@@ -374,30 +374,24 @@ module Html2rss
         ].filter_map { |kind, selector| [kind, selector] if selector }
       end
 
-      # Feed and structured articles reach capture with the URL their source declared, which may carry
-      # params the page link lacks (+?wt_mc=rss...+). A link matches an article on its path (host may
-      # differ) whose {Url#article_params} include every one of the link's, so a differing significant
-      # param (+?id=1+ vs +?id=2+) never matches.
+      # Feed and structured articles keep the URL their source declared, which may differ from the page
+      # link by params only one side carries; {Url#same_article?} owns that rule.
       def match_segments_to_articles(segments, articles)
-        articles_by_path = articles.select(&:url).group_by { |article| article_path(article.url) }
+        linked = articles.select(&:url)
 
         segments.filter_map do |segment|
           next unless segment.primary_link
 
-          article = find_matching_article(segment, articles_by_path)
+          article = find_matching_article(segment, linked)
           { segment:, article: } if article
         end
       end
 
-      def find_matching_article(segment, articles_by_path)
+      def find_matching_article(segment, articles)
         return unless (link = Url.resolve_web(segment.primary_link.attrs.href, @url, web_only: false))
 
-        articles_by_path.fetch(article_path(link), []).find { |article| covers_params?(article, link) }
+        articles.find { |article| link.same_article?(article.url) }
       end
-
-      def covers_params?(article, link) = (link.article_params - article.url.article_params).empty?
-
-      def article_path(url) = url.path.chomp('/')
 
       def lift_heading_link_roots(roots, vocabulary)
         enclosed = enclosed_root_counts(roots)
