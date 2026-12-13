@@ -57,6 +57,9 @@ module Html2rss
 
         attr_reader :category
 
+        # @return [Symbol]
+        def kind = :empty
+
         private
 
         def validate_category!(category)

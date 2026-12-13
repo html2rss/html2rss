@@ -360,6 +360,16 @@ RSpec.describe Html2rss::MCP::Outcome do
         expect(outcome.payload[:results].last).not_to have_key(:guidance)
       end
 
+      it 'keeps the requested url on a failed row whose error knows its entry url', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- one row
+        entry = Html2rss::Url.from_absolute('https://example.com/landing')
+        refused = Html2rss::RequestService::BlockedSurfaceDetected.new('HTTP 403', status: 403, url: entry)
+        outcome = described_class.batch_scrape(
+          batch_result.new(total: 2, successful: 1, results: [ok_row, failed_row], errors: [nil, refused])
+        )
+
+        expect(outcome.payload[:results].last).to include(url: failed_row[:url], entry_url: entry.to_s, status: 403)
+      end
+
       it 'keeps the scrape step when no URL succeeded', :aggregate_failures do
         outcome = described_class.batch_scrape(
           batch_result.new(total: 1, successful: 0, results: [failed_row], errors: [timed_out])
@@ -669,9 +679,10 @@ RSpec.describe Html2rss::MCP::Outcome do
       expect(outcome.next_step.name).to eq(:read_runtime)
       expect(outcome.payload).to eq(
         class: 'Html2rss::RequestService::BotasaurusConfigurationError',
+        kind: :environment,
         message: 'BOTASAURUS_SCRAPER_URL is required'
       )
-      expect(outcome.payload.keys).to contain_exactly(:class, :message)
+      expect(outcome.payload.keys).to contain_exactly(:class, :kind, :message)
     end
 
     {
@@ -737,7 +748,8 @@ RSpec.describe Html2rss::MCP::Outcome do
       outcome = described_class.from_error(Html2rss::InvalidOption.new('config must be a Hash, got String'))
 
       expect(outcome.next_step.name).to eq(:stop)
-      expect(outcome.payload).to eq(class: 'Html2rss::InvalidOption', message: 'config must be a Hash, got String')
+      expect(outcome.payload).to eq(class: 'Html2rss::InvalidOption', kind: :config,
+                                    message: 'config must be a Hash, got String')
     end
 
     it 'maps other exceptions to stop' do
@@ -762,6 +774,14 @@ RSpec.describe Html2rss::MCP::Outcome do
 
       expect(outcome.next_step.name).to eq(:stop)
       expect(outcome.payload).to include(status: 404)
+    end
+
+    it 'keeps the requested url over the entry url and names the kind', :aggregate_failures do
+      entry = Html2rss::Url.from_absolute('https://example.com/landing')
+      error = Html2rss::RequestService::DeterministicHttpStatus.new('HTTP 404', status: 404, url: entry)
+      payload = described_class.from_error(error, url: 'https://example.com/a').payload
+
+      expect(payload).to include(kind: :upstream_status, url: 'https://example.com/a', entry_url: entry.to_s)
     end
 
     it 'maps a subclass of a deterministic rejection to stop' do

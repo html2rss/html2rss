@@ -339,8 +339,8 @@ module Html2rss
 
         def error_payload(error, url)
           payload = { class: error.class.name, message: error.message }
+          payload.merge!(kind: error.kind, **error.diagnostics) if error.is_a?(Error)
           payload[:url] = url if url
-          payload.merge!(error.diagnostics) if error.is_a?(Error)
           payload
         end
 

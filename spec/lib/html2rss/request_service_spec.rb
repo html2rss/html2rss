@@ -54,7 +54,10 @@ RSpec.describe Html2rss::RequestService do
 
     it 'carries the refusal status on the error', :aggregate_failures do
       expect { described_class.check_entry_status!(entry.call(429)) }
-        .to raise_error(described_class::BlockedSurfaceDetected) { |error| expect(error.status).to eq(429) }
+        .to raise_error(described_class::BlockedSurfaceDetected) { |error|
+          expect(error.diagnostics).to eq(status: 429, entry_url: error.url.to_s)
+          expect(error.url).to be_a(Html2rss::Url)
+        }
     end
 
     it 'passes every other status', :aggregate_failures do

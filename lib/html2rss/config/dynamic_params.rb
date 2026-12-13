@@ -5,7 +5,10 @@ module Html2rss
     # Processes and applies dynamic parameter formatting in configuration values.
     class DynamicParams
       # Raised when string interpolation references an unavailable parameter.
-      class ParamsMissing < Html2rss::Error; end
+      class ParamsMissing < Html2rss::Error
+        # @return [Symbol]
+        def kind = :config
+      end
 
       class << self
         # Recursively traverses the given value and formats any strings containing
