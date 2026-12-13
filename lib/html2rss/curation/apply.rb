@@ -30,14 +30,14 @@ module Html2rss
         end
 
         ##
-        # Saves the config this result was built from to +inventory+ (callers gate on {#empty?}).
+        # Saves the config this result was built from to +feeds_directory+ (callers gate on {#empty?}).
         #
-        # @param inventory [FeedsDirectory]
+        # @param feeds_directory [FeedsDirectory]
         # @param id [String, nil]
         # @param force [Boolean]
         # @return [self]
-        def save_to(inventory, id: nil, force: false)
-          @saved = inventory.save(@raw_config, id:, force:)
+        def save_to(feeds_directory, id: nil, force: false)
+          @saved = feeds_directory.save(@raw_config, id:, force:)
           self
         end
 
@@ -82,18 +82,18 @@ module Html2rss
       ##
       # @param raw_config [Hash{Symbol => Object}] feed configuration
       # @param save [Boolean] keep a non-empty feed's config in the {FeedsDirectory} (+HTML2RSS_REGISTRY_DIR+)
-      # @param id [String, nil] inventory id (see {FeedsDirectory#save})
-      # @param force [Boolean] replace an existing inventory feed with the same id
+      # @param id [String, nil] feed id (see {FeedsDirectory#save})
+      # @param force [Boolean] replace an existing feeds directory feed with the same id
       # @return [Result]
       # @raise [InvalidOption] when +id+ or +force+ is given without +save+
-      # @raise [LocalFeeds::NotConfiguredError] when +save+ is set and the inventory directory is unset
+      # @raise [LocalFeeds::NotConfiguredError] when +save+ is set and the feeds directory is unset
       def self.call(raw_config, save: false, id: nil, force: false)
         raise InvalidOption, 'id and force need save: true (--save)' if !save && (id || force)
 
-        inventory = LocalFeeds.feeds_directory if save
+        feeds_directory = LocalFeeds.feeds_directory if save
         outcome, feed_result = FeedPipeline.new(raw_config).to_outcome_and_result
         result = Result.new(raw_config:, pipeline_outcome: outcome, feed_result:)
-        inventory && !result.empty? ? result.save_to(inventory, id:, force:) : result
+        feeds_directory && !result.empty? ? result.save_to(feeds_directory, id:, force:) : result
       end
     end
   end

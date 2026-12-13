@@ -19,7 +19,8 @@ module Html2rss
 
           entries.each do |entry|
             data = entry.to_h
-            puts [data[:id], data[:url], data[:title], data[:saved_at], data[:digest][0, 12]].join("\t")
+            puts [data[:id], data[:url], data[:title], data[:saved_at], data[:digest][0, 12],
+                  ("invalid: #{data[:invalid]}" if data[:invalid])].compact.join("\t")
           end
         end
 

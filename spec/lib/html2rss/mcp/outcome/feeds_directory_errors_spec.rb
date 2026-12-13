@@ -1,16 +1,16 @@
 # frozen_string_literal: true
 
-RSpec.describe Html2rss::MCP::Outcome::BundleErrors do
-  let(:bundle) { Html2rss::FeedsDirectory }
+RSpec.describe Html2rss::MCP::Outcome::FeedsDirectoryErrors do
+  let(:errors) { Html2rss::FeedsDirectory }
   let(:not_configured) { Html2rss::Curation::LocalFeeds::NotConfiguredError.new('unset') }
 
   describe '.guidance' do
-    it 'names the one fix of each bundle error', :aggregate_failures do
-      expect(described_class.guidance(bundle::IdCollisionError.new('x'), 'apply'))
+    it 'names the one fix of each feeds directory error', :aggregate_failures do
+      expect(described_class.guidance(errors::IdCollisionError.new('x'), 'apply'))
         .to eq('Pass a different `id` or `force: true`.')
-      expect(described_class.guidance(bundle::UnknownIdError.new('x'), 'remove')).to eq('Call `feeds` to list ids.')
-      expect(described_class.guidance(bundle::InvalidIdError.new('x'), 'apply'))
-        .to include(Html2rss::Config::Validator::REGISTRY_ID_FORMAT.inspect)
+      expect(described_class.guidance(errors::UnknownIdError.new('x'), 'remove')).to eq('Call `feeds` to list ids.')
+      expect(described_class.guidance(errors::InvalidIdError.new('x'), 'apply'))
+        .to eq('Pass an `id` that fits the format the error message states.')
     end
 
     it 'offers dropping save only on apply', :aggregate_failures do

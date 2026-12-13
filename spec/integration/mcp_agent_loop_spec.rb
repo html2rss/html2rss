@@ -11,7 +11,7 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
   let(:saved_feed) do
     { id: 'example.com/news', url: scrape_url, title: 'C', saved_at: '2026-01-01T00:00:00Z', digest: 'a' * 64 }
   end
-  let(:inventory_entry) do
+  let(:saved_entry) do
     Html2rss::FeedsDirectory::Entry.new(id: 'example.com/news', url: scrape_url, title: 'C',
                                         saved_at: Time.utc(2026), digest: 'a' * 64)
   end
@@ -33,8 +33,8 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
       validate: outcome.validate(report: Html2rss::Config::ValidationReport.ok),
       test: outcome.test(test_result(success: true)),
       apply: outcome.apply(rss: '<rss/>', item_count: 2),
-      feeds: outcome.feeds(entries: [inventory_entry]),
-      remove: outcome.remove(entry: inventory_entry)
+      feeds: outcome.feeds(entries: [saved_entry]),
+      remove: outcome.remove(entry: saved_entry)
     }
   end
   let(:empty_capture) do
@@ -277,7 +277,7 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
 
   bundle_fixes = {
     'an id collision' => [:IdCollisionError, 'apply', 'pass a different `id` or `force: true`'],
-    'an invalid id' => [:InvalidIdError, 'apply', Html2rss::Config::Validator::REGISTRY_ID_FORMAT.inspect],
+    'an invalid id' => [:InvalidIdError, 'apply', 'fits the format the error message states'],
     'an unknown id' => [:UnknownIdError, 'remove', 'call `feeds` to list ids']
   }
   bundle_fixes.each do |name, (error_class, tool, fix)|

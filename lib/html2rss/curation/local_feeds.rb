@@ -22,7 +22,7 @@ module Html2rss
       # @return [FeedsDirectory] the directory in +HTML2RSS_REGISTRY_DIR+
       # @raise [NotConfiguredError] when it is unset
       def feeds_directory
-        raise NotConfiguredError, "Set #{ENV_KEY} to a writable directory to keep a feed inventory." unless configured?
+        raise NotConfiguredError, "Set #{ENV_KEY} to a writable directory to keep a feeds directory." unless configured?
 
         FeedsDirectory.new(ENV.fetch(ENV_KEY).strip)
       end

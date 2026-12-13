@@ -214,7 +214,7 @@ RSpec.describe Html2rss::FeedsDirectory do
       live = File.binread(File.join(dir, 'manifest.json')) if bundle.save(config)
       allow(Html2rss::Registry::Manifest).to receive(:build).and_raise(Errno::EIO)
 
-      expect { bundle.save(config, force: true) }.to raise_error(Errno::EIO)
+      expect { bundle.save(config, force: true) }.to raise_error(described_class::StorageError)
       expect([File.binread(File.join(dir, 'manifest.json')), bundle.list.map(&:id)]).to eq([live, %w[example.com/news]])
     end
 
@@ -289,7 +289,7 @@ RSpec.describe Html2rss::FeedsDirectory do
       bundle.save(config)
       allow(File).to receive(:rename).and_raise(Errno::EIO)
 
-      expect { bundle.save(config.merge(strategy: :httpx), force: true) }.to raise_error(Errno::EIO)
+      expect { bundle.save(config.merge(strategy: :httpx), force: true) }.to raise_error(described_class::StorageError)
       expect(File.read(File.join(dir, 'configs/example.com/news.yml'))).to include('strategy: default')
       expect(Dir.glob(File.join(dir, '**/*.tmp-*'))).to be_empty
     end
@@ -342,20 +342,28 @@ RSpec.describe Html2rss::FeedsDirectory do
       expect(Dir.children(File.join(dir, 'configs'))).to eq(['x'])
     end
 
-    {
-      no_id: 'registry.id', alias_only: 'registry.id', neither: 'registry.id and directory.title'
-    }.each do |key, missing|
-      it "derives no id and names what is missing (#{key})" do
+    %i[no_id alias_only neither].each do |key|
+      it "derives no id (#{key})" do
         expect { bundle.import([texts[key]]) }
-          .to raise_error(described_class::InvalidFeedError, "An imported feed needs #{missing}.")
+          .to raise_error(described_class::InvalidFeedError, 'An imported feed needs registry.id.')
       end
     end
 
-    %i[no_title blank_dir].each do |key|
-      it "injects no directory.title (#{key})" do
-        expect { bundle.import([texts[key]]) }
-          .to raise_error(described_class::InvalidFeedError, 'An imported feed needs directory.title.')
-      end
+    it 'imports a feed without directory.* and injects none', :aggregate_failures do
+      expect(bundle.import([texts[:no_title]])).to eq(['a'])
+      expect(File.read(File.join(dir, 'configs/a.yml'))).to eq(texts[:no_title])
+      expect(bundle.list.first).to have_attributes(id: 'a', title: 'Example News')
+    end
+
+    it 'still rejects a directory block that has no title' do
+      expect { bundle.import([texts[:blank_dir]]) }
+        .to raise_error(described_class::InvalidFeedError, /directory.title/)
+    end
+
+    it 'writes nothing from a mixed batch with one invalid feed', :aggregate_failures do
+      expect { bundle.import([texts[:no_title], texts[:b], texts[:local]]) }
+        .to raise_error(described_class::InvalidFeedError, /must fetch its url/)
+      expect(Dir.children(dir)).to be_empty
     end
 
     {
@@ -388,7 +396,29 @@ RSpec.describe Html2rss::FeedsDirectory do
   describe '#remove' do
     before { bundle.save(config, id: 'blog') }
 
+    it 'reports a filesystem error without the absolute feeds directory path', :aggregate_failures do
+      allow(File).to receive(:binwrite).and_raise(Errno::EACCES, "#{dir}/manifest.json")
+
+      expect { bundle.save(config, id: 'x') }
+        .to raise_error(described_class::StorageError) { |error| expect(error.message).not_to include(dir) }
+    end
+
     it_behaves_like 'a write that waits for the lock', ->(bundle, _config, _text) { bundle.remove('blog') }
+
+    {
+      'invalid YAML' => ["a: [\n", 'not readable YAML'],
+      'a non-mapping' => ["- x\n", 'not a YAML mapping'],
+      'an empty file' => ['', 'not a YAML mapping']
+    }.each do |name, (text, reason)|
+      it "lists a feed hand-edited into #{name} as invalid and still removes it", :aggregate_failures do
+        bundle.save(config, id: 'other')
+        File.write(File.join(dir, 'configs/blog.yml'), text)
+
+        expect(bundle.list.map(&:to_h)).to include(include(id: 'blog', invalid: reason), include(id: 'other'))
+        expect(bundle.remove('blog')).to have_attributes(id: 'blog', invalid: reason)
+        expect(bundle.list.map(&:id)).to eq(['other'])
+      end
+    end
 
     it 'lists and removes a feed whose file was deleted by hand', :aggregate_failures do
       File.delete(File.join(dir, 'configs/blog.yml'))
@@ -444,7 +474,7 @@ RSpec.describe Html2rss::FeedsDirectory do
       bundle.save(config, id: 'other')
       allow(Html2rss::Registry::Manifest).to receive(:build).and_raise(Errno::EIO)
 
-      expect { bundle.remove('blog') }.to raise_error(Errno::EIO)
+      expect { bundle.remove('blog') }.to raise_error(described_class::StorageError)
       expect(bundle.list.map(&:id)).to eq(%w[blog other])
       expect(File.file?(File.join(dir, 'configs/blog.yml'))).to be(true)
     end

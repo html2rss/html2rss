@@ -1,15 +1,33 @@
 # frozen_string_literal: true
 
+require 'fileutils'
 require 'pathname'
 require 'yaml'
 
 module Html2rss
   class FeedsDirectory
     ##
-    # Owns what a bundled feed is: its +configs/<registry.id>.yml+ path, a usable id, a config that may be
+    # Owns what a feeds directory feed is: its +configs/<registry.id>.yml+ path, a usable id, a config that may be
     # kept, and the verbatim texts an {FeedsDirectory#import} reads.
     module Feed
+      # Invalid-config reason for a file that is not YAML.
+      UNREADABLE_YAML = 'not readable YAML'
+      # Invalid-config reason for YAML that is not a mapping.
+      NOT_A_MAPPING = 'not a YAML mapping'
+
       module_function
+
+      ##
+      # Runs the block, re-raising a filesystem error as {StorageError} with the directory path scrubbed.
+      #
+      # @param directory [String] feeds directory root
+      # @return [Object] the block's value
+      # @raise [StorageError]
+      def guard(directory)
+        yield
+      rescue SystemCallError => error
+        raise StorageError, "Feeds directory unusable: #{error.message.gsub(directory, '<feeds directory>')}"
+      end
 
       ##
       # @param candidate [#to_s]
@@ -26,37 +44,64 @@ module Html2rss
 
       ##
       # @param id [#to_s]
-      # @return [String] the bundle-relative config path
+      # @return [String] the feeds-directory-relative config path
       def path(id) = "configs/#{valid_id!(id)}.yml"
 
       ##
-      # @param path [String] bundle-relative config path
+      # @param path [String] feeds-directory-relative config path
       # @return [String]
       def id_of(path) = path.delete_prefix('configs/').delete_suffix('.yml')
 
       ##
+      # A hand-edited file never raises: it reads as an empty config with the reason it is invalid. The reason
+      # never carries the file's path.
+      #
       # @param file [String] absolute config path
-      # @return [Array(Hash, Time)] the saved config and its mtime; +[{}, nil]+ when the file is gone
+      # @return [Array(Hash, Time, String)] the saved config, its mtime and the invalid reason (nil when valid);
+      #   +[{}, nil, nil]+ when the file is gone
       def read(file)
-        [YAML.safe_load_file(file, symbolize_names: true), File.mtime(file)]
+        config = YAML.safe_load_file(file, symbolize_names: true)
+        return [config, File.mtime(file), nil] if config.is_a?(Hash)
+
+        [{}, File.mtime(file), NOT_A_MAPPING]
       rescue Errno::ENOENT
-        [{}, nil]
+        [{}, nil, nil]
+      rescue Psych::Exception
+        [{}, File.mtime(file), UNREADABLE_YAML]
+      end
+
+      ##
+      # Writes +content+ to a temp file beside +path+ and renames it over +path+, so a reader never sees a
+      # partial file.
+      #
+      # @param path [String] absolute target path
+      # @param content [String]
+      # @return [void]
+      def write_atomic(path, content)
+        FileUtils.mkdir_p(File.dirname(path))
+        temp = "#{path}.tmp-#{Process.pid}"
+        File.binwrite(temp, content)
+        File.rename(temp, path)
+      ensure
+        FileUtils.rm_f(temp) if temp
       end
 
       ##
       # Rejects, before anything is written, a path that cannot be created: it is an existing directory, or
       # it sits below an existing non-directory.
       #
-      # @param directory [String] bundle root
-      # @param paths [Array<String>] bundle-relative config paths
+      # @param directory [String] feeds directory root
+      # @param paths [Array<String>] feeds-directory-relative config paths
       # @return [void]
       # @raise [IdCollisionError]
       def ensure_writable!(directory, paths)
         blocked = paths.find { blocked?(directory, _1) }
-        raise IdCollisionError, "Feed #{id_of(blocked)} collides with an existing path in the bundle." if blocked
+        return unless blocked
+
+        raise IdCollisionError,
+              "Feed #{id_of(blocked)} collides with an existing path in the feeds directory."
       end
 
-      # @api private
       # @param directory [String]
       # @param path [String]
       # @return [Boolean]
@@ -72,8 +117,8 @@ module Html2rss
       ##
       # Removes the emptied directories above a deleted config, up to but never including +configs/+.
       #
-      # @param directory [String] bundle root
-      # @param path [String] the deleted config's bundle-relative path
+      # @param directory [String] feeds directory root
+      # @param path [String] the deleted config's feeds-directory-relative path
       # @return [void]
       def prune_empty_dirs(directory, path)
         dir = File.dirname(File.join(directory, path))
@@ -114,13 +159,11 @@ module Html2rss
       ##
       # @param config [Hash{Symbol => Object}]
       # @return [void]
-      # @raise [InvalidFeedError] naming each of +registry.id+ and +directory.title+ the config lacks
+      # @raise [InvalidFeedError] when the config has no +registry.id+ (nothing is derived)
       def require_identity!(config)
-        missing = { 'registry.id' => %i[registry id], 'directory.title' => %i[directory title] }
-                  .select { |_, keys| config.dig(*keys).to_s.empty? }.keys
-        return if missing.empty?
+        return unless config.dig(:registry, :id).to_s.empty?
 
-        raise InvalidFeedError, "An imported feed needs #{missing.join(' and ')}."
+        raise InvalidFeedError, 'An imported feed needs registry.id.'
       end
 
       ##
@@ -134,6 +177,8 @@ module Html2rss
       rescue Psych::Exception => error
         raise InvalidFeedError, "Feed config is not readable YAML: #{error.message}"
       end
+
+      private_class_method :blocked?, :require_identity!, :parse!
     end
   end
 end

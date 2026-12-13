@@ -18,6 +18,17 @@ RSpec.describe Html2rss::FeedsDirectory::Entry do
                                digest: 'd')
     end
 
+    it 'carries invalid in the wire shape of an unreadable feed' do
+      entry = described_class.new(id: 'a', url: nil, title: nil, saved_at: nil, digest: 'd', invalid: 'why')
+
+      expect(entry.to_h).to include(invalid: 'why')
+    end
+
+    it 'omits invalid from the wire shape of a usable feed' do
+      expect(described_class.new(id: 'a', url: nil, title: nil, saved_at: nil,
+                                 digest: 'd').to_h).not_to have_key(:invalid)
+    end
+
     it 'leaves saved_at nil for a listed file that is gone' do
       entry = described_class.new(id: 'a', url: nil, title: nil, saved_at: nil, digest: 'd')
 
@@ -35,6 +46,11 @@ RSpec.describe Html2rss::FeedsDirectory::Entry do
         .to have_attributes(id: 'a', url: 'https://e.com', title: 'C', digest: 'd', saved_at: be_a(Time))
       expect(read_entry("channel: {url: 'https://e.com'}\ndirectory: {title: D}\n").title).to eq('D')
       expect(read_entry("channel: {url: 'https://e.com'}\n").title).to eq('a')
+    end
+
+    it 'marks invalid YAML and a non-mapping with a reason that names no path', :aggregate_failures do
+      expect(read_entry("a: [\n")).to have_attributes(url: nil, invalid: 'not readable YAML')
+      expect(read_entry("- x\n")).to have_attributes(url: nil, invalid: 'not a YAML mapping')
     end
 
     it 'lists a missing file with no url, title or time' do

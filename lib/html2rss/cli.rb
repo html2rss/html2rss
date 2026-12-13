@@ -121,7 +121,7 @@ module Html2rss
     method_option :enhance, type: :boolean, desc: 'Force enhance: true on items selector'
     method_option :id, type: :string, desc: 'registry.id override (default: URL host and path, query dropped)'
     method_option :directory, type: :boolean,
-                              desc: 'Add directory.topics and directory.summary (for html2rss-configs)', default: false
+                              desc: 'Add directory.title, directory.topics and directory.summary (for html2rss-configs)', default: false
     method_option :force, type: :boolean, desc: 'Bypass native feed check', default: false
     method_option :limit, type: :numeric, desc: 'Article limit (default: 50)'
     method_option :max_pages, type: :numeric, desc: 'rel=next pages to read, first included (default: 1)'
@@ -195,8 +195,8 @@ module Html2rss
     method_option :save, type: :boolean, default: false,
                          desc: 'Keep the config in a local feeds directory for your own instance, not ' \
                                'html2rss-configs (needs HTML2RSS_REGISTRY_DIR)'
-    method_option :id, type: :string, desc: 'Inventory id with --save (default: URL host and path)'
-    method_option :force, type: :boolean, default: false, desc: 'Replace an existing inventory id with --save'
+    method_option :id, type: :string, desc: 'Feed id with --save (default: URL host and path)'
+    method_option :force, type: :boolean, default: false, desc: 'Replace an existing feed id with --save'
     # @param source [String, nil] YAML file path or '-'
     # @param feed_name [String, nil] optional named feed
     # @return [void]
