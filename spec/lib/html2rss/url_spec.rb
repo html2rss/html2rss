@@ -221,6 +221,13 @@ RSpec.describe Html2rss::Url do
       expect(described_class.sanitize('see http://[bad/x now')).to be_nil
     end
 
+    it 'is nil for an http(s) URL without a host, and keeps host-less mailto', :aggregate_failures do
+      expect(described_class.sanitize('see http:///a.jpg now')).to be_nil
+      expect(described_class.sanitize('https:\\\\/a.jpg')).to be_nil
+      expect(described_class.sanitize('mailto:a@example.com').to_s).to eq('mailto:a@example.com')
+      expect(described_class.sanitize('http:/a.jpg or http://example.com/a.jpg').to_s).to eq('http://example.com/a.jpg')
+    end
+
     {
       nil => nil,
       ' ' => nil,
@@ -893,6 +900,13 @@ RSpec.describe Html2rss::Url do
       expect { described_class.from_absolute_web('/i.png') }
         .to raise_error(Html2rss::InvalidUrl, 'URL must be absolute')
     end
+
+    it 'rejects http(s) URLs without a host', :aggregate_failures do
+      %w[https:/x.com/i.png https:x.com/i.png http:///i.png].each do |url|
+        expect { described_class.from_absolute_web(url) }.to raise_error(Html2rss::InvalidUrl, 'URL must have a host')
+      end
+      expect { described_class.for_channel('http:///') }.to raise_error(Html2rss::InvalidUrl, 'URL must have a host')
+    end
   end
 
   describe '.resolve_web' do
@@ -920,6 +934,33 @@ RSpec.describe Html2rss::Url do
       expect(described_class.resolve_web('javascript:alert(1)', 'https://example.com/')).to be_nil
       expect(described_class.resolve_web('http://exa mple.com/', 'https://example.com/')).to be_nil
     end
+
+    it 'is nil for an http(s) reference without a host, with or without a base', :aggregate_failures do
+      refs = %w[https:/x.com/a.jpg https:x.com/a.jpg http:///a.jpg]
+
+      expect(refs.map { described_class.resolve_web(_1) }).to eq([nil, nil, nil])
+      expect(refs.map { described_class.resolve_web(_1, 'https://example.com/p/') }).to eq([nil, nil, nil])
+    end
+
+    it 'is nil for an http(s) reference without a host when web_only is false' do
+      refs = %w[https:/x.com/a.jpg https:x.com/a.jpg http:///a.jpg]
+
+      expect(refs.map { described_class.resolve_web(_1, 'https://example.com/p/', web_only: false) })
+        .to eq([nil, nil, nil])
+    end
+
+    it 'keeps a host-less non-http(s) reference and resolves a relative one when web_only is false',
+       :aggregate_failures do
+      expect(described_class.resolve_web('mailto:a@example.com', 'https://example.com/', web_only: false).to_s)
+        .to eq('mailto:a@example.com')
+      expect(described_class.resolve_web('x.com/a.jpg', 'https://example.com/p/', web_only: false).to_s)
+        .to eq('https://example.com/p/x.com/a.jpg')
+    end
+
+    it 'resolves a relative reference that looks like a host against a valid base' do
+      expect(described_class.resolve_web('x.com/a.jpg', 'https://example.com/p/').to_s)
+        .to eq('https://example.com/p/x.com/a.jpg')
+    end
   end
 
   describe '#web?' do
@@ -928,6 +969,12 @@ RSpec.describe Html2rss::Url do
             .map { described_class.from_absolute(_1).web? }
 
       expect(web).to eq([true, true, false, false])
+    end
+
+    it 'is false for an http(s) URL without a host or with an empty one' do
+      web = %w[https:/x.com/a.jpg https:x.com/a.jpg http:///a.jpg].map { described_class.from_absolute(_1).web? }
+
+      expect(web).to eq([false, false, false])
     end
   end
 
