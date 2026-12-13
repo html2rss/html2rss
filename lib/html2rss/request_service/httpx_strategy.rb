@@ -85,6 +85,7 @@ module Html2rss
         @terminal_redirect_retried = false
         @request_url_override = nil
         @current_url = request_url
+        @header_scope = RedirectHeaderFilter::Scope.new(ctx.origin_url)
       end
 
       # Retries HTTPX timeouts in Ruby while the shared monotonic deadline has time left.
@@ -177,8 +178,7 @@ module Html2rss
       # GET only. Overflow here is HTTPX retry recursion; the same error from
       # redirect handling or body decode must stay loud.
       def http_get(session)
-        session.get(request_url.to_s, headers: RedirectHeaderFilter.headers_for(request_url, origin: ctx.origin_url,
-                                                                                             headers: ctx.headers))
+        session.get(request_url.to_s, headers: @header_scope.headers_for(request_url, ctx.headers))
       rescue SystemStackError
         raise HTTPX::ConnectionError, 'HTTPX retry recursion exhausted'
       end
@@ -223,10 +223,11 @@ module Html2rss
         }
       end
 
-      # Caller headers keep to the origin of the requested URL ({RedirectHeaderFilter}).
+      # Caller headers keep to the chain's origin until it leaves ({RedirectHeaderFilter::Scope}).
       def redirect_options
-        { max_redirects: ctx.policy.max_redirects, follow_insecure_redirects: false, header_origin: ctx.origin_url,
-          redirect_on: redirect_callback }
+        scope = @header_scope
+        { max_redirects: ctx.policy.max_redirects, follow_insecure_redirects: false, redirect_on: redirect_callback,
+          redirect_headers: ->(url, headers) { scope.headers_for(url, headers) } }
       end
 
       def session_timeouts(remaining)

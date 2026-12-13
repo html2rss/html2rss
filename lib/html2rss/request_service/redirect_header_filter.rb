@@ -8,24 +8,36 @@ module Html2rss
     ##
     # HTTPX plugin and single owner of which request headers may reach another origin.
     #
-    # HTTPX +:follow_redirects+ strips only Authorization, and only when the previous hop's origin
-    # differs, while it re-sends the first request's headers on every hop. This plugin keeps caller
-    # headers (Authorization, Cookie, config +headers+) only for URLs on the origin of the URL the
-    # caller asked for, or of the page a follow-up came from (+:header_origin+); every other hop
-    # gets {CROSS_ORIGIN_HEADERS} alone.
+    # HTTPX +:follow_redirects+ strips only Authorization, by its own origin compare, and re-sends the
+    # first request's headers after a Retry-After wait. This plugin replaces that rule: a request chain
+    # keeps caller headers (Authorization, Cookie, config +headers+) only while every request stays on the
+    # origin of the URL the caller asked for, or of the page a follow-up came from. Once the chain leaves
+    # that origin, every later request gets {CROSS_ORIGIN_HEADERS} alone, including a hop back to the
+    # origin, a Retry-After re-entry and the terminal-redirect retry.
     module RedirectHeaderFilter
       # Request headers that may follow a request to another origin (scheme, host or port differs).
       CROSS_ORIGIN_HEADERS = %w[user-agent accept accept-language accept-encoding].freeze
 
       ##
-      # @param url [Html2rss::Url] request target
-      # @param origin [Html2rss::Url] URL whose origin may receive every caller header
-      # @param headers [Hash] request headers
-      # @return [Hash] +headers+ on the same origin, else only {CROSS_ORIGIN_HEADERS}
-      def self.headers_for(url, origin:, headers:)
-        return headers if Policy.same_origin?(url, origin)
+      # Header scope of one request chain; it narrows for good once the chain leaves its origin.
+      class Scope
+        ##
+        # @param origin [Html2rss::Url] URL whose origin may receive every caller header
+        def initialize(origin)
+          @origin = origin
+          @left_origin = false
+        end
 
-        headers.select { |name, _value| CROSS_ORIGIN_HEADERS.include?(name.to_s.downcase) }
+        ##
+        # @param url [Html2rss::Url] next request target in the chain
+        # @param headers [Hash] caller headers
+        # @return [Hash] +headers+ while the chain stays on the origin, else only {CROSS_ORIGIN_HEADERS}
+        def headers_for(url, headers)
+          @left_origin ||= !Policy.same_origin?(url, @origin)
+          return headers unless @left_origin
+
+          headers.select { |name, _value| CROSS_ORIGIN_HEADERS.include?(name.to_s.downcase) }
+        end
       end
 
       ##
@@ -35,24 +47,24 @@ module Html2rss
         klass.plugin(:follow_redirects)
       end
 
-      # Declares +:header_origin+, the URL whose origin keeps caller headers across redirects.
+      # Declares +:redirect_headers+, a callable +(url, headers) -> headers+ backed by the chain's {Scope}.
+      # HTTPX freezes option values, so the session gets a closure and the caller keeps the mutable {Scope}.
       module OptionsMethods
         private
 
-        def option_header_origin(value) = value
+        def option_redirect_headers(value) = value
       end
 
       # Filters the headers HTTPX builds for each redirect hop.
       module InstanceMethods
         private
 
-        # Replaces HTTPX's own Authorization rule (it skips +super+), so this module alone decides.
+        # Replaces HTTPX's own Authorization rule (it skips +super+), so {Scope} alone decides.
         # HTTPX hands in a +URI+; {Html2rss::Url} drops default ports so origins compare like {Policy} does.
-        # +:header_origin+ is required: every session that loads this plugin sets it.
+        # +:redirect_headers+ is required: every session that loads this plugin sets it.
         def redirect_request_headers(_original_uri, redirect_uri, headers, session_options)
           target = Html2rss::Url.from_absolute(redirect_uri.to_s)
-          HTTPX::Headers.new(RedirectHeaderFilter.headers_for(target, origin: session_options.header_origin,
-                                                                      headers: headers.to_h))
+          HTTPX::Headers.new(session_options.redirect_headers.call(target, headers.to_h))
         end
       end
     end

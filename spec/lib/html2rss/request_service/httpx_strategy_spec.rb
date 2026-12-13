@@ -307,6 +307,22 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
         expect(execute.status).to eq(200)
       end
 
+      [{}, { 'Retry-After' => '0' }].each do |delay|
+        it "keeps caller headers stripped after a chain returns to the origin #{delay}", :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- redirect chain setup
+          stub_request(:get, 'https://example.com')
+            .to_return(status: 302, headers: { 'Location' => 'https://other.example.net/x', **delay })
+          stub_request(:get, 'https://other.example.net/x')
+            .to_return(status: 302, headers: { 'Location' => 'https://example.com/final' })
+          stub_request(:get, 'https://example.com/final')
+            .to_return(status: 200, body: '<html>x</html>', headers: { 'Content-Type' => 'text/html' })
+
+          execute
+          expect(sent.call('https://example.com/final')).to all(include(*safe_headers.keys.map(&:downcase)))
+          expect(sent.call('https://example.com/final').flat_map(&:keys))
+            .not_to include('authorization', 'cookie', 'x-api-key')
+        end
+      end
+
       it 'keeps caller headers on a same-origin hop' do
         stub_request(:get, 'https://example.com').to_return(status: 302, headers: { 'Location' => '/final' })
         stub_request(:get, 'https://example.com/final')
@@ -495,7 +511,7 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
 
     expect { execute }.to raise_error(Html2rss::RequestService::RequestTimedOut)
     expect(options).to include(decompress_response_body: false, resolver_class: :system, max_redirects: 3,
-                               follow_insecure_redirects: false, header_origin: ctx.origin_url)
+                               follow_insecure_redirects: false, redirect_headers: an_instance_of(Proc))
   end
 
   describe 'per-request deadline ceiling' do
