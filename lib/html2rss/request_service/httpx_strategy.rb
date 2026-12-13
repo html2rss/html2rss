@@ -215,6 +215,9 @@ module Html2rss
           timeout: session_timeouts(remaining),
           max_redirects: ctx.policy.max_redirects,
           follow_insecure_redirects: false,
+          # HTTPX inflates each received chunk unbounded (106 brotli bytes can hold 64 MiB);
+          # {CompressedBody} inflates the whole body under {Policy#max_inflate_bytes} instead.
+          decompress_response_body: false,
           resolver_class: :system,
           redirect_on: redirect_callback,
           **RETRY_OPTIONS.merge(max_retries: 0)
@@ -249,7 +252,7 @@ module Html2rss
       def build_response(response)
         headers = response.headers.to_h
         Response.new(
-          body: CompressedBody.decode(response.body.to_s, headers:),
+          body: CompressedBody.decode(response.body.to_s, headers:, limit: ctx.policy.max_inflate_bytes),
           headers:,
           url: response_url(response),
           status: response.status

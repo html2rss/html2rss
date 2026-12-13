@@ -16,6 +16,7 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       connect_timeout_seconds: 5,
       read_timeout_seconds: 10,
       max_stream_bytes: 1_048_576,
+      max_inflate_bytes: 1_048_576,
       max_decompressed_bytes_for: 5_242_880,
       max_decompressed_bytes: 5_242_880,
       allow_private_networks?: false,
@@ -146,6 +147,26 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       it 'decodes the HTML document before parse' do
         expect(execute.parsed_body.at_css('div').text).to eq('decoded stream')
       end
+    end
+  end
+
+  # Each bomb inflates far past every ceiling, then breaks (zeroed checksum, or a truncated brotli stream): an
+  # inflate-then-measure decoder hits the break, falls back to the small raw body and returns it; only a bounded
+  # decoder raises first.
+  {
+    'unlabeled gzip' => [{}, ->(data) { Zlib.gzip(data)[0...-8] + ("\0" * 8) }],
+    'unlabeled octet-stream brotli' => [{ 'Content-Type' => 'application/octet-stream' },
+                                        ->(data) { Brotli.deflate(data, quality: 1)[0...-2] }],
+    'labeled gzip' => [{ 'Content-Encoding' => 'gzip' }, ->(data) { Zlib.gzip(data)[0...-8] + ("\0" * 8) }],
+    'labeled deflate' => [{ 'Content-Encoding' => 'deflate' }, ->(data) { Zlib.deflate(data)[0...-4] + ("\0" * 4) }],
+    'labeled brotli' => [{ 'Content-Encoding' => 'br' }, ->(data) { Brotli.deflate(data, quality: 1)[0...-2] }]
+  }.each do |label, (headers, bomb)|
+    it "refuses a #{label} body that inflates past the decompressed ceiling" do
+      stub_request(:get, 'https://example.com')
+        .to_return(status: 200, body: bomb.call('a' * 16 * 1_048_576), headers: { 'Content-Type' => 'text/html',
+                                                                                  **headers })
+
+      expect { execute }.to raise_error(Html2rss::RequestService::ResponseTooLarge)
     end
   end
 

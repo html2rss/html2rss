@@ -90,9 +90,14 @@ module Html2rss
       ##
       # @param response [Html2rss::RequestService::Response]
       # @return [Integer] decompressed-body ceiling for this response: the feed allowance for syndication
-      def max_decompressed_bytes_for(response)
-        response.feed_response? ? feed_allowance(max_decompressed_bytes) : max_decompressed_bytes
-      end
+      def max_decompressed_bytes_for(response) = response.feed_response? ? max_inflate_bytes : max_decompressed_bytes
+
+      ##
+      # Decompressed-size ceiling applied while a body is inflated, before the content type is known: the feed
+      # allowance, so the per-type check ({#max_decompressed_bytes_for}) decides.
+      #
+      # @return [Integer]
+      def max_inflate_bytes = feed_allowance(max_decompressed_bytes)
 
       ##
       # @return [Boolean] whether private network targets may be requested
