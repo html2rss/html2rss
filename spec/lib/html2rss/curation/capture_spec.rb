@@ -208,7 +208,7 @@ RSpec.describe Html2rss::Curation::Capture do
 
     it 'matches a page link when its article adds untracked feed params' do
       html = page.call((1..3).map { card.call(_1) }.join)
-      tracked = (1..3).map { Html2rss::Article.new(id: _1.to_s, url: "https://example.com/a#{_1}?wt_mc=rss.atom") }
+      tracked = (1..3).map { Html2rss::Article.new(id: _1.to_s, url: "https://example.com/a#{_1}?wt_mc=feed.atom.item7") }
 
       expect(derive.call(html, tracked)).to eq(['article', :list])
     end
@@ -234,12 +234,12 @@ RSpec.describe Html2rss::Curation::Capture do
     end
 
     it 'derives the item containers of a page whose articles come from its tracked native feed', :aggregate_failures do
-      page_url = 'https://www.heise.de/newsticker/'
-      html = File.read(File.expand_path('../../../fixtures/capture/newsticker_tracked_feed_links.html', __dir__),
+      page_url = 'https://www.example.com/news/'
+      html = File.read(File.expand_path('../../../fixtures/capture/tracked_feed_links.html', __dir__),
                        encoding: Encoding::UTF_8)
       hrefs = Nokogiri::HTML(html).css('article a[href]').map { _1['href'] }.uniq
       articles = hrefs.each_with_index.map do |href, index|
-        Html2rss::Article.new(id: index.to_s, url: "#{Html2rss::Url.resolve_web(href, page_url)}?wt_mc=rss.red.atom")
+        Html2rss::Article.new(id: index.to_s, url: "#{Html2rss::Url.resolve_web(href, page_url)}?wt_mc=feed.atom.item7")
       end
       stub_outcome(html_response(html, page_url:), articles:, url: page_url)
 

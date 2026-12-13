@@ -579,15 +579,15 @@ RSpec.describe Html2rss::Url do
     end
 
     it 'ignores params only one side carries, in either direction', :aggregate_failures do
-      expect(same.call('https://example.com/a1', 'https://example.com/a1?wt_mc=rss')).to be(true)
+      expect(same.call('https://example.com/a1', 'https://example.com/a1?wt_mc=feed7')).to be(true)
       expect(same.call('https://example.com/a1?pos=top', 'https://example.com/a1')).to be(true)
-      expect(same.call('https://example.com/a?id=1', 'https://example.com/a?id=1&wt_mc=rss')).to be(true)
+      expect(same.call('https://example.com/a?id=1', 'https://example.com/a?id=1&wt_mc=feed7')).to be(true)
       expect(same.call('https://example.com/a?id=1&pos=top', 'https://example.com/a?id=1')).to be(true)
     end
 
     it 'keeps a differing significant param apart', :aggregate_failures do
       expect(same.call('https://example.com/a?id=1', 'https://example.com/a?id=7')).to be(false)
-      expect(same.call('https://example.com/a?id=1&pos=top', 'https://example.com/a?id=1&wt_mc=rss')).to be(false)
+      expect(same.call('https://example.com/a?id=1&pos=top', 'https://example.com/a?id=1&wt_mc=feed7')).to be(false)
     end
   end
 
