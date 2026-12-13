@@ -408,7 +408,7 @@ RSpec.describe Html2rss::Curation::Test do
           channel_url: 'https://example.com/news', strategy_used: :default, duration_seconds: 2.346,
           validation_issues: nil, error_message: 'Html2rss::Error: network failure',
           failure_kind: Html2rss::Curation::Test::FailureKind[:execution], rss: nil, quality_report: nil,
-          enhance_compare: nil, response_body: nil
+          enhance_compare: nil, response_body: nil, error: an_instance_of(Html2rss::Error)
         )
       end
 
@@ -454,6 +454,30 @@ RSpec.describe Html2rss::Curation::Test do
         expect(result.error_message).to include('network failure')
         expect(result.failure_kind).to eq(Html2rss::Curation::Test::FailureKind[:execution])
         expect(result.response_body).to be_nil
+      end
+    end
+
+    context 'when live extraction raises a classified fetch error' do
+      {
+        Html2rss::RequestService::PrivateNetworkDenied.new('10.0.0.1 denied') => :blocked,
+        Html2rss::RequestService::BlockedSurfaceDetected.new('HTTP 403', status: 403) => :blocked,
+        Html2rss::RequestService::RequestTimedOut.new('slow') => :timeout
+      }.each do |raised, kind|
+        it "keeps the #{raised.class.name.split('::').last} on result.error with failure_kind :execution",
+           :aggregate_failures do
+          pipeline = instance_double(Html2rss::FeedPipeline)
+          allow(pipeline).to receive(:to_outcome_and_result).and_raise(raised)
+          allow(Html2rss::FeedPipeline).to receive(:new).and_return(pipeline)
+          result = described_class.call(valid_config)
+
+          expect(result).to have_attributes(error: raised, failure_kind: Html2rss::Curation::Test::FailureKind[:execution])
+          expect(result.to_h).to include(error_kind: kind, failure_kind: :execution)
+          expect(result.to_h).not_to have_key(:error)
+        end
+      end
+
+      it 'has no error on a schema failure' do
+        expect(described_class.call("- items\n").error).to be_nil
       end
     end
 
