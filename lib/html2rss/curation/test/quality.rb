@@ -206,8 +206,6 @@ module Html2rss
           strategy = FeedPipeline::StrategyPlan.concrete_for_diagnostic(config.strategy)
           session = RequestSession.build(config:, strategy:, budget: resources.budget, policy: resources.policy)
           Syndication::Discovery.native_feed_url(response:, request_session: session)
-        rescue Html2rss::ContractError
-          raise
         rescue Html2rss::Error
           nil
         end

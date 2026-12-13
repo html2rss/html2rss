@@ -332,6 +332,23 @@ RSpec.describe RuboCop::Cop::Html2rss::LocalErrorClass, :config do
       RUBY
     end
 
+    it 'allows the Html2rss::ContractError root, which stays outside Html2rss::Error' do
+      expect_no_offenses(<<~RUBY)
+        module Html2rss
+          class ContractError < StandardError; end
+        end
+      RUBY
+    end
+
+    it 'registers an offense when the ContractError root subclasses another core class' do
+      expect_offense(<<~RUBY)
+        module Html2rss
+          class ContractError < RuntimeError; end
+                                ^^^^^^^^^^^^ Raise or subclass an Html2rss::Error subclass defined next to its owner, not `RuntimeError`.
+        end
+      RUBY
+    end
+
     it 'allows the Html2rss::Error root' do
       expect_no_offenses(<<~RUBY)
         module Html2rss

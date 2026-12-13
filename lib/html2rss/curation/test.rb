@@ -200,8 +200,6 @@ module Html2rss
         started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         config = build_test_config(raw_config, strategy, params)
         execute_timed_pipeline(raw_config, config, started, settings)
-      rescue Html2rss::ContractError
-        raise
       rescue Html2rss::Error => error
         duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
         execution_failure_result(error, raw_config, duration)
