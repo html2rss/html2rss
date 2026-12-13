@@ -51,7 +51,7 @@ module Html2rss
             return log_missing_api_root if href.empty?
 
             Html2rss::Url.from_relative(href, page_url)
-          rescue Html2rss::Url::InvalidUrlError => error
+          rescue Html2rss::InvalidUrl => error
             Log.event(
               :warn, 'wordpress_api.invalid_endpoint',
               host: page_url.host,

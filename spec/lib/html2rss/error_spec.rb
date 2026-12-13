@@ -88,8 +88,8 @@ RSpec.describe Html2rss::Error do
       expect(timed_out.diagnostics).to include(timeout_phase: 'queue')
     end
 
-    it 'includes surface_category from NoFeedItemsExtracted', :aggregate_failures do
-      error = Html2rss::NoFeedItemsExtracted.new(attempts:, surface_category: :app_shell)
+    it 'includes surface_category from NoItemsError', :aggregate_failures do
+      error = Html2rss::NoItemsError.new(attempts:, surface_category: :app_shell)
 
       expect(error.diagnostics).to include(surface_category: :app_shell, strategy_attempts: attempts)
     end
@@ -110,7 +110,7 @@ RSpec.describe Html2rss::Error do
   end
 end
 
-RSpec.describe Html2rss::NoFeedItemsExtracted do
+RSpec.describe Html2rss::NoItemsError do
   let(:attempts) { [{ strategy: :default, items_count: 0, error_class: nil }] }
 
   it 'summarizes item counts and error classes', :aggregate_failures do
@@ -137,5 +137,20 @@ RSpec.describe Html2rss::NoFeedItemsExtracted do
     error = described_class.new(attempts:, guidance: 'Use a listing URL.')
 
     expect(error.message).to end_with('selectors. Use a listing URL.')
+  end
+
+  it 'keeps an explicit message and every given attribute', :aggregate_failures do
+    outline = [{ selector: 'li', count: 3 }]
+    error = described_class.new('No scrapers found', attempts:, surface_category: :app_shell, dom_outline: outline)
+
+    expect(error).to have_attributes(message: 'No scrapers found', attempts:, surface_category: :app_shell,
+                                     dom_outline: outline, kind: :empty)
+  end
+
+  it 'defaults to no attempts, no surface and no outline', :aggregate_failures do
+    error = described_class.new
+
+    expect(error).to have_attributes(attempts: [], surface_category: nil, dom_outline: [])
+    expect(error.message).to start_with('No feed items extracted after auto fallback across strategies: . ')
   end
 end

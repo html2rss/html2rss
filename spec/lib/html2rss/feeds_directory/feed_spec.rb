@@ -10,7 +10,7 @@ RSpec.describe Html2rss::FeedsDirectory::Feed do
 
     it 'scrubs the directory from a filesystem error', :aggregate_failures do
       expect { described_class.guard(dir) { raise Errno::EACCES, "#{dir}/a #{dir}/b" } }
-        .to raise_error(Html2rss::FeedsDirectory::StorageError,
+        .to raise_error(Html2rss::FeedsDirectory::StorageFailed,
                         'Feeds directory unusable: Permission denied - <feeds directory>/a <feeds directory>/b')
     end
   end

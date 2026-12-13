@@ -15,6 +15,13 @@ RSpec.describe Html2rss::RequestService::BlockedSurfaceDetected do
 
       expect(error.message).to eq('Blocked surface detected')
       expect(error.status).to be_nil
+      expect(error.url).to be_nil
+    end
+
+    it 'keeps the entry url' do
+      url = Html2rss::Url.from_absolute('https://example.com/')
+
+      expect(described_class.new('HTTP 403', status: 403, url:).url).to be(url)
     end
   end
 
@@ -28,6 +35,13 @@ RSpec.describe Html2rss::RequestService::BlockedSurfaceDetected do
       error.attempts = [{ strategy: :default, error_class: described_class.name }]
 
       expect(error.diagnostics).to include(status: 403, strategy_attempts: error.attempts)
+    end
+
+    it 'includes the entry url as a string when known' do
+      url = Html2rss::Url.from_absolute('https://example.com/')
+
+      expect(described_class.new('HTTP 403', status: 403, url:).diagnostics).to eq(status: 403,
+                                                                                   entry_url: 'https://example.com/')
     end
 
     it 'stays empty without a status' do

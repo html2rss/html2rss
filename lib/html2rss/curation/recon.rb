@@ -126,8 +126,6 @@ module Html2rss
 
         begin
           probe = PageProbe.probe(url_obj, strategy:, **)
-        rescue Html2rss::ContractError
-          raise
         rescue Html2rss::Error => error
           return error_result(url_obj, error)
         end
@@ -185,8 +183,6 @@ module Html2rss
       def self.find_native_feed(session, response)
         feed = Syndication::Discovery.native_feed_url(response:, request_session: session)
         [feed, nil]
-      rescue Html2rss::ContractError
-        raise
       rescue Html2rss::Error => error
         [nil, "discovery_error=#{error.class}: #{error.message}"]
       end

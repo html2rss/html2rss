@@ -14,6 +14,10 @@ module Html2rss
       connection: true,
       invalid_url: false,
       budget: false,
+      config: false,
+      upstream_status: false,
+      empty: false,
+      environment: false,
       other: false
     }.to_h { |name, retryable| [name, new(name:, retryable:)] }.freeze
     private_class_method :new

@@ -92,7 +92,7 @@ RSpec.describe Html2rss::FeedsDirectory do
 
     it 'rejects a local-file config', :aggregate_failures do
       [config.merge(strategy: :local_file), config.merge(request: { local_file_path: '/tmp/x.html' })].each do |local|
-        expect { bundle.save(local) }.to raise_error(described_class::InvalidFeedError, /must fetch its url/)
+        expect { bundle.save(local) }.to raise_error(described_class::InvalidFeed, /must fetch its url/)
       end
     end
 
@@ -143,13 +143,13 @@ RSpec.describe Html2rss::FeedsDirectory do
     it 'fails on a collision unless forced', :aggregate_failures do
       bundle.save(config)
 
-      expect { bundle.save(config) }.to raise_error(described_class::IdCollisionError, %r{Feed example.com/news al})
+      expect { bundle.save(config) }.to raise_error(described_class::IdCollision, %r{Feed example.com/news al})
       expect(bundle.save(config, force: true).id).to eq('example.com/news')
     end
 
     it 'rejects ids that are not a registry.id or escape configs/', :aggregate_failures do
       ['Bad Id', '../x', 'a/../b', '/abs', 'a//b', '.', ''].each do |id|
-        expect { bundle.save(config, id:) }.to raise_error(described_class::InvalidIdError)
+        expect { bundle.save(config, id:) }.to raise_error(described_class::InvalidId)
       end
 
       expect(Dir.children(dir)).to be_empty
@@ -157,11 +157,11 @@ RSpec.describe Html2rss::FeedsDirectory do
 
     it 'names the rejected id in the error', :aggregate_failures do
       expect { bundle.save(config, id: 'Bad Id') }
-        .to raise_error(described_class::InvalidIdError, /"Bad Id" must match .*dot-only path segment/)
+        .to raise_error(described_class::InvalidId, /"Bad Id" must match .*dot-only path segment/)
     end
 
     it 'raises an id error for a config with neither id nor channel' do
-      expect { bundle.save({}) }.to raise_error(described_class::InvalidIdError)
+      expect { bundle.save({}) }.to raise_error(described_class::InvalidId)
     end
 
     it 'saves a config whose request is not a local file' do
@@ -172,14 +172,14 @@ RSpec.describe Html2rss::FeedsDirectory do
       bundle.save(config, id: 'blog')
       File.delete(File.join(dir, 'configs/blog.yml'))
 
-      expect { bundle.save(config, id: 'blog') }.to raise_error(described_class::IdCollisionError)
+      expect { bundle.save(config, id: 'blog') }.to raise_error(described_class::IdCollision)
     end
 
     it 'fails on an unlisted file already on disk' do
       FileUtils.mkdir_p(File.join(dir, 'configs'))
       File.write(File.join(dir, 'configs/blog.yml'), 'x')
 
-      expect { bundle.save(config, id: 'blog') }.to raise_error(described_class::IdCollisionError)
+      expect { bundle.save(config, id: 'blog') }.to raise_error(described_class::IdCollision)
     end
 
     it 'lists manifest files sorted by path' do
@@ -192,14 +192,14 @@ RSpec.describe Html2rss::FeedsDirectory do
 
     it 'names the validation issues and fails a channel-less config with an id', :aggregate_failures do
       expect { bundle.save({}, id: 'x') }
-        .to raise_error(described_class::InvalidFeedError,
+        .to raise_error(described_class::InvalidFeed,
                         /\AConfig does not validate: channel.url \[missing_key\] is missing; \(root\)/)
     end
 
     it 'raises an id error for a config with no channel url', :aggregate_failures do
       no_url = config.merge(channel: { title: 'No url' })
 
-      expect { bundle.save(no_url) }.to raise_error(described_class::InvalidIdError)
+      expect { bundle.save(no_url) }.to raise_error(described_class::InvalidId)
       expect(Dir.children(dir)).to be_empty
     end
 
@@ -214,7 +214,7 @@ RSpec.describe Html2rss::FeedsDirectory do
       live = File.binread(File.join(dir, 'manifest.json')) if bundle.save(config)
       allow(Html2rss::Registry::Manifest).to receive(:build).and_raise(Errno::EIO)
 
-      expect { bundle.save(config, force: true) }.to raise_error(described_class::StorageError)
+      expect { bundle.save(config, force: true) }.to raise_error(described_class::StorageFailed)
       expect([File.binread(File.join(dir, 'manifest.json')), bundle.list.map(&:id)]).to eq([live, %w[example.com/news]])
     end
 
@@ -229,8 +229,8 @@ RSpec.describe Html2rss::FeedsDirectory do
       before { File.write(File.join(dir, 'manifest.json'), '{nope') }
 
       it 'raises the manifest error on list and save', :aggregate_failures do
-        expect { bundle.list }.to raise_error(Html2rss::Registry::ManifestError)
-        expect { bundle.save(config, force: true) }.to raise_error(Html2rss::Registry::ManifestError)
+        expect { bundle.list }.to raise_error(Html2rss::Registry::InvalidManifest)
+        expect { bundle.save(config, force: true) }.to raise_error(Html2rss::Registry::InvalidManifest)
       end
 
       it 'recovers once the manifest is deleted' do
@@ -266,7 +266,7 @@ RSpec.describe Html2rss::FeedsDirectory do
 
     it 'rejects a config that does not validate' do
       expect { bundle.save({ channel: { url: 'https://example.com' } }) }
-        .to raise_error(described_class::InvalidFeedError)
+        .to raise_error(described_class::InvalidFeed)
     end
 
     it 'writes its temp file beside the target' do
@@ -289,7 +289,7 @@ RSpec.describe Html2rss::FeedsDirectory do
       bundle.save(config)
       allow(File).to receive(:rename).and_raise(Errno::EIO)
 
-      expect { bundle.save(config.merge(strategy: :httpx), force: true) }.to raise_error(described_class::StorageError)
+      expect { bundle.save(config.merge(strategy: :httpx), force: true) }.to raise_error(described_class::StorageFailed)
       expect(File.read(File.join(dir, 'configs/example.com/news.yml'))).to include('strategy: default')
       expect(Dir.glob(File.join(dir, '**/*.tmp-*'))).to be_empty
     end
@@ -320,7 +320,7 @@ RSpec.describe Html2rss::FeedsDirectory do
     it 'refuses an existing feed unless forced', :aggregate_failures do
       bundle.import([texts[:a]])
 
-      expect { bundle.import([texts[:a]]) }.to raise_error(described_class::IdCollisionError)
+      expect { bundle.import([texts[:a]]) }.to raise_error(described_class::IdCollision)
       expect(bundle.import([texts[:a]], force: true)).to eq(%w[a])
     end
 
@@ -328,8 +328,8 @@ RSpec.describe Html2rss::FeedsDirectory do
       FileUtils.mkdir_p(File.join(dir, 'configs/blocked.yml'))
       blocked = texts[:a].sub('id: a', 'id: blocked')
 
-      expect { bundle.import([texts[:b], blocked], force: true) }.to raise_error(described_class::IdCollisionError)
-      expect { bundle.save(config, id: 'blocked', force: true) }.to raise_error(described_class::IdCollisionError)
+      expect { bundle.import([texts[:b], blocked], force: true) }.to raise_error(described_class::IdCollision)
+      expect { bundle.save(config, id: 'blocked', force: true) }.to raise_error(described_class::IdCollision)
       expect(Dir.children(File.join(dir, 'configs'))).to eq(['blocked.yml'])
     end
 
@@ -338,14 +338,14 @@ RSpec.describe Html2rss::FeedsDirectory do
       File.write(File.join(dir, 'configs/x'), 'stray')
 
       expect { bundle.import([texts[:b], texts[:a].sub('id: a', 'id: x/y')]) }
-        .to raise_error(described_class::IdCollisionError, %r{x/y})
+        .to raise_error(described_class::IdCollision, %r{x/y})
       expect(Dir.children(File.join(dir, 'configs'))).to eq(['x'])
     end
 
     %i[no_id alias_only neither].each do |key|
       it "derives no id (#{key})" do
         expect { bundle.import([texts[key]]) }
-          .to raise_error(described_class::InvalidFeedError, 'An imported feed needs registry.id.')
+          .to raise_error(described_class::InvalidFeed, 'An imported feed needs registry.id.')
       end
     end
 
@@ -357,12 +357,12 @@ RSpec.describe Html2rss::FeedsDirectory do
 
     it 'still rejects a directory block that has no title' do
       expect { bundle.import([texts[:blank_dir]]) }
-        .to raise_error(described_class::InvalidFeedError, /directory.title/)
+        .to raise_error(described_class::InvalidFeed, /directory.title/)
     end
 
     it 'writes nothing from a mixed batch with one invalid feed', :aggregate_failures do
       expect { bundle.import([texts[:no_title], texts[:b], texts[:local]]) }
-        .to raise_error(described_class::InvalidFeedError, /must fetch its url/)
+        .to raise_error(described_class::InvalidFeed, /must fetch its url/)
       expect(Dir.children(dir)).to be_empty
     end
 
@@ -373,7 +373,7 @@ RSpec.describe Html2rss::FeedsDirectory do
       'an invalid config' => [->(t) { [t[:a], t[:local]] }, /must fetch its url/]
     }.each do |name, (build, message)|
       it "rejects #{name}, writing nothing", :aggregate_failures do
-        expect { bundle.import(build.call(texts)) }.to raise_error(described_class::InvalidFeedError, message)
+        expect { bundle.import(build.call(texts)) }.to raise_error(described_class::InvalidFeed, message)
         expect(Dir.children(dir)).to be_empty
       end
     end
@@ -400,7 +400,7 @@ RSpec.describe Html2rss::FeedsDirectory do
       allow(File).to receive(:binwrite).and_raise(Errno::EACCES, "#{dir}/manifest.json")
 
       expect { bundle.save(config, id: 'x') }
-        .to raise_error(described_class::StorageError) { |error| expect(error.message).not_to include(dir) }
+        .to raise_error(described_class::StorageFailed) { |error| expect(error.message).not_to include(dir) }
     end
 
     it_behaves_like 'a write that waits for the lock', ->(bundle, _config, _text) { bundle.remove('blog') }
@@ -467,20 +467,20 @@ RSpec.describe Html2rss::FeedsDirectory do
     end
 
     it 'rejects removing an id that is not a registry.id' do
-      expect { bundle.remove('../x') }.to raise_error(described_class::InvalidIdError)
+      expect { bundle.remove('../x') }.to raise_error(described_class::InvalidId)
     end
 
     it 'keeps the listed set when the manifest cannot be written', :aggregate_failures do
       bundle.save(config, id: 'other')
       allow(Html2rss::Registry::Manifest).to receive(:build).and_raise(Errno::EIO)
 
-      expect { bundle.remove('blog') }.to raise_error(described_class::StorageError)
+      expect { bundle.remove('blog') }.to raise_error(described_class::StorageFailed)
       expect(bundle.list.map(&:id)).to eq(%w[blog other])
       expect(File.file?(File.join(dir, 'configs/blog.yml'))).to be(true)
     end
 
     it 'fails to remove an unknown id' do
-      expect { bundle.remove('nope') }.to raise_error(described_class::UnknownIdError, /nope/)
+      expect { bundle.remove('nope') }.to raise_error(described_class::UnknownId, /nope/)
     end
   end
 
@@ -531,7 +531,7 @@ RSpec.describe Html2rss::FeedsDirectory do
 
     it 'fails before fetching when the directory is unset', :aggregate_failures do
       ClimateControl.modify(HTML2RSS_REGISTRY_DIR: nil) do
-        expect { Html2rss.apply(config, save: true) }.to raise_error(Html2rss::Curation::LocalFeeds::NotConfiguredError)
+        expect { Html2rss.apply(config, save: true) }.to raise_error(Html2rss::Curation::LocalFeeds::NotConfigured)
         expect(Html2rss::RequestService).not_to have_received(:execute)
       end
     end

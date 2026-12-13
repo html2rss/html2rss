@@ -267,6 +267,14 @@ RSpec.describe Html2rss::Config do
         .to raise_error(Html2rss::Config::InvalidConfig, /YAML could not be parsed: .*did not find expected node/m)
     end
 
+    it 'chains the Psych error and reports one parse issue', :aggregate_failures do
+      expect { described_class.from_yaml("a: [\n") }.to raise_error(Html2rss::Config::InvalidConfig) { |error|
+        expect(error.cause).to be_a(Psych::SyntaxError)
+        expect(error.issues.map { [_1.path, _1.code] }).to eq([[%i[parse], :parse]])
+        expect(error.issues.first.message).to eq(error.message)
+      }
+    end
+
     it 'reports a non-string key as InvalidConfig' do
       expect { described_class.from_yaml("? [a]\n: b\n") }
         .to raise_error(Html2rss::Config::InvalidConfig, /config must use string or symbol keys/)
@@ -1030,6 +1038,23 @@ RSpec.describe Html2rss::Config do
 
       it 'raises InvalidConfig' do
         expect { instance }.to raise_error(described_class::InvalidConfig, /Invalid configuration:/)
+      end
+
+      it 'carries time_zone and strict auto_source type failures as issues', :aggregate_failures do
+        bad = { channel: { url: 'https://example.com', time_zone: 'Mars/Olympus' },
+                auto_source: { entry_resolution: { enabled: 'yes' } } }
+
+        expect { described_class.new(bad) }.to raise_error(described_class::InvalidConfig) { |error|
+          expect(error.issues.map(&:path)).to include(%i[channel time_zone], %i[auto_source entry_resolution enabled])
+        }
+      end
+
+      it 'carries the validation-report entries as structured issues', :aggregate_failures do
+        expect { instance }.to raise_error(described_class::InvalidConfig) { |error|
+          expect(error.issues).to all(be_a(Html2rss::Config::ValidationIssue))
+          expect(error.issues.map(&:path)).to include(%i[headers User-Agent])
+          expect(error.diagnostics[:issues]).to eq(error.issues.map(&:to_h))
+        }
       end
     end
 

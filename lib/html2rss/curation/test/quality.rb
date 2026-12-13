@@ -159,7 +159,7 @@ module Html2rss
 
         def self.url_identity(link)
           Url.from_absolute(Url.sanitize(link)).article_identity
-        rescue Url::InvalidUrlError
+        rescue InvalidUrl
           nil
         end
         private_class_method :url_identity
@@ -192,7 +192,7 @@ module Html2rss
           final = status.scrape_url.to_s
           final = status.entry_url.to_s if final.empty?
           !Url.from_absolute(channel_url).same_document?(Url.from_absolute(final))
-        rescue Html2rss::Url::InvalidUrlError
+        rescue Html2rss::InvalidUrl
           false
         end
         private_class_method :url_mismatch?
@@ -206,8 +206,6 @@ module Html2rss
           strategy = FeedPipeline::StrategyPlan.concrete_for_diagnostic(config.strategy)
           session = RequestSession.build(config:, strategy:, budget: resources.budget, policy: resources.policy)
           Syndication::Discovery.native_feed_url(response:, request_session: session)
-        rescue Html2rss::ContractError
-          raise
         rescue Html2rss::Error
           nil
         end

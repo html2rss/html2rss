@@ -214,8 +214,6 @@ module Html2rss
 
       def probe_native_feed(response)
         Syndication::Discovery.native_feed_url(response:, request_session: discovery_session)&.to_s
-      rescue Html2rss::ContractError
-        raise
       rescue Html2rss::Error
         nil
       end
@@ -455,8 +453,6 @@ module Html2rss
 
       def channel_title_from(response)
         Channel.from_response(response).title
-      rescue Html2rss::ContractError
-        raise
       rescue Html2rss::Error
         nil
       end
@@ -473,7 +469,7 @@ module Html2rss
         return final unless Url.from_absolute(@url).same_document?(Url.from_absolute(final))
 
         nil
-      rescue Html2rss::Url::InvalidUrlError
+      rescue Html2rss::InvalidUrl
         nil
       end
     end

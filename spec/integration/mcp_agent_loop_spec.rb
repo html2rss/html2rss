@@ -56,7 +56,7 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
   let(:no_feed_items) do
     lambda do |surface, *strategies|
       attempts = strategies.map { |strategy| { strategy:, items_count: 0 } }
-      Html2rss::NoFeedItemsExtracted.new(attempts:, surface_category: surface)
+      Html2rss::NoItemsError.new(attempts:, surface_category: surface)
     end
   end
 
@@ -134,12 +134,12 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
       request_service::UnsupportedUrlScheme.new('downgraded', retry_url: 'https://example.com/a'),
       request_service::ConnectionFailed.new('refused'),
       request_service::BlockedSurfaceDetected.new('blocked'),
-      request_service::BotasaurusConfigurationError.new('unset'),
+      request_service::BotasaurusNotConfigured.new('unset'),
       Html2rss::InvalidOption.new('bad option'),
-      Html2rss::Curation::LocalFeeds::NotConfiguredError.new('Set HTML2RSS_REGISTRY_DIR to a writable directory.'),
-      Html2rss::FeedsDirectory::IdCollisionError.new('Feed x already exists; pass force to replace it.'),
-      Html2rss::FeedsDirectory::UnknownIdError.new('No saved feed x.'),
-      Html2rss::FeedsDirectory::InvalidIdError.new('Feed id "" must match.'),
+      Html2rss::Curation::LocalFeeds::NotConfigured.new('Set HTML2RSS_REGISTRY_DIR to a writable directory.'),
+      Html2rss::FeedsDirectory::IdCollision.new('Feed x already exists; pass force to replace it.'),
+      Html2rss::FeedsDirectory::UnknownId.new('No saved feed x.'),
+      Html2rss::FeedsDirectory::InvalidId.new('Feed id "" must match.'),
       Html2rss::MCP::Contract::InvalidArgumentsError.new('Missing required arguments: url'),
       Html2rss::MCP::Contract::UnpublishedRequestError.new('unpublished'),
       outlined_error,
@@ -205,8 +205,8 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
   let(:outline) { [{ selector: 'div.entry-header', count: 4, sample: 'Post 1', href: '/blog/post-1' }] }
   let(:min_items_kind) { Html2rss::Curation::Test::FailureKind[:min_items] }
   let(:outlined_error) do
-    Html2rss::NoFeedItemsExtracted.new(attempts: [{ strategy: :default, items_count: 0 }],
-                                       surface_category: :article_listing, dom_outline: outline)
+    Html2rss::NoItemsError.new(attempts: [{ strategy: :default, items_count: 0 }],
+                               surface_category: :article_listing, dom_outline: outline)
   end
   let(:resolved_scrape) do
     outcome.scrape(items: [{ title: 'A' }], requested_strategy: :auto, channel_title: 'C', scrape_url:,
@@ -246,9 +246,9 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
   end
 
   bundle_fixes = {
-    'an id collision' => [:IdCollisionError, 'apply', 'pass a different `id` or `force: true`'],
-    'an invalid id' => [:InvalidIdError, 'apply', 'fits the format the error message states'],
-    'an unknown id' => [:UnknownIdError, 'remove', 'call `feeds` to list ids']
+    'an id collision' => [:IdCollision, 'apply', 'pass a different `id` or `force: true`'],
+    'an invalid id' => [:InvalidId, 'apply', 'fits the format the error message states'],
+    'an unknown id' => [:UnknownId, 'remove', 'call `feeds` to list ids']
   }
   bundle_fixes.each do |name, (error_class, tool, fix)|
     it "gives #{name} its own fix and ends in stop", :aggregate_failures do
@@ -262,10 +262,10 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
 
   { 'apply' => 'set HTML2RSS_REGISTRY_DIR, or retry without `save`',
     'feeds' => 'set HTML2RSS_REGISTRY_DIR to the feeds directory' }.each do |tool, fix|
-    it "tells an unset directory on #{tool} its own fix and ends in stop", :aggregate_failures do
-      failure = outcome.from_error(Html2rss::Curation::LocalFeeds::NotConfiguredError.new('unset'), tool:)
+    it "tells an unset directory on #{tool} its own fix and ends in read_runtime", :aggregate_failures do
+      failure = outcome.from_error(Html2rss::Curation::LocalFeeds::NotConfigured.new('unset'), tool:)
 
-      expect(failure.next_step.name).to eq(:stop)
+      expect(failure.next_step.name).to eq(:read_runtime)
       expect(failure.guidance.downcase).to include(fix.downcase)
       expect(failure.guidance).not_to include('this URL')
     end

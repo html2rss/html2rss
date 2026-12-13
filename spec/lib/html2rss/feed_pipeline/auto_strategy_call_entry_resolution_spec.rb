@@ -225,10 +225,10 @@ RSpec.describe Html2rss::FeedPipeline::AutoStrategy, '#call' do
     end
 
     context 'with an error that aborts the chain' do
-      let(:failure) { Html2rss::RequestService::InvalidUrl.new('bad') }
+      let(:failure) { Html2rss::RequestService::UnsupportedUrlScheme.new('bad') }
 
       it 'aborts before the next strategy', :aggregate_failures do
-        expect { result }.to raise_error(Html2rss::RequestService::InvalidUrl)
+        expect { result }.to raise_error(Html2rss::RequestService::UnsupportedUrlScheme)
         expect(requests.count { _1[:strategy] == :botasaurus }).to eq(0)
       end
     end
@@ -254,7 +254,7 @@ RSpec.describe Html2rss::FeedPipeline::AutoStrategy, '#call' do
     it 'runs the tournament on the first hop only', :aggregate_failures do
       allow(Html2rss::AutoSource::EntryResolution).to receive(:call).and_call_original
 
-      expect { result }.to raise_error(Html2rss::NoFeedItemsExtracted)
+      expect { result }.to raise_error(Html2rss::NoItemsError)
       expect(Html2rss::AutoSource::EntryResolution).to have_received(:call).once
       expect(requests.count { _1[:strategy] == :botasaurus }).to eq(1)
     end

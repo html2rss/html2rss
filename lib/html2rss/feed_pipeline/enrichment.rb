@@ -84,8 +84,6 @@ module Html2rss
       rescue RequestService::CrossOriginFollowUpDenied
         count(:enrich_skipped_cross_origin)
         failed(article)
-      rescue Html2rss::ContractError
-        raise
       rescue Html2rss::Error, JSON::ParserError
         failed(article)
       end

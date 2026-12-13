@@ -14,37 +14,15 @@ RSpec.describe RuboCop::Cop::Html2rss::ContractErrorReraise, :config do
   end
 
   context 'when a broad rescue has no ContractError guard' do
-    it 'registers an offense for Html2rss::Error' do
-      expect_offense(<<~RUBY)
+    it 'accepts Html2rss::Error in any spelling: a ContractError is not one' do
+      expect_no_offenses(<<~RUBY)
         begin
           work
         rescue Html2rss::Error => error
-        ^^^^^^ #{message}
           log(error)
-        end
-      RUBY
-    end
-
-    it 'registers an offense for ::Html2rss::Error and an Error list entry' do
-      expect_offense(<<~RUBY)
-        begin
-          work
         rescue ::Html2rss::Error
-        ^^^^^^ #{message}
           nil
-        rescue KeyError, Html2rss::Error
-        ^^^^^^ #{message}
-          nil
-        end
-      RUBY
-    end
-
-    it 'registers an offense for unqualified Error, even outside module Html2rss' do
-      expect_offense(<<~RUBY)
-        begin
-          work
-        rescue Error
-        ^^^^^^ #{message}
+        rescue KeyError, Error
           nil
         end
       RUBY
@@ -90,13 +68,13 @@ RSpec.describe RuboCop::Cop::Html2rss::ContractErrorReraise, :config do
       expect_offense(<<~RUBY)
         def call
           work
-        rescue Html2rss::Error
+        rescue StandardError
         ^^^^^^ #{message}
           nil
         end
         items.each do |item|
           work(item)
-        rescue Html2rss::Error
+        rescue StandardError
         ^^^^^^ #{message}
           nil
         end
@@ -107,7 +85,7 @@ RSpec.describe RuboCop::Cop::Html2rss::ContractErrorReraise, :config do
       expect_offense(<<~RUBY)
         begin
           work
-        rescue Html2rss::Error
+        rescue StandardError
         ^^^^^^ #{message}
           nil
         rescue Html2rss::ContractError
@@ -122,7 +100,7 @@ RSpec.describe RuboCop::Cop::Html2rss::ContractErrorReraise, :config do
           work
         rescue Html2rss::ContractError
           log
-        rescue Html2rss::Error
+        rescue StandardError
         ^^^^^^ #{message}
           nil
         end
@@ -135,7 +113,7 @@ RSpec.describe RuboCop::Cop::Html2rss::ContractErrorReraise, :config do
           work
         rescue Html2rss::ContractError => error
           raise error if strict?
-        rescue Html2rss::Error
+        rescue StandardError
         ^^^^^^ #{message}
           nil
         end
@@ -148,7 +126,7 @@ RSpec.describe RuboCop::Cop::Html2rss::ContractErrorReraise, :config do
           work
         rescue Html2rss::ContractError => error
           raise other
-        rescue Html2rss::Error
+        rescue StandardError
         ^^^^^^ #{message}
           nil
         end
@@ -159,7 +137,7 @@ RSpec.describe RuboCop::Cop::Html2rss::ContractErrorReraise, :config do
       expect_offense(<<~RUBY)
         begin
           work
-        rescue Html2rss::Error
+        rescue StandardError
         ^^^^^^ #{message}
         end
       RUBY
@@ -171,7 +149,7 @@ RSpec.describe RuboCop::Cop::Html2rss::ContractErrorReraise, :config do
           work
         rescue KeyError
           raise
-        rescue Html2rss::Error
+        rescue StandardError
         ^^^^^^ #{message}
           nil
         end
@@ -185,7 +163,7 @@ RSpec.describe RuboCop::Cop::Html2rss::ContractErrorReraise, :config do
         rescue Html2rss::ContractError => error
           other = error.cause
           raise other
-        rescue Html2rss::Error
+        rescue StandardError
         ^^^^^^ #{message}
           nil
         end
@@ -193,7 +171,7 @@ RSpec.describe RuboCop::Cop::Html2rss::ContractErrorReraise, :config do
           work
         rescue Html2rss::ContractError
           raise error
-        rescue Html2rss::Error
+        rescue StandardError
         ^^^^^^ #{message}
           nil
         end
@@ -201,7 +179,7 @@ RSpec.describe RuboCop::Cop::Html2rss::ContractErrorReraise, :config do
           work
         rescue Html2rss::ContractError => error
           raise error, 'wrapped'
-        rescue Html2rss::Error
+        rescue StandardError
         ^^^^^^ #{message}
           nil
         end
@@ -209,7 +187,7 @@ RSpec.describe RuboCop::Cop::Html2rss::ContractErrorReraise, :config do
           work
         rescue Html2rss::ContractError => error
           raise :error
-        rescue Html2rss::Error
+        rescue StandardError
         ^^^^^^ #{message}
           nil
         end
@@ -217,7 +195,7 @@ RSpec.describe RuboCop::Cop::Html2rss::ContractErrorReraise, :config do
           work
         rescue Html2rss::ContractError
           other.raise
-        rescue Html2rss::Error
+        rescue StandardError
         ^^^^^^ #{message}
           nil
         end
@@ -225,7 +203,7 @@ RSpec.describe RuboCop::Cop::Html2rss::ContractErrorReraise, :config do
           work
         rescue Html2rss::ContractError
           raise Html2rss::Error
-        rescue Html2rss::Error
+        rescue StandardError
         ^^^^^^ #{message}
           nil
         end
@@ -241,7 +219,7 @@ RSpec.describe RuboCop::Cop::Html2rss::ContractErrorReraise, :config do
         end
         begin
           work
-        rescue Html2rss::Error
+        rescue StandardError
         ^^^^^^ #{message}
           nil
         end
@@ -346,7 +324,7 @@ RSpec.describe RuboCop::Cop::Html2rss::ContractErrorReraise, :config do
       expect_no_offenses(<<~RUBY)
         begin
           work
-        rescue Html2rss::Url::InvalidUrlError, ArgumentError
+        rescue Html2rss::InvalidUrl, ArgumentError
           nil
         rescue Html2rss::ContractError
           nil
@@ -379,7 +357,7 @@ RSpec.describe RuboCop::Cop::Html2rss::ContractErrorReraise, :config do
         rescue Html2rss::ContractError => error
           return nil if error.message.empty?
           raise
-        rescue Html2rss::Error
+        rescue StandardError
         ^^^^^^ #{message}
           nil
         end
@@ -393,7 +371,7 @@ RSpec.describe RuboCop::Cop::Html2rss::ContractErrorReraise, :config do
         rescue Html2rss::ContractError
           next if skip?
           raise
-        rescue Html2rss::Error
+        rescue StandardError
         ^^^^^^ #{message}
           nil
         end
@@ -416,7 +394,7 @@ RSpec.describe RuboCop::Cop::Html2rss::ContractErrorReraise, :config do
         rescue Html2rss::ContractError => error
           handlers.each { |handler| return handler if handler.match?(error) }
           raise
-        rescue Html2rss::Error
+        rescue StandardError
         ^^^^^^ #{message}
           nil
         end

@@ -7,15 +7,15 @@ module Html2rss
     module PostProcessors
       ##
       # Error raised when an unknown post processor name is requested.
-      class UnknownPostProcessorName < Html2rss::Error; end
+      class UnknownPostProcessorName < Html2rss::ConfigError; end
 
       ##
       # Error raised when a required option is missing.
-      class MissingOption < Html2rss::Error; end
+      class MissingOption < Html2rss::ConfigError; end
 
       ##
       # Error raised when an invalid type is provided.
-      class InvalidType < Html2rss::Error; end
+      class InvalidType < Html2rss::ConfigError; end
 
       ##
       # Maps the post processor name to the class implementing the post processor.

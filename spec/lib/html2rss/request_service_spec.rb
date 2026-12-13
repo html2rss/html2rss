@@ -8,7 +8,6 @@ RSpec.describe Html2rss::RequestService do
   let(:error_types) do
     [
       described_class::UnknownStrategy,
-      described_class::InvalidUrl,
       described_class::UnsupportedUrlScheme,
       described_class::RequestBudgetExceeded,
       described_class::PrivateNetworkDenied,
@@ -16,9 +15,9 @@ RSpec.describe Html2rss::RequestService do
       described_class::ResponseTooLarge,
       described_class::RequestTimedOut,
       described_class::ConnectionFailed,
-      described_class::BotasaurusConfigurationError,
+      described_class::BotasaurusNotConfigured,
       described_class::BotasaurusConnectionFailed,
-      described_class::BotasaurusServiceError
+      described_class::BotasaurusServiceFailed
     ]
   end
 
@@ -54,7 +53,10 @@ RSpec.describe Html2rss::RequestService do
 
     it 'carries the refusal status on the error', :aggregate_failures do
       expect { described_class.check_entry_status!(entry.call(429)) }
-        .to raise_error(described_class::BlockedSurfaceDetected) { |error| expect(error.status).to eq(429) }
+        .to raise_error(described_class::BlockedSurfaceDetected) { |error|
+          expect(error.diagnostics).to eq(status: 429, entry_url: error.url.to_s)
+          expect(error.url).to be_a(Html2rss::Url)
+        }
     end
 
     it 'passes every other status', :aggregate_failures do

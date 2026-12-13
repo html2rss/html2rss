@@ -419,10 +419,10 @@ RSpec.describe Html2rss::RequestService::BotasaurusStrategy do
         }
       end
 
-      it 'raises BotasaurusServiceError naming window_size' do
+      it 'raises BotasaurusServiceFailed naming window_size' do
         expect { execute }
           .to raise_error(
-            Html2rss::RequestService::BotasaurusServiceError,
+            Html2rss::RequestService::BotasaurusServiceFailed,
             /window_size/
           )
       end
@@ -499,16 +499,16 @@ RSpec.describe Html2rss::RequestService::BotasaurusStrategy do
         }
       end
 
-      it 'raises BotasaurusServiceError with diagnostics' do
+      it 'raises BotasaurusServiceFailed with diagnostics' do
         expect { execute }
           .to raise_error(
-            Html2rss::RequestService::BotasaurusServiceError,
+            Html2rss::RequestService::BotasaurusServiceFailed,
             /status=502, error_category=navigation_error, error=navigation failed, request_id=trace-123/
           )
       end
 
       it 'attaches transport_meta including error_category', :aggregate_failures do
-        expect { execute }.to raise_error(Html2rss::RequestService::BotasaurusServiceError) do |error|
+        expect { execute }.to raise_error(Html2rss::RequestService::BotasaurusServiceFailed) do |error|
           expect(error.transport_meta).to include(
             'request_id' => 'trace-123',
             'error_category' => 'navigation_error'
@@ -618,9 +618,9 @@ RSpec.describe Html2rss::RequestService::BotasaurusStrategy do
     context 'when upstream payload is invalid JSON' do
       let(:raw_response_body) { 'not-json' }
 
-      it 'raises BotasaurusServiceError' do
+      it 'raises BotasaurusServiceFailed' do
         expect { execute }
-          .to raise_error(Html2rss::RequestService::BotasaurusServiceError, /JSON parse failed/)
+          .to raise_error(Html2rss::RequestService::BotasaurusServiceFailed, /JSON parse failed/)
       end
     end
 
@@ -636,7 +636,7 @@ RSpec.describe Html2rss::RequestService::BotasaurusStrategy do
 
       it 'raises because html is required' do
         expect { execute }
-          .to raise_error(Html2rss::RequestService::BotasaurusServiceError, /requires html/)
+          .to raise_error(Html2rss::RequestService::BotasaurusServiceFailed, /requires html/)
       end
     end
 
@@ -703,7 +703,7 @@ RSpec.describe Html2rss::RequestService::BotasaurusStrategy do
       ClimateControl.modify(BOTASAURUS_SCRAPER_URL: nil) do
         expect { execute }
           .to raise_error(
-            Html2rss::RequestService::BotasaurusConfigurationError,
+            Html2rss::RequestService::BotasaurusNotConfigured,
             /BOTASAURUS_SCRAPER_URL is required/
           )
       end
@@ -712,7 +712,7 @@ RSpec.describe Html2rss::RequestService::BotasaurusStrategy do
     it 'raises configuration error when BOTASAURUS_SCRAPER_URL is invalid' do
       ClimateControl.modify(BOTASAURUS_SCRAPER_URL: 'not-a-url') do
         expect { execute }
-          .to raise_error(Html2rss::RequestService::BotasaurusConfigurationError, /is invalid/)
+          .to raise_error(Html2rss::RequestService::BotasaurusNotConfigured, /is invalid/)
       end
     end
   end

@@ -242,8 +242,8 @@ RSpec.describe Html2rss::FeedPipeline do
         allow(Html2rss::RequestService).to receive(:execute).and_return(empty_response)
       end
 
-      it 'raises NoFeedItemsExtracted at the pipeline boundary', :aggregate_failures do
-        expect { pipeline.to_result }.to raise_error(Html2rss::NoFeedItemsExtracted) do |error|
+      it 'raises NoItemsError at the pipeline boundary', :aggregate_failures do
+        expect { pipeline.to_result }.to raise_error(Html2rss::NoItemsError) do |error|
           expect(error.attempts).to eq([{ strategy: :default, items_count: 0, error_class: nil }])
           expect(error.surface_category).to eq(:unsupported_surface)
         end
@@ -258,7 +258,7 @@ RSpec.describe Html2rss::FeedPipeline do
 
         # rubocop:disable-next RSpec/ExampleLength -- category + honest app-shell hint assert
         it 'appends the shared app-shell guidance', :aggregate_failures do
-          expect { pipeline.to_result }.to raise_error(Html2rss::NoFeedItemsExtracted) do |error|
+          expect { pipeline.to_result }.to raise_error(Html2rss::NoItemsError) do |error|
             expect(error.surface_category).to eq(:app_shell)
             expect(error.message).to include('app-shell surface detected')
             expect(error.message).to include('browser strategy does not add extractable markup')
@@ -276,7 +276,7 @@ RSpec.describe Html2rss::FeedPipeline do
         end
 
         it 'appends high-entropy listing-URL guidance', :aggregate_failures do
-          expect { pipeline.to_result }.to raise_error(Html2rss::NoFeedItemsExtracted) do |error|
+          expect { pipeline.to_result }.to raise_error(Html2rss::NoItemsError) do |error|
             expect(error.surface_category).to eq(:high_entropy_surface)
             expect(error.message).to include('high-entropy surface')
             expect(error.message).to include('listing/update URL')
@@ -312,7 +312,7 @@ RSpec.describe Html2rss::FeedPipeline do
       context 'with auto_source' do # rubocop:disable RSpec/NestedGroups, RSpec/MultipleMemoizedHelpers
         let(:config) { { channel: { url: 'https://example.com/news' }, strategy: :default, auto_source: {} } }
 
-        it 'raises DeterministicHttpStatus instead of NoFeedItemsExtracted' do
+        it 'raises DeterministicHttpStatus instead of NoItemsError' do
           expect { pipeline.to_result }.to raise_error(Html2rss::RequestService::DeterministicHttpStatus)
         end
       end
@@ -442,12 +442,12 @@ RSpec.describe Html2rss::FeedPipeline do
       end
 
       it 'raises when botasaurus is not configured after default failure', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
-        strategy_results[:botasaurus] = Html2rss::RequestService::BotasaurusConfigurationError.new('missing url')
-        hint = Html2rss::RequestService::BotasaurusConfigurationError::EMPTY_FEED_HINT
+        strategy_results[:botasaurus] = Html2rss::RequestService::BotasaurusNotConfigured.new('missing url')
+        hint = Html2rss::RequestService::BotasaurusNotConfigured::EMPTY_FEED_HINT
 
-        expect { pipeline.to_result }.to raise_error(Html2rss::NoFeedItemsExtracted) do |error|
+        expect { pipeline.to_result }.to raise_error(Html2rss::NoItemsError) do |error|
           expect(error.attempts).to include(
-            hash_including(strategy: :botasaurus, error_class: 'Html2rss::RequestService::BotasaurusConfigurationError')
+            hash_including(strategy: :botasaurus, error_class: 'Html2rss::RequestService::BotasaurusNotConfigured')
           )
           expect(error.message).to include(hint)
         end
@@ -471,7 +471,7 @@ RSpec.describe Html2rss::FeedPipeline do
           }
         end
 
-        it 're-raises RequestTimedOut instead of NoFeedItemsExtracted', :aggregate_failures do
+        it 're-raises RequestTimedOut instead of NoItemsError', :aggregate_failures do
           expect { pipeline.to_result }.to raise_error(Html2rss::RequestService::RequestTimedOut) do |error|
             expect(error.timeout_phase).to eq('work')
             expect(error.attempts.map { |attempt| attempt[:strategy] }).to eq(%i[default botasaurus])
@@ -535,8 +535,8 @@ RSpec.describe Html2rss::FeedPipeline do
           }
         end
 
-        it 'raises NoFeedItemsExtracted with app-shell guidance', :aggregate_failures do
-          expect { pipeline.to_result }.to raise_error(Html2rss::NoFeedItemsExtracted) do |error|
+        it 'raises NoItemsError with app-shell guidance', :aggregate_failures do
+          expect { pipeline.to_result }.to raise_error(Html2rss::NoItemsError) do |error|
             expect(error.surface_category).to eq(:app_shell)
             expect(error.message).to include('app-shell surface detected')
           end
@@ -1315,7 +1315,7 @@ RSpec.describe Html2rss::FeedPipeline do
 
   describe 'empty-feed guidance' do
     let(:attempts) { [{ strategy: :default, items_count: 0, error_class: nil }] }
-    let(:botasaurus_hint) { Html2rss::RequestService::BotasaurusConfigurationError::EMPTY_FEED_HINT }
+    let(:botasaurus_hint) { Html2rss::RequestService::BotasaurusNotConfigured::EMPTY_FEED_HINT }
 
     it 'separates surface guidance with a space' do
       error = described_class.empty_feed_error(attempts:, surface_category: :app_shell)
@@ -1369,14 +1369,15 @@ RSpec.describe Html2rss::FeedPipeline do
       expect(error.message).to include('listing/update URL')
     end
 
-    context 'when a BotasaurusConfigurationError attempt is present' do
+    context 'when a BotasaurusNotConfigured attempt is present' do
       let(:attempts) do
         [
           { strategy: :default, items_count: 0, error_class: nil },
           {
             strategy: :botasaurus,
             items_count: nil,
-            error_class: 'Html2rss::RequestService::BotasaurusConfigurationError'
+            error_class: 'Html2rss::RequestService::BotasaurusNotConfigured',
+            error_kind: :environment
           }
         ]
       end

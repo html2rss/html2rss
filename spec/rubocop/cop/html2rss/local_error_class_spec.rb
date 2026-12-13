@@ -177,7 +177,7 @@ RSpec.describe RuboCop::Cop::Html2rss::LocalErrorClass, :config do
       expect_no_offenses(<<~RUBY)
         raise InvalidError, 'bad'
         raise Html2rss::InvalidOption, 'bad'
-        raise Url::InvalidUrlError.new('bad')
+        raise InvalidUrl.new('bad')
       RUBY
     end
 
@@ -329,6 +329,23 @@ RSpec.describe RuboCop::Cop::Html2rss::LocalErrorClass, :config do
         Alias = Html2rss::Error
         Other = Thor::Error
         Count = 1
+      RUBY
+    end
+
+    it 'allows the Html2rss::ContractError root, which stays outside Html2rss::Error' do
+      expect_no_offenses(<<~RUBY)
+        module Html2rss
+          class ContractError < StandardError; end
+        end
+      RUBY
+    end
+
+    it 'registers an offense when the ContractError root subclasses another core class' do
+      expect_offense(<<~RUBY)
+        module Html2rss
+          class ContractError < RuntimeError; end
+                                ^^^^^^^^^^^^ Raise or subclass an Html2rss::Error subclass defined next to its owner, not `RuntimeError`.
+        end
       RUBY
     end
 

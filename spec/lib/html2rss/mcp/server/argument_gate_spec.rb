@@ -14,7 +14,7 @@ RSpec.describe Html2rss::MCP::Server::ArgumentGate do
     expect(result[:isError]).to be(true)
     expect(envelope.call(result)).to include(
       ok: false, next_step: 'validate',
-      payload: { class: 'Html2rss::MCP::Contract::InvalidArgumentsError',
+      payload: { class: 'Html2rss::MCP::Contract::InvalidArgumentsError', kind: 'config',
                  message: 'Missing required arguments: url' }
     )
   end
