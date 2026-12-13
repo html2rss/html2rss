@@ -4,7 +4,7 @@ module Html2rss
   module Registry
     class LocalBundle
       ##
-      # Owns what a local bundle feed id is: the derived default and the usable shape.
+      # Owns what a local bundle feed id is: the derived default (usable shape is {Config::Validator.registry_id?}).
       module FeedId
         module_function
 
@@ -19,13 +19,6 @@ module Html2rss
           slug.gsub(%r{\A[/.-]+|[/.-]+\z}, '')
         rescue URI::InvalidURIError
           ''
-        end
-
-        ##
-        # @param id [String]
-        # @return [Boolean] a +registry.id+ whose path segments are neither empty nor dot-only
-        def usable?(id)
-          id.match?(Config::Validator::REGISTRY_ID_FORMAT) && id.split('/', -1).none? { _1.match?(/\A\.*\z/) }
         end
       end
     end

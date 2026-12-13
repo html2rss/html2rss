@@ -50,17 +50,19 @@ module Html2rss
       end
 
       ##
-      # Agent path: writes +raw_config+ as feed +id+ (id derived, title defaulted, config serialized).
+      # Agent path: writes +raw_config+ as feed +id+ (id derived, config serialized, no +directory+ injected).
       #
       # @param raw_config [Hash{Symbol => Object}] a config that built a non-empty feed
       # @param id [String, nil] defaults to the config's +registry.id+, then {FeedId.default} of +channel.url+
       # @param force [Boolean] replace an existing feed with the same id
-      # @param title [String, nil] fallback +directory.title+ when the config names no channel title
+      # @param directory [Hash, nil] catalog +directory.*+ metadata, merged over the config's own; a feed is
+      #   listed in a catalog only when the config or this option carries it
       # @return [Entry]
-      def save(raw_config, id: nil, force: false, title: nil)
-        config = identified(raw_config, id, title)
+      def save(raw_config, id: nil, force: false, directory: nil)
+        config = identified(raw_config, id, directory)
         path = Feed.path(config.dig(:registry, :id))
         locked do
+          Feed.ensure_writable!(@directory, [path])
           ensure_free!([path], force)
           put(path => Config.to_yaml(config))
           entry_for(path, manifest_files)
@@ -73,12 +75,13 @@ module Html2rss
       # +directory.title+ must already be there.
       #
       # @param yaml_texts [Array<String>] one feed config per text
-      # @param force [Boolean] replace listed feeds with the same id
+      # @param force [Boolean] replace listed feeds with the same id (default: raise {IdCollisionError})
       # @return [Array<String>] the imported ids, sorted
       # @raise [InvalidFeedError, InvalidIdError, IdCollisionError] before anything is written
-      def import(yaml_texts, force: true)
+      def import(yaml_texts, force: false)
         files = Feed.parse_all!(yaml_texts)
         locked do
+          Feed.ensure_writable!(@directory, files.keys)
           ensure_free!(files.keys, force)
           put(files)
         end
@@ -130,20 +133,15 @@ module Html2rss
 
       # A listed file that was deleted by hand (or vanishes while reading) still lists, with no url, title or
       # time. +files+ is one read of the manifest's path => digest map.
-      def entry_for(path, files)
-        config, saved_at = Feed.read(absolute(path))
-        Entry.new(id: Feed.id_of(path), url: config.dig(:channel, :url),
-                  title: config.dig(:channel, :title) || config.dig(:directory, :title),
-                  saved_at:, digest: files.fetch(path))
-      end
+      def entry_for(path, files) = Entry.read(path, absolute(path), files.fetch(path))
 
-      # The config as saved: +registry.id+ and +directory.title+ (channel title, else the id) are what a
-      # registry.v1 catalog load requires of every feed.
-      def identified(raw_config, explicit, title = nil)
+      # The config as saved: +registry.id+ is added; +directory+ is kept only when the caller supplied it.
+      def identified(raw_config, explicit, directory)
         id = Feed.valid_id!(explicit || raw_config.dig(:registry,
                                                        :id) || FeedId.default(raw_config.dig(:channel, :url)))
-        directory = { title: raw_config.dig(:channel, :title) || title || id }.merge(raw_config.fetch(:directory, {}))
-        raw_config.merge(registry: raw_config.fetch(:registry, {}).merge(id:), directory:).tap { Feed.validate!(_1) }
+        catalog = raw_config.fetch(:directory, {}).merge(directory || {})
+        identified = raw_config.merge(registry: raw_config.fetch(:registry, {}).merge(id:))
+        (catalog.empty? ? identified : identified.merge(directory: catalog)).tap { Feed.validate!(_1) }
       end
 
       def absolute(path) = BundleRelativePath.resolve_config!(@directory, path)
@@ -162,10 +160,13 @@ module Html2rss
 
         built = Manifest.build(
           file_index: Manifest.file_index(@directory, present),
-          registry_id: REGISTRY_ID, version: Time.now.utc.strftime(VERSION_FORMAT), public_key_id: PUBLIC_KEY_ID
+          registry_id: REGISTRY_ID, version: next_version, public_key_id: PUBLIC_KEY_ID
         )
         write_atomic(manifest_path, built.to_json)
       end
+
+      # The clock version, or one more than the previous manifest's when the clock has not moved past it.
+      def next_version = [Time.now.utc.strftime(VERSION_FORMAT).to_i, manifest&.version.to_s.to_i + 1].max.to_s
 
       def write_atomic(path, content)
         FileUtils.mkdir_p(File.dirname(path))

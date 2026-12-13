@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'pathname'
 require 'yaml'
 
 module Html2rss
@@ -17,10 +18,11 @@ module Html2rss
         # @raise [InvalidIdError]
         def valid_id!(candidate)
           id = candidate.to_s
-          return id if FeedId.usable?(id)
+          return id if Config::Validator.registry_id?(id)
 
           raise InvalidIdError, "Feed id #{id.inspect} must match #{Config::Validator::REGISTRY_ID_FORMAT.inspect} " \
-                                'with no empty or dot-only path segment.'
+                                'with no empty or dot-only path segment, ' \
+                                'none ending in .yml or containing .tmp-.'
         end
 
         ##
@@ -43,6 +45,28 @@ module Html2rss
         end
 
         ##
+        # Rejects, before anything is written, a path that cannot be created: it is an existing directory, or
+        # it sits below an existing non-directory.
+        #
+        # @param directory [String] bundle root
+        # @param paths [Array<String>] bundle-relative config paths
+        # @return [void]
+        # @raise [IdCollisionError]
+        def ensure_writable!(directory, paths)
+          blocked = paths.find { blocked?(directory, _1) }
+          raise IdCollisionError, "Feed #{id_of(blocked)} collides with an existing path in the bundle." if blocked
+        end
+
+        def blocked?(directory, path)
+          return true if File.directory?(File.join(directory, path))
+
+          Pathname.new(File.dirname(path)).descend.any? do |parent|
+            location = File.join(directory, parent.to_s)
+            File.exist?(location) && !File.directory?(location)
+          end
+        end
+
+        ##
         # Removes the emptied directories above a deleted config, up to but never including +configs/+.
         #
         # @param directory [String] bundle root
@@ -59,11 +83,10 @@ module Html2rss
         ##
         # @param config [Hash{Symbol => Object}]
         # @return [void]
-        # @raise [InvalidFeedError] unless the config fetches its url, names a directory title and validates
+        # @raise [InvalidFeedError] unless the config fetches its url and validates
         def validate!(config)
           local = config[:strategy].to_s == 'local_file' || config.dig(:request, :local_file_path)
           raise InvalidFeedError, "A saved feed must fetch its url; local-file configs can't be saved." if local
-          raise InvalidFeedError, 'A saved feed needs directory.title.' if config.dig(:directory, :title).to_s.empty?
 
           report = Config.validate(config)
           raise InvalidFeedError, "Config does not validate: #{report.issues.join('; ')}" unless report.success?

@@ -37,7 +37,7 @@ module Html2rss
         # @param force [Boolean]
         # @return [self]
         def save_to(inventory, id: nil, force: false)
-          @saved = inventory.save(@raw_config, id:, force:, title: to_rss.channel.title)
+          @saved = inventory.save(@raw_config, id:, force:)
           @saved_directory = inventory.directory
           self
         end

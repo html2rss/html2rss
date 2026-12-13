@@ -20,11 +20,4 @@ RSpec.describe Html2rss::Registry::LocalBundle::FeedId do
       end
     end
   end
-
-  describe '.usable?' do
-    it 'accepts registry ids and rejects empty or dot-only segments', :aggregate_failures do
-      expect(%w[a a/b a.b-c_d].map { described_class.usable?(_1) }).to all(be(true))
-      expect(['', 'A', 'a//b', '/a', 'a/', '.', 'a/../b', 'a b'].map { described_class.usable?(_1) }).to all(be(false))
-    end
-  end
 end
