@@ -19,10 +19,6 @@ Release notes: https://github.com/html2rss/html2rss/releases
 - `CaptureResult#dom_outline` lists the page's repeated containers (`selector`, `count`, `sample`, `href`) when capture derives no items candidate and falls back to the default selector, so callers can offer selector hints (Ruby API only)
 - `Html2rss.test` keeps the `dom_outline` of a `NoItemsError` execution failure on `Result#dom_outline` and `to_h` (MCP `test` `payload.dom_outline`)
 
-### Bug Fixes
-
-- `duplicate_urls` (the quality warning and the strict/apply failure reason) counts distinct same-page anchors (`page#a`, `page#b`) as separate URLs when every item on that page has one, so release-notes and warning-list feeds no longer warn; `/post` and `/post#comments` still collapse into one URL
-
 ### Changes
 
 - `auto` skips the plain fetch for five minutes after it timed out with its full time budget for the same URL and request policy, and goes straight to Botasaurus when that is configured; the skipped hop appears in `strategy_attempts` as a `RequestTimedOut` with `skipped: recent_timeout` and logs `auto_fallback.skipped`. A scraper-unavailable or environment error on the hop after a skip lets the next run try the plain fetch again
