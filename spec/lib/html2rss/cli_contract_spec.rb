@@ -56,7 +56,7 @@ RSpec.describe Html2rss::CLI do
             id: { type: :string, default: nil, enum: nil, aliases: [],
                   description: 'registry.id override (default: URL host and path, query dropped)' },
             directory: { type: :boolean, default: false, enum: nil, aliases: [],
-                         description: 'Add directory.title, directory.topics and directory.summary (for html2rss-configs)' },
+                         description: 'Add directory.title, topics and summary (for html2rss-configs)' },
             enhance: { type: :boolean, default: nil, enum: nil, aliases: [],
                        description: 'Force enhance: true on items selector' },
             force: { type: :boolean, default: false, enum: nil, aliases: [], description: 'Bypass native feed check' },

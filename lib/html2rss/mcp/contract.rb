@@ -176,7 +176,7 @@ module Html2rss
           summary: { type: 'string', description: 'Directory summary override' },
           id: FEED_ID_PROPERTY.merge(description: 'registry.id override (default: URL host and path, query dropped)'),
           directory: { type: 'boolean', default: false,
-                       description: 'Add directory.title, directory.topics and directory.summary (for html2rss-configs)' },
+                       description: 'Add directory.title, topics and summary (for html2rss-configs)' },
           enhance: { type: 'boolean', description: 'Force enhance on or off' },
           limit: { type: 'integer', minimum: 1, description: 'Max articles to keep' },
           max_pages: MAX_PAGES_PROPERTY,

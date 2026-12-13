@@ -121,7 +121,7 @@ module Html2rss
     method_option :enhance, type: :boolean, desc: 'Force enhance: true on items selector'
     method_option :id, type: :string, desc: 'registry.id override (default: URL host and path, query dropped)'
     method_option :directory, type: :boolean,
-                              desc: 'Add directory.title, directory.topics and directory.summary (for html2rss-configs)', default: false
+                              desc: 'Add directory.title, topics and summary (for html2rss-configs)', default: false
     method_option :force, type: :boolean, desc: 'Bypass native feed check', default: false
     method_option :limit, type: :numeric, desc: 'Article limit (default: 50)'
     method_option :max_pages, type: :numeric, desc: 'rel=next pages to read, first included (default: 1)'
