@@ -27,7 +27,9 @@ File.write('my-feed.yml', result.yaml)
 rss = Html2rss.apply(result.config)
 ```
 
-`Html2rss.capture` and `Curation::Capture.build` both return a `CaptureResult` with YAML (`#yaml`, includes the schema modeline) and quality meta (`has_selectors`, `segment_strategy`, `admission_drops`, `selected_strategy`, `native_feed`, `candidates`).
+`Html2rss.capture` and `Curation::Capture.build` both return a `CaptureResult` with YAML (`#yaml`, includes the schema modeline) and quality meta (`has_selectors`, `segment_strategy`, `admission_drops`, `selected_strategy`, `native_feed`, `candidates`, `dom_outline`).
+
+`#dom_outline` is the `Curation::DomOutline` of the page (`{ selector:, count:, sample:, href: }` entries, the same shape `test` reports on zero items) when no items candidate was derived and the YAML fell back to the default selector (`segment_strategy` `:default`); otherwise it is empty. Use it to offer selector hints, then capture again with `items_selector`. A capture that extracts zero articles raises `NoItemsError` instead, whose `dom_outline` carries the same outline.
 
 `#candidates` is ranked discovery evidence: `{ items:, title:, link:, published: }` arrays (best-first, deduplicated). Items entries are `{ selector:, enhance:, sample: }`; field entries are `{ selector:, sample: }`. `sample` stays on `#candidates` only — emitted YAML is still `items` + `enhance`. `#candidates[:candidates_by_item]` is additive: for each of the top 5 item candidates (same order as `items`) it holds `{ selector:, title:, link:, published: }`, where the field buckets are computed from that item candidate's own matched nodes (reusing the discovery evidence, no refetch). Use it when the top-level `title` / `link` / `published` (which describe the first item candidate only) do not match the item selector you choose. Its first entry equals the top-level buckets. Buckets may be empty when evidence is missing. The default `a[href]` YAML fallback is not listed as discovered evidence.
 

@@ -117,7 +117,7 @@ RSpec.describe Html2rss::Curation::Capture do
     it 'defaults the optional fields', :aggregate_failures do
       expect(result).to have_attributes(
         admission_drops: {}, selected_strategy: nil, inferred_topics: [], native_feed: nil,
-        suggested_channel_url: nil, candidates: Html2rss::Curation::Capture::SelectorCandidates.empty
+        suggested_channel_url: nil, candidates: Html2rss::Curation::Capture::SelectorCandidates.empty, dom_outline: []
       )
       expect(result.native_feed?).to be(false)
     end
@@ -277,6 +277,36 @@ RSpec.describe Html2rss::Curation::Capture do
   end
 
   describe '#build' do
+    context 'when outlining the page for selector hints' do
+      let(:cards) do
+        items = (1..3).map { |i| %(<article><h2><a href="/a#{i}">Title Number #{i} Longer</a></h2></article>) }
+        "<html><body>#{items.join}</body></html>"
+      end
+      let(:articles_at) do
+        lambda do |path|
+          (1..3).map do |i|
+            Html2rss::Article.new(id: i.to_s, title: "Title Number #{i} Longer",
+                                  url: Html2rss::Url.from_absolute("https://example.com/#{path}#{i}"))
+          end
+        end
+      end
+
+      it 'outlines the page when its articles match no segment', :aggregate_failures do
+        stub_outcome(html_response(cards), articles: articles_at.call('elsewhere'))
+        result = described_class.new(url).build
+
+        expect(result).to have_attributes(segment_strategy: :default, articles_count: 3,
+                                          dom_outline: Html2rss::Curation::DomOutline.call(cards))
+        expect(result.dom_outline.first).to include(selector: 'article', count: 3)
+      end
+
+      it 'leaves the outline empty when an items candidate was derived' do
+        stub_outcome(html_response(cards), articles: articles_at.call('a'))
+
+        expect(described_class.new(url).build.dom_outline).to eq([])
+      end
+    end
+
     context 'when inferring directory topics from the url and title' do
       before { stub_outcome(html_response('<html></html>'), articles: []) }
 

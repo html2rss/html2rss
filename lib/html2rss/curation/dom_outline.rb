@@ -3,10 +3,12 @@
 module Html2rss
   module Curation
     ##
-    # Compact outline of a page's repeated containers, for a verb that extracted zero items.
+    # Compact outline of a page's repeated containers, for a verb that extracted zero items or (capture)
+    # derived no items selector candidate.
     #
     # Owns the candidate shape, ranking and size caps; test and scrape embed it as
-    # +payload.dom_outline+ so an agent can derive an items selector without fetching the page itself.
+    # +payload.dom_outline+ and capture exposes it as +CaptureResult#dom_outline+, so a caller can derive an
+    # items selector without fetching the page itself.
     module DomOutline
       # Most candidates an outline lists.
       MAX_CANDIDATES = 20

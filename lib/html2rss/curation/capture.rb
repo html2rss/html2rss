@@ -88,7 +88,7 @@ module Html2rss
       CaptureResult = Data.define(
         :config, :yaml, :articles_count, :channel_title, :has_selectors, :segment_strategy,
         :admission_drops, :selected_strategy, :inferred_topics, :native_feed, :suggested_channel_url,
-        :candidates, :pages_read
+        :candidates, :pages_read, :dom_outline
       )
 
       ##
@@ -109,9 +109,11 @@ module Html2rss
         # @param suggested_channel_url [String, nil]
         # @param candidates [Hash{Symbol=>Array}, nil] ranked selector buckets from {SelectorCandidates}
         # @param pages_read [Integer] rel=next pages the run extracted when +max_pages+ was given (else 0)
+        # @param dom_outline [Array<Hash>] {DomOutline} of the page; empty unless no items selector candidate was
+        #   derived (+segment_strategy+ +:default+)
         def initialize(config:, articles_count:, channel_title:, has_selectors:, segment_strategy:, # rubocop:disable Metrics/MethodLength
                        yaml: nil, admission_drops: {}, selected_strategy: nil, inferred_topics: [], native_feed: nil,
-                       suggested_channel_url: nil, candidates: nil, pages_read: 0)
+                       suggested_channel_url: nil, candidates: nil, pages_read: 0, dom_outline: [])
           super(
             config:,
             yaml: yaml || "#{SCHEMA_MODELINE}\n#{Config.to_yaml(config)}",
@@ -125,7 +127,8 @@ module Html2rss
             native_feed:,
             suggested_channel_url:,
             candidates: candidates || SelectorCandidates.empty,
-            pages_read:
+            pages_read:,
+            dom_outline:
           )
         end
         # rubocop:enable Metrics/ParameterLists
@@ -221,7 +224,8 @@ module Html2rss
           native_feed:,
           suggested_channel_url: suggested_channel_url(outcome),
           candidates:,
-          pages_read: outcome.pages_read
+          pages_read: outcome.pages_read,
+          dom_outline: DomOutline.for_response(outcome.response, empty: segment_strategy == :default)
         )
       end
 
