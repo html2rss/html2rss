@@ -72,12 +72,7 @@ module Html2rss
       # @return [Float] monotonic deadline
       def request_deadline
         budget_timeout = ctx.budget.effective_timeout_seconds
-        Process.clock_gettime(Process::CLOCK_MONOTONIC) + [budget_timeout, attempt_timeout_ceiling].min
-      end
-
-      # @return [Float] connect + read ceiling for a single attempt
-      def attempt_timeout_ceiling
-        (ctx.policy.connect_timeout_seconds + ctx.policy.read_timeout_seconds).to_f
+        Process.clock_gettime(Process::CLOCK_MONOTONIC) + [budget_timeout, ctx.policy.attempt_timeout_seconds].min
       end
 
       def reset_redirect_tracking!

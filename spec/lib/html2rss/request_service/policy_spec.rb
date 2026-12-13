@@ -714,6 +714,13 @@ RSpec.describe Html2rss::RequestService::Policy do
     end
   end
 
+  describe '#attempt_timeout_seconds' do
+    it 'adds the connect and read timeouts as a float' do
+      expect(described_class.new(connect_timeout_seconds: 2,
+                                 read_timeout_seconds: 3).attempt_timeout_seconds).to be(5.0)
+    end
+  end
+
   describe '#cache_key' do
     {
       allow_private_networks: true, max_redirects: 1, max_response_bytes: 10, max_decompressed_bytes: 10
