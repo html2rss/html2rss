@@ -32,7 +32,9 @@ RSpec.describe Html2rss::Curation::LocalFeeds do
 
     it 'builds the feeds directory in the trimmed configured directory' do
       Dir.mktmpdir do |dir|
-        ClimateControl.modify(HTML2RSS_REGISTRY_DIR: " #{dir} ") { described_class.bundle.save(config, id: 'blog') }
+        ClimateControl.modify(HTML2RSS_REGISTRY_DIR: " #{dir} ") do
+          described_class.feeds_directory.save(config, id: 'blog')
+        end
 
         expect(File.file?(File.join(dir, 'configs/blog.yml'))).to be(true)
       end
