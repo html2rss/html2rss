@@ -61,6 +61,46 @@ RSpec.describe Html2rss::Curation::Test::Quality do
       expect(audit.warnings).to include(:duplicate_urls)
     end
 
+    context 'with fragment URLs on one page' do
+      def anchored_audit(*hrefs)
+        items = hrefs.map { |href| rss_item(title: 'Release Notes Entry Title', url: href) }
+        described_class.audit(items, vocabulary:)
+      end
+
+      it 'counts each distinct anchor when every item on the page has one', :aggregate_failures do
+        audit = anchored_audit('https://x.test/page#a', 'https://x.test/page#b', 'https://x.test/page#c')
+
+        expect(audit.metrics[:unique_url_count]).to eq(3)
+        expect(audit.warnings).not_to include(:duplicate_urls)
+      end
+
+      it 'collapses the page when one of its items has no anchor', :aggregate_failures do
+        audit = anchored_audit('https://x.test/post', 'https://x.test/post#comments', 'https://x.test/post#top')
+
+        expect(audit.metrics[:unique_url_count]).to eq(1)
+        expect(audit.warnings).to include(:duplicate_urls)
+      end
+
+      it 'treats an empty fragment as no anchor' do
+        audit = anchored_audit('https://x.test/post#', 'https://x.test/post#a')
+
+        expect(audit.metrics[:unique_url_count]).to eq(1)
+      end
+
+      it 'counts a repeated anchor once', :aggregate_failures do
+        expect(anchored_audit('https://x.test/page#a', 'https://x.test/page#a').warnings).to include(:duplicate_urls)
+        expect(anchored_audit('https://x.test/page#a', 'https://x.test/page#a', 'https://x.test/page#b')
+                 .metrics[:unique_url_count]).to eq(2)
+      end
+
+      it 'decides per page in a feed that mixes anchored and plain pages', :aggregate_failures do
+        expect(anchored_audit('https://x.test/page#a', 'https://x.test/page#b', 'https://x.test/other')
+                 .metrics[:unique_url_count]).to eq(3)
+        expect(anchored_audit('https://x.test/post', 'https://x.test/post#comments', 'https://x.test/other')
+                 .metrics[:unique_url_count]).to eq(2)
+      end
+    end
+
     it 'warns on CTA titles', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
       items = [
         rss_item(title: 'Read More', url: 'https://example.com/a'),
