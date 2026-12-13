@@ -56,6 +56,10 @@ module Html2rss
         raise IdCollisionError, "Feed #{id_of(blocked)} collides with an existing path in the bundle." if blocked
       end
 
+      # @api private
+      # @param directory [String]
+      # @param path [String]
+      # @return [Boolean]
       def blocked?(directory, path)
         return true if File.directory?(File.join(directory, path))
 

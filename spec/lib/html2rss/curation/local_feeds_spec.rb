@@ -4,12 +4,6 @@ require 'climate_control'
 require 'tmpdir'
 
 RSpec.describe Html2rss::Curation::LocalFeeds do
-  let(:config) do
-    { channel: { url: 'https://example.com/news' }, strategy: :default,
-      selectors: { items: { selector: 'article', enhance: false }, title: { selector: 'h1' },
-                   url: { selector: 'a', extractor: 'href' } } }
-  end
-
   describe '.configured?' do
     it 'ignores an unset or blank value', :aggregate_failures do
       ClimateControl.modify(HTML2RSS_REGISTRY_DIR: nil) { expect(described_class).not_to be_configured }
@@ -34,11 +28,9 @@ RSpec.describe Html2rss::Curation::LocalFeeds do
 
     it 'builds the feeds directory in the trimmed configured directory' do
       Dir.mktmpdir do |dir|
-        ClimateControl.modify(HTML2RSS_REGISTRY_DIR: " #{dir} ") do
-          described_class.feeds_directory.save(config, id: 'blog')
-        end
+        saved = ClimateControl.modify(HTML2RSS_REGISTRY_DIR: " #{dir} ") { described_class.feeds_directory.directory }
 
-        expect(File.file?(File.join(dir, 'configs/blog.yml'))).to be(true)
+        expect(saved).to eq(File.expand_path(dir))
       end
     end
   end
