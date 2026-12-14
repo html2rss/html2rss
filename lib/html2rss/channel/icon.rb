@@ -46,7 +46,7 @@ module Html2rss
         end
 
         def format_score(type, url)
-          format = TYPE_FORMATS[type.to_s.strip.downcase] || File.extname(url.path.to_s).delete_prefix('.').downcase
+          format = TYPE_FORMATS[type.to_s.strip.downcase] || File.extname(url.path).delete_prefix('.').downcase
           FORMAT_SCORES.fetch(format, 0)
         end
 

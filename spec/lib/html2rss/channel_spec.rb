@@ -152,6 +152,11 @@ RSpec.describe Html2rss::Channel do
           .to eq(['Publisher', 'OG Site', 'App', 'Apple'])
       end
 
+      it 'skips a publisher whose name is not text' do
+        html = page.call(head: [json_ld.call({ 'publisher' => { 'name' => { 'name' => 'Nested' } } })])
+        expect(channel_for.call(html).title).to eq('example.com')
+      end
+
       it 'reads a publisher given as a string or a list' do
         expect(%w[String List].map do |kind|
           publisher = kind == 'String' ? 'Plain' : [{ 'name' => 'Listed' }]
@@ -594,7 +599,8 @@ RSpec.describe Html2rss::Channel do
         ['rel="icon" type="image/x-icon"', 'rel="icon" type="image/png"'] => 'b',
         ['rel="icon" type="image/gif"', 'rel="icon" type="image/vnd.microsoft.icon"'] => 'b',
         ['rel="icon" sizes="32x32"', 'rel="icon" sizes="any"'] => 'b',
-        ['rel="icon" sizes="32x32"', 'rel="icon" sizes="16x16 64x64"'] => 'b',
+        ['rel="icon" sizes="32x32"', 'rel="icon" sizes="64x64 16x16"'] => 'b',
+        ['rel="apple-touch-icon" type="image/png"', 'rel="shortcut icon"'] => 'a',
         ['rel="icon" sizes="4096x4096"', 'rel="icon" sizes="9000x9000"'] => 'a',
         ['rel="icon"', 'rel="icon"'] => 'a',
         ['rel="icon" type="image/png"', 'rel="icon" type=" IMAGE/SVG+XML "'] => 'b',
@@ -734,6 +740,11 @@ RSpec.describe Html2rss::Channel do
         expect(author_of.call([], ['<a rel="author"><img></a>', '<a rel="author">Second</a>'])).to eq('Second')
       end
 
+      it 'skips a site name or meta author that is a bare host, in any case', :aggregate_failures do
+        expect(author_of.call(['<meta property="og:site_name" content="www.example.com">'])).to be_nil
+        expect(author_of.call(['<meta name="author" content="WWW.EXAMPLE.COM">', head.last])).to eq('Site Name')
+      end
+
       it 'reads a[rel=author] only when every byline names the same author', :aggregate_failures do
         same = ['<a rel="author">Ada</a>', '<a rel="author"> Ada </a>']
         expect(author_of.call([head[1]], same)).to eq('Ada')
@@ -777,7 +788,8 @@ RSpec.describe Html2rss::Channel do
     # rubocop:disable-next RSpec/ExampleLength -- Marshal round-trip freeze contract
     it 're-freezes nested state after Marshal.round-trip', :aggregate_failures do
       feed = Html2rss::Syndication::ChannelFacts.new(categories: [%w[Arts Books]], explicit: true)
-      channel = described_class.from_response(response, overrides: { title: 'Cached' }, feed:)
+      channel = described_class.from_response(response, overrides: { title: 'Cached', language: 'en' }, feed:)
+                               .with(image: 'https://example.com/i.jpg', icon: 'https://example.com/icon.svg')
       restored = Marshal.load(Marshal.dump(channel))
 
       expect(restored).to eq(channel)

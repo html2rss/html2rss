@@ -114,10 +114,10 @@ module Html2rss
         url = Url.resolve_web(ref, base_url)
         return unless url
 
-        path = url.path.to_s.downcase
+        path = url.path.downcase
         extension = File.extname(path)
         name = File.basename(path, extension)
-        parts = name.split(/[-_.]/).reject(&:empty?)
+        parts = name.split(/[-_.]/)
         url unless MEDIA_EXTENSIONS.include?(extension) || parts.all? { |part| BEACON_PARTS.include?(part) }
       end
 

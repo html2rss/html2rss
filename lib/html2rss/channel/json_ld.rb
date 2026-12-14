@@ -28,7 +28,7 @@ module Html2rss
 
       private
 
-      def first(key, object_keys = []) = @nodes.lazy.filter_map { |node| text_of(node[key], object_keys) }.first
+      def first(key, object_keys = []) = @nodes.filter_map { |node| text_of(node[key], object_keys) }.first
 
       def text_of(value, object_keys)
         case value
