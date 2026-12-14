@@ -14,9 +14,10 @@ module Html2rss
   # do not own channel extraction. Safe to Marshal (no Response / Nokogiri retained).
   # Strings and image URL are normalized and frozen at construction (including Marshal load).
   #
-  # The author is the config +channel.author+, else the followed native feed's author
-  # ({Syndication::ChannelFacts}), else the page's +<meta name="author">+. Categories and the explicit
-  # flag come only from that feed, when it states them.
+  # Config overrides always win. Otherwise the title, description, image, language and author come from the
+  # page through {PageMetadata}'s ordered fallbacks; the author prefers the followed native feed's author
+  # ({Syndication::ChannelFacts}) over the page. Categories and the explicit flag come only from that feed,
+  # when it states them.
   #
   # @!attribute [r] title
   #   @return [String]
@@ -38,7 +39,7 @@ module Html2rss
   #   @return [Array<Array<String>>] each category followed by its subcategories (empty when unstated)
   # @!attribute [r] explicit
   #   @return [Boolean, nil] whether the content is declared explicit; nil when unstated
-  class Channel # rubocop:disable Metrics/ClassLength -- Channel value object owns extract + freeze + Marshal
+  class Channel
     # No overrides: shared, so resolving a page's language allocates no default Hash.
     NO_OVERRIDES = {}.freeze
     private_constant :NO_OVERRIDES
@@ -58,15 +59,16 @@ module Html2rss
       # @param feed [Html2rss::Syndication::ChannelFacts, nil] what the followed native feed states
       # @return [Html2rss::Channel]
       def from_response(response, overrides: {}, feed: nil) # rubocop:disable Metrics/MethodLength -- one line per member
+        page = PageMetadata.new(response)
         new(
-          title: title_for(response, overrides),
+          title: title_for(response, overrides, page),
           url: url_for(response),
-          description: description_for(response, overrides),
-          language: language_for(response, overrides),
+          description: description_for(response, overrides, page),
+          language: resolve_language(response, overrides, page),
           ttl: ttl_for(response, overrides),
           last_build_date: last_build_date_for(response),
-          image: image_for(response, overrides),
-          author: overrides[:author] || feed&.author || meta_content(response, 'author'),
+          image: overrides[:image] || page.image,
+          author: overrides[:author] || feed&.author || page.author,
           categories: feed&.categories || [],
           explicit: feed&.explicit
         )
@@ -74,24 +76,22 @@ module Html2rss
 
       ##
       # The language of a page: the config override, else the +Content-Language+ header, else the document
-      # root's +lang+. The one resolution of the page language; {Vocabulary.[]} scopes the heuristics by it. A
-      # header's primary tag must be exactly two letters (+en-US+ is +en+, +de, en+ is +de+; +jav+ is not +ja+).
+      # root's +lang+, +og:locale+ or JSON-LD +inLanguage+ ({PageMetadata#language}). The one resolution of the
+      # page language; {Vocabulary.[]} scopes the heuristics by it. A header's primary tag must be exactly two
+      # letters (+en-US+ is +en+, +de, en+ is +de+; +jav+ is not +ja+).
       #
       # @param response [Html2rss::RequestService::Response]
       # @param overrides [Hash{Symbol => Object}] optional channel overrides (+:language+)
       # @return [String, nil]
       def language_for(response, overrides = NO_OVERRIDES)
-        return overrides[:language] if overrides[:language]
-
-        language_code = header_language(response)
-        return language_code if language_code
-
-        return unless response.html_response?
-
-        root_language(response.parsed_body)
+        resolve_language(response, overrides, PageMetadata.new(response))
       end
 
       private
+
+      def resolve_language(response, overrides, page)
+        overrides[:language] || header_language(response) || page.language
+      end
 
       # The header's primary tag, lowercased; the header name and tag are case-insensitive (BCP 47).
       def header_language(response)
@@ -100,37 +100,12 @@ module Html2rss
 
       def url_for(response) = Html2rss::Url.from_absolute(response.url)
 
-      def title_for(response, overrides)
-        return overrides[:title] if overrides[:title]
+      def title_for(response, overrides, page) = overrides[:title] || page.title || url_for(response).channel_titleized
 
-        title = parsed_title(response)
-        return title if title
-
-        url_for(response).channel_titleized
-      end
-
-      def parsed_title(response)
-        return unless response.html_response?
-
-        title = response.parsed_body.at_css('head > title')&.text.to_s
-        return if title.empty?
-
-        StringUtil.squish(title)
-      end
-
-      def description_for(response, overrides)
+      def description_for(response, overrides, page)
         return overrides[:description] unless overrides[:description].to_s.empty?
 
-        description = meta_content(response, 'description')
-        return format(DEFAULT_DESCRIPTION_TEMPLATE, url: url_for(response)) if description.to_s.empty?
-
-        description
-      end
-
-      def meta_content(response, name)
-        return unless response.html_response?
-
-        response.parsed_body.at_css(%(meta[name="#{name}"]))&.[]('content')
+        page.description || format(DEFAULT_DESCRIPTION_TEMPLATE, url: url_for(response))
       end
 
       def ttl_for(response, overrides)
@@ -140,11 +115,6 @@ module Html2rss
         max_age ? max_age.to_i.fdiv(60).ceil : DEFAULT_TTL_MINUTES
       end
 
-      def root_language(document)
-        lang = document.root&.[]('lang')
-        lang if lang&.match?(/\S/)
-      end
-
       def last_build_date_for(response)
         header = response.headers['last-modified']
         return Time.now unless header
@@ -152,16 +122,6 @@ module Html2rss
         Time.httpdate(header)
       rescue ArgumentError
         Time.now
-      end
-
-      # The config +image+, else the page's +og:image+ resolved against {RequestService::Response#base_url}
-      # (a relative or protocol-relative reference takes the page's base); only http(s) URLs count.
-      def image_for(response, overrides)
-        return overrides[:image] if overrides[:image]
-        return unless response.html_response?
-
-        image_url = response.parsed_body.at_css('meta[property="og:image"]')&.[]('content')
-        Url.resolve_web(image_url, response.base_url)
       end
     end
 

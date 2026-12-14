@@ -28,6 +28,13 @@ RSpec.describe Html2rss::Channel do
   let(:build_html_with_property) do
     ->(property:, content:) { "<head><meta property=\"#{property}\" content=\"#{content}\"></head>" }
   end
+  let(:page) { ->(head: [], body: []) { "<html><head>#{head.join}</head><body>#{body.join}</body></html>" } }
+  let(:channel_for) do
+    lambda do |html, overrides = {}|
+      described_class.from_response(build_response.call(body: html, headers:, url:), overrides:)
+    end
+  end
+  let(:json_ld) { ->(object) { %(<script type="application/ld+json">#{JSON.generate(object)}</script>) } }
 
   # Shared examples for override behavior
   shared_examples 'returns overridden value' do |method, override_key, expected_value|
@@ -78,6 +85,76 @@ RSpec.describe Html2rss::Channel do
 
       it 'generates a title from the URL' do
         expect(instance.title).to eq('example.com')
+      end
+    end
+
+    context 'with fallback candidates' do
+      let(:head) do
+        ['<title>Example | Site</title>', '<meta property="og:title" content="Open Graph">',
+         '<meta name="twitter:title" content="Twitter">', '<meta property="og:site_name" content="Site Name">']
+      end
+      let(:heading) { ['<h1>Heading</h1>', '<h1>Second</h1>'] }
+
+      # rubocop:disable-next RSpec/ExampleLength -- one fallback order, one step per candidate
+      it 'keeps <title> as written, then og:title, twitter:title, h1, site name and URL', :aggregate_failures do
+        expect(channel_for.call(page.call(head:, body: heading)).title).to eq('Example | Site')
+        expect(channel_for.call(page.call(head: head.drop(1), body: heading)).title).to eq('Open Graph')
+        expect(channel_for.call(page.call(head: head.drop(2), body: heading)).title).to eq('Twitter')
+        expect(channel_for.call(page.call(head: head.drop(3), body: heading)).title).to eq('Heading')
+        expect(channel_for.call(page.call(head: head.drop(3))).title).to eq('Site Name')
+        expect(channel_for.call(page.call).title).to eq('example.com')
+      end
+
+      it 'lets the config title win over every candidate' do
+        expect(channel_for.call(page.call(head:, body: heading), { title: 'Config' }).title).to eq('Config')
+      end
+
+      it 'treats a blank <title> as missing and reads og:title from a name attribute' do
+        html = page.call(head: ['<title>  </title>', '<meta name="og:title" content="Named">'])
+        expect(channel_for.call(html).title).to eq('Named')
+      end
+    end
+
+    context 'with a site suffix on a fallback title' do
+      {
+        'How we rebuilt our feed parser from scratch | Example Blog' => 'How we rebuilt our feed parser from scratch',
+        'How we rebuilt our feed parser from scratch - Example' => 'How we rebuilt our feed parser from scratch',
+        'How we rebuilt our feed parser from scratch – Example' => 'How we rebuilt our feed parser from scratch',
+        'How we rebuilt our feed parser from scratch — Example' => 'How we rebuilt our feed parser from scratch',
+        'Example » Release notes for the spring update' => 'Release notes for the spring update',
+        'Example Blog | Site' => 'Example Blog | Site',
+        'News » Sport' => 'Sport',
+        'Long-form essays on feeds' => 'Long-form essays on feeds'
+      }.each do |raw, expected|
+        it "reads #{raw.inspect} as #{expected.inspect}" do
+          html = page.call(head: [%(<meta property="og:title" content="#{raw}">)])
+          expect(channel_for.call(html).title).to eq(expected)
+        end
+      end
+
+      it 'keeps the suffix on a <title>' do
+        html = page.call(head: ['<title>How we rebuilt our feed parser from scratch | Example Blog</title>'])
+        expect(channel_for.call(html).title).to eq('How we rebuilt our feed parser from scratch | Example Blog')
+      end
+    end
+
+    context 'with site name candidates' do
+      let(:head) do
+        [json_ld.call({ '@type' => 'WebSite', 'publisher' => { '@type' => 'Organization', 'name' => 'Publisher' } }),
+         '<meta property="og:site_name" content="OG Site">', '<meta name="application-name" content="App">',
+         '<meta name="apple-mobile-web-app-title" content="Apple">']
+      end
+
+      it 'prefers JSON-LD publisher, og:site_name, application-name, apple-mobile-web-app-title', :aggregate_failures do
+        expect((0..3).map { |index| channel_for.call(page.call(head: head.drop(index))).title })
+          .to eq(['Publisher', 'OG Site', 'App', 'Apple'])
+      end
+
+      it 'reads a publisher given as a string or a list' do
+        expect(%w[String List].map do |kind|
+          publisher = kind == 'String' ? 'Plain' : [{ 'name' => 'Listed' }]
+          channel_for.call(page.call(head: [json_ld.call({ 'publisher' => publisher })])).title
+        end).to eq(%w[Plain Listed])
       end
     end
   end
@@ -264,6 +341,33 @@ RSpec.describe Html2rss::Channel do
         expect(instance.language).to eq('en')
       end
     end
+
+    context 'with page language candidates' do
+      let(:headers) { { 'content-type' => 'text/html' } }
+      let(:head) { ['<meta property="og:locale" content="en_US">', json_ld.call({ 'inLanguage' => 'fr-CA' })] }
+      let(:language_of) { ->(html) { channel_for.call(html).language } }
+
+      it 'reads the root lang, then og:locale, then JSON-LD inLanguage', :aggregate_failures do
+        expect(language_of.call(page.call(head:).sub('<html>', '<html lang="de">'))).to eq('de')
+        expect(language_of.call(page.call(head:))).to eq('en-US')
+        expect(language_of.call(page.call(head: head.drop(1)))).to eq('fr-CA')
+        expect(language_of.call(page.call)).to be_nil
+      end
+
+      it 'resolves the same fallback on its own, and the config language wins', :aggregate_failures do
+        response = build_response.call(body: page.call(head:), headers:, url:)
+        expect(described_class.language_for(response)).to eq('en-US')
+        expect(described_class.language_for(response, { language: 'sv' })).to eq('sv')
+      end
+
+      it 'maps three-letter codes to two letters and skips malformed values', :aggregate_failures do
+        expect(language_of.call(page.call(head: [json_ld.call({ 'inLanguage' => 'deu' })]))).to eq('de')
+        expect(language_of.call(page.call(head: ['<meta property="og:locale" content="fra_FR">']))).to eq('fr-FR')
+        expect(language_of.call(page.call(head: ['<meta property="og:locale" content="ger">']))).to eq('de')
+        expect(language_of.call(page.call(head: ['<meta property="og:locale" content="English">',
+                                                 json_ld.call({ 'inLanguage' => 'nl' })]))).to eq('nl')
+      end
+    end
   end
 
   describe '#description' do
@@ -301,6 +405,32 @@ RSpec.describe Html2rss::Channel do
 
       it 'falls back to meta description' do
         expect(instance.description).to eq('Example')
+      end
+    end
+
+    context 'with description candidates' do
+      let(:head) do
+        ['<meta property="og:description" content="Open Graph">', '<meta name="twitter:description" content="Twitter">',
+         '<meta name="description" content="Meta">',
+         json_ld.call({ '@graph' => [{ '@type' => 'WebSite', 'description' => 'JSON-LD' }] })]
+      end
+      let(:description_of) { ->(index) { channel_for.call(page.call(head: head.drop(index))).description } }
+
+      it 'prefers og:description, twitter:description, meta description, JSON-LD, then the default' do
+        expect((0..4).map { description_of.call(_1) })
+          .to eq(['Open Graph', 'Twitter', 'Meta', 'JSON-LD', 'Latest items from https://example.com/'])
+      end
+
+      it 'lets the config description win' do
+        expect(channel_for.call(page.call(head:), { description: 'Config' }).description).to eq('Config')
+      end
+
+      it 'skips blank, nested and malformed JSON-LD values', :aggregate_failures do
+        nested = json_ld.call({ '@type' => 'ItemList', 'description' => ' ',
+                                'itemListElement' => [{ '@type' => 'Article', 'description' => 'Article' }] })
+        malformed = '<script type="application/ld+json">{oops</script>'
+        expect([nested, malformed].map { channel_for.call(page.call(head: [_1])).description })
+          .to all(eq('Latest items from https://example.com/'))
       end
     end
   end
@@ -404,6 +534,75 @@ RSpec.describe Html2rss::Channel do
         expect(instance.image).to be_nil
       end
     end
+
+    context 'with image candidates' do
+      let(:head) do
+        ['<meta property="og:image:secure_url" content="/secure.jpg">', '<meta property="og:image" content="/og.jpg">',
+         '<meta name="twitter:image" content="/twitter.jpg">', '<link rel="image_src" href="/image-src.jpg">',
+         json_ld.call({ 'image' => '/ld.jpg' }), '<link rel="icon" href="/icon.jpg">']
+      end
+      let(:image_of) { ->(tags, overrides = {}) { channel_for.call(page.call(head: tags), overrides).image&.to_s } }
+
+      it 'prefers og:image:secure_url, og:image, twitter:image, image_src, JSON-LD, then the best icon' do
+        expect((0..6).map { image_of.call(head.drop(_1)) })
+          .to eq(%w[secure og twitter image-src ld icon].map { "https://example.com/#{_1}.jpg" } + [nil])
+      end
+
+      it 'lets the config image win' do
+        config = 'https://example.com/config.jpg'
+        expect(image_of.call(head, { image: config })).to eq(config)
+      end
+
+      it 'reads JSON-LD ImageObject url, contentUrl and the first of a list' do
+        images = [{ 'url' => '/object.jpg' }, { 'contentUrl' => '/content.jpg' }, ['/first.jpg', '/second.jpg']]
+        expect(images.map { image_of.call([json_ld.call({ 'image' => _1 })]) })
+          .to eq(%w[object content first].map { "https://example.com/#{_1}.jpg" })
+      end
+
+      it 'skips beacons, 1x1 placeholders, media files and data: URLs for the next candidate', :aggregate_failures do
+        %w[/pixel.gif /img/1x1.png /beacon /clip.mp4 /track.mp3 data:image/png;base64,AAAA].each do |rejected|
+          tags = [%(<meta property="og:image" content="#{rejected}">), '<meta name="twitter:image" content="/ok.jpg">']
+          expect(image_of.call(tags)).to eq('https://example.com/ok.jpg')
+        end
+      end
+    end
+
+    context 'with icon candidates' do
+      let(:icon_of) do
+        ->(*links) { channel_for.call(page.call(head: links)).image&.to_s&.delete_prefix('https://example.com/') }
+      end
+
+      {
+        ['rel="shortcut icon"', 'rel="icon"'] => 'b',
+        ['rel="apple-touch-icon"', 'rel="shortcut icon"'] => 'b',
+        ['rel="apple-touch-icon"', 'rel="Icon"'] => 'b',
+        ['rel="icon" type="image/png"', 'rel="icon" type="image/svg+xml"'] => 'b',
+        ['rel="icon" type="image/x-icon"', 'rel="icon" type="image/png"'] => 'b',
+        ['rel="icon" type="image/gif"', 'rel="icon" type="image/vnd.microsoft.icon"'] => 'b',
+        ['rel="icon" sizes="32x32"', 'rel="icon" sizes="any"'] => 'b',
+        ['rel="icon" sizes="32x32"', 'rel="icon" sizes="16x16 64x64"'] => 'b',
+        ['rel="icon" sizes="4096x4096"', 'rel="icon" sizes="9000x9000"'] => 'a',
+        ['rel="icon"', 'rel="icon"'] => 'a'
+      }.each do |(first, second), expected|
+        it "picks #{expected} from #{first} then #{second}" do
+          expect(icon_of.call(%(<link #{first} href="/a">), %(<link #{second} href="/b">))).to eq(expected)
+        end
+      end
+
+      it 'reads the format from the file extension without a type', :aggregate_failures do
+        expect(icon_of.call('<link rel="icon" href="/a.png">', '<link rel="icon" href="/b.svg">')).to eq('b.svg')
+        expect(icon_of.call('<link rel="icon" href="/a.ico">', '<link rel="icon" href="/b.png">')).to eq('b.png')
+        expect(icon_of.call('<link rel="icon" href="/a.gif">', '<link rel="icon" href="/b.ICO">')).to eq('b.ICO')
+      end
+
+      it 'skips mask-icon, apple-touch-icon below a typed icon, and never guesses /favicon.ico', :aggregate_failures do
+        expect(icon_of.call('<link rel="mask-icon" href="/mask.svg">')).to be_nil
+        expect(icon_of.call('<link rel="apple-touch-icon" href="/apple.svg">', '<link rel="icon" href="/b">'))
+          .to eq('b')
+        expect(icon_of.call('<link rel="apple-touch-icon-precomposed" href="/apple.png">')).to eq('apple.png')
+        expect(icon_of.call).to be_nil
+      end
+    end
   end
 
   describe '#last_build_date' do
@@ -495,6 +694,26 @@ RSpec.describe Html2rss::Channel do
         expect(with_feed.call({})).to eq('Show Host')
         expect(described_class.from_response(response, feed: Html2rss::Syndication::ChannelFacts.new).author)
           .to eq('Hosting Platform Inc')
+      end
+    end
+
+    context 'with page author candidates' do
+      let(:head) do
+        ['<meta name="DC.creator" content="Dublin Core">', '<meta name="author" content="Meta">',
+         '<meta property="og:site_name" content="Site Name">']
+      end
+      let(:author_of) { ->(head, body = []) { channel_for.call(page.call(head:, body:)).author } }
+
+      it 'prefers a[rel=author], dc.creator, meta author, then the site name', :aggregate_failures do
+        expect(author_of.call(head, ['<a rel="author me" href="/me"> Linked  Author </a>'])).to eq('Linked Author')
+        expect((0..3).map { author_of.call(head.drop(_1)) }).to eq(['Dublin Core', 'Meta', 'Site Name', nil])
+      end
+
+      it 'skips URL values and values over 128 characters', :aggregate_failures do
+        expect(author_of.call(['<meta name="author" content="https://example.com/me">', head.last])).to eq('Site Name')
+        expect(author_of.call(['<meta name="dc.creator" content="www.example.com">', head[1]])).to eq('Meta')
+        expect(author_of.call([head[1]], ["<a rel=\"author\">#{'x' * 129}</a>"])).to eq('Meta')
+        expect(author_of.call([], ["<a rel=\"author\">#{'x' * 128}</a>"])).to eq('x' * 128)
       end
     end
   end
