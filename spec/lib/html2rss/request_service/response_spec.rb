@@ -282,7 +282,19 @@ RSpec.describe Html2rss::RequestService::Response do
       ['decodes HKSCS-only 啫 (94dc) fully', 'big5', '94dc', '啫'],
       ['scrubs a page mixing € and 啫: no single decoder maps both', 'big5', 'a3e194dc', "\uFFFD" * 3],
       ['decodes big5-hkscs as Big5-HKSCS only: c6a1 is ①, not private use', 'big5-hkscs', 'c6a1', '①'],
-      ['decodes cp950 directly: EUDC byte pair 8140 stays private use', 'cp950', '8140', "\uEEB8"],
+      ['decodes cp950 as UTF-8: it is no WHATWG label', 'cp950', '8140', "\uFFFD@"],
+      ['decodes iso-8859-1 as windows-1252: 93/94 are curly quotes', 'iso-8859-1', '93619394', "\u201Ca\u201C\u201D"],
+      ['decodes us-ascii as windows-1252', 'us-ascii', '93e894', "\u201C\u00E8\u201D"],
+      ['decodes ascii as windows-1252', 'ascii', '80', "\u20AC"],
+      ['decodes latin1 as windows-1252', 'latin1', 'e8', "\u00E8"],
+      ['decodes l1 as windows-1252', 'l1', 'e8', "\u00E8"],
+      ['decodes windows-1252 undefined bytes to C1 controls', 'windows-1252', '818d8f909d',
+       "\u0081\u008D\u008F\u0090\u009D"],
+      ['decodes windows-949 as EUC-KR (CP949)', 'windows-949', 'b0a1', "\uAC00"],
+      ['decodes macintosh as Mac Roman', 'macintosh', '8e', "\u00E9"],
+      ["decodes shift_jis as Windows-31J: 878a is \u3231", 'shift_jis', '878a', "\u3231"],
+      ['decodes utf8 as UTF-8', 'utf8', 'c3a8', "\u00E8"],
+      ['decodes x-user-defined high bytes to U+F780..U+F7FF', 'x-user-defined', '4180ff', "A\uF780\uF7FF"],
       ['decodes gbk byte 0x80 as €', 'gbk', '80', '€'],
       ['decodes gbk-only 镕 (e946) under the gb2312 label', 'gb2312', 'e946', '镕'],
       ['decodes gb2312 with GBK-only byte 0x80 as 中€ (GB2312 fails, GBK takes it)', 'gb2312', 'd6d080', '中€'],
@@ -339,6 +351,15 @@ RSpec.describe Html2rss::RequestService::Response do
         let(:headers) { { 'content-type' => "text/html; charset=#{label}" } }
 
         it('decodes the page') { expect(parsed_body.at_css('h1').text).to eq(expected) }
+      end
+    end
+
+    %w[hz-gb-2312 iso-2022-cn iso-2022-kr replacement].each do |label|
+      context "when the page is labeled #{label}" do
+        let(:body) { "<h1>Caff\xE8</h1>".b }
+        let(:headers) { { 'content-type' => "text/html; charset=#{label}" } }
+
+        it('decodes the whole page to a single U+FFFD') { expect(parsed_body.text).to eq("\uFFFD") }
       end
     end
 
@@ -588,21 +609,42 @@ RSpec.describe Html2rss::RequestService::Response do
       end
     end
 
-    describe '#meta_charset' do
-      it 'scans from the first byte of the body' do
+    describe 'WHATWG decoding precedence' do
+      it 'ignores charset= in visible text: only a meta tag declares an encoding' do
         response = described_class.new(body: "charset=iso-8859-1 Caff\xE8".b, headers:, url:)
 
-        expect(response.parsed_body.text).to include('Caffè')
+        expect(response.parsed_body.text).to eq('charset=iso-8859-1 Caff�')
       end
 
-      it 'reads a meta charset inside the first 2048 bytes only', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
-        early = described_class.new(body: "<meta charset=iso-8859-1><p>Caff\xE8</p>".b, headers:, url:)
-        late = described_class.new(
-          body: "<!-- #{'x' * 2100} --><meta charset=iso-8859-1><p>Caff\xE8</p>".b, headers:, url:
+      it 'ignores a meta charset inside a comment' do
+        response = described_class.new(body: "<!-- <meta charset=koi8-r> --><p>Caff\xC3\xA8</p>".b, headers:, url:)
+
+        expect(response.parsed_body.at_css('p').text).to eq('Caffè')
+      end
+
+      it 'reads an unquoted uppercase meta label' do
+        response = described_class.new(body: "<meta charset=WINDOWS-1252><p>\x93Caff\xE8\x94</p>".b, headers:, url:)
+
+        expect(response.parsed_body.at_css('p').text).to eq('“Caffè”')
+      end
+
+      it 'lets a byte order mark override the declared charset' do
+        response = described_class.new(
+          body: "\xEF\xBB\xBF<meta charset=koi8-r><p>Caff\xC3\xA8</p>".b,
+          headers: { 'Content-Type' => 'text/html; charset=windows-1252' }, url:
         )
 
-        expect(early.parsed_body.at_css('p').text).to eq('Caffè')
-        expect(late.parsed_body.at_css('p').text).to include('�')
+        expect(response.parsed_body.at_css('p').text).to eq('Caffè')
+      end
+
+      it 'reads a meta charset inside the first 1024 bytes only', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+        early = described_class.new(body: "<p>#{'x' * 990}</p><meta charset=latin1><p>Caff\xE8</p>".b, headers:, url:)
+        late = described_class.new(
+          body: "<p>#{'x' * 1000}</p><meta charset=latin1><p>Caff\xE8</p>".b, headers:, url:
+        )
+
+        expect(early.parsed_body.css('p').last.text).to eq('Caffè')
+        expect(late.parsed_body.css('p').last.text).to eq('Caff�')
       end
     end
 
