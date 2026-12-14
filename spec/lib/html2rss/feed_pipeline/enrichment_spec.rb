@@ -25,6 +25,13 @@ RSpec.describe Html2rss::FeedPipeline::Enrichment do
   end
 
   describe '.call' do
+    let(:published_at_for) do
+      lambda do |path, html|
+        stub_page(path, html)
+        described_class.call([article(path)], request_session: session).articles.first.published_at
+      end
+    end
+
     it 'fills only the missing fields from JSON-LD and keeps listing values', :aggregate_failures do
       stub_page('a', full_html)
       listed = article('a', author: 'Listing Author', description: 'Listing description')
@@ -89,6 +96,38 @@ RSpec.describe Html2rss::FeedPipeline::Enrichment do
       expect(filled.author).to eq('Meta Author')
       expect(filled.image.to_s).to eq('https://example.com/img/og.jpg')
       expect(filled.published_at.iso8601).to eq('2024-03-02T10:00:00+00:00')
+    end
+
+    it 'never takes a modified meta as published, but takes the published one beside it', :aggregate_failures do
+      modified = '<meta property="article:modified_time" content="2024-09-09">' \
+                 '<meta name="lastmod" content="2024-09-09">'
+      published = '<meta name="DC.date" content="2024-02-02">'
+
+      expect(published_at_for.call('mo', modified)).to be_nil
+      expect(published_at_for.call('mp', modified + published).to_date).to eq(Date.new(2024, 2, 2))
+    end
+
+    it 'skips an implausible JSON-LD date for the published meta' do
+      html = ld_page({ '@type' => 'NewsArticle', headline: 'H', datePublished: '1970-01-01T00:00:00Z' })
+             .sub('</head>', '<meta name="parsely-pub-date" content="2024-03-03T10:00:00Z"></head>')
+
+      expect(published_at_for.call('lj', html).iso8601).to eq('2024-03-03T10:00:00+00:00')
+    end
+
+    it 'reads a meta epoch and body markup dates', :aggregate_failures do
+      expect(published_at_for.call('ep', '<meta name="timestamp" content="1700000000">').iso8601)
+        .to eq('2023-11-14T22:13:20+00:00')
+      expect(published_at_for.call('ip', '<span itemprop="datePublished">May 4, 2024</span>').to_date)
+        .to eq(Date.new(2024, 5, 4))
+      expect(published_at_for.call('tp', '<time pubdate datetime="2024-05-05">x</time>').to_date)
+        .to eq(Date.new(2024, 5, 5))
+      expect(published_at_for.call('ed', '<p class="entry-date">6 May 2024</p>').to_date).to eq(Date.new(2024, 5, 6))
+    end
+
+    it 'leaves the date empty when every candidate is implausible' do
+      html = '<meta name="date" content="2999-01-01"><i class="entry-date">$5</i>'
+
+      expect(published_at_for.call('fu', html)).to be_nil
     end
 
     it 'does not fetch an article that already has every field', :aggregate_failures do

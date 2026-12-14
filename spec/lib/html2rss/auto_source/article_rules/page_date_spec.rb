@@ -1,0 +1,42 @@
+# frozen_string_literal: true
+
+RSpec.describe Html2rss::AutoSource::ArticleRules::PageDate do
+  describe '.candidates' do
+    let(:page) { ->(head, body = '') { Nokogiri::HTML("<html><head>#{head}</head><body>#{body}</body></html>") } }
+
+    it 'reads published meta names by precedence, whatever their case or attribute', :aggregate_failures do
+      head = '<meta name="DC.date" content="2024-01-03"><meta itemprop="datePublished" content=" 2024-01-02 ">' \
+             '<meta property="og:published_time" content="2024-01-01"><meta name="viewport" content="width=1">'
+
+      expect(described_class.candidates(page.call(head))).to eq(%w[2024-01-01 2024-01-02 2024-01-03])
+    end
+
+    it 'reads parsely-pub-date, dcterms.created and rnews:datepublished' do
+      head = '<meta name="parsely-pub-date" content="a"><meta name="dcterms.created" content="b">' \
+             '<meta property="rnews:datepublished" content="c">'
+
+      expect(described_class.candidates(page.call(head))).to eq(%w[a c b])
+    end
+
+    %w[article:modified_time og:updated_time og:modified_time dateModified dcterms.modified last-modified
+       lastmod modified release_date revision_date updated_time meta].each do |name|
+      it "never reads the #{name} meta as published" do
+        expect(described_class.candidates(page.call(%(<meta name="#{name}" content="2024-01-01">)))).to eq([])
+      end
+    end
+
+    it 'reads itemprop=datePublished, time[pubdate] and .entry-date after the meta tags, deduplicated' do
+      head = '<meta property="article:published_time" content="m">'
+      body = '<span class="entry-date">e</span><time pubdate datetime="t">x</time>' \
+             '<span itemprop="datePublished">i</span><meta itemprop="datePublished" content="m">'
+
+      expect(described_class.candidates(page.call(head, body))).to eq(%w[m i t e])
+    end
+
+    it 'ignores a time without pubdate and a dateModified itemprop' do
+      body = '<time datetime="2024-01-01">x</time><span itemprop="dateModified">2024-01-01</span>'
+
+      expect(described_class.candidates(page.call('', body))).to eq([])
+    end
+  end
+end
