@@ -54,6 +54,8 @@ RSpec.describe Html2rss::RequestService::Charset::MetaPrescan do
       'charset=windows-1252 in visible text',
       '<!-- <meta charset=koi8-r> -->',
       '<!-- <meta charset=koi8-r>',
+      '<!-- --!><meta charset=koi8-r>',
+      '--> <!-- <meta charset=koi8-r> -->',
       '<meta content="text/html; charset=koi8-r">',
       '<meta http-equiv="refresh" content="charset=koi8-r">',
       '<meta http-equiv=content-type content="charset=">',

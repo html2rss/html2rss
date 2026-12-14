@@ -52,11 +52,17 @@ module Html2rss
         end
 
         def skip_markup
-          if @scanner.skip(/<!(?=--)/) then @scanner.skip_until(/-->/) || @scanner.terminate
+          if @scanner.peek(4) == '<!--' then skip_comment
           elsif @scanner.skip(%r{</?[a-z][^\t\n\f\r >]*}i) then attributes
           elsif @scanner.skip(%r{<[!/?]}) then @scanner.skip_until(/>/)
           else @scanner.skip(/<?[^<]*/)
           end
+        end
+
+        # The prescan ends a comment at the first "-->" after "<!" (so "<!-->" is a whole comment), never at "--!>".
+        def skip_comment
+          close = @scanner.string.index('-->', @scanner.pos)
+          close ? @scanner.pos = close + 3 : @scanner.terminate
         end
 
         def attributes
