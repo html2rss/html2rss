@@ -158,9 +158,10 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
       expect(described_class.parse_datetime('13/45', time_zone: nil)).to be_nil
     end
 
-    it 'keeps strict ISO timestamps with fraction and offset past the string gate' do
-      expect(described_class.parse_datetime('2024-05-10T08:30:00.000+02:00', time_zone: nil).iso8601)
-        .to eq('2024-05-10T08:30:00+02:00')
+    it 'keeps strict ISO timestamps with fraction and offset past the string gate', :aggregate_failures do
+      ['2024-05-10T08:30:00.000+02:00', '2024-05-10 08:30:00 +02:00'].each do |text|
+        expect(described_class.parse_datetime(text, time_zone: nil).iso8601).to eq('2024-05-10T08:30:00+02:00')
+      end
     end
 
     it 'reads dates the string gate lets through', :aggregate_failures do

@@ -25,7 +25,7 @@ module Html2rss
           # Unix epoch seconds (10 digits) or milliseconds (13 digits).
           EPOCH = /\A\d{10}(?:\d{3})?\z/
           # Machine timestamp: +YYYY-MM-DD+ with optional time, fraction and offset.
-          ISO_TIMESTAMP = /\A\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?\z/i
+          ISO_TIMESTAMP = /\A\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)? ?(?:Z|[+-]\d{2}:?\d{2})?)?\z/i
           # Upper-case three-letter words that are dates or unambiguous zones, never currency codes.
           DATE_WORDS = 'JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC|MON|TUE|WED|THU|FRI|SAT|SUN|GMT|UTC'
           # htmldate's DISCARD_PATTERNS: bare times, lone years, prices, phone numbers, IPs, postcodes, URLs,
