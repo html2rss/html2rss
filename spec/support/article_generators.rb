@@ -28,8 +28,9 @@ module ArticleGenerators
        .map { |local, host, name| ["#{local}@#{host}", name && "(#{name})"].compact.join(' ') }
   end
 
-  # @return [PropCheck::Generator] a DateTime at second precision, in UTC
-  def published_at = GEN.choose(0..2_000_000_000).map { Time.at(_1).utc.to_datetime }
+  # @return [PropCheck::Generator] a DateTime at second precision, in UTC, within the plausible
+  #   publication bounds (1995-01-01 up to 2025-01-01)
+  def published_at = GEN.choose(788_918_400...1_735_689_600).map { Time.at(_1).utc.to_datetime }
 
   # @return [PropCheck::Generator] category labels, possibly empty
   def categories = GEN.array(word, max: 4)

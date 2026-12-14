@@ -21,7 +21,7 @@ module Html2rss
       module UrlDate
         # Calendar-year rule (bounded, 1995..today), unlike PathClassifier::YEARISH_SEGMENT's routing shape.
         # Earliest year accepted as a publication year.
-        MIN_YEAR = 1995
+        MIN_YEAR = Date::Plausibility::EARLIEST_YEAR
         # A whole segment that is a plausible-looking four-digit year.
         YEAR = /\A(?:19|20)\d{2}\z/
         # A whole segment of one or two digits (month or day).

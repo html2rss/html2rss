@@ -65,12 +65,14 @@ module Html2rss
           ##
           # @param string [String] raw datetime text
           # @param time_zone [String, nil] channel time zone for a naive value (nil reads as UTC)
-          # @return [DateTime, nil] parsed instant; naive values are read in +time_zone+
+          # @return [DateTime, nil] parsed instant within {Plausibility} bounds; naive values are read in +time_zone+.
+          #   The text passes the {Plausibility} gate first; an epoch is read as UTC.
           def parse_datetime(string, time_zone:)
-            parsed = DateTime.parse(string, limit: MAX_DATE_CHARS)
-            naive?(string) ? localize(parsed, time_zone) : parsed
-          rescue ArgumentError, TypeError
-            nil
+            return if string.to_s.length > MAX_DATE_CHARS
+
+            text = string.to_s.strip
+            parsed = Plausibility.epoch(text) || parse_segment(Plausibility.segment(text), time_zone)
+            parsed if parsed && Plausibility.plausible?(parsed)
           end
 
           ##
@@ -128,6 +130,11 @@ module Html2rss
               index += run ? run.length : 1
             end
             runs
+          end
+
+          def parse_segment(segment, time_zone)
+            parsed = Plausibility.read(segment)
+            parsed && naive?(segment) ? localize(parsed, time_zone) : parsed
           end
 
           def parse_attr(value, time_zone:)

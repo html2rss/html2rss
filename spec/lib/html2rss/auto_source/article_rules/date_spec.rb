@@ -105,6 +105,96 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
       expect(described_class.parse_datetime('not a date', time_zone: nil)).to be_nil
     end
 
+    context 'with bounds of 1995-01-01 to the end of today (UTC)' do
+      before { allow(described_class).to receive(:local_today).and_return(Date.new(2026, 11, 20)) }
+
+      {
+        '1995-01-01T00:00:00Z' => '1995-01-01T00:00:00+00:00',
+        '2026-11-20T23:59:59Z' => '2026-11-20T23:59:59+00:00',
+        '2026-11-21T08:00:00+09:00' => '2026-11-21T08:00:00+09:00'
+      }.each do |text, iso|
+        it "accepts #{text} on the bound" do
+          expect(described_class.parse_datetime(text, time_zone: nil).iso8601).to eq(iso)
+        end
+      end
+
+      %w[1994-12-31T23:59:59Z 1970-01-01T00:00:00Z 2026-11-21T00:00:00Z 2026-11-20T23:00:00-05:00
+         0000000000].each do |text|
+        it "rejects #{text} outside the bounds" do
+          expect(described_class.parse_datetime(text, time_zone: nil)).to be_nil
+        end
+      end
+    end
+
+    it 'reads 10- and 13-digit epochs as UTC', :aggregate_failures do
+      expect(described_class.parse_datetime('1700000000', time_zone: 'Europe/Berlin').iso8601)
+        .to eq('2023-11-14T22:13:20+00:00')
+      expect(described_class.parse_datetime('1700000000500', time_zone: nil).iso8601(3))
+        .to eq('2023-11-14T22:13:20.500+00:00')
+      expect(described_class.parse_datetime('17000000000', time_zone: nil)).to be_nil
+    end
+
+    it 'reads two-digit years 90-99 as 19xx and others as 20xx, within the bounds', :aggregate_failures do
+      expect(described_class.parse_datetime('10 May 95', time_zone: nil).year).to eq(1995)
+      expect(described_class.parse_datetime('10 May 24', time_zone: nil).year).to eq(2024)
+      expect(described_class.parse_datetime('10 May 89', time_zone: nil)).to be_nil
+    end
+
+    it 'swaps day and month when the month is above 12', :aggregate_failures do
+      expect(described_class.parse_datetime('05/13/2024', time_zone: nil).iso8601).to eq('2024-05-13T00:00:00+00:00')
+      expect(described_class.parse_datetime('05/13/2024 10:30', time_zone: 'Europe/Berlin').iso8601)
+        .to eq('2024-05-13T10:30:00+02:00')
+      expect(described_class.parse_datetime('05/13/2024 10:30:15 +0500', time_zone: 'Europe/Berlin').iso8601)
+        .to eq('2024-05-13T10:30:15+05:00')
+    end
+
+    it 'does not swap an impossible or yearless day and month', :aggregate_failures do
+      expect(described_class.parse_datetime('13/13/2024', time_zone: nil)).to be_nil
+      expect(described_class.parse_datetime('13/45', time_zone: nil)).to be_nil
+    end
+
+    it 'keeps strict ISO timestamps with fraction and offset past the string gate' do
+      expect(described_class.parse_datetime('2024-05-10T08:30:00.000+02:00', time_zone: nil).iso8601)
+        .to eq('2024-05-10T08:30:00+02:00')
+    end
+
+    it 'reads dates the string gate lets through', :aggregate_failures do
+      ['10 MAY 2024', 'Fri, 10 May 2024 08:30:00 +0200', '2024-05-10 08:30 UTC', 'on 10.05.2024'].each do |text|
+        expect(described_class.parse_datetime(text, time_zone: nil)&.to_date).to eq(Date.new(2024, 5, 10)), text
+      end
+    end
+
+    it 'cuts text to 52 characters before the gate', :aggregate_failures do
+      expect(described_class.parse_datetime("#{'x' * 42}2024-05-10", time_zone: nil)&.to_date)
+        .to eq(Date.new(2024, 5, 10))
+      expect(described_class.parse_datetime("#{'x' * 49}2024-05-10", time_zone: nil)).to be_nil
+    end
+
+    {
+      'a bare time' => '10:30',
+      'a bare time with seconds' => '10:30:15 2024-05-10',
+      'a lone year' => 'since 2024',
+      'too few digits' => 'May 10',
+      'too many digits' => '2024-05-10 1234567890123',
+      'a price' => '$ 2024-05-10',
+      'a pound price' => '£2024-05-10',
+      'a currency code' => 'USD 2024-05-10',
+      'a phone prefix' => 'call +49 2024-05-10',
+      'a three-digit group' => '2024-05-10 room 123 A',
+      'a postcode' => '10115 Berlin 2024-05-10',
+      'a URL' => 'https 2024-05-10',
+      'an FTP URL' => 'ftp 2024-05-10',
+      'an SFTP URL' => 'sftp 2024-05-10',
+      'a domain' => 'example.com/2024-05-10',
+      'an IBAN word' => 'IBAN 2024-05-10',
+      'an IBAN prefix' => 'DE89 2024-05-10',
+      'a registered mark' => 'Brand® 2024-05-10'
+    }.each do |label, text|
+      it "rejects #{label} at the string gate" do
+        expect(described_class.parse_datetime(text, time_zone: nil)).to be_nil
+      end
+    end
+
     it 'accepts text of exactly the maximum length' do
       max = Html2rss::AutoSource::ArticleRules::Date::MAX_DATE_CHARS
       expect(described_class.parse_datetime("2024-07-12#{' ' * (max - 10)}", time_zone: nil)).not_to be_nil

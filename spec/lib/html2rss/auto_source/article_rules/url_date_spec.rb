@@ -39,6 +39,7 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::UrlDate do
       'https://e.com/2026/11/22/future',
       'https://e.com/1994/12/31/old',
       'https://e.com/2026/13/01/bad-month',
+      'https://e.com/2020/19/39/invalid-month-and-day',
       'https://e.com/2026/02/30/bad-day',
       'https://e.com/2025/01/02/vs/2025/03/04/two-dates',
       'https://e.com/11/20/2026/slug',
