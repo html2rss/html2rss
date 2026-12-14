@@ -62,7 +62,7 @@ RSpec.describe Html2rss::RequestService::Charset do
     end
 
     it 'decodes x-user-defined from the Content-Type label' do
-      expect(described_class.decode("A\x7F\x80\xFF".b, 'x-user-defined')).to eq("A\x7F")
+      expect(described_class.decode("A\x7F\x80\xFF".b, 'x-user-defined')).to eq("A\x7F#{[0xF780, 0xF7FF].pack('U*')}")
     end
 
     it 'maps every WHATWG encoding to Ruby encodings, except the two it decodes itself' do

@@ -24,7 +24,7 @@ RSpec.describe Html2rss::RequestService::Charset::Labels do
 
     it 'keeps whitespace the Encoding Standard does not trim', :aggregate_failures do
       expect(described_class["\vlatin1"]).to be_nil
-      expect(described_class['latin1 ']).to be_nil
+      expect(described_class["latin1\xC2\xA0"]).to be_nil
       expect(described_class['lat in1']).to be_nil
       expect(described_class["\xFFlatin1"]).to be_nil
     end
