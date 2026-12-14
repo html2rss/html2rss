@@ -19,6 +19,10 @@ module Html2rss
         CONTENT_CHARSET = /charset[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"]*)"|'([^']*)'|([^\t\n\f\r ;"'][^\t\n\f\r ;]*))?/
         # Encodings a meta label may not select, and what the document uses instead.
         META_OVERRIDES = { 'UTF-16BE' => 'utf-8', 'UTF-16LE' => 'utf-8', 'x-user-defined' => 'windows-1252' }.freeze
+        # A +charset+ attribute whose label does not resolve: unlike no label at all, it stops a later +content+
+        # declaration from setting one, and the meta tag is skipped.
+        FAILURE = :failure
+        private_constant :WINDOW, :SPACE, :CONTENT_CHARSET, :META_OVERRIDES, :FAILURE
 
         ##
         # @param bytes [String] binary response body
@@ -87,7 +91,7 @@ module Html2rss
           return unless attributes
 
           label, need_pragma = declared_label(attributes)
-          return if need_pragma && attributes['http-equiv'] != 'content-type'
+          return if label == FAILURE || (need_pragma && attributes['http-equiv'] != 'content-type')
 
           META_OVERRIDES.fetch(Labels[label], label)
         end
@@ -95,7 +99,7 @@ module Html2rss
         def declared_label(attributes)
           attributes.reduce([nil, nil]) do |(label, need_pragma), (name, value)|
             case name
-            when 'charset' then [resolvable(value), false]
+            when 'charset' then [resolvable(value) || FAILURE, false]
             when 'content' then label.nil? && (found = content_label(value)) ? [found, true] : [label, need_pragma]
             else [label, need_pragma]
             end

@@ -41,8 +41,12 @@ RSpec.describe Html2rss::RequestService::Charset do
         .encode(Encoding::UTF_8, fallback: ->(char) { char.ord.chr(Encoding::UTF_8) }))
     end
 
-    it 'does not apply the windows-1252 C1 mapping to other encodings' do
-      expect(described_class.decode("a\x81".b, 'windows-1253')).to eq('a�')
+    it 'decodes a byte undefined in a windows table and its WHATWG index as one U+FFFD, keeping the page' do
+      expect(described_class.decode("a\xAA\xE1".b, 'windows-1253')).to eq("a\xEF\xBF\xBD\xCE\xB1".dup.force_encoding(Encoding::UTF_8))
+    end
+
+    it 'keeps multibyte fallback chains strict: no C1 mapping outside windows tables' do
+      expect(described_class.decode("\xD6\xD0\x80".b, 'gb2312')).to eq("\xE4\xB8\xAD\xE2\x82\xAC".dup.force_encoding(Encoding::UTF_8))
     end
 
     it 'decodes a big5-hkscs label with Big5-HKSCS alone' do
@@ -65,9 +69,12 @@ RSpec.describe Html2rss::RequestService::Charset do
       expect(described_class.decode("A\x7F\x80\xFF".b, 'x-user-defined')).to eq("A\x7F#{[0xF780, 0xF7FF].pack('U*')}")
     end
 
-    it 'maps every WHATWG encoding to Ruby encodings, except the two it decodes itself' do
-      expect(described_class::RUBY_ENCODINGS.keys + %w[replacement x-user-defined])
-        .to match_array(described_class::Labels::BY_ENCODING.keys)
+    it 'decodes every byte under every WHATWG label to valid UTF-8', :aggregate_failures do
+      bytes = (0..0xFF).to_a.pack('C*')
+
+      described_class::Labels::ALL.each_key do |label|
+        expect(described_class.decode(bytes, label)).to be_valid_encoding
+      end
     end
   end
 end

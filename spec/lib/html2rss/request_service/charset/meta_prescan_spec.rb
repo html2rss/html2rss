@@ -68,6 +68,7 @@ RSpec.describe Html2rss::RequestService::Charset::MetaPrescan do
       '<p <meta charset=koi8-r>',
       '<! <meta charset=koi8-r>',
       '<meta charset charset=koi8-r>',
+      '<meta charset=bogus http-equiv=content-type content="text/html; charset=koi8-r">',
       '<meta http-equiv=content-type content>',
       '<!-- a > b <meta charset=koi8-r> -->',
       '<meta http-equiv content="charset=koi8-r">',

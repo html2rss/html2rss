@@ -41,13 +41,19 @@ module Html2rss
       # Labels whose Ruby encodings differ from their encoding's: Ruby's Big5 silently drops HKSCS rows such as
       # c6a1 (①), so a page that names big5-hkscs decodes with Big5-HKSCS alone.
       LABEL_RUBY_ENCODINGS = { 'big5-hkscs' => [Encoding::Big5_HKSCS].freeze }.freeze
-      # The five bytes Ruby's Windows-1252 leaves undefined decode to the C1 controls of the same value, which makes
-      # windows-1252 total like the WHATWG index. Keys are Windows-1252 strings, so no other encoding matches them.
-      WINDOWS_1252_C1 = [0x81, 0x8D, 0x8F, 0x90, 0x9D].to_h do |byte|
-        [byte.chr(Encoding::Windows_1252), byte.chr(Encoding::UTF_8)]
-      end.freeze
       # Decoded value of a non-empty body under a replacement label (hz-gb-2312, iso-2022-cn, iso-2022-kr, ...).
       REPLACEMENT = '�'
+
+      # Fallback for the windows-* single-byte tables. Ruby leaves some bytes undefined; in the WHATWG index each one
+      # below 0xA0 is the C1 control of the same value and each one above is an error, decoded per byte as U+FFFD.
+      # Checked against index-windows-{874,1250..1257}.txt: Ruby's defined bytes match the index exactly.
+      WINDOWS_FALLBACK = lambda do |char|
+        byte = char.getbyte(0)
+        byte < 0xA0 ? byte.chr(Encoding::UTF_8) : REPLACEMENT
+      end
+      # Encoding name => fallback for the bytes its Ruby encoding leaves undefined.
+      FALLBACKS = RUBY_ENCODINGS.keys.grep(/\Awindows-/).to_h { |name| [name, WINDOWS_FALLBACK] }.freeze
+      private_constant :BOMS, :RUBY_ENCODINGS, :LABEL_RUBY_ENCODINGS, :REPLACEMENT, :WINDOWS_FALLBACK, :FALLBACKS
 
       ##
       # @param bytes [String] the response body (any encoding; read as bytes)
@@ -70,17 +76,18 @@ module Html2rss
         case Labels[label]
         when 'replacement' then bytes.empty? ? '' : REPLACEMENT
         when 'x-user-defined' then bytes.unpack('C*').map { |byte| byte < 0x80 ? byte : byte + 0xF700 }.pack('U*')
-        else strict_or_scrub(bytes, LABEL_RUBY_ENCODINGS.fetch(label) { RUBY_ENCODINGS.fetch(Labels[label], []) })
+        else strict_or_scrub(bytes, label)
         end
       end
 
       ##
       # @param bytes [String] binary body the caller owns (its encoding tag is changed)
-      # @param encodings [Array<Encoding>] Ruby encodings tried in order
+      # @param label [String, nil] a normalized label, or nil for UTF-8
       # @return [String] the first strict decode that succeeds, else the bytes as UTF-8 with invalid bytes replaced
-      def self.strict_or_scrub(bytes, encodings)
-        encodings.each do |encoding|
-          return bytes.force_encoding(encoding).encode(Encoding::UTF_8, fallback: WINDOWS_1252_C1)
+      def self.strict_or_scrub(bytes, label)
+        name = Labels[label]
+        LABEL_RUBY_ENCODINGS.fetch(label) { name ? RUBY_ENCODINGS.fetch(name) : [] }.each do |encoding|
+          return bytes.force_encoding(encoding).encode(Encoding::UTF_8, fallback: FALLBACKS[name])
         rescue Encoding::UndefinedConversionError, Encoding::InvalidByteSequenceError,
                Encoding::ConverterNotFoundError
           # try the next candidate

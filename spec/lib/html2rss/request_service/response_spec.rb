@@ -290,6 +290,10 @@ RSpec.describe Html2rss::RequestService::Response do
       ['decodes l1 as windows-1252', 'l1', 'e8', "\u00E8"],
       ['decodes windows-1252 undefined bytes to C1 controls', 'windows-1252', '818d8f909d',
        "\u0081\u008D\u008F\u0090\u009D"],
+      ['decodes windows-1250 undefined byte 0x81 as its C1 control', 'windows-1250', '6181', "a\u0081"],
+      ['decodes iso-8859-9 as windows-1254: 0x8E stays U+008E, as before', 'iso-8859-9', '8e', "\u008E"],
+      ['decodes iso-8859-11 as windows-874: 0x80 is the euro sign in the WHATWG index', 'iso-8859-11', '80', '€'],
+      ['decodes windows-874 0xDB, undefined in the WHATWG index, as one U+FFFD', 'windows-874', 'a1db', 'ก�'],
       ['decodes windows-949 as EUC-KR (CP949)', 'windows-949', 'b0a1', "\uAC00"],
       ['decodes macintosh as Mac Roman', 'macintosh', '8e', "\u00E9"],
       ["decodes shift_jis as Windows-31J: 878a is \u3231", 'shift_jis', '878a', "\u3231"],
@@ -316,7 +320,7 @@ RSpec.describe Html2rss::RequestService::Response do
       let(:body) { '<meta charset="windows-1251"><h1>Привет</h1>'.encode('Windows-1251').force_encoding(Encoding::UTF_8) }
       let(:headers) { { 'content-type' => 'text/html' } }
 
-      it('still decodes via Encoding.find') { expect(parsed_body.at_css('h1').text).to eq('Привет') }
+      it('decodes it as windows-1251') { expect(parsed_body.at_css('h1').text).to eq('Привет') }
     end
 
     %w[UTF-7 Emacs-Mule EUC-TW Windows-1258].each do |label|
