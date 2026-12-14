@@ -18,8 +18,6 @@ module Html2rss
         # @param title [String] squished title
         # @return [String] the title without its site suffix, or as given
         def strip(title)
-          return title unless title.match?(SEPARATOR)
-
           cut = title[/\A(.*)#{SEPARATOR}/o, 1]
           cut = title[/\A.*?#{SEPARATOR}(.*)\z/o, 1] if WordCount.count(cut) < 3
           keep?(title, cut) ? cut : title

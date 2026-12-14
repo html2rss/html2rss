@@ -30,7 +30,7 @@ module Html2rss
         # @param value [String, nil] a locale such as +en_US+, +fr-CA+ or +deu+
         # @return [String, nil] the tag with a lowercased primary language, or nil when it names none
         def normalize(value)
-          primary, *rest = value.to_s.strip.tr('_', '-').split('-')
+          primary, *rest = value.to_s.tr('_', '-').split('-')
           return unless primary&.match?(/\A[a-z]{2,3}\z/i)
 
           primary = primary.downcase

@@ -14,10 +14,10 @@ module Html2rss
       end
 
       # @return [String, nil] the first non-blank +description+
-      def description = first('description', [])
+      def description = first('description')
 
       # @return [String, nil] the first non-blank +inLanguage+
-      def in_language = first('inLanguage', [])
+      def in_language = first('inLanguage')
 
       # @return [String, nil] the first +publisher+ name (a string, an object's +name+, or the first of a list)
       def publisher_name = first('publisher', %w[name])
@@ -28,12 +28,12 @@ module Html2rss
 
       private
 
-      def first(key, object_keys) = @nodes.lazy.filter_map { |node| text_of(node[key], object_keys) }.first
+      def first(key, object_keys = []) = @nodes.lazy.filter_map { |node| text_of(node[key], object_keys) }.first
 
       def text_of(value, object_keys)
         case value
         when String then StringUtil.stripped(value)
-        when Hash then object_keys.lazy.filter_map { |key| text_of(value[key], []) }.first
+        when Hash then object_keys.filter_map { |key| text_of(value[key], []) }.first
         when Array then value.lazy.filter_map { |item| text_of(item, object_keys) }.first
         end
       end

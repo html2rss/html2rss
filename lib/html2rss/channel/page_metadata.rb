@@ -50,7 +50,7 @@ module Html2rss
       #
       # @return [Html2rss::Url, nil]
       def image
-        IMAGE_META.lazy.filter_map { |key| web_image(meta(key)) }.first ||
+        IMAGE_META.filter_map { |key| web_image(meta(key)) }.first ||
           web_image(document.at_css('link[rel~="image_src"]')&.[]('href')) || web_image(json_ld.image) ||
           Icon.best(document, base_url)
       end
@@ -118,7 +118,7 @@ module Html2rss
 
       def author_name(value)
         name = StringUtil.stripped(StringUtil.squish(value))
-        name unless name.nil? || name.length > AUTHOR_MAX_LENGTH || name.match?(%r{\A(?:[a-z][a-z0-9+.-]*://|www\.)}i)
+        name unless name.nil? || name.length > AUTHOR_MAX_LENGTH || name.match?(%r{://|\Awww\.}i)
       end
     end
   end

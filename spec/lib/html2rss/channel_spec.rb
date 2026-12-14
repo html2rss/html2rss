@@ -109,8 +109,9 @@ RSpec.describe Html2rss::Channel do
         expect(channel_for.call(page.call(head:, body: heading), { title: 'Config' }).title).to eq('Config')
       end
 
-      it 'treats a blank <title> as missing and reads og:title from a name attribute' do
-        html = page.call(head: ['<title>  </title>', '<meta name="og:title" content="Named">'])
+      it 'treats a blank <title> or og:title as missing and reads og:title from a name attribute' do
+        html = page.call(head: ['<title>  </title>', '<meta property="og:title" content="  ">',
+                                '<meta name="og:title" content="Named">'])
         expect(channel_for.call(html).title).to eq('Named')
       end
     end
@@ -123,6 +124,7 @@ RSpec.describe Html2rss::Channel do
         'How we rebuilt our feed parser from scratch — Example' => 'How we rebuilt our feed parser from scratch',
         'Example » Release notes for the spring update' => 'Release notes for the spring update',
         'Example Blog | Site' => 'Example Blog | Site',
+        'Our latest news | Example' => 'Our latest news | Example',
         'News » Sport' => 'Sport',
         'Long-form essays on feeds' => 'Long-form essays on feeds'
       }.each do |raw, expected|
@@ -425,11 +427,13 @@ RSpec.describe Html2rss::Channel do
         expect(channel_for.call(page.call(head:), { description: 'Config' }).description).to eq('Config')
       end
 
-      it 'skips blank, nested and malformed JSON-LD values', :aggregate_failures do
-        nested = json_ld.call({ '@type' => 'ItemList', 'description' => ' ',
-                                'itemListElement' => [{ '@type' => 'Article', 'description' => 'Article' }] })
-        malformed = '<script type="application/ld+json">{oops</script>'
-        expect([nested, malformed].map { channel_for.call(page.call(head: [_1])).description })
+      # rubocop:disable-next RSpec/ExampleLength -- one JSON-LD shape per element
+      it 'skips blank, nested, object, malformed and non-JSON-LD script values' do
+        tags = [json_ld.call({ '@type' => 'ItemList', 'description' => ' ',
+                               'itemListElement' => [{ '@type' => 'Article', 'description' => 'Article' }] }),
+                json_ld.call({ 'description' => { 'text' => 'Object' } }),
+                '<script type="application/ld+json">{oops</script>', '<script>{"description": "Script"}</script>']
+        expect(tags.map { channel_for.call(page.call(head: [_1])).description })
           .to all(eq('Latest items from https://example.com/'))
       end
     end
@@ -560,7 +564,7 @@ RSpec.describe Html2rss::Channel do
       end
 
       it 'skips beacons, 1x1 placeholders, media files and data: URLs for the next candidate', :aggregate_failures do
-        %w[/pixel.gif /img/1x1.png /beacon /clip.mp4 /track.mp3 data:image/png;base64,AAAA].each do |rejected|
+        %w[/pixel.gif /img/1x1.png /beacon /CLIP.MP4 /track.mp3 data:image/png;base64,AAAA].each do |rejected|
           tags = [%(<meta property="og:image" content="#{rejected}">), '<meta name="twitter:image" content="/ok.jpg">']
           expect(image_of.call(tags)).to eq('https://example.com/ok.jpg')
         end
@@ -582,7 +586,10 @@ RSpec.describe Html2rss::Channel do
         ['rel="icon" sizes="32x32"', 'rel="icon" sizes="any"'] => 'b',
         ['rel="icon" sizes="32x32"', 'rel="icon" sizes="16x16 64x64"'] => 'b',
         ['rel="icon" sizes="4096x4096"', 'rel="icon" sizes="9000x9000"'] => 'a',
-        ['rel="icon"', 'rel="icon"'] => 'a'
+        ['rel="icon"', 'rel="icon"'] => 'a',
+        ['rel="icon" type="image/png"', 'rel="icon" type=" IMAGE/SVG+XML "'] => 'b',
+        ['rel="icon" sizes="32x32"', 'rel="icon" sizes="ANY"'] => 'b',
+        ['rel="mask-icon"', 'rel="Apple-Touch-Icon Foo"'] => 'b'
       }.each do |(first, second), expected|
         it "picks #{expected} from #{first} then #{second}" do
           expect(icon_of.call(%(<link #{first} href="/a">), %(<link #{second} href="/b">))).to eq(expected)
@@ -714,6 +721,7 @@ RSpec.describe Html2rss::Channel do
         expect(author_of.call(['<meta name="dc.creator" content="www.example.com">', head[1]])).to eq('Meta')
         expect(author_of.call([head[1]], ["<a rel=\"author\">#{'x' * 129}</a>"])).to eq('Meta')
         expect(author_of.call([], ["<a rel=\"author\">#{'x' * 128}</a>"])).to eq('x' * 128)
+        expect(author_of.call([], ['<a rel="author"><img></a>', '<a rel="author">Second</a>'])).to eq('Second')
       end
     end
   end
