@@ -58,8 +58,7 @@ module Html2rss
             def epoch(string)
               return unless string.match?(EPOCH)
 
-              seconds = string.length == 13 ? Rational(string.to_i, 1000) : string.to_i
-              Time.at(seconds, in: 'UTC').to_datetime
+              Time.at(0, string.ljust(13, '0').to_i, :millisecond, in: 'UTC').to_datetime
             end
 
             ##
@@ -69,27 +68,27 @@ module Html2rss
             def read(segment)
               return unless segment
 
-              DateTime.parse(segment, limit: Date::MAX_DATE_CHARS)
+              DateTime.parse(segment)
             rescue ::Date::Error
-              month_first(DateTime._parse(segment, limit: Date::MAX_DATE_CHARS))
+              month_first(DateTime._parse(segment))
             end
 
             ##
             # @param datetime [DateTime] parsed instant
             # @return [Boolean] whether +datetime+ falls between {EARLIEST} and the end of today (UTC)
             def plausible?(datetime)
-              tomorrow = Date.local_today(time_zone: 'UTC') + 1
+              tomorrow = Date.local_today(time_zone: nil) + 1 # nil reads as UTC
               datetime >= EARLIEST && datetime < DateTime.new(tomorrow.year, tomorrow.month, tomorrow.day)
             end
 
             private
 
+            # Swaps day and month of a date DateTime.parse rejected. Only a month above 12 can yield a valid
+            # swap: a month of 1-12 failed on a day above 28 (no month then) or on its time, which still fails.
+            # A missing part reads as 0, which is no valid date or falls outside the bounds.
             def month_first(parts)
-              year, month, day = parts.values_at(:year, :mon, :mday)
-              return unless year && month.to_i > 12
-
-              DateTime.new(year, day, month, *parts.values_at(:hour, :min, :sec).map(&:to_i),
-                           Rational(parts.fetch(:offset, 0), 86_400))
+              DateTime.new(*parts.values_at(:year, :mday, :mon, :hour, :min, :sec).map { _1 || 0 },
+                           Rational(parts[:offset].to_i, 86_400))
             rescue ::Date::Error
               nil
             end

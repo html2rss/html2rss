@@ -11,6 +11,12 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::PageDate do
       expect(described_class.candidates(page.call(head))).to eq(%w[2024-01-01 2024-01-02 2024-01-03])
     end
 
+    it 'keeps document order for equal names and skips a meta without a name' do
+      head = '<meta http-equiv="refresh" content="5"><meta name=" date " content="b"><meta name="date" content="a">'
+
+      expect(described_class.candidates(page.call(head))).to eq(%w[b a])
+    end
+
     it 'reads parsely-pub-date, dcterms.created and rnews:datepublished' do
       head = '<meta name="parsely-pub-date" content="a"><meta name="dcterms.created" content="b">' \
              '<meta property="rnews:datepublished" content="c">'

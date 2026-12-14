@@ -167,7 +167,7 @@ module Html2rss
     def published_at
       return @published_at unless @published_at == NOT_SET
 
-      @published_at = AutoSource::ArticleRules::Date.parse_datetime(@to_h[:published_at].to_s, time_zone: nil)
+      @published_at = AutoSource::ArticleRules::Date.parse_datetime(@to_h[:published_at], time_zone: nil)
     end
 
     # @return [Class, nil] scraper class that produced this article

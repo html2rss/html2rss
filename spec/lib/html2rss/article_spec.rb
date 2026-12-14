@@ -435,6 +435,16 @@ RSpec.describe Html2rss::Article do
       expect(described_class.new(published_at: DateTime.new(1969, 12, 31)).published_at).to be_nil
     end
 
+    it 'parses once and reads only the published_at value', :aggregate_failures do
+      instance = described_class.new(title: 'Release notes', url: 'https://example.com/a',
+                                     published_at: '2022-01-01T12:00:00Z')
+
+      first = instance.published_at
+
+      expect(first).to eq(DateTime.new(2022, 1, 1, 12))
+      expect(instance.published_at).to be(first)
+    end
+
     it 'returns nil for text the string gate rejects' do
       expect(described_class.new(published_at: '$ 2024-05-10').published_at).to be_nil
     end

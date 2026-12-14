@@ -134,6 +134,11 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
       expect(described_class.parse_datetime('17000000000', time_zone: nil)).to be_nil
     end
 
+    it 'reads a padded epoch with a leading zero in base 10', :aggregate_failures do
+      expect(described_class.parse_datetime(" 0999999999\n", time_zone: nil).iso8601).to eq('2001-09-09T01:46:39+00:00')
+      expect(described_class.parse_datetime('0999999999000', time_zone: nil).iso8601).to eq('2001-09-09T01:46:39+00:00')
+    end
+
     it 'reads two-digit years 90-99 as 19xx and others as 20xx, within the bounds', :aggregate_failures do
       expect(described_class.parse_datetime('10 May 95', time_zone: nil).year).to eq(1995)
       expect(described_class.parse_datetime('10 May 24', time_zone: nil).year).to eq(2024)
@@ -144,8 +149,8 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
       expect(described_class.parse_datetime('05/13/2024', time_zone: nil).iso8601).to eq('2024-05-13T00:00:00+00:00')
       expect(described_class.parse_datetime('05/13/2024 10:30', time_zone: 'Europe/Berlin').iso8601)
         .to eq('2024-05-13T10:30:00+02:00')
-      expect(described_class.parse_datetime('05/13/2024 10:30:15 +0500', time_zone: 'Europe/Berlin').iso8601)
-        .to eq('2024-05-13T10:30:15+05:00')
+      expect(described_class.parse_datetime('05/13/2024 10:30:15 +1400', time_zone: 'Europe/Berlin'))
+        .to eq(DateTime.new(2024, 5, 13, 10, 30, 15, '+14:00'))
     end
 
     it 'does not swap an impossible or yearless day and month', :aggregate_failures do
