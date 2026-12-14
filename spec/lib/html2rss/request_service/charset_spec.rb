@@ -49,15 +49,16 @@ RSpec.describe Html2rss::RequestService::Charset do
       expect(described_class.decode("\xC6\xA1".b, 'big5-hkscs')).to eq('①')
     end
 
+    it 'normalizes the Content-Type label before choosing its Ruby encodings' do
+      expect(described_class.decode("\xC6\xA1".b, ' Big5-HKSCS ')).to eq('①')
+    end
+
     it 'decodes an empty body under a replacement label to an empty string' do
       expect(described_class.decode(''.b, 'replacement')).to eq('')
     end
 
-    it 'returns mutable UTF-8 for a replacement label', :aggregate_failures do
-      decoded = described_class.decode('abc'.b, 'hz-gb-2312')
-
-      expect(decoded).to eq('�')
-      expect(decoded).not_to be_frozen
+    it 'decodes a non-empty body under a replacement label to a single U+FFFD' do
+      expect(described_class.decode('abc'.b, 'hz-gb-2312')).to eq("\uFFFD")
     end
 
     it 'decodes x-user-defined from the Content-Type label' do

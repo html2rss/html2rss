@@ -30,7 +30,22 @@ RSpec.describe Html2rss::RequestService::Charset::MetaPrescan do
       '<?xml charset=koi8-r?><meta charset=l1>' => 'l1',
       '<!doctype html><meta charset=l1>' => 'l1',
       '<1 <meta charset=l1>' => 'l1',
-      '<meta ==l1 charset=l2>' => 'l2'
+      '<meta ==l1 charset=l2>' => 'l2',
+      '<meta x="a"charset=l1>' => 'l1',
+      "<meta x='a'charset=l1>" => 'l1',
+      '<meta x="a"/charset=l1>' => 'l1',
+      "<meta charset\n=\nl1 />" => 'l1',
+      '<meta charset=l1>' => 'l1',
+      '<meta HTTP-EQUIV=CONTENT-TYPE CONTENT="text/html; CHARSET=L1">' => 'l1',
+      '<meta http-equiv=content-type content="text/html"><meta charset=l2>' => 'l2',
+      '<meta x charset=l1>' => 'l1',
+      '<meta x="a"  charset=l1>' => 'l1',
+      '<meta x="" charset=l1>' => 'l1',
+      "<meta x='' charset=l1>" => 'l1',
+      '<meta charset=l1 x=>' => 'l1',
+      '<meta charset=l1 x=y>' => 'l1',
+      '<meta charset=l1 http-equiv=content-type content="charset=koi8-r">' => 'l1',
+      '<P x="<meta charset=koi8-r>"><meta charset=l1>' => 'l1'
     }.each do |html, label|
       it("reads #{html.inspect} as #{label}") { expect(described_class.call(html.b)).to eq(label) }
     end
@@ -52,6 +67,8 @@ RSpec.describe Html2rss::RequestService::Charset::MetaPrescan do
       '<meta content="charset=koi8-r" charset="bogus" http-equiv=content-type>',
       '<p <meta charset=koi8-r>',
       '<! <meta charset=koi8-r>',
+      '<!-- a > b <meta charset=koi8-r> -->',
+      '<meta http-equiv content="charset=koi8-r">',
       ''
     ].each do |html|
       it("finds no label in #{html.inspect}") { expect(described_class.call(html.b)).to be_nil }

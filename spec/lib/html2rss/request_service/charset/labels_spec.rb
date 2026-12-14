@@ -26,6 +26,7 @@ RSpec.describe Html2rss::RequestService::Charset::Labels do
       expect(described_class["\vlatin1"]).to be_nil
       expect(described_class['latin1 ']).to be_nil
       expect(described_class['lat in1']).to be_nil
+      expect(described_class["\xFFlatin1"]).to be_nil
     end
 
     it 'returns nil for unknown, blank and nil labels', :aggregate_failures do
@@ -38,6 +39,14 @@ RSpec.describe Html2rss::RequestService::Charset::Labels do
   describe '.normalize' do
     it 'returns an empty string for nil' do
       expect(described_class.normalize(nil)).to eq('')
+    end
+
+    it 'returns an empty string for a blank label' do
+      expect(described_class.normalize(" \t ")).to eq('')
+    end
+
+    it 'reads the label as bytes, so invalid UTF-8 does not raise' do
+      expect(described_class.normalize("\xFFLATIN1")).to eq("\xFFlatin1".b)
     end
 
     it 'keeps inner whitespace' do

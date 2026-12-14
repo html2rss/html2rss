@@ -50,7 +50,7 @@ module Html2rss
         def skip_markup
           if @scanner.skip(/<!(?=--)/) then @scanner.skip_until(/-->/) || @scanner.terminate
           elsif @scanner.skip(%r{</?[a-z][^\t\n\f\r >]*}i) then attributes
-          elsif @scanner.skip(%r{<[!/?]}) then @scanner.skip_until(/>/) || @scanner.terminate
+          elsif @scanner.skip(%r{<[!/?]}) then @scanner.skip_until(/>/)
           else @scanner.skip(/<?[^<]*/)
           end
         end
@@ -67,12 +67,12 @@ module Html2rss
           @scanner.skip(%r{[\t\n\f\r /]*})
           return if @scanner.eos? || @scanner.check(/>/)
 
-          name = @scanner.scan(%r{=?[^\t\n\f\r />=]*}).downcase(:ascii)
+          name = @scanner.scan(%r{=?[^\t\n\f\r />=]*}).downcase
           @scanner.skip(SPACE)
           return [name, ''] unless @scanner.skip(/=/)
 
           @scanner.skip(SPACE)
-          [name, attribute_value.downcase(:ascii)]
+          [name, attribute_value.downcase]
         end
 
         def attribute_value
@@ -87,7 +87,7 @@ module Html2rss
           return unless attributes
 
           label, need_pragma = declared_label(attributes)
-          return if label.nil? || (need_pragma && attributes['http-equiv'] != 'content-type')
+          return if need_pragma && attributes['http-equiv'] != 'content-type'
 
           META_OVERRIDES.fetch(Labels[label], label)
         end

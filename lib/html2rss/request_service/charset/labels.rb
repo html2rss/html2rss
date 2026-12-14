@@ -74,7 +74,7 @@ module Html2rss
         def self.normalize(label)
           bytes = label.to_s.b
           first = bytes.index(LABEL_CONTENT) or return ''
-          bytes[first..bytes.rindex(LABEL_CONTENT)].downcase(:ascii)
+          bytes[first..bytes.rindex(LABEL_CONTENT)].downcase
         end
       end
     end
