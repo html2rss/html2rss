@@ -11,13 +11,13 @@ module Html2rss
         # month-first readings, and the bounds every parsed instant must meet. The gate follows htmldate's
         # +try_date_expr+ (Adrien Barbaresi, Apache-2.0): cut to {MAX_SEGMENT_CHARS}, require 4-18 digits, then
         # reject {DISCARD} shapes. A strict ISO 8601 timestamp skips the gate, since its milliseconds and offset
-        # trip the digit and phone-number rules. Two-digit years need no rule of their own: Ruby reads 69-99 as
-        # 19xx and 00-68 as 20xx, and the bounds reject the years where that differs from htmldate's 90 cutoff.
+        # trip the digit and phone-number rules. Two-digit years get no rule of their own: with a month name
+        # (+10 May 95+) Ruby reads 69-99 as 19xx and 00-68 as 20xx, and the bounds reject the years where that
+        # differs from htmldate's 90 cutoff. All-numeric two-digit-year dates are read year first
+        # (+13/05/24+ is 2013-05-24, +01.02.24+ is 2001-02-24); a day-first reading is not attempted.
         module Plausibility
-          # Earliest year accepted as a publication year.
-          EARLIEST_YEAR = 1995
           # Earliest accepted instant.
-          EARLIEST = DateTime.new(EARLIEST_YEAR, 1, 1)
+          EARLIEST = DateTime.new(1995, 1, 1)
           # Gate input is cut to this many characters.
           MAX_SEGMENT_CHARS = 52
           # Digit count a date expression must have.
@@ -26,15 +26,17 @@ module Html2rss
           EPOCH = /\A\d{10}(?:\d{3})?\z/
           # Machine timestamp: +YYYY-MM-DD+ with optional time, fraction and offset.
           ISO_TIMESTAMP = /\A\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)? ?(?:Z|[+-]\d{2}:?\d{2})?)?\z/i
-          # Upper-case three-letter words that are dates or unambiguous zones, never currency codes.
-          DATE_WORDS = 'JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC|MON|TUE|WED|THU|FRI|SAT|SUN|GMT|UTC'
+          # A money amount: thousands groups (+1,000+) or two decimals (+9.99+), not part of a longer number.
+          AMOUNT = /(?<![\d.,])\d{1,3}(?:(?:[.,]\d{3})+(?:[.,]\d{2})?|[.,]\d{2})(?![.,]?\d)/
           # htmldate's DISCARD_PATTERNS: bare times, lone years, prices, phone numbers, IPs, postcodes, URLs,
-          # IBANs. Its currency-code rule exempts {DATE_WORDS}, so +10 MAY 2024+ still parses.
+          # IBANs. Its currency-code rule (+[A-Z]{3}[^A-Z]+) is narrowed to a code beside an {AMOUNT}, so time
+          # zones (+EDT+), agencies (+AFP |+) and upper-case months (+10 MAY 2024+) pass.
           DISCARD = Regexp.union(
             /\A\d{2}:\d{2}(?: |:|\z)/,
             /\A\D*\d{4}\D*\z/,
             /[$€¥Ұ£¢₽₱฿#₹®]/,
-            /(?<![A-Z])(?!(?:#{DATE_WORDS})[^A-Z])[A-Z]{3}[^A-Z]/o,
+            /(?<![A-Z])[A-Z]{3} ?#{AMOUNT}/o,
+            /#{AMOUNT} ?[A-Z]{3}(?![A-Z])/o,
             /(?:\A|\D)(?:\+\d{2}|\d{3}|\d{5})\D/,
             /ftps?|https?|sftp/,
             /\.(?:com|net|org|info|gov|edu|de|fr|io)\b/,

@@ -165,7 +165,8 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
     end
 
     it 'reads dates the string gate lets through', :aggregate_failures do
-      ['10 MAY 2024', 'Fri, 10 May 2024 08:30:00 +0200', '2024-05-10 08:30 UTC', 'on 10.05.2024'].each do |text|
+      ['10 MAY 2024', 'Fri, 10 May 2024 08:30:00 +0200', '2024-05-10 08:30 UTC', 'on 10.05.2024', 'AFP | 10 May 2024',
+       '10 May 2024 10:00 EDT | Updated', 'USD 2024-05-10', 'AFP 10.05.2024'].each do |text|
         expect(described_class.parse_datetime(text, time_zone: nil)&.to_date).to eq(Date.new(2024, 5, 10)), text
       end
     end
@@ -184,7 +185,8 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
       'too many digits' => '2024-05-10 1234567890123',
       'a price' => '$ 2024-05-10',
       'a pound price' => '£2024-05-10',
-      'a currency code' => 'USD 2024-05-10',
+      'a currency code before an amount' => 'USD 1,000 2024-05-10',
+      'a currency code after an amount' => '2024-05-10 9.99 EUR',
       'a phone prefix' => 'call +49 2024-05-10',
       'a three-digit group' => '2024-05-10 room 123 A',
       'a postcode' => '10115 Berlin 2024-05-10',
