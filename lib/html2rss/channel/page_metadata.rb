@@ -11,11 +11,11 @@ module Html2rss
       AUTHOR_MAX_LENGTH = 128
       # File extensions of video and audio, never a channel image.
       MEDIA_EXTENSIONS = %w[.mp4 .m4v .mov .webm .avi .mkv .mp3 .m4a .aac .ogg .oga .ogv .wav .flac].to_set.freeze
-      # File names of tracking beacons and spacer images.
-      BEACON_NAMES = %w[pixel beacon spacer blank track tracking].to_set.freeze
+      # File name parts of tracking beacons and spacer images; a name made only of these is a beacon.
+      BEACON_PARTS = %w[1x1 pixel beacon spacer blank clear transparent track tracking].to_set.freeze
       # Meta keys naming the channel image, in order.
       IMAGE_META = %w[og:image:secure_url og:image twitter:image].freeze
-      private_constant :AUTHOR_MAX_LENGTH, :MEDIA_EXTENSIONS, :BEACON_NAMES, :IMAGE_META
+      private_constant :AUTHOR_MAX_LENGTH, :MEDIA_EXTENSIONS, :BEACON_PARTS, :IMAGE_META
 
       # @param response [Html2rss::RequestService::Response]
       def initialize(response)
@@ -44,16 +44,20 @@ module Html2rss
       end
 
       ##
-      # +og:image:secure_url+, +og:image+, +twitter:image+, +link[rel=image_src]+, JSON-LD +image+, else the
-      # best-scored {Icon}. References resolve against the page base; a non-http(s) URL, a beacon, a 1x1
-      # placeholder or a video/audio file falls through to the next candidate.
+      # +og:image:secure_url+, +og:image+, +twitter:image+, +link[rel=image_src]+, else JSON-LD +image+.
+      # References resolve against the page base. A non-http(s) URL, a video/audio file, or a beacon or 1x1
+      # placeholder (a file name made only of beacon words, such as +pixel_1x1+; +hero_1x1+ is a square crop)
+      # falls through to the next candidate. Icons never count: podcast directories need large artwork
+      # ({#icon} holds them).
       #
       # @return [Html2rss::Url, nil]
       def image
         IMAGE_META.filter_map { |key| web_image(meta(key)) }.first ||
-          web_image(document.at_css('link[rel~="image_src"]')&.[]('href')) || web_image(json_ld.image) ||
-          Icon.best(document, base_url)
+          web_image(document.at_css('link[rel~="image_src"]')&.[]('href')) || web_image(json_ld.image)
       end
+
+      # @return [Html2rss::Url, nil] the best-scored +link+ icon ({Icon})
+      def icon = Icon.best(document, base_url)
 
       # @return [String, nil] the root +lang+ as written, else +og:locale+, else JSON-LD +inLanguage+
       #   (both through {LanguageTag.normalize})
@@ -62,13 +66,13 @@ module Html2rss
       end
 
       ##
-      # The first +a[rel=author]+ text, +dc.creator+, +author+, else the {#site_name}; a URL value or one over
-      # 128 characters falls through to the next candidate.
+      # The +a[rel=author]+ name when every such link names the same author (a listing's bylines name its
+      # articles' authors, not the channel's), else +dc.creator+, +author+, else the {#site_name}; a URL value or
+      # one over 128 characters falls through to the next candidate.
       #
       # @return [String, nil]
       def author
-        document.css('a[rel~="author"]').lazy.filter_map { |link| author_name(link.text) }.first ||
-          author_name(meta('dc.creator')) || author_name(meta('author')) || author_name(site_name)
+        byline || author_name(meta('dc.creator')) || author_name(meta('author')) || author_name(site_name)
       end
 
       private
@@ -113,7 +117,13 @@ module Html2rss
         path = url.path.to_s.downcase
         extension = File.extname(path)
         name = File.basename(path, extension)
-        url unless MEDIA_EXTENSIONS.include?(extension) || BEACON_NAMES.include?(name) || name.include?('1x1')
+        parts = name.split(/[-_.]/).reject(&:empty?)
+        url unless MEDIA_EXTENSIONS.include?(extension) || parts.all? { |part| BEACON_PARTS.include?(part) }
+      end
+
+      def byline
+        names = document.css('a[rel~="author"]').filter_map { |link| author_name(link.text) }.uniq
+        names.first if names.one?
       end
 
       def author_name(value)

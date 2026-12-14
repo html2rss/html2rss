@@ -4,7 +4,7 @@ require 'time'
 
 module Html2rss
   Channel = Data.define(
-    :title, :url, :description, :language, :ttl, :last_build_date, :image, :author, :categories, :explicit
+    :title, :url, :description, :language, :ttl, :last_build_date, :image, :author, :categories, :explicit, :icon
   )
 
   ##
@@ -39,6 +39,9 @@ module Html2rss
   #   @return [Array<Array<String>>] each category followed by its subcategories (empty when unstated)
   # @!attribute [r] explicit
   #   @return [Boolean, nil] whether the content is declared explicit; nil when unstated
+  # @!attribute [r] icon
+  #   @return [Html2rss::Url, nil] the page's best-scored link icon; never the {#image}, which podcast
+  #     directories require to be large artwork
   class Channel
     # No overrides: shared, so resolving a page's language allocates no default Hash.
     NO_OVERRIDES = {}.freeze
@@ -70,7 +73,8 @@ module Html2rss
           image: overrides[:image] || page.image,
           author: overrides[:author] || feed&.author || page.author,
           categories: feed&.categories || [],
-          explicit: feed&.explicit
+          explicit: feed&.explicit,
+          icon: page.icon
         )
       end
 
@@ -136,9 +140,10 @@ module Html2rss
     # @param author [String, nil]
     # @param categories [Array<Array<String>>] each category followed by its subcategories
     # @param explicit [Boolean, nil]
+    # @param icon [Html2rss::Url, String, nil]
     # rubocop:disable-next Metrics/ParameterLists, Metrics/MethodLength -- Data.define members are the channel contract
     def initialize(title:, url:, description:, language:, ttl:, last_build_date:, image:, author:,
-                   categories: [], explicit: nil)
+                   categories: [], explicit: nil, icon: nil)
       super(
         title: freeze_string(title),
         url: url.is_a?(Url) ? url : Url.from_absolute(url),
@@ -149,17 +154,21 @@ module Html2rss
         image: normalize_image(image),
         author: author && freeze_string(author),
         categories: categories.map { |path| path.map { freeze_string(_1) }.freeze }.freeze,
-        explicit:
+        explicit:,
+        icon: normalize_image(icon)
       )
     end
 
     private
 
-    def marshal_dump = [title, url, description, language, ttl, last_build_date, image, author, categories, explicit]
+    def marshal_dump
+      [title, url, description, language, ttl, last_build_date, image, author, categories, explicit, icon]
+    end
 
-    def marshal_load((title, url, description, language, ttl, last_build_date, image, author, categories, explicit))
+    def marshal_load((title, url, description, language, ttl, last_build_date, image, author, categories, explicit,
+                      icon))
       initialize(title:, url:, description:, language:, ttl:, last_build_date:, image:, author:, categories:,
-                 explicit:)
+                 explicit:, icon:)
     end
 
     def freeze_string(value) = value.to_s.dup.freeze

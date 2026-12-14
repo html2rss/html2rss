@@ -547,9 +547,19 @@ RSpec.describe Html2rss::Channel do
       end
       let(:image_of) { ->(tags, overrides = {}) { channel_for.call(page.call(head: tags), overrides).image&.to_s } }
 
-      it 'prefers og:image:secure_url, og:image, twitter:image, image_src, JSON-LD, then the best icon' do
-        expect((0..6).map { image_of.call(head.drop(_1)) })
-          .to eq(%w[secure og twitter image-src ld icon].map { "https://example.com/#{_1}.jpg" } + [nil])
+      it 'prefers og:image:secure_url, og:image, twitter:image, image_src, then JSON-LD, never an icon' do
+        expect((0..5).map { image_of.call(head.drop(_1)) })
+          .to eq(%w[secure og twitter image-src ld].map { "https://example.com/#{_1}.jpg" } + [nil])
+      end
+
+      it 'keeps a square crop that is not a beacon' do
+        crops = %w[/hero_1x1.jpg /lead-1x1-640.jpg]
+        expect(crops.map { image_of.call([%(<meta property="og:image" content="#{_1}">)]) })
+          .to eq(crops.map { "https://example.com#{_1}" })
+      end
+
+      it 'keeps the icon apart from the image' do
+        expect(channel_for.call(page.call(head:)).icon.to_s).to eq('https://example.com/icon.jpg')
       end
 
       it 'lets the config image win' do
@@ -564,7 +574,7 @@ RSpec.describe Html2rss::Channel do
       end
 
       it 'skips beacons, 1x1 placeholders, media files and data: URLs for the next candidate', :aggregate_failures do
-        %w[/pixel.gif /img/1x1.png /beacon /CLIP.MP4 /track.mp3 data:image/png;base64,AAAA].each do |rejected|
+        %w[/pixel.gif /img/1x1.png /pixel_1x1.gif /beacon /CLIP.MP4 /track.mp3 data:,A].each do |rejected|
           tags = [%(<meta property="og:image" content="#{rejected}">), '<meta name="twitter:image" content="/ok.jpg">']
           expect(image_of.call(tags)).to eq('https://example.com/ok.jpg')
         end
@@ -573,7 +583,7 @@ RSpec.describe Html2rss::Channel do
 
     context 'with icon candidates' do
       let(:icon_of) do
-        ->(*links) { channel_for.call(page.call(head: links)).image&.to_s&.delete_prefix('https://example.com/') }
+        ->(*links) { channel_for.call(page.call(head: links)).icon&.to_s&.delete_prefix('https://example.com/') }
       end
 
       {
@@ -722,6 +732,12 @@ RSpec.describe Html2rss::Channel do
         expect(author_of.call([head[1]], ["<a rel=\"author\">#{'x' * 129}</a>"])).to eq('Meta')
         expect(author_of.call([], ["<a rel=\"author\">#{'x' * 128}</a>"])).to eq('x' * 128)
         expect(author_of.call([], ['<a rel="author"><img></a>', '<a rel="author">Second</a>'])).to eq('Second')
+      end
+
+      it 'reads a[rel=author] only when every byline names the same author', :aggregate_failures do
+        same = ['<a rel="author">Ada</a>', '<a rel="author"> Ada </a>']
+        expect(author_of.call([head[1]], same)).to eq('Ada')
+        expect(author_of.call([head[1]], ['<a rel="author">Ada</a>', '<a rel="author">Grace</a>'])).to eq('Meta')
       end
     end
   end
