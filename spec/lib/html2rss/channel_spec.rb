@@ -125,13 +125,23 @@ RSpec.describe Html2rss::Channel do
         'Example » Release notes for the spring update' => 'Release notes for the spring update',
         'Example Blog | Site' => 'Example Blog | Site',
         'Our latest news | Example' => 'Our latest news | Example',
+        'Five words in this title | Example' => 'Five words in this title',
+        'Four words here now | Example' => 'Four words here now | Example',
+        'Example Blog | Five words in this suffix' => 'Five words in this suffix',
+        'Three word cut | Then a longer suffix here' => 'Three word cut | Then a longer suffix here',
         'News » Sport' => 'Sport',
+        'Big News » Sport' => 'Big News » Sport',
         'Long-form essays on feeds' => 'Long-form essays on feeds'
       }.each do |raw, expected|
         it "reads #{raw.inspect} as #{expected.inspect}" do
           html = page.call(head: [%(<meta property="og:title" content="#{raw}">)])
           expect(channel_for.call(html).title).to eq(expected)
         end
+      end
+
+      it 'cuts a long run of separators in linear time' do
+        html = page.call(head: [%(<meta property="og:title" content="#{' - a' * 10_000}">)])
+        expect { Timeout.timeout(2) { channel_for.call(html).title } }.not_to raise_error
       end
 
       it 'keeps the suffix on a <title>' do
