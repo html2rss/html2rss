@@ -22,18 +22,23 @@ module Html2rss
           MAX_SEGMENT_CHARS = 52
           # Digit count a date expression must have.
           DIGITS = (4..18)
+          # Digit count a date expression with an English month name must have: +Dec 8+ (current year) and
+          # +November 2026+ (its first day) are dates; curated selectors yield both.
+          NAMED_DIGITS = (1..18)
+          # An English month name or abbreviation, as +DateTime.parse+ reads it.
+          MONTH_NAME = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i
           # Unix epoch seconds (10 digits) or milliseconds (13 digits).
           EPOCH = /\A\d{10}(?:\d{3})?\z/
           # Machine timestamp: +YYYY-MM-DD+ with optional time, fraction and offset.
           ISO_TIMESTAMP = /\A\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)? ?(?:Z|[+-]\d{2}:?\d{2})?)?\z/i
           # A money amount: thousands groups (+1,000+) or two decimals (+9.99+), not part of a longer number.
           AMOUNT = /(?<![\d.,])\d{1,3}(?:(?:[.,]\d{3})+(?:[.,]\d{2})?|[.,]\d{2})(?![.,]?\d)/
-          # htmldate's DISCARD_PATTERNS: bare times, lone years, prices, phone numbers, IPs, postcodes, URLs,
-          # IBANs. Its currency-code rule (+[A-Z]{3}[^A-Z]+) is narrowed to a code beside an {AMOUNT}, so time
-          # zones (+EDT+), agencies (+AFP |+) and upper-case months (+10 MAY 2024+) pass.
+          # htmldate's DISCARD_PATTERNS: bare times, lone years (unless beside a {MONTH_NAME}), prices, phone
+          # numbers, IPs, postcodes, URLs, IBANs. Its currency-code rule (any three capitals) is narrowed to a
+          # code beside an {AMOUNT}, so time zones (+EDT+), agencies (+AFP |+) and +10 MAY 2024+ pass.
           DISCARD = Regexp.union(
             /\A\d{2}:\d{2}(?: |:|\z)/,
-            /\A\D*\d{4}\D*\z/,
+            /\A(?!.*#{MONTH_NAME})\D*\d{4}\D*\z/o,
             /[$€¥Ұ£¢₽₱฿#₹®]/,
             /(?<![A-Z])[A-Z]{3} ?#{AMOUNT}/o,
             /#{AMOUNT} ?[A-Z]{3}(?![A-Z])/o,
@@ -51,7 +56,8 @@ module Html2rss
               return string if string.match?(ISO_TIMESTAMP)
 
               cut = string[0, MAX_SEGMENT_CHARS]
-              cut if DIGITS.cover?(cut.count('0-9')) && !cut.match?(DISCARD)
+              digits = cut.match?(MONTH_NAME) ? NAMED_DIGITS : DIGITS
+              cut if digits.cover?(cut.count('0-9')) && !cut.match?(DISCARD)
             end
 
             ##

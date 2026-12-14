@@ -171,6 +171,11 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
       end
     end
 
+    it 'reads a yearless or dayless English month date', :aggregate_failures do
+      expect(described_class.parse_datetime('Jan 1', time_zone: nil).to_date).to eq(Date.new(Date.today.year, 1, 1))
+      expect(described_class.parse_datetime('November 2025', time_zone: nil).to_date).to eq(Date.new(2025, 11, 1))
+    end
+
     it 'cuts text to 52 characters before the gate', :aggregate_failures do
       expect(described_class.parse_datetime("#{'x' * 42}2024-05-10", time_zone: nil)&.to_date)
         .to eq(Date.new(2024, 5, 10))
@@ -181,7 +186,8 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
       'a bare time' => '10:30',
       'a bare time with seconds' => '10:30:15 2024-05-10',
       'a lone year' => 'since 2024',
-      'too few digits' => 'May 10',
+      'too few digits' => 'No. 7 of 9',
+      'a month name without digits' => 'May',
       'too many digits' => '2024-05-10 1234567890123',
       'a price' => '$ 2024-05-10',
       'a pound price' => '£2024-05-10',
