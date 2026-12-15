@@ -54,9 +54,16 @@ module Html2rss
           feed_url:,
           description: channel.description,
           user_comment:,
-          language: channel.language,
-          icon: channel.image&.to_s
-        }
+          language: channel.language
+        }.merge(image_fields)
+      end
+
+      ##
+      # JSON Feed `icon` is the large image; `favicon` is the small square page icon.
+      #
+      # @return [Hash]
+      def image_fields
+        { icon: channel.image&.to_s, favicon: channel.icon&.to_s }
       end
 
       ##
