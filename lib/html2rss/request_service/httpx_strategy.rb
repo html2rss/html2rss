@@ -53,12 +53,22 @@ module Html2rss
         # rubocop:enable ThreadSafety/ClassInstanceVariable
       end
 
+      # Waits before a transient retry; specs inject a fake that advances a fake clock instead.
+      SLEEPER = ->(seconds) { sleep(seconds) }
+
+      ##
+      # @param ctx [Context] the context for the request
+      # @param sleeper [#call] called with the seconds to wait before each transient retry
+      def initialize(ctx, sleeper: SLEEPER)
+        super(ctx)
+        @sleeper = sleeper
+      end
+
       # Executes the request with runtime policy enforcement, returning the normalized response.
       #
       # @return [Response] normalized response
       def perform_execute
         deadline = request_deadline
-        reset_redirect_tracking!
         charge_budget!
         raw_response = request_with_deadline_retries(deadline:)
         build_response(raw_response)
@@ -83,20 +93,14 @@ module Html2rss
         @header_scope = RedirectHeaderFilter::Scope.new(ctx.credential_origin)
       end
 
-      # Retries HTTPX timeouts in Ruby while the shared monotonic deadline has time left.
-      # The caller has already charged the request's one budget slot; every attempt only validates.
+      # {TransientRetry} repeats timeouts and transient failures inside the one deadline; each attempt starts
+      # from the requested URL. The caller has already charged the request's one budget slot; every attempt
+      # only validates.
       def request_with_deadline_retries(deadline:)
-        retries_remaining = MAX_RETRIES
-
-        begin
-          request_with_terminal_redirect_retry(deadline:)
-        rescue HTTPX::TimeoutError => error
-          raise error if retries_remaining.zero?
-
-          remaining_timeout_seconds(deadline)
-          retries_remaining -= 1
+        remaining = -> { deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC) }
+        TransientRetry.new(remaining:, sleeper: @sleeper).call do
           reset_redirect_tracking!
-          retry
+          request_with_terminal_redirect_retry(deadline:)
         end
       end
 

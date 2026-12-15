@@ -523,6 +523,127 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
                                follow_insecure_redirects: false, redirect_headers: an_instance_of(Proc))
   end
 
+  describe 'transient retries' do
+    subject(:execute) { described_class.new(ctx, sleeper: ->(seconds) { clock[:sleeps] << seconds }).execute }
+
+    # The fake sleeper advances the monotonic clock the per-execute deadline is measured on.
+    let(:clock) { { now: 1_000.0, sleeps: [] } }
+    let(:ok) { { status: 200, body: '<html>ok</html>', headers: { 'Content-Type' => 'text/html' } } }
+
+    before do
+      allow(Process).to receive(:clock_gettime).and_call_original
+      allow(Process).to receive(:clock_gettime).with(Process::CLOCK_MONOTONIC) do
+        clock[:now] + clock[:sleeps].sum
+      end
+    end
+
+    [408, 429, 500, 503].each do |status|
+      it "retries HTTP #{status} and returns the next success", :aggregate_failures do
+        stub_request(:get, 'https://example.com').to_return({ status: }, ok)
+
+        expect(execute.status).to eq(200)
+        expect(clock[:sleeps]).to eq([1.0])
+        expect(a_request(:get, 'https://example.com')).to have_been_made.twice
+      end
+    end
+
+    [400, 403, 404, 410].each do |status|
+      it "never retries HTTP #{status}", :aggregate_failures do
+        stub_request(:get, 'https://example.com').to_return({ status: }, ok)
+
+        expect(execute.status).to eq(status)
+        expect(clock[:sleeps]).to be_empty
+      end
+    end
+
+    it 'backs off 1s doubling and returns the last response after 3 retries', :aggregate_failures do
+      stub_request(:get, 'https://example.com').to_return(status: 503)
+
+      expect(execute.status).to eq(503)
+      expect(clock[:sleeps]).to eq([1.0, 2.0, 4.0])
+      expect(a_request(:get, 'https://example.com')).to have_been_made.times(4)
+      expect(budget).to have_received(:consume!).once
+    end
+
+    [Errno::ECONNRESET, EOFError].each do |error_class|
+      it "retries #{error_class} and returns the next success", :aggregate_failures do
+        stub_request(:get, 'https://example.com').to_raise(error_class).then.to_return(ok)
+
+        expect(execute.status).to eq(200)
+        expect(clock[:sleeps]).to eq([1.0])
+      end
+    end
+
+    it 'never retries a refused connection', :aggregate_failures do
+      stub_request(:get, 'https://example.com').to_raise(Errno::ECONNREFUSED).then.to_return(ok)
+
+      expect { execute }.to raise_error(Html2rss::RequestService::ConnectionFailed)
+      expect(clock[:sleeps]).to be_empty
+    end
+
+    it 'shares the 3-retry limit between timeouts and transient statuses', :aggregate_failures do
+      timeout = HTTPX::TimeoutError.new({ request_timeout: 5 }, 'timed out')
+      stub_request(:get, 'https://example.com').to_raise(timeout).then.to_return(status: 503).then
+                                               .to_raise(timeout).then.to_return({ status: 502 }, ok)
+
+      expect(execute.status).to eq(502)
+      expect(a_request(:get, 'https://example.com')).to have_been_made.times(4)
+    end
+
+    it 'sleeps through SLEEPER when no sleeper is injected' do
+      stub_const('Html2rss::RequestService::HttpxStrategy::SLEEPER', ->(seconds) { clock[:sleeps] << seconds })
+      stub_request(:get, 'https://example.com').to_return({ status: 503 }, ok)
+
+      expect { described_class.new(ctx).execute }.to change { clock[:sleeps] }.to([1.0])
+    end
+
+    it 'starts each retry from the requested URL after a terminal-redirect retry', :aggregate_failures do
+      allow(policy).to receive(:max_redirects).and_return(0)
+      stub_request(:get, 'https://example.com').to_return({ status: 301, headers: { 'Location' => '/moved' } }, ok)
+      stub_request(:get, 'https://example.com/moved').to_return(status: 503)
+
+      expect(execute.status).to eq(200)
+      expect(a_request(:get, 'https://example.com')).to have_been_made.twice
+    end
+
+    it 'honours a delta-seconds Retry-After above the backoff' do
+      stub_request(:get, 'https://example.com').to_return({ status: 429, headers: { 'Retry-After' => '5' } }, ok)
+
+      expect { execute }.to change { clock[:sleeps] }.to([5.0])
+    end
+
+    it 'honours an HTTP-date Retry-After' do
+      retry_at = (Time.now + 8).httpdate
+      stub_request(:get, 'https://example.com').to_return({ status: 503, headers: { 'Retry-After' => retry_at } }, ok)
+
+      expect { execute }.to change { clock[:sleeps].sum }.to(be_between(6.0, 8.0))
+    end
+
+    it 'caps a long Retry-After at 60 seconds when the deadline has room' do
+      allow(policy).to receive(:attempt_timeout_seconds).and_return(120.0)
+      allow(budget).to receive(:effective_timeout_seconds).and_return(120.0)
+      stub_request(:get, 'https://example.com').to_return({ status: 503, headers: { 'Retry-After' => '3600' } }, ok)
+
+      expect { execute }.to change { clock[:sleeps] }.to([60.0])
+    end
+
+    it 'returns the response without sleeping when Retry-After outlasts the deadline', :aggregate_failures do
+      stub_request(:get, 'https://example.com').to_return({ status: 429, headers: { 'Retry-After' => '20' } }, ok)
+
+      expect(execute.status).to eq(429)
+      expect(clock[:sleeps]).to be_empty
+    end
+
+    it 'stops retrying once backoff plus a minimal attempt no longer fits the budget', :aggregate_failures do
+      allow(budget).to receive(:effective_timeout_seconds).and_return(3.5)
+      stub_request(:get, 'https://example.com').to_return(status: 503)
+
+      expect(execute.status).to eq(503)
+      expect(clock[:sleeps]).to eq([1.0])
+      expect(a_request(:get, 'https://example.com')).to have_been_made.twice
+    end
+  end
+
   describe 'per-request deadline ceiling' do
     # Single probe bag keeps this group at the MultipleMemoizedHelpers ceiling.
     let(:deadline_probe) do
