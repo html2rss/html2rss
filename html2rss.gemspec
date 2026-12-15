@@ -34,7 +34,7 @@ Gem::Specification.new do |spec|
   spec.add_dependency 'addressable', '~> 2.7'
   spec.add_dependency 'brotli', '>= 0.8'
   spec.add_dependency 'dry-validation'
-  spec.add_dependency 'httpx', '~> 1.8'
+  spec.add_dependency 'httpx', '~> 1.9', '>= 1.9.5'
   spec.add_dependency 'kramdown'
   spec.add_dependency 'logger'
   spec.add_dependency 'mcp', '~> 1.2'

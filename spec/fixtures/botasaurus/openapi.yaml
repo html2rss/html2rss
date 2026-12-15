@@ -389,6 +389,17 @@ components:
             are rejected by SSRF guardrails.
           examples:
           - https://example.com
+        caller:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Caller
+          description: Optional short label naming the calling surface (for example
+            `web.create` or `web.refresh`). Logged on `scrape_finished` (lowercased,
+            reduced to `[a-z0-9_.:/-]`, 64 chars max) for latency analysis; never
+            affects behavior or validation.
+          examples:
+          - web.create
         execution_mode:
           $ref: '#/components/schemas/ExecutionMode'
           description: '`auto` tries anti-detect HTTP first and escalates to the browser;
@@ -483,8 +494,9 @@ components:
             type: object
           - type: 'null'
           title: Headers
-          description: Extra HTTP headers forwarded to the request client or browser
-            session.
+          description: 'Extra HTTP headers sent only to the origin (scheme, host,
+            port) of `url`: subresources and redirect hops to another origin never
+            receive them.'
           examples:
           - Accept-Language: en-US,en;q=0.9
         cookies:
@@ -514,17 +526,6 @@ components:
           description: Browser language passed to the driver.
           examples:
           - en-US
-        caller:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Caller
-          description: Optional short label naming the calling surface (for example
-            `web.create` or `web.refresh`). Logged on `scrape_finished` (lowercased,
-            reduced to `[a-z0-9_.:/-]`, 64 chars max) for latency analysis; never
-            affects behavior or validation.
-          examples:
-          - web.create
         timezone:
           anyOf:
           - $ref: '#/components/schemas/IanaTimezone'
@@ -562,6 +563,7 @@ components:
       - block_images: true
         block_images_and_css: false
         block_trackers: true
+        caller: web.create
         cookies:
           session: abc123
         execution_mode: auto
