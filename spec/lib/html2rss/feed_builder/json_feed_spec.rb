@@ -15,6 +15,7 @@ RSpec.describe Html2rss::FeedBuilder::JsonFeed do
       description: 'Feed description',
       language: 'en',
       image: nil,
+      icon: nil,
       author: nil
     )
   end
@@ -80,6 +81,30 @@ RSpec.describe Html2rss::FeedBuilder::JsonFeed do
 
     it 'strips style tags from content_html' do
       expect(feed_hash[:items].first[:content_html]).to eq('<p>Content</p>')
+    end
+  end
+
+  describe 'favicon' do
+    it 'omits favicon and icon when the channel has neither', :aggregate_failures do
+      expect(feed_hash).not_to have_key(:favicon)
+      expect(feed_hash).not_to have_key(:icon)
+    end
+
+    context 'with a channel icon and image' do
+      let(:channel) do
+        instance_double(
+          Html2rss::Channel,
+          title: 'Feed title', url: Html2rss::Url.sanitize('https://example.com'), description: 'd',
+          language: 'en', author: nil,
+          image: Html2rss::Url.sanitize('https://example.com/cover.png'),
+          icon: Html2rss::Url.sanitize('https://example.com/favicon.ico')
+        )
+      end
+
+      it 'maps icon to favicon and image to icon', :aggregate_failures do
+        expect(feed_hash[:favicon]).to eq('https://example.com/favicon.ico')
+        expect(feed_hash[:icon]).to eq('https://example.com/cover.png')
+      end
     end
   end
 
