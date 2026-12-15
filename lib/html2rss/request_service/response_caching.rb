@@ -10,8 +10,9 @@ module Html2rss
     # follow-ups always hit the network.
     #
     # The key is a SHA256 digest of the URL, strategy, headers, request options and the policy fields
-    # that shape a response, so credentials never reach the cache and a response fetched under a
-    # permissive {Policy} is never served to a stricter one. Cookie-store state is not part of the key.
+    # that shape a response (the botasaurus +caller+ label is excluded), so credentials never reach the
+    # cache and a response fetched under a permissive {Policy} is never served to a stricter one.
+    # Cookie-store state is not part of the key.
     module ResponseCaching
       # Mutex guarding the process-wide response cache reference.
       RESPONSE_CACHE_MUTEX = Mutex.new
@@ -66,8 +67,16 @@ module Html2rss
       end
 
       def response_cache_key(ctx, strategy)
-        parts = [ctx.url.to_s, strategy, ctx.headers.sort, ctx.request, ctx.policy.cache_key]
+        parts = [ctx.url.to_s, strategy, ctx.headers.sort, cacheable_request(ctx.request), ctx.policy.cache_key]
         Digest::SHA256.hexdigest(parts.inspect)
+      end
+
+      # The botasaurus +caller+ label only tags scrape-api logs; it never shapes a response.
+      def cacheable_request(request)
+        botasaurus = request[:botasaurus]
+        return request unless botasaurus.is_a?(Hash) && botasaurus.key?(:caller)
+
+        request.merge(botasaurus: botasaurus.except(:caller))
       end
     end
   end

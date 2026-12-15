@@ -243,6 +243,13 @@ RSpec.describe Html2rss::Config::Validator do
       'botasaurus http proxy with credentials' => [
         { request: { botasaurus: { proxy: 'http://user:pass@proxy.test:8080' } } }, []
       ],
+      'botasaurus caller string' => [
+        { request: { botasaurus: { caller: 'create' } } }, []
+      ],
+      'botasaurus caller non-string' => [
+        { request: { botasaurus: { caller: 1 } } },
+        [[%i[request botasaurus caller], 'must be a string']]
+      ],
       'botasaurus unknown option' => [
         { request: { botasaurus: { bogus: 1 } } },
         [[%i[request botasaurus bogus], 'is not allowed']]

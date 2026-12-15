@@ -137,6 +137,7 @@ RSpec.describe Html2rss::RequestService::BotasaurusStrategy do
             user_agent: 'Agent/1.0',
             window_size: { width: 1920, height: 1080 },
             lang: 'en-US',
+            caller: 'create',
             cookies: { 'session' => 'test-session-token' },
             headers: { 'X-Override' => 'Overridden' },
             ignored_key: 'drop-me'
@@ -164,6 +165,7 @@ RSpec.describe Html2rss::RequestService::BotasaurusStrategy do
           'user_agent' => 'Agent/1.0',
           'window_size' => { 'width' => 1920, 'height' => 1080 },
           'lang' => 'en-US',
+          'caller' => 'create',
           'cookies' => { 'session' => 'test-session-token' },
           'headers' => {
             'Accept-Language' => 'en-US,en;q=0.9',
