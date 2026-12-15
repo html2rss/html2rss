@@ -7,12 +7,16 @@ module Html2rss
     ##
     # Repeats one plain-HTTP request while its outcome is transient and the wait fits the request deadline.
     #
-    # A GET is idempotent, so a server-side failure (5xx), a request timeout (408), a rate limit (429), a reset
-    # connection or a truncated body may succeed on the next try. A refused connection, a DNS failure or any
-    # other 4xx will not. The wait backs off 1s, 2s, 4s; a Retry-After header (RFC 9110 §10.2.3, delta-seconds
-    # or HTTP-date) can only lengthen it, and no wait exceeds {MAX_WAIT_SECONDS}. A transport timeout already
-    # spent its time, so it retries at once. All of them share {MAX_RETRIES}, and a wait that does not fit the
-    # caller's remaining deadline raises {RetryDeadlineExceeded} instead of sleeping.
+    # A GET is idempotent, so a server-side failure (5xx except 501 and 505), a request timeout (408), a rate
+    # limit (429), a reset connection or a truncated body may succeed on the next try. A refused connection, a
+    # DNS failure or any other 4xx will not. The wait backs off 1s, 2s, 4s; a Retry-After header (RFC 9110
+    # §10.2.3, delta-seconds or HTTP-date) can only lengthen it, and no wait exceeds {MAX_WAIT_SECONDS}. A retry
+    # runs only when the wait plus {MIN_ATTEMPT_SECONDS} fits the remaining deadline; otherwise the last outcome
+    # stands, so the caller's normal status and error handling applies.
+    #
+    # A transport timeout already spent its time, so it retries at once while any time is left. That includes
+    # HTTPX connect and resolve timeouts (+HTTPX::TimeoutError+ subclasses), which were retried before transient
+    # retries existed and stay out of this class's scope. All outcomes share {MAX_RETRIES}.
     class TransientRetry
       # Retries after the first attempt, timeouts included.
       MAX_RETRIES = 3
@@ -20,8 +24,10 @@ module Html2rss
       BASE_WAIT_SECONDS = 1.0
       # Ceiling on any one wait, whatever Retry-After asks for.
       MAX_WAIT_SECONDS = 60.0
-      # Statuses a repeated GET may turn into a success.
-      STATUSES = Set[408, 429, *500..599].freeze
+      # Time a retried attempt needs at least, so a retry never starts with a doomed sliver of the deadline.
+      MIN_ATTEMPT_SECONDS = 2.0
+      # Statuses a repeated GET may turn into a success; 501 and 505 refuse the request itself.
+      STATUSES = (Set[408, 429, *500..599] - [501, 505]).freeze
       # Mid-response transport failures: a reset connection, or a body that ended early.
       ERRORS = [Errno::ECONNRESET, EOFError].freeze
 
@@ -49,7 +55,7 @@ module Html2rss
       private_class_method :retry_after_seconds
 
       ##
-      # @param remaining [#call] returns the seconds left on the request deadline; raises {RequestTimedOut} at zero
+      # @param remaining [#call] returns the seconds left on the request deadline (zero or negative when spent)
       # @param sleeper [#call] called with the seconds to wait before a retry
       def initialize(remaining:, sleeper:)
         @remaining = remaining
@@ -62,13 +68,12 @@ module Html2rss
       #
       # @yieldreturn [HTTPX::Response] one attempt's response
       # @return [HTTPX::Response] the final response, possibly still a transient status
-      # @raise [RetryDeadlineExceeded] when the next wait does not fit the remaining deadline
       def call(&)
         (0..).each do |retry_number|
           outcome = attempt(&)
-          return settle(outcome) if retry_number == MAX_RETRIES || !retryable?(outcome)
+          next if retry_number < MAX_RETRIES && retryable?(outcome) && waited?(outcome, retry_number)
 
-          wait!(outcome, retry_number)
+          return settle(outcome)
         end
       end
 
@@ -89,21 +94,17 @@ module Html2rss
 
       def retryable?(outcome) = outcome.is_a?(Exception) || self.class.status?(outcome.status)
 
-      def wait!(outcome, retry_number)
-        return @remaining.call if outcome.is_a?(HTTPX::TimeoutError)
-
-        status = outcome.status unless outcome.is_a?(Exception)
-        wait = self.class.wait_seconds(retry_number, status && outcome.headers['retry-after'])
+      # @return [Boolean] whether it waited for a retry that fits the deadline
+      def waited?(outcome, retry_number)
         remaining = @remaining.call
-        refuse!(status ? "HTTP #{status}" : outcome.class, wait:, remaining:, status:) if wait >= remaining
-        @sleeper.call(wait)
-      end
+        return remaining.positive? if outcome.is_a?(HTTPX::TimeoutError)
 
-      def refuse!(failure, wait:, remaining:, status:)
-        raise RetryDeadlineExceeded.new(
-          "#{failure} needs a #{wait}s wait before retrying; #{remaining.round(3)}s of the request deadline left",
-          wait_seconds: wait, status:
-        )
+        retry_after = outcome.headers['retry-after'] unless outcome.is_a?(Exception)
+        wait = self.class.wait_seconds(retry_number, retry_after)
+        return false unless wait + MIN_ATTEMPT_SECONDS < remaining
+
+        @sleeper.call(wait)
+        true
       end
     end
   end

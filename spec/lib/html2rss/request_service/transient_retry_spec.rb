@@ -4,12 +4,12 @@ require 'spec_helper'
 
 RSpec.describe Html2rss::RequestService::TransientRetry do
   describe '.status?' do
-    it 'retries 408, 429 and every 5xx', :aggregate_failures do
-      [408, 429, 500, 502, 503, 504, 599].each { |status| expect(described_class.status?(status)).to be(true) }
+    it 'retries 408, 429 and 5xx', :aggregate_failures do
+      [408, 429, 500, 502, 503, 504, 506, 599].each { |status| expect(described_class.status?(status)).to be(true) }
     end
 
-    it 'never retries success, redirects or other 4xx', :aggregate_failures do
-      [200, 304, 400, 401, 403, 404, 410, 499, 600].each do |status|
+    it 'never retries success, redirects, other 4xx, 501 or 505', :aggregate_failures do
+      [200, 304, 400, 401, 403, 404, 410, 499, 501, 505, 600].each do |status|
         expect(described_class.status?(status)).to be(false)
       end
     end
@@ -83,29 +83,29 @@ RSpec.describe Html2rss::RequestService::TransientRetry do
       expect { retry_loop.call { outcomes.shift } }.to change { sleeps }.to([5.0])
     end
 
-    context 'when the wait does not fit the remaining deadline' do
-      let(:remaining) { 1.9994 }
+    context 'when the wait plus a minimal attempt does not fit the remaining deadline' do
+      let(:remaining) { 5.0 }
 
-      it 'raises RetryDeadlineExceeded for a status once the wait passes it', :aggregate_failures do
-        expect { retry_loop.call { unavailable } }.to raise_error(
-          Html2rss::RequestService::RetryDeadlineExceeded,
-          'HTTP 503 needs a 2.0s wait before retrying; 1.999s of the request deadline left'
-        ) { |error| expect([error.status, error.wait_seconds]).to eq([503, 2.0]) }
-        expect(sleeps).to eq([1.0])
+      it 'returns the last transient response instead of retrying', :aggregate_failures do
+        calls = 0
+
+        expect(retry_loop.call { (calls += 1) && unavailable }).to be(unavailable)
+        expect([calls, sleeps]).to eq([3, [1.0, 2.0]])
       end
 
-      it 'refuses a wait that would use up exactly the time left', :aggregate_failures do
-        exact = described_class.new(remaining: -> { 1.0 }, sleeper: ->(seconds) { sleeps << seconds })
+      it 'raises the last transport error instead of retrying', :aggregate_failures do
+        calls = 0
 
-        expect { exact.call { unavailable } }.to raise_error(Html2rss::RequestService::RetryDeadlineExceeded)
-        expect(sleeps).to be_empty
+        expect { retry_loop.call { (calls += 1) && raise(Errno::ECONNRESET) } }.to raise_error(Errno::ECONNRESET)
+        expect(calls).to eq(3)
       end
+    end
 
-      it 'names the transport error it would retry', :aggregate_failures do
-        expect { retry_loop.call { raise Errno::ECONNRESET } }.to raise_error(
-          Html2rss::RequestService::RetryDeadlineExceeded, /\AErrno::ECONNRESET needs a 2.0s wait/
-        ) { |error| expect(error.status).to be_nil }
-      end
+    it 'does not retry when the wait plus a minimal attempt uses up exactly the time left', :aggregate_failures do
+      exact = described_class.new(remaining: -> { 3.0 }, sleeper: ->(seconds) { sleeps << seconds })
+
+      expect(exact.call { unavailable }).to be(unavailable)
+      expect(sleeps).to be_empty
     end
 
     it 'retries a timeout subclass at once while the deadline has time left' do
@@ -115,12 +115,13 @@ RSpec.describe Html2rss::RequestService::TransientRetry do
       expect { retry_loop.call { (o = outcomes.shift).is_a?(Exception) ? raise(o) : o } }.not_to(change { sleeps })
     end
 
-    it 'raises the deadline timeout instead of retrying a timeout when no time is left' do
-      spent = described_class.new(remaining: -> { raise Html2rss::RequestService::RequestTimedOut, 'spent' },
-                                  sleeper: ->(_seconds) {})
+    it 'raises the timeout instead of retrying it when no time is left', :aggregate_failures do
+      calls = 0
+      spent = described_class.new(remaining: -> { 0.0 }, sleeper: ->(_seconds) {})
       timeout = HTTPX::TimeoutError.new({ request_timeout: 5 }, 'timed out')
 
-      expect { spent.call { raise timeout } }.to raise_error(Html2rss::RequestService::RequestTimedOut, 'spent')
+      expect { spent.call { (calls += 1) && raise(timeout) } }.to raise_error(timeout)
+      expect(calls).to eq(1)
     end
 
     it 'retries a connection reset and an incomplete body', :aggregate_failures do

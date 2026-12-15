@@ -97,7 +97,8 @@ module Html2rss
       # from the requested URL. The caller has already charged the request's one budget slot; every attempt
       # only validates.
       def request_with_deadline_retries(deadline:)
-        TransientRetry.new(remaining: -> { remaining_timeout_seconds(deadline) }, sleeper: @sleeper).call do
+        remaining = -> { deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC) }
+        TransientRetry.new(remaining:, sleeper: @sleeper).call do
           reset_redirect_tracking!
           request_with_terminal_redirect_retry(deadline:)
         end

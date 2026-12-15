@@ -667,17 +667,18 @@ RSpec.describe Html2rss::FeedPipeline::AutoStrategy do
         attempts = pipeline.to_result.status.strategy_attempts
 
         expect([clock[:sleeps], clock[:botasaurus_remaining]]).to eq([[10.0], [20.0]])
-        expect(attempts.first).to include(strategy: :default, error_class: 'Html2rss::RequestService::RetryDeadlineExceeded')
+        # The bare 503 settles through the normal path (no usable content type), not as a timeout.
+        expect(attempts.first).to include(strategy: :default, error_kind: :upstream_status)
       end
 
-      it 'skips the plain fetch on the next run after Retry-After outlasted the ceiling', :aggregate_failures do
-        stub_request(:get, 'https://example.com/news').to_return(status: 503, headers: { 'Retry-After' => '20' })
+      it 'keeps a long-rate-limited plain fetch blocked and never remembers it as a timeout', :aggregate_failures do
+        stub_request(:get, 'https://example.com/news').to_return(status: 429, headers: { 'Retry-After' => '20' })
 
-        2.times { Html2rss::FeedPipeline.new(config).to_result }
+        kinds = Array.new(2) { Html2rss::FeedPipeline.new(config).to_result.status.strategy_attempts.first[:error_kind] }
 
-        expect(clock[:sleeps]).to be_empty
-        expect(clock[:botasaurus_remaining]).to eq([30.0, 30.0])
-        expect(a_request(:get, 'https://example.com/news')).to have_been_made.once
+        expect(kinds).to eq(%i[blocked blocked])
+        expect([clock[:sleeps], clock[:botasaurus_remaining]]).to eq([[], [30.0, 30.0]])
+        expect(a_request(:get, 'https://example.com/news')).to have_been_made.twice
       end
     end
 

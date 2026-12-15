@@ -160,30 +160,6 @@ module Html2rss
       def kind = :timeout
     end
 
-    # Raised when a transient failure (5xx, 408, 429, reset, truncated body) would be retried, but the wait
-    # before the retry does not fit the request's remaining deadline. A timeout to every caller, so the auto
-    # chain falls back to the next strategy and remembers the plain fetch as slow.
-    class RetryDeadlineExceeded < RequestTimedOut
-      # @return [Integer, nil] HTTP status of the last response, nil after a transport error
-      attr_reader :status
-
-      # @return [Float, nil] the wait the retry needed
-      attr_reader :wait_seconds
-
-      ##
-      # @param message [String]
-      # @param wait_seconds [Float, nil] the wait the retry needed
-      # @param status [Integer, nil] HTTP status of the last response
-      def initialize(message, wait_seconds: nil, status: nil)
-        @status = status
-        @wait_seconds = wait_seconds
-        super(message)
-      end
-
-      # @return [Hash{Symbol => Object}] sparse diagnostics including +status+ and +retry_wait_seconds+
-      def diagnostics = { **super, status:, retry_wait_seconds: wait_seconds }.compact
-    end
-
     # Raised when Botasaurus configuration is missing or invalid.
     class BotasaurusNotConfigured < Html2rss::EnvironmentError
       # Short empty-feed guidance owned once (composed by {Html2rss::FeedPipeline.empty_feed_error}).

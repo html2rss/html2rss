@@ -627,21 +627,18 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       expect { execute }.to change { clock[:sleeps] }.to([60.0])
     end
 
-    it 'raises RetryDeadlineExceeded without sleeping when Retry-After outlasts the deadline',
-       :aggregate_failures do
-      stub_request(:get, 'https://example.com').to_return({ status: 503, headers: { 'Retry-After' => '20' } }, ok)
+    it 'returns the response without sleeping when Retry-After outlasts the deadline', :aggregate_failures do
+      stub_request(:get, 'https://example.com').to_return({ status: 429, headers: { 'Retry-After' => '20' } }, ok)
 
-      expect { execute }.to raise_error(Html2rss::RequestService::RetryDeadlineExceeded) { |error|
-        expect([error.kind, error.diagnostics]).to match([:timeout, include(status: 503, retry_wait_seconds: 20.0)])
-      }
+      expect(execute.status).to eq(429)
       expect(clock[:sleeps]).to be_empty
     end
 
-    it 'raises RetryDeadlineExceeded once backoff no longer fits the remaining budget', :aggregate_failures do
-      allow(budget).to receive(:effective_timeout_seconds).and_return(2.5)
+    it 'stops retrying once backoff plus a minimal attempt no longer fits the budget', :aggregate_failures do
+      allow(budget).to receive(:effective_timeout_seconds).and_return(3.5)
       stub_request(:get, 'https://example.com').to_return(status: 503)
 
-      expect { execute }.to raise_error(Html2rss::RequestService::RetryDeadlineExceeded, /HTTP 503/)
+      expect(execute.status).to eq(503)
       expect(clock[:sleeps]).to eq([1.0])
       expect(a_request(:get, 'https://example.com')).to have_been_made.twice
     end

@@ -17,7 +17,6 @@
   Html2rss::RequestService::ConnectionFailed => [:connection, true],
   Html2rss::RequestService::MalformedResponse => [:upstream_status, false],
   Html2rss::RequestService::RequestTimedOut => [:timeout, true],
-  Html2rss::RequestService::RetryDeadlineExceeded => [:timeout, true],
   Html2rss::RequestService::BotasaurusNotConfigured => [:environment, false],
   Html2rss::RequestService::BotasaurusConnectionFailed => [:scraper_unavailable, true],
   Html2rss::RequestService::BotasaurusServiceFailed => [:upstream_status, false],
@@ -44,6 +43,6 @@ RSpec.describe Html2rss::RequestService do # rubocop:disable RSpec/SpecFilePathF
   it 'maps every RequestService error class' do
     classes = described_class.constants.map { |name| described_class.const_get(name) }
                              .select { |const| const.is_a?(Class) && const < Html2rss::Error }
-    expect(classes.size).to eq(17)
+    expect(classes.size).to eq(16)
   end
 end
