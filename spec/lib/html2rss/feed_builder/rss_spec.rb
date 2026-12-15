@@ -16,14 +16,14 @@ RSpec.describe Html2rss::FeedBuilder::Rss do
                             id: 1,
                             title: 'Title 1',
                             description: 'Description 1',
-                            published_at: '1969-12-31 23:59:59',
+                            published_at: '2024-12-31 23:59:59',
                             image: 'http://example.com/image1.jpg',
                             scraper: RSpec),
       Html2rss::Article.new(url: 'http://example.com/2',
                             id: 2,
                             title: 'Title 2',
                             description: 'Description 2',
-                            published_at: '1969-12-31 23:59:59',
+                            published_at: '2024-12-31 23:59:59',
                             image: 'http://example.com/image2.jpg',
                             scraper: Html2rss::AutoSource::Scraper::Html)
     ]
@@ -312,7 +312,7 @@ RSpec.describe Html2rss::FeedBuilder::Rss do
             id: 1,
             title: 'Title 1',
             description: 'Description 1',
-            published_at: '1969-12-31 23:59:59',
+            published_at: '2024-12-31 23:59:59',
             image: 'http://example.com/image1.jpg',
             enclosures: [{
               url: Html2rss::Url.from_absolute('http://example.com/episode.mp3'),

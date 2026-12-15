@@ -19,9 +19,6 @@ module Html2rss
       # Accepted residual: evergreen or past-event pages whose path carries a date get that date, since
       # a path cannot tell publication from event date.
       module UrlDate
-        # Calendar-year rule (bounded, 1995..today), unlike PathClassifier::YEARISH_SEGMENT's routing shape.
-        # Earliest year accepted as a publication year.
-        MIN_YEAR = 1995
         # A whole segment that is a plausible-looking four-digit year.
         YEAR = /\A(?:19|20)\d{2}\z/
         # A whole segment of one or two digits (month or day).
@@ -37,9 +34,7 @@ module Html2rss
           # @return [DateTime, nil] local midnight of the one unambiguous path date
           def call(url, time_zone:)
             dates = path_dates(Url.from_absolute(url).decoded_path_segments, time_zone:)
-            return unless dates.one?
-
-            Date.at_midnight(dates.first, time_zone:)
+            dates.first if dates.one?
           rescue InvalidUrl
             nil
           end
@@ -47,9 +42,8 @@ module Html2rss
           private
 
           def path_dates(segments, time_zone:)
-            latest = Date.local_today(time_zone:) + 1
             candidates = segments.each_index.filter_map { candidate(segments.drop(_1)) }
-            candidates.map { plausible(_1.map(&:to_i), latest) }.uniq
+            candidates.map { plausible(_1.map(&:to_i), time_zone) }.uniq
           end
 
           # +/YYYY/M/D/slug+ is four consecutive segments; the joined shape is one segment, so a decoded
@@ -64,12 +58,13 @@ module Html2rss
             end
           end
 
-          # A path with any implausible or second distinct date is ambiguous, so nil stays in the list.
-          def plausible(parts, latest)
+          # Local midnight of a real date within {Article::PublishedAt} bounds. A path with any implausible or
+          # second distinct date is ambiguous, so nil stays in the list.
+          def plausible(parts, time_zone)
             return unless ::Date.valid_date?(*parts)
 
-            date = ::Date.new(*parts)
-            date if date.year >= MIN_YEAR && date <= latest
+            midnight = Date.at_midnight(::Date.new(*parts), time_zone:)
+            midnight if Article::PublishedAt.plausible?(midnight, guessed: true)
           end
         end
       end

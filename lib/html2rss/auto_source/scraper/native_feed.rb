@@ -50,6 +50,9 @@ module Html2rss
         #   nil before {#each} or when no feed was read
         def channel = @feed&.channel
 
+        # @return [Boolean] true: feed items state their dates
+        def stated_dates? = true
+
         ##
         # @return [Html2rss::Url, nil] URL of the feed read (after redirects); nil before {#each} or
         #   when no feed was read

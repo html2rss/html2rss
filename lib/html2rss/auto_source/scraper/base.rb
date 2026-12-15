@@ -27,6 +27,11 @@ module Html2rss
         # @return [Boolean] true when this instance's page holds extractable articles
         def extractable? = self.class.articles?(parsed_body)
 
+        # A feed states its items' dates, which may lie ahead (scheduled items); a page's dates are guessed and
+        # bounded ({Article::PublishedAt.plausible?}). Feed scrapers override this.
+        # @return [Boolean] whether this instance's items carry publisher-stated dates
+        def stated_dates? = false
+
         private
 
         attr_reader :parsed_body, :url

@@ -5,7 +5,9 @@ module Html2rss
     ##
     # Opt-in feed-build step and the single owner of "metadata from an article page": for items missing
     # +published_at+, +author+ or +image+ it fetches the item's own page and fills only those fields from the
-    # page's JSON-LD and meta tags. Listing values are never overwritten; body text and description are never read.
+    # page's JSON-LD and meta tags; a date also comes from {AutoSource::ArticleRules::PageDate} markup and must
+    # pass {AutoSource::ArticleRules::Date.parse_datetime}. Listing values are never overwritten; body text and
+    # description are never read.
     #
     # Fetches go through a {RequestSession} sub-allowance, so strategy, policy (same-origin rule, network guard,
     # response size cap) and headers match the listing fetch. The allowance is separate from the listing
@@ -24,12 +26,11 @@ module Html2rss
         image: [lambda(&:image), ->(article, value) { article.with_image(value) }]
       }.freeze
       # Schema.org keys that are weaker sources than a Thing's own author and datePublished.
-      WEAK_KEYS = %i[publisher hiringOrganization organizer datePosted dateCreated dateModified uploadDate].freeze
+      WEAK_KEYS = %i[publisher hiringOrganization organizer datePosted dateCreated uploadDate].freeze
       # Schema.org types that are the page's article rather than a related item.
       ARTICLE_TYPES = Set['Article', 'NewsArticle', 'BlogPosting'].freeze
       # Meta tag keys per field, in precedence order.
       META_KEYS = {
-        published_at: %w[article:published_time],
         author: %w[article:author author],
         image: %w[og:image]
       }.freeze
@@ -117,12 +118,21 @@ module Html2rss
       def page_metadata(response)
         document = response.parsed_body
         things = jsonld_things(document, response.url)
-        FIELDS.keys.to_h { |field| [field, jsonld_value(things, field) || meta_value(document, field, response.url)] }
+        dated = { published_at: published_value(things, document) }
+        META_KEYS.keys.each_with_object(dated) do |field, found|
+          found[field] = jsonld_value(things, field) || meta_value(document, field, response.url)
+        end
+      end
+
+      # The first plausible date: the article Things' datePublished, then the page's published meta and markup.
+      def published_value(things, document)
+        texts = things.map { _1.published_at.to_s } + AutoSource::ArticleRules::PageDate.candidates(document)
+        texts.lazy.filter_map { AutoSource::ArticleRules::Date.parse_datetime(_1, time_zone: nil) }.first
       end
 
       # The page's own article Things, best first: the Thing whose url matches the page, then article-typed
       # ones, then document order. Each Thing is built without the weaker sources {WEAK_KEYS} (Thing#author
-      # would fall back to publisher; Thing#published_at to modified/upload dates).
+      # would fall back to publisher; Thing#published_at to posted, created or upload dates).
       def jsonld_things(document, url)
         things = document.css('script[type="application/ld+json"]').flat_map { thing_objects(_1) }
                          .map { AutoSource::Scraper::Schema::Thing.new(_1.except(*WEAK_KEYS), url:) }
@@ -153,13 +163,7 @@ module Html2rss
         nil
       end
 
-      def thing_value(thing, field)
-        case field
-        when :published_at then thing.published_at
-        when :author then thing.author
-        else thing.image
-        end
-      end
+      def thing_value(thing, field) = field == :author ? thing.author : thing.image
 
       def meta_value(document, field, base)
         META_KEYS.fetch(field).each do |key|

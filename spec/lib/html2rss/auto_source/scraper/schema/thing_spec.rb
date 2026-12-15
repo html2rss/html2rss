@@ -108,8 +108,24 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema::Thing do
     context 'when only dateCreated is present' do
       let(:schema_object) { { dateCreated: '2024-03-01', dateModified: '2024-04-01' } }
 
-      it 'prefers dateCreated over dateModified' do
+      it 'takes dateCreated and never dateModified' do
         expect(published_at).to eq('2024-03-01')
+      end
+    end
+
+    context 'when datePosted and dateCreated are present' do
+      let(:schema_object) { { datePosted: '2024-02-01', dateCreated: '2024-03-01' } }
+
+      it 'prefers datePosted' do
+        expect(published_at).to eq('2024-02-01')
+      end
+    end
+
+    context 'when datePublished is a list' do
+      let(:schema_object) { { datePublished: %w[2024-01-01 2024-02-01] } }
+
+      it 'takes its first value' do
+        expect(published_at).to eq('2024-01-01')
       end
     end
 
@@ -122,10 +138,10 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema::Thing do
     end
 
     context 'when datePublished is blank' do
-      let(:schema_object) { { datePublished: '', dateModified: '2024-04-01' } }
+      let(:schema_object) { { datePublished: '', dateModified: '2024-04-01', uploadDate: '2024-05-01' } }
 
-      it 'falls back to the next date' do
-        expect(published_at).to eq('2024-04-01')
+      it 'falls back to the next published date, skipping dateModified' do
+        expect(published_at).to eq('2024-05-01')
       end
     end
 
@@ -140,7 +156,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema::Thing do
     context 'when only dateModified is present' do
       let(:schema_object) { { '@type': 'Article', headline: 'T', dateModified: '2024-02-01' } }
 
-      it { is_expected.to eq('2024-02-01') }
+      it { is_expected.to be_nil }
     end
 
     context 'when neither date is present' do
