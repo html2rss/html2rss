@@ -20,7 +20,13 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
     it 'drops a candidate followed by a second descriptor, with the stray token', :aggregate_failures do
       expect(candidates('/a.jpg 1x 2x, /b.jpg 2x')).to eq([['/b.jpg', '2x']])
       expect(candidates('/a.jpg 1x 1.5x /b.jpg 2x')).to eq([['/b.jpg', '2x']])
+      expect(candidates('/a.jpg 1x 2x, /b.jpg,, /c.jpg 1x')).to eq([['/b.jpg', ''], ['/c.jpg', '1x']])
+      expect(candidates('/a.jpg 100w 100w, /b.jpg 1x 1w, /c.jpg 1h 2w 3h, /d.jpg 1x')).to eq([['/d.jpg', '1x']])
       expect(candidates('/a.jpg 1w b.jpg 2w')).to eq([['/a.jpg', '1w'], ['b.jpg', '2w']])
+    end
+
+    it 'keeps a width followed by a height, which is not an error' do
+      expect(candidates('/a.jpg 100w 50h, /b.jpg 10w')).to eq([['/a.jpg', '100w'], ['/b.jpg', '10w']])
     end
 
     it 'does not yield multibyte URLs split' do
@@ -31,7 +37,7 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
   describe '.srcset_descriptor?' do
     it 'accepts widths and pixel densities only', :aggregate_failures do
       %w[480w 1x 1.5x .5x 100h].each { |token| expect(described_class.srcset_descriptor?(token)).to be(true) }
-      ['', 'w', 'x', '1q', '1', 'ax', '1 x', 'b.jpg'].each do |token|
+      ['', 'w', 'x', '.x', '..x', '1.2.3x', '1q', '1', 'ax', '1 x', 'b.jpg'].each do |token|
         expect(described_class.srcset_descriptor?(token)).to be(false)
       end
     end
@@ -119,6 +125,10 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
       expect(described_class.largest_from_srcsets(['', ' , ', 'a.jpg', 'a.jpg ', 'a.jpg 100'])).to be_nil
       expect(described_class.largest_from_srcsets(['a.jpg 100w'])).to eq('a.jpg')
       expect(described_class.largest_from_srcsets(['a.jpg 100h'])).to eq('a.jpg')
+    end
+
+    it 'sizes a width that is followed by a height' do
+      expect(described_class.largest_from_srcsets(['/a.jpg 100w 50h, /b.jpg 10w'])).to eq('/a.jpg')
     end
 
     it 'sizes only whole-number widths and heights', :aggregate_failures do

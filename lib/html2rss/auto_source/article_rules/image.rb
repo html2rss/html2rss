@@ -118,7 +118,7 @@ module Html2rss
           # @yieldparam url [String] the candidate URL, unresolved
           # @yieldparam descriptor [String] the descriptor, empty when the candidate has none
           # @return [void]
-          def each_srcset_candidate(string) # rubocop:disable Metrics/MethodLength, Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
+          def each_srcset_candidate(string) # rubocop:disable Metrics/MethodLength, Metrics/AbcSize
             i = 0
             while i < string.bytesize
               i = skip(string, i) { sep?(_1) }
@@ -128,24 +128,25 @@ module Html2rss
               if url.end_with?(',')
                 url = url.delete_suffix(',') while url.end_with?(',')
                 descriptor = ''
+                valid = true
               else
                 from = skip(string, i) { ws?(_1) }
                 i = skip(string, from) { !ws?(_1) && _1 != COMMA }
                 descriptor = string.byteslice(from, i - from)
-                stray_end = stray_descriptor_end(string, i)
-                i = stray_end if stray_end
+                i, valid = skip_extra_descriptors(string, i, descriptor)
               end
-              yield url, descriptor unless url.empty? || stray_end
+              yield url, descriptor if valid && !url.empty?
             end
           end
 
           ##
           # @param token [String]
-          # @return [Boolean] whether +token+ is a width or pixel-density descriptor (+480w+, +1.5x+, legacy +100h+)
+          # @return [Boolean] whether +token+ is a width, height or pixel-density descriptor: digits with at most one
+          #   dot (+480w+, +1.5x+, +.5x+; +100h+ is legacy)
           def srcset_descriptor?(token)
             number = token.chop
-            DESCRIPTOR_UNIT_BYTES.include?(token.getbyte(-1)) && !number.empty? &&
-              number.bytes.all? { digit?(_1) || _1 == DOT }
+            DESCRIPTOR_UNIT_BYTES.include?(token.getbyte(-1)) && number.count('.') <= 1 &&
+              number.bytes.any? { digit?(_1) } && number.bytes.all? { digit?(_1) || _1 == DOT }
           end
 
           private
@@ -206,11 +207,24 @@ module Html2rss
             index
           end
 
-          # End index of a second descriptor following a candidate's descriptor without a comma, else nil.
-          def stray_descriptor_end(string, index)
-            from = skip(string, index) { ws?(_1) }
-            to = skip(string, from) { !ws?(_1) && _1 != COMMA }
-            to if srcset_descriptor?(string.byteslice(from, to - from))
+          # Consumes descriptors that follow a candidate's first one without a comma. Returns the index after them and
+          # whether the combination is valid (WHATWG): each unit at most once, +x+ alone, +h+ only beside +w+. A lone
+          # +h+ stays valid (legacy sizing). Invalid candidates are dropped with their stray tokens.
+          def skip_extra_descriptors(string, index, first)
+            units = [first[-1]]
+            loop do
+              from = skip(string, index) { ws?(_1) }
+              to = skip(string, from) { !ws?(_1) && _1 != COMMA }
+              token = string.byteslice(from, to - from)
+              return [index, coherent_units?(units)] unless srcset_descriptor?(token)
+
+              units << token[-1]
+              index = to
+            end
+          end
+
+          def coherent_units?(units)
+            units.size == 1 || units.sort == %w[h w]
           end
 
           def sep?(byte) = ws?(byte) || byte == COMMA
