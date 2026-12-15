@@ -263,6 +263,40 @@ RSpec.describe Html2rss::Curation::Test::EnhanceAudit do
     end
   end
 
+  describe '.suggestions' do
+    let(:gains) { { keys_added: { title: 0, url: 0, description: 2 } } }
+    let(:patch) { { selectors: { items: { enhance: false } } } }
+    let(:warnings) do
+      %i[duplicate_urls enhance_no_op native_feed_present enhance_category_only_description
+         enhance_image_only_description]
+    end
+
+    it 'suggests the frozen enhance-off patch for each enhance warning only', :aggregate_failures do
+      suggestions = described_class.suggestions(warnings, gains)
+
+      expect(suggestions.keys).to eq(%i[enhance_no_op enhance_category_only_description enhance_image_only_description])
+      expect(suggestions.values.map { _1.fetch(:patch) }).to all(eq(patch))
+      expect(suggestions.values.map { _1.fetch(:summary) }.uniq.size).to eq(3)
+      expect(suggestions.fetch(:enhance_no_op).fetch(:patch).dig(:selectors, :items)).to be_frozen
+    end
+
+    it 'suggests nothing without enhance gains or enhance warnings', :aggregate_failures do
+      expect(described_class.suggestions(warnings, nil)).to eq({})
+      expect(described_class.suggestions(%i[duplicate_urls], gains)).to eq({})
+    end
+
+    it 'treats an untracked title or url key as nothing added' do
+      expect(described_class.suggestions(%i[enhance_no_op], { keys_added: { description: 2 } }).keys)
+        .to eq(%i[enhance_no_op])
+    end
+
+    it 'suggests nothing when enhance supplied titles or urls, since turning it off would drop them',
+       :aggregate_failures do
+      expect(described_class.suggestions(warnings, { keys_added: { title: 1, url: 0 } })).to eq({})
+      expect(described_class.suggestions(warnings, { keys_added: { title: 0, url: 1 } })).to eq({})
+    end
+  end
+
   describe '.compare' do
     let(:selectors) do
       {

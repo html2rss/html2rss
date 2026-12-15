@@ -83,5 +83,13 @@ RSpec.describe Html2rss::Curation::Test::QualityReport do
         native_feed: 'https://e.test/feed', defer_reason: 'native_feed'
       )
     end
+
+    it 'keys the enhance-off suggestion by the enhance warnings it fixes' do
+      report = described_class.from_audit(audit).amend(%i[enhance_no_op],
+                                                       { enhance_gains: { keys_added: { title: 0, url: 0 } } })
+      fix = { patch: { selectors: { items: { enhance: false } } }, summary: a_string_starting_with('Turn off enhance') }
+
+      expect(report.to_h).to include(warnings: %w[duplicate_urls enhance_no_op], suggestions: { enhance_no_op: fix })
+    end
   end
 end

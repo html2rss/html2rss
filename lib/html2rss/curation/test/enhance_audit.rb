@@ -22,6 +22,22 @@ module Html2rss
         IMAGE_FILENAME = /\.(jpe?g|png|gif|webp|avif|svg)\z/i
         private_constant :IMAGE_FILENAME
 
+        # The config patch that clears every enhance warning: it uses only +selectors+, a key clients already sign.
+        ENHANCE_OFF_PATCH = { selectors: { items: { enhance: false }.freeze }.freeze }.freeze
+        private_constant :ENHANCE_OFF_PATCH
+
+        # Enhance warnings that turning enhance off fixes, with the summary shown beside the fix.
+        SUGGESTION_SUMMARIES = {
+          enhance_no_op: 'Turn off enhance: it adds nothing the item selectors miss.',
+          enhance_category_only_description: 'Turn off enhance: it fills descriptions with category labels.',
+          enhance_image_only_description: 'Turn off enhance: it fills descriptions with image text.'
+        }.freeze
+        private_constant :SUGGESTION_SUMMARIES
+
+        # Keys an item needs after enhance is off; when enhance supplied any of them, the fix could empty the feed.
+        REQUIRED_KEYS = %i[title url].freeze
+        private_constant :REQUIRED_KEYS
+
         ##
         # @param response [Html2rss::RequestService::Response]
         # @param selectors [Hash{Symbol => Object}]
@@ -57,6 +73,23 @@ module Html2rss
             ),
             warnings: warnings.freeze
           )
+        end
+
+        ##
+        # One-click fixes for the enhance warnings, offered only when the probe shows enhance supplied no title or
+        # url, so turning it off keeps every item.
+        #
+        # @param warnings [Array<Symbol>] warning codes; only enhance warnings get a suggestion
+        # @param enhance_gains [Hash{Symbol => Object}, nil] {EnhanceGains} as a Hash, from the report's metrics
+        # @return [Hash{Symbol => Hash}] warning code => +{ patch:, summary: }+
+        def self.suggestions(warnings, enhance_gains)
+          added = enhance_gains&.fetch(:keys_added)
+          return {} unless added && REQUIRED_KEYS.none? { |key| added[key].to_i.positive? }
+
+          warnings.filter_map do |code|
+            summary = SUGGESTION_SUMMARIES[code]
+            [code, { patch: ENHANCE_OFF_PATCH, summary: }] if summary
+          end.to_h
         end
 
         ##
