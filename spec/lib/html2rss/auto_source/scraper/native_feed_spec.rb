@@ -21,6 +21,12 @@ RSpec.describe Html2rss::AutoSource::Scraper::NativeFeed do
     it { expect(described_class.options_key).to eq(:native_feed) }
   end
 
+  describe '#stated_dates?' do
+    it 'is true: feed items state their dates' do
+      expect(described_class.new(parsed_body, url: page_url).stated_dates?).to be(true)
+    end
+  end
+
   describe '.request_slots' do
     it 'reserves one follow-up slot for discovery/fetch' do
       expect(described_class.request_slots({})).to eq(1)

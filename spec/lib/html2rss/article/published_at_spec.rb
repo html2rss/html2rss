@@ -125,6 +125,51 @@ RSpec.describe Html2rss::Article::PublishedAt do
     end
   end
 
+  describe '.parse with a time zone' do
+    it 'reads a naive value in the zone and keeps a stated offset', :aggregate_failures do
+      expect(described_class.parse('2024-07-12T09:00:00', guessed: false, time_zone: 'Europe/Berlin').iso8601)
+        .to eq('2024-07-12T09:00:00+02:00')
+      expect(described_class.parse('2024-07-12T09:00:00Z', guessed: false, time_zone: 'Europe/Berlin').offset).to eq(0)
+      expect(described_class.parse('2024-07-12 10:00 EST', guessed: false, time_zone: 'Europe/Berlin').iso8601)
+        .to eq('2024-07-12T10:00:00-05:00')
+    end
+
+    it 'reads a blank zone as UTC' do
+      expect(described_class.parse('2024-07-12T09:00:00', guessed: false, time_zone: '').iso8601)
+        .to eq('2024-07-12T09:00:00+00:00')
+    end
+
+    it 'treats an unknown word or a stray letter as no zone, but z as UTC', :aggregate_failures do
+      ['12.07.2024 10:00 Uhr', '2024-07-12 10:00 h'].each do |text|
+        expect(described_class.parse(text, guessed: false, time_zone: 'Europe/Berlin').iso8601)
+          .to eq('2024-07-12T10:00:00+02:00'), text
+      end
+      expect(described_class.parse('2024-07-12 10:00 z', guessed: false, time_zone: 'Europe/Berlin').offset).to eq(0)
+    end
+
+    it 'applies the guessed bound when guessed' do
+      allow(described_class).to receive(:utc_today).and_return(Date.new(2026, 11, 20))
+
+      expect(described_class.parse('2026-12-20', guessed: true, time_zone: 'Asia/Tokyo')).to be_nil
+    end
+  end
+
+  describe '.localize' do
+    it 'reads a doubled DST fall-back time as standard time' do
+      expect(described_class.localize(DateTime.new(2024, 10, 27, 2, 30), 'Europe/Berlin').iso8601)
+        .to eq('2024-10-27T02:30:00+01:00')
+    end
+
+    it 'reads a time skipped by DST as UTC' do
+      expect(described_class.localize(DateTime.new(2024, 3, 31, 2, 30), 'Europe/Berlin').iso8601)
+        .to eq('2024-03-31T02:30:00+00:00')
+    end
+
+    it 'reads a nil zone as UTC' do
+      expect(described_class.localize(DateTime.new(2024, 3, 31, 2, 30), nil).iso8601).to eq('2024-03-31T02:30:00+00:00')
+    end
+  end
+
   describe '.utc_today' do
     it 'is the current calendar day in UTC' do
       allow(Time).to receive(:now).and_return(Time.new(2026, 11, 20, 23, 30, 0, '-05:00'))

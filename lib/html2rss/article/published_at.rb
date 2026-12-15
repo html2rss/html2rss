@@ -146,7 +146,7 @@ module Html2rss
         # Naive unless the parser resolved a real offset: unknown words ("Uhr", "ET") leave it nil, and a
         # single-letter military zone other than Z ("h") is a stray letter, not a zone.
         def naive?(string)
-          parsed = DateTime._parse(string, limit: MAX_CHARS)
+          parsed = DateTime._parse(string)
           zone = parsed[:zone]
           parsed[:offset].nil? || (zone.length == 1 && !zone.casecmp?('z'))
         end
@@ -154,7 +154,7 @@ module Html2rss
         # A local time that occurs twice (DST fall-back) reads as standard time (+dst+ false).
         def at_local(timezone, datetime)
           timezone.local_datetime(datetime.year, datetime.month, datetime.day,
-                                  datetime.hour, datetime.min, datetime.sec, 0, false, &:first)
+                                  datetime.hour, datetime.min, datetime.sec, 0, false)
         end
 
         # Blank reads as UTC; the config validator rejects unknown identifiers before runtime.
