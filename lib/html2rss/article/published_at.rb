@@ -12,9 +12,8 @@ module Html2rss
     # {MAX_SEGMENT_CHARS}, require 4-18 digits, then reject {DISCARD} shapes. A strict ISO 8601 timestamp skips
     # the gate, since its milliseconds and offset trip the digit and phone-number rules. Two-digit years get no
     # rule of their own: with a month name (+10 May 95+) Ruby reads 69-99 as 19xx and 00-68 as 20xx, and the
-    # bounds reject the years where that differs from htmldate's 90 cutoff. All-numeric two-digit-year dates
-    # are read year first (+13/05/24+ is 2013-05-24, +01.02.24+ is 2001-02-24); a day-first reading is not
-    # attempted.
+    # bounds reject the years where that differs from htmldate's 90 cutoff. An all-numeric two-digit-year date
+    # is read day first ({DAY_FIRST_SHORT_YEAR}), as htmldate's +correct_year+ and +try_swap_values+ do.
     module PublishedAt
       # Earliest accepted instant.
       EARLIEST = DateTime.new(1995, 1, 1)
@@ -31,6 +30,9 @@ module Html2rss
       NAMED_DIGITS = (1..18)
       # An English month name or abbreviation, as +DateTime.parse+ reads it.
       MONTH_NAME = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i
+      # Day, month and two-digit year split by one dot or slash kind (+13/05/24+, +01.02.24+), not part of a
+      # longer number.
+      DAY_FIRST_SHORT_YEAR = %r{(?<!\d|\d[./])(\d{1,2})([./])(\d{1,2})\2(\d{2})(?!\d|[./]\d)}
       # Unix epoch seconds (10 digits) or milliseconds (13 digits).
       EPOCH = /\A\d{10}(?:\d{3})?\z/
       # Machine timestamp: +YYYY-MM-DD+ with optional time, fraction and offset.
@@ -87,12 +89,13 @@ module Html2rss
 
         ##
         # @param segment [String, nil] gated text ({.segment})
-        # @return [DateTime, nil] the parsed date, or a month-first date (+05/13/2024+) whose month read above
-        #   12 is the day; offsets are kept, naive values come back as UTC
+        # @return [DateTime, nil] the parsed date, a day-first two-digit-year date ({DAY_FIRST_SHORT_YEAR}), or a
+        #   month-first date (+05/13/2024+) whose month read above 12 is the day; offsets are kept, naive values
+        #   come back as UTC
         def read(segment)
           return unless segment
 
-          DateTime.parse(segment)
+          DateTime.parse(segment.sub(DAY_FIRST_SHORT_YEAR) { day_first(*Regexp.last_match.values_at(1, 3, 4)) })
         rescue ::Date::Error
           month_first(DateTime._parse(segment))
         end
@@ -118,6 +121,15 @@ module Html2rss
         def utc_today = Time.now.utc.to_date
 
         private
+
+        # ISO +YYYY-MM-DD+ of a day-first two-digit-year date; a month above 12 beside a day of at most 12 is
+        # swapped (htmldate's +try_swap_values+), and a year of 90 or above reads as 19xx, below it as 20xx
+        # (its +correct_year+).
+        def day_first(day, month, year)
+          day, month = month, day if month.to_i > 12 && day.to_i <= 12
+          year = year.to_i + (year.to_i >= 90 ? 1900 : 2000)
+          format('%<year>04d-%<month>02d-%<day>02d', year:, month: month.to_i, day: day.to_i)
+        end
 
         # Swaps day and month of a date DateTime.parse rejected. Only a month above 12 can yield a valid
         # swap: a month of 1-12 failed on a day above 28 (no month then) or on its time, which still fails.

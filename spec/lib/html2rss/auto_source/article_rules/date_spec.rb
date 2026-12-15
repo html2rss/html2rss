@@ -151,6 +151,13 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
       expect(described_class.parse_datetime('10 May 89', time_zone: nil)).to be_nil
     end
 
+    it 'reads an all-numeric two-digit-year date day first in the channel zone', :aggregate_failures do
+      expect(described_class.parse_datetime('13/05/24 10:30', time_zone: 'Europe/Berlin').iso8601)
+        .to eq('2024-05-13T10:30:00+02:00')
+      expect(described_class.earliest([], leftover_lines: ['01.02.24'], time_zone: 'UTC').to_date)
+        .to eq(Date.new(2024, 2, 1))
+    end
+
     it 'swaps day and month when the month is above 12', :aggregate_failures do
       expect(described_class.parse_datetime('05/13/2024', time_zone: nil).iso8601).to eq('2024-05-13T00:00:00+00:00')
       expect(described_class.parse_datetime('05/13/2024 10:30', time_zone: 'Europe/Berlin').iso8601)

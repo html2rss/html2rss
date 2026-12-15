@@ -24,6 +24,31 @@ RSpec.describe Html2rss::Article::PublishedAt do
     end
   end
 
+  describe '.read' do
+    {
+      '13/05/24' => '2024-05-13', '01.02.24' => '2024-02-01', '05/13/24' => '2024-05-13',
+      '31.12.95' => '1995-12-31', '01/02/89' => '2089-02-01', 'am 13.05.24 um 10:30' => '2024-05-13T10:30',
+      '2024-05-13' => '2024-05-13', '13.05.2024' => '2024-05-13', '05/13/2024' => '2024-05-13'
+    }.each do |text, iso|
+      it "reads #{text} day first as #{iso}" do
+        expect(described_class.read(text)).to eq(DateTime.parse(iso))
+      end
+    end
+
+    it 'leaves a mixed-separator or longer number to the general reading', :aggregate_failures do
+      expect(described_class.read('13/05.24')).not_to eq(DateTime.new(2024, 5, 13))
+      expect(described_class.read('1.13.05.24')).not_to eq(DateTime.new(2024, 5, 13))
+      expect(described_class.read('13.05.24.1')).not_to eq(DateTime.new(2024, 5, 13))
+    end
+
+    it 'applies the bounds to a day-first reading', :aggregate_failures do
+      expect(described_class.parse('13/05/24').to_date).to eq(Date.new(2024, 5, 13))
+      expect(described_class.parse('13/05/89')).not_to be_nil # 2089: a stated date has no upper bound
+      expect(Html2rss::AutoSource::ArticleRules::Date.parse_datetime('13/05/89', time_zone: nil)).to be_nil
+      expect(described_class.parse('13/13/24')).to be_nil
+    end
+  end
+
   describe '.utc_today' do
     it 'is the current calendar day in UTC' do
       allow(Time).to receive(:now).and_return(Time.new(2026, 11, 20, 23, 30, 0, '-05:00'))
