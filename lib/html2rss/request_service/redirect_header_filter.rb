@@ -47,6 +47,15 @@ module Html2rss
         klass.plugin(:follow_redirects)
       end
 
+      ##
+      # Turns off HTTPX's own credential strip on leaving the origin: it compares origins by spelling
+      # (+EXAMPLE.COM:443+ differs from +example.com+), and {Scope} is the single owner of that decision.
+      # @param options [HTTPX::Options]
+      # @return [HTTPX::Options]
+      def self.extra_options(options)
+        options.merge(allow_auth_to_other_origins: true)
+      end
+
       # Declares +:redirect_headers+, a callable +(url, headers) -> headers+ backed by the chain's {Scope}.
       # HTTPX freezes option values, so the session gets a closure and the caller keeps the mutable {Scope}.
       module OptionsMethods
@@ -59,11 +68,13 @@ module Html2rss
       module InstanceMethods
         private
 
-        # Replaces HTTPX's own Authorization rule (it skips +super+), so {Scope} alone decides.
-        # HTTPX hands in a +URI+; {Html2rss::Url} drops default ports so origins compare like {Policy} does.
+        # Replaces HTTPX's own header rule (it skips +super+), so {Scope} alone decides.
+        # HTTPX hands in the request in flight and a +URI+; the chain's first request holds the caller headers.
+        # {Html2rss::Url} drops default ports so origins compare like {Policy} does.
         # HTTPX only calls +#delete+ and +#to_h+ on the result, so a Hash serves.
         # +:redirect_headers+ is required: every session that loads this plugin sets it.
-        def redirect_request_headers(_original_uri, redirect_uri, headers, session_options)
+        def redirect_request_headers(request, redirect_uri, session_options)
+          headers = (request.root_request || request).headers
           session_options.redirect_headers.call(Url.from_absolute(redirect_uri), headers.to_h)
         end
       end
