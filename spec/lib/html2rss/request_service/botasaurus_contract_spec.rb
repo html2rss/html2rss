@@ -199,6 +199,22 @@ RSpec.describe Html2rss::RequestService::BotasaurusContract do
       end
     end
 
+    context 'when options include a caller label' do
+      let(:contract) { described_class.new(url:, options: { caller: 'create' }) }
+
+      it 'forwards it unchanged' do
+        expect(payload[:caller]).to eq('create')
+      end
+    end
+
+    context 'when options omit the caller label' do
+      let(:contract) { described_class.new(url:, options: {}) }
+
+      it 'sends no caller key' do
+        expect(payload).not_to have_key(:caller)
+      end
+    end
+
     context 'when options include an unknown key' do
       let(:contract) do
         described_class.new(url:, options: { scroll_to_bottom: true, lang: 'de', timezone: 'Europe/Berlin' })

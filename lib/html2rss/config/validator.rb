@@ -98,6 +98,7 @@ module Html2rss
         end
         optional(:lang).filled(:string)
         optional(:timezone).filled(:string)
+        optional(:caller).filled(:string)
         optional(:cookies).hash
         optional(:headers).hash
       end
