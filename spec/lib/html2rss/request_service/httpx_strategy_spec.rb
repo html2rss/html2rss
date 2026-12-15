@@ -590,6 +590,22 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       expect(a_request(:get, 'https://example.com')).to have_been_made.times(4)
     end
 
+    it 'sleeps through SLEEPER when no sleeper is injected' do
+      stub_const('Html2rss::RequestService::HttpxStrategy::SLEEPER', ->(seconds) { clock[:sleeps] << seconds })
+      stub_request(:get, 'https://example.com').to_return({ status: 503 }, ok)
+
+      expect { described_class.new(ctx).execute }.to change { clock[:sleeps] }.to([1.0])
+    end
+
+    it 'starts each retry from the requested URL after a terminal-redirect retry', :aggregate_failures do
+      allow(policy).to receive(:max_redirects).and_return(0)
+      stub_request(:get, 'https://example.com').to_return({ status: 301, headers: { 'Location' => '/moved' } }, ok)
+      stub_request(:get, 'https://example.com/moved').to_return(status: 503)
+
+      expect(execute.status).to eq(200)
+      expect(a_request(:get, 'https://example.com')).to have_been_made.twice
+    end
+
     it 'honours a delta-seconds Retry-After above the backoff' do
       stub_request(:get, 'https://example.com').to_return({ status: 429, headers: { 'Retry-After' => '5' } }, ok)
 

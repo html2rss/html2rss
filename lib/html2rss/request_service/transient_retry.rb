@@ -37,20 +37,16 @@ module Html2rss
       # @return [Float] seconds to wait: max(backoff, Retry-After), at most {MAX_WAIT_SECONDS}
       def self.wait_seconds(retry_number, retry_after, now: Time.now)
         backoff = BASE_WAIT_SECONDS * (2**retry_number)
-        [backoff, retry_after_seconds(retry_after, now)].max.clamp(..MAX_WAIT_SECONDS)
+        [backoff, retry_after_seconds(retry_after, now)].compact.max.clamp(..MAX_WAIT_SECONDS)
       end
 
-      # Malformed or negative values count as absent (0), so the backoff decides.
+      # Nil when absent or malformed; a negative or past value loses to the backoff in {.wait_seconds}.
       def self.retry_after_seconds(value, now)
-        seconds = Integer(value.to_s, 10, exception: false)
-        return [seconds, 0].max.to_f if seconds
-
-        [Time.httpdate(value.to_s) - now, 0.0].max
+        Integer(value, 10, exception: false)&.to_f || (Time.httpdate(value.to_s) - now)
       rescue ArgumentError
-        0.0
+        nil
       end
       private_class_method :retry_after_seconds
-
 
       ##
       # @param remaining [#call] returns the seconds left on the request deadline; raises {RequestTimedOut} at zero
@@ -99,7 +95,7 @@ module Html2rss
         status = outcome.status unless outcome.is_a?(Exception)
         wait = self.class.wait_seconds(retry_number, status && outcome.headers['retry-after'])
         remaining = @remaining.call
-        refuse!(status ? "HTTP #{status}" : outcome.class.name, wait:, remaining:, status:) if wait >= remaining
+        refuse!(status ? "HTTP #{status}" : outcome.class, wait:, remaining:, status:) if wait >= remaining
         @sleeper.call(wait)
       end
 

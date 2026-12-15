@@ -69,7 +69,6 @@ module Html2rss
       # @return [Response] normalized response
       def perform_execute
         deadline = request_deadline
-        reset_redirect_tracking!
         charge_budget!
         raw_response = request_with_deadline_retries(deadline:)
         build_response(raw_response)
@@ -94,8 +93,9 @@ module Html2rss
         @header_scope = RedirectHeaderFilter::Scope.new(ctx.credential_origin)
       end
 
-      # {TransientRetry} repeats timeouts and transient failures inside the one deadline. The caller has already
-      # charged the request's one budget slot; every attempt only validates.
+      # {TransientRetry} repeats timeouts and transient failures inside the one deadline; each attempt starts
+      # from the requested URL. The caller has already charged the request's one budget slot; every attempt
+      # only validates.
       def request_with_deadline_retries(deadline:)
         TransientRetry.new(remaining: -> { remaining_timeout_seconds(deadline) }, sleeper: @sleeper).call do
           reset_redirect_tracking!
