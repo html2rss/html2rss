@@ -157,6 +157,7 @@ module Html2rss
         optional(:directory).hash(DirectoryConfig)
         optional(:registry).hash(RegistryConfig)
         optional(:headers).hash
+        optional(:parameters).hash
         optional(:stylesheets).array(StylesheetConfig)
         optional(:auto_source).hash(Config::AutoSourceContract)
         optional(:selectors).hash
@@ -170,6 +171,16 @@ module Html2rss
         value&.each do |key, header_value|
           unless header_value.is_a?(String)
             key([:headers, key]).failure("must be a String, but got #{header_value.class}")
+          end
+        end
+      end
+
+      rule(:parameters) do
+        value&.each do |name, definition|
+          if !definition.is_a?(Hash)
+            key([:parameters, name]).failure('must be a mapping with optional type and default')
+          elsif definition.key?(:type) && !definition[:type].is_a?(String)
+            key([:parameters, name, :type]).failure('must be a string')
           end
         end
       end

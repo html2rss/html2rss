@@ -256,6 +256,18 @@ module Html2rss
               description: 'HTTP headers applied to every request.',
               additionalProperties: { type: 'string' }
             },
+            parameters: {
+              type: 'object',
+              description: 'Dynamic parameters: each name declares an optional type and default that fill ' \
+                           '%<name>s placeholders in channel and headers (override per run with CLI --params).',
+              additionalProperties: {
+                type: 'object',
+                properties: {
+                  type: { type: 'string' },
+                  default: {}
+                }
+              }
+            },
             stylesheets: {
               type: 'array',
               description: 'Collection of stylesheets to attach to the RSS feed.',
