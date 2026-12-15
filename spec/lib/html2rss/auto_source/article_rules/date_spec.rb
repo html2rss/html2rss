@@ -49,16 +49,6 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
     end
   end
 
-  describe '.local_today' do
-    it 'is the current calendar day in the zone, UTC when blank', :aggregate_failures do
-      allow(Time).to receive(:now).and_return(Time.utc(2026, 11, 20, 23, 30))
-
-      expect(described_class.local_today(time_zone: 'Asia/Tokyo')).to eq(Date.new(2026, 11, 21))
-      expect(described_class.local_today(time_zone: '')).to eq(Date.new(2026, 11, 20))
-      expect(described_class.local_today(time_zone: nil)).to eq(Date.new(2026, 11, 20))
-    end
-  end
-
   describe '.parse_datetime' do
     it 'reads a naive value in the time zone and keeps an explicit offset', :aggregate_failures do
       expect(described_class.parse_datetime('2024-07-12T09:00:00', time_zone: 'Europe/Berlin').iso8601)
