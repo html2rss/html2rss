@@ -282,7 +282,7 @@ module Html2rss
       # @option options [Hash] :window_size
       # @option options [String] :lang
       # @option options [String] :timezone IANA id (e.g. +Europe/Berlin+); the scrape API validates it
-      # @option options [String] :caller free-form label logged by the scrape API (sanitized upstream); no effect on the scrape
+      # @option options [String] :caller label logged by the scrape API; no effect on the scrape
       # @option options [Hash] :cookies
       # @option options [Hash] :headers
       def initialize(url:, headers: {}, options: {}, stored_cookies: {})
