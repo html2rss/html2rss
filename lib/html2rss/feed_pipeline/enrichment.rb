@@ -26,7 +26,7 @@ module Html2rss
         image: [lambda(&:image), ->(article, value) { article.with_image(value) }]
       }.freeze
       # Schema.org keys that are weaker sources than a Thing's own author and datePublished.
-      WEAK_KEYS = %i[publisher hiringOrganization organizer datePosted dateCreated dateModified uploadDate].freeze
+      WEAK_KEYS = %i[publisher hiringOrganization organizer datePosted dateCreated uploadDate].freeze
       # Schema.org types that are the page's article rather than a related item.
       ARTICLE_TYPES = Set['Article', 'NewsArticle', 'BlogPosting'].freeze
       # Meta tag keys per field, in precedence order.
@@ -132,7 +132,7 @@ module Html2rss
 
       # The page's own article Things, best first: the Thing whose url matches the page, then article-typed
       # ones, then document order. Each Thing is built without the weaker sources {WEAK_KEYS} (Thing#author
-      # would fall back to publisher; Thing#published_at to modified/upload dates).
+      # would fall back to publisher; Thing#published_at to posted, created or upload dates).
       def jsonld_things(document, url)
         things = document.css('script[type="application/ld+json"]').flat_map { thing_objects(_1) }
                          .map { AutoSource::Scraper::Schema::Thing.new(_1.except(*WEAK_KEYS), url:) }

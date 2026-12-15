@@ -12,7 +12,7 @@ module Html2rss
         # Attribute names checked first for microdata property values.
         VALUE_ATTRIBUTES = %w[content datetime href src data value].freeze
         # Text properties handed to {Schema::Thing} as one string; its own precedence picks among them.
-        TEXT_KEYS = %i[description abstract datePublished dateCreated dateModified uploadDate].freeze
+        TEXT_KEYS = %i[description abstract datePublished dateCreated uploadDate].freeze
         # Properties handed to {Schema::Thing} unchanged.
         PASS_KEYS = %i[author publisher video audio associatedMedia].freeze
         # Image properties, in precedence order; the first present one is the only candidate.
