@@ -15,9 +15,6 @@ module Html2rss
             'iframe' => :src # Embedded frame (visible content)
           }.freeze
 
-          # A srcset descriptor: absent, or a width (+100w+) or pixel density (+1.5x+).
-          DESCRIPTOR = /\A(?:\d+w|\d*\.?\d+x)?\z/
-
           # @param base_url [String, Html2rss::Url] base URL used to resolve relative links
           def initialize(base_url)
             @base_url = base_url
@@ -38,23 +35,26 @@ module Html2rss
             url = node[url_attribute]
             resolved = Url.resolve_web(url, @base_url, web_only: false)
             node[url_attribute] = resolved.to_s if resolved
-            absolutize_srcset(node)
+            absolutize_srcset(node) if node_name == 'img'
           end
 
           private
+
+          IMAGE_RULES = AutoSource::ArticleRules::Image
+          private_constant :IMAGE_RULES
 
           # Resolves every +srcset+ candidate URL, keeping descriptors; a candidate that cannot resolve or whose
           # descriptor is malformed is dropped alone.
           def absolutize_srcset(node)
             srcset = node['srcset'] || return
             candidates = []
-            AutoSource::ArticleRules::Image.each_srcset_candidate(srcset) do |url, descriptor|
+            IMAGE_RULES.each_srcset_candidate(srcset) do |url, descriptor|
               resolved = Url.resolve_web(url, @base_url, web_only: false)
-              if resolved && DESCRIPTOR.match?(descriptor)
+              if resolved && (descriptor.empty? || IMAGE_RULES.srcset_descriptor?(descriptor))
                 candidates << (descriptor.empty? ? resolved : "#{resolved} #{descriptor}")
               end
             end
-            node['srcset'] = candidates.join(', ')
+            candidates.empty? ? node.remove_attribute('srcset') : node['srcset'] = candidates.join(', ')
           end
         end
       end

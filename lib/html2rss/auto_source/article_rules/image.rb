@@ -29,6 +29,8 @@ module Html2rss
         SRCSET_NODES = Set[:img, :source, :picture].freeze
         # ASCII `,`.
         COMMA = 44
+        # ASCII `.`.
+        DOT = 46
         # ASCII `0`.
         ZERO = 48
         # ASCII `9`.
@@ -113,7 +115,7 @@ module Html2rss
           # @yieldparam url [String] the candidate URL, unresolved
           # @yieldparam descriptor [String] the descriptor, empty when the candidate has none
           # @return [void]
-          def each_srcset_candidate(string) # rubocop:disable Metrics/MethodLength, Metrics/AbcSize
+          def each_srcset_candidate(string) # rubocop:disable Metrics/MethodLength, Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
             i = 0
             while i < string.bytesize
               i = skip(string, i) { sep?(_1) }
@@ -127,9 +129,19 @@ module Html2rss
                 from = skip(string, i) { ws?(_1) }
                 i = skip(string, from) { !ws?(_1) && _1 != COMMA }
                 descriptor = string.byteslice(from, i - from)
+                stray_end = stray_descriptor_end(string, i)
+                i = stray_end if stray_end
               end
-              yield url, descriptor unless url.empty?
+              yield url, descriptor unless url.empty? || stray_end
             end
+          end
+
+          ##
+          # @param token [String]
+          # @return [Boolean] whether +token+ is a width or pixel-density descriptor (+480w+, +1.5x+)
+          def srcset_descriptor?(token)
+            number = token.chop
+            %w[w x].include?(token[-1]) && !number.empty? && number.bytes.all? { digit?(_1) || _1 == DOT }
           end
 
           private
@@ -187,6 +199,13 @@ module Html2rss
           def skip(string, index)
             index += 1 while index < string.bytesize && yield(string.getbyte(index))
             index
+          end
+
+          # End index of a second descriptor following a candidate's descriptor without a comma, else nil.
+          def stray_descriptor_end(string, index)
+            from = skip(string, index) { ws?(_1) }
+            to = skip(string, from) { !ws?(_1) && _1 != COMMA }
+            to if srcset_descriptor?(string.byteslice(from, to - from))
           end
 
           def sep?(byte) = ws?(byte) || byte == COMMA

@@ -88,10 +88,19 @@ RSpec.describe Html2rss::Selectors::PostProcessors::HtmlTransformers::TransformU
         expect(srcset_after_call('/a.jpg,, /b.jpg 1x')).to eq('https://example.com/a.jpg, https://example.com/b.jpg 1x')
       end
 
-      it 'reads a second descriptor as a separate descriptor-less candidate' do
-        expect(srcset_after_call('/a.jpg 1x 2x, /b.jpg 2x')).to eq(
-          'https://example.com/a.jpg 1x, https://example.com/section/2x, https://example.com/b.jpg 2x'
-        )
+      it 'drops a candidate with a second descriptor, with the stray token' do
+        expect(srcset_after_call('/a.jpg 1x 2x, /b.jpg 2x')).to eq('https://example.com/b.jpg 2x')
+      end
+
+      it 'removes the srcset when every candidate is dropped' do
+        node = Nokogiri::HTML('<img srcset="/a.jpg 1q">').at('img')
+        transformer.call(node_name: 'img', node:)
+        expect(node.key?('srcset')).to be(false)
+      end
+
+      it 'leaves the srcset of a link untouched' do
+        node = Nokogiri::HTML('<a srcset="/a.jpg 1x">x</a>').at('a')
+        expect { transformer.call(node_name: 'a', node:) }.not_to(change { node['srcset'] })
       end
 
       it 'drops a candidate whose URL cannot resolve' do
