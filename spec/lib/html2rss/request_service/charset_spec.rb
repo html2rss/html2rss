@@ -4,6 +4,20 @@ require 'spec_helper'
 
 RSpec.describe Html2rss::RequestService::Charset do
   describe '.decode' do
+    context 'with a windows-1258 page' do
+      let(:bytes) { File.binread('spec/fixtures/windows_1258_vietnamese.html') }
+      let(:expected) { "<!doctype html><title>x</title><h1>Ti\u00EA\u0301ng Vi\u00EA\u0323t \u0110\u0103 \u20AC</h1>" }
+
+      it 'decodes Vietnamese text through the WHATWG index (combining marks, no NFC)' do
+        expect(described_class.decode(bytes, 'windows-1258')).to eq(expected)
+      end
+
+      it 'decodes it from a meta declaration too' do
+        html = '<meta charset="windows-1258">'
+        expect(described_class.decode("#{html}\xEA\xEC".b)).to eq("#{html}\u00EA\u0301")
+      end
+    end
+
     {
       'UTF-8' => ["\xEF\xBB\xBFCaff\xC3\xA8".b, 'Caffè'],
       'UTF-16BE' => ["\xFE\xFF\x00C\x00\xE8".b, 'Cè'],
@@ -75,6 +89,23 @@ RSpec.describe Html2rss::RequestService::Charset do
       described_class::Labels::ALL.each_key do |label|
         expect(described_class.decode(bytes, label)).to be_valid_encoding
       end
+    end
+  end
+
+  describe Html2rss::RequestService::Charset::Windows1258 do
+    it 'maps all 256 bytes, ASCII below 0x80 and the WHATWG index above' do
+      expect(described_class::TABLE.size).to eq(256)
+    end
+
+    it 'holds the 128-entry WHATWG index' do
+      expect(described_class::INDEX.size).to eq(128)
+    end
+
+    it 'matches every entry of the WHATWG index-windows-1258.txt' do
+      expected = File.readlines('spec/fixtures/windows_1258_index.txt', chomp: true, encoding: 'UTF-8').map do |line|
+        line.split("\t")[1].hex
+      end
+      expect(described_class::INDEX).to eq(expected)
     end
   end
 end

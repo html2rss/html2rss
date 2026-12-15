@@ -31,7 +31,6 @@ module Html2rss
         'windows-1252' => [Encoding::Windows_1252], 'windows-1253' => [Encoding::Windows_1253],
         'windows-1254' => [Encoding::Windows_1254], 'windows-1255' => [Encoding::Windows_1255],
         'windows-1256' => [Encoding::Windows_1256], 'windows-1257' => [Encoding::Windows_1257],
-        'windows-1258' => [Encoding::Windows_1258],
         'GBK' => [Encoding::GBK, Encoding::GB18030], 'gb18030' => [Encoding::GB18030],
         'Big5' => [Encoding::Big5, Encoding::Big5_HKSCS],
         'EUC-JP' => [Encoding::EUC_JP], 'ISO-2022-JP' => [Encoding::ISO_2022_JP],
@@ -75,6 +74,7 @@ module Html2rss
       def self.transcode(bytes, label)
         case Labels[label]
         when 'replacement' then bytes.empty? ? '' : REPLACEMENT
+        when 'windows-1258' then Windows1258.decode(bytes)
         when 'x-user-defined' then bytes.unpack('C*').map { |byte| byte < 0x80 ? byte : byte + 0xF700 }.pack('U*')
         else strict_or_scrub(bytes, label)
         end
