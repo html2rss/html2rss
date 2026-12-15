@@ -106,7 +106,7 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
     end
 
     context 'with bounds of 1995-01-01 to the end of today (UTC)' do
-      before { allow(described_class).to receive(:local_today).and_return(Date.new(2026, 11, 20)) }
+      before { allow(Html2rss::Article::PublishedAt).to receive(:utc_today).and_return(Date.new(2026, 11, 20)) }
 
       {
         '1995-01-01T00:00:00Z' => '1995-01-01T00:00:00+00:00',

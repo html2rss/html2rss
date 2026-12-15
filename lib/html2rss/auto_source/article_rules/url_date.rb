@@ -58,13 +58,13 @@ module Html2rss
             end
           end
 
-          # Local midnight of a real date within {Date::Plausibility} bounds. A path with any implausible or
+          # Local midnight of a real date within {Article::PublishedAt} bounds. A path with any implausible or
           # second distinct date is ambiguous, so nil stays in the list.
           def plausible(parts, time_zone)
             return unless ::Date.valid_date?(*parts)
 
             midnight = Date.at_midnight(::Date.new(*parts), time_zone:)
-            midnight if Date::Plausibility.plausible?(midnight)
+            midnight if Article::PublishedAt.plausible?(midnight)
           end
         end
       end

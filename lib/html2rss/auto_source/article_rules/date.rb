@@ -12,7 +12,7 @@ module Html2rss
         # An ASCII digit: every {DATE_SHAPES} entry needs one.
         DIGIT = /\d/
         # Skip date detection / DateTime.parse above this length.
-        MAX_DATE_CHARS = 128
+        MAX_DATE_CHARS = Article::PublishedAt::MAX_CHARS
         # Optional type-chip / clock separators (ASCII/en/em dash, pipe, bullet).
         CHIP_SEPARATORS = [' - ', ' – ', ' — ', ' | ', ' • '].freeze
         # Whole-line date shapes after normalize (ISO, numeric, day-month, month-day).
@@ -65,14 +65,14 @@ module Html2rss
           ##
           # @param string [String] raw datetime text
           # @param time_zone [String, nil] channel time zone for a naive value (nil reads as UTC)
-          # @return [DateTime, nil] parsed instant within {Plausibility} bounds; naive values are read in +time_zone+.
-          #   The text passes the {Plausibility} gate first; an epoch is read as UTC.
+          # @return [DateTime, nil] parsed instant within {Article::PublishedAt} bounds; naive values are read in
+          #   +time_zone+. The text passes the {Article::PublishedAt} gate first; an epoch is read as UTC.
           def parse_datetime(string, time_zone:)
-            return if string.to_s.length > MAX_DATE_CHARS
+            return if string.to_s.length > Article::PublishedAt::MAX_CHARS
 
             text = string.to_s.strip
-            parsed = Plausibility.epoch(text) || parse_segment(Plausibility.segment(text), time_zone)
-            parsed if parsed && Plausibility.plausible?(parsed)
+            parsed = Article::PublishedAt.epoch(text) || parse_segment(Article::PublishedAt.segment(text), time_zone)
+            parsed if parsed && Article::PublishedAt.plausible?(parsed)
           end
 
           ##
@@ -133,7 +133,7 @@ module Html2rss
           end
 
           def parse_segment(segment, time_zone)
-            parsed = Plausibility.read(segment)
+            parsed = Article::PublishedAt.read(segment)
             parsed && naive?(segment) ? localize(parsed, time_zone) : parsed
           end
 

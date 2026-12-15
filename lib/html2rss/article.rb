@@ -162,12 +162,12 @@ module Html2rss
     end
 
     # Parses and returns the published_at time; text that fails the date gate or bounds yields nil
-    # ({AutoSource::ArticleRules::Date::Plausibility}).
+    # ({PublishedAt}).
     # @return [DateTime, nil]
     def published_at
       return @published_at unless @published_at == NOT_SET
 
-      @published_at = AutoSource::ArticleRules::Date.parse_datetime(@to_h[:published_at], time_zone: nil)
+      @published_at = PublishedAt.parse(@to_h[:published_at])
     end
 
     # @return [Class, nil] scraper class that produced this article
