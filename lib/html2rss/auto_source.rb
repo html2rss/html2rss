@@ -317,16 +317,17 @@ module Html2rss
         # Hash items carry publisher-declared or structured titles: verbatim (collapse only), except an item
         # with an explicit +kicker+, which composes +Kicker: Headline+. Heuristic scrapers yield Articles
         # composed by AutoSource::ArticleExtractor.
-        Article.new(**localized_date(composed_title(item)), scraper: instance.class)
+        Article.new(**localized_date(composed_title(item), stated: instance.stated_dates?), scraper: instance.class)
       else
         raise ScraperContractError, "#{instance.class} yielded #{item.class}; expected Article or Hash"
       end
     end
 
-    # Hash scrapers emit published_at strings; a naive one is read in the channel time zone. A guessed date the
-    # bounds reject becomes nil, so the Article never reads the raw string as a stated date.
-    def localized_date(item)
-      item.merge(published_at: ArticleRules::Date.parse_datetime(item[:published_at], time_zone: @time_zone))
+    # Hash scrapers emit published_at strings; a naive one is read in the channel time zone. A feed's date is
+    # stated, a page's guessed ({Article::PublishedAt.plausible?}); a date the bounds reject becomes nil, so the
+    # Article never reads the raw string again.
+    def localized_date(item, stated:)
+      item.merge(published_at: Article::PublishedAt.parse(item[:published_at], guessed: !stated, time_zone: @time_zone))
     end
 
     def composed_title(item)

@@ -207,6 +207,45 @@ RSpec.describe Html2rss::AutoSource do
       end
     end
 
+    context 'with feed items dated next month' do
+      let(:next_month) { Date.today >> 1 }
+      let(:story_url) { 'https://example.com/news/harbour-festival-opens-on-the-quay-this-weekend' }
+      let(:request_session) { instance_double(Html2rss::RequestSession) }
+      let(:body) do
+        '<html><head><link rel="alternate" type="application/rss+xml" href="/feed.xml"></head><body></body></html>'
+      end
+      let(:feed_response) do
+        Html2rss::RequestService::Response.new(
+          body: '<?xml version="1.0"?><rss version="2.0"><channel><title>Agenda</title><item>' \
+                "<title>Harbour festival opens on the quay</title><link>#{story_url}</link>" \
+                "<pubDate>#{Time.utc(next_month.year, next_month.month, next_month.day).rfc2822}</pubDate>" \
+                '</item></channel></rss>',
+          headers: { 'content-type' => 'application/rss+xml' },
+          url: Html2rss::Url.from_absolute('https://example.com/feed.xml'), status: 200
+        )
+      end
+      let(:json_feed_response) do
+        item = { id: 'h', url: story_url, title: 'Harbour festival opens on the quay',
+                 date_published: next_month.iso8601 }
+        Html2rss::RequestService::Response.new(
+          body: { version: 'https://jsonfeed.org/version/1.1', title: 'Agenda', items: [item] }.to_json,
+          headers: { 'content-type' => 'application/feed+json' }, url:
+        )
+      end
+
+      it 'keeps a native feed item stated date' do
+        allow(Html2rss::Syndication::Discovery).to receive(:best_feed_response).and_return(feed_response)
+
+        expect(articles.map { _1.published_at&.to_date }).to eq([next_month])
+      end
+
+      it 'keeps a JSON Feed item stated date' do
+        source = described_class.new(json_feed_response, config, vocabulary: Html2rss::Vocabulary[nil])
+
+        expect(source.articles.map { _1.published_at&.to_date }).to eq([next_month])
+      end
+    end
+
     context 'when no scrapers are found' do
       let(:body) { '<html><body></body></html>' }
 
@@ -471,7 +510,8 @@ RSpec.describe Html2rss::AutoSource do
       let(:counts) { Hash.new(0) }
       let(:native_feed) do
         item = { title: 'Native feed story title', url: 'https://example.com/news/feed-1', id: 'feed-1' }
-        instance_double(Html2rss::AutoSource::Scraper::NativeFeed, extractable?: true).tap do |feed|
+        instance_double(Html2rss::AutoSource::Scraper::NativeFeed, extractable?: true,
+                                                                   stated_dates?: true).tap do |feed|
           allow(feed).to receive(:map) { |&block| [item].map(&block) }
         end
       end
@@ -703,7 +743,7 @@ RSpec.describe Html2rss::AutoSource do
 
       let(:declared_scraper) do
         lambda do |klass|
-          instance_double(klass, extractable?: true, class: klass).tap do |scraper|
+          instance_double(klass, extractable?: true, stated_dates?: false, class: klass).tap do |scraper|
             allow(scraper).to receive(:map) { |&block| [feed_item].map(&block) }
           end
         end
@@ -724,7 +764,7 @@ RSpec.describe Html2rss::AutoSource do
         end
 
         before do
-          scraper = instance_double(klass, extractable?: true, class: klass)
+          scraper = instance_double(klass, extractable?: true, stated_dates?: false, class: klass)
           allow(scraper).to receive(:map) { |&block| items.map(&block) }
           allow(klass).to receive(:new).and_return(scraper)
         end

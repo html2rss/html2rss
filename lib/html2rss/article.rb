@@ -167,7 +167,7 @@ module Html2rss
     def published_at
       return @published_at unless @published_at == NOT_SET
 
-      @published_at = PublishedAt.parse(@to_h[:published_at])
+      @published_at = PublishedAt.parse(@to_h[:published_at], guessed: false)
     end
 
     # @return [Class, nil] scraper class that produced this article

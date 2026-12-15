@@ -89,7 +89,7 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
     end
 
     it 'returns nil for blank, over-long, and unparseable text', :aggregate_failures do
-      too_long = "2024-07-12#{' ' * Html2rss::AutoSource::ArticleRules::Date::MAX_DATE_CHARS}"
+      too_long = "2024-07-12#{' ' * Html2rss::Article::PublishedAt::MAX_CHARS}"
       expect(described_class.parse_datetime('', time_zone: nil)).to be_nil
       expect(described_class.parse_datetime(too_long, time_zone: nil)).to be_nil
       expect(described_class.parse_datetime('not a date', time_zone: nil)).to be_nil
@@ -213,7 +213,7 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
     end
 
     it 'accepts text of exactly the maximum length' do
-      max = Html2rss::AutoSource::ArticleRules::Date::MAX_DATE_CHARS
+      max = Html2rss::Article::PublishedAt::MAX_CHARS
       expect(described_class.parse_datetime("2024-07-12#{' ' * (max - 10)}", time_zone: nil)).not_to be_nil
     end
   end

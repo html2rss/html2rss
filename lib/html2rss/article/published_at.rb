@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'date'
+require 'tzinfo'
 
 module Html2rss
   class Article
@@ -59,15 +60,27 @@ module Html2rss
 
       class << self
         ##
+        # The one parse pipeline: length cut, epoch or gated reading, zone, bounds.
         # @param value [String, Time, DateTime, nil] raw publication timestamp
-        # @return [DateTime, nil] the stated instant on or after {EARLIEST}, future ones included; naive values
-        #   read as UTC
-        def parse(value)
+        # @param guessed [Boolean] whether core guessed the date ({.plausible?})
+        # @param time_zone [String, nil] channel time zone for a naive value (nil reads as UTC)
+        # @return [DateTime, nil] the instant within the bounds; an epoch is read as UTC
+        def parse(value, guessed:, time_zone: nil)
           return if value.to_s.length > MAX_CHARS
 
           text = value.to_s.strip
-          parsed = epoch(text) || read(segment(text))
-          parsed if parsed && plausible?(parsed, guessed: false)
+          parsed = epoch(text) || zoned(segment(text), time_zone)
+          parsed if parsed && plausible?(parsed, guessed:)
+        end
+
+        ##
+        # @param datetime [DateTime] wall-clock time
+        # @param time_zone [String, nil] channel time zone (blank reads as UTC)
+        # @return [DateTime] +datetime+'s wall clock in +time_zone+; a time skipped by a DST change reads as UTC
+        def localize(datetime, time_zone)
+          at_local(timezone_for(time_zone), datetime)
+        rescue TZInfo::PeriodNotFound
+          at_local(TZInfo::Timezone.get('UTC'), datetime)
         end
 
         ##
@@ -124,6 +137,31 @@ module Html2rss
         def utc_today = Time.now.utc.to_date
 
         private
+
+        def zoned(segment, time_zone)
+          parsed = read(segment)
+          parsed && naive?(segment) ? localize(parsed, time_zone) : parsed
+        end
+
+        # Naive unless the parser resolved a real offset: unknown words ("Uhr", "ET") leave it nil, and a
+        # single-letter military zone other than Z ("h") is a stray letter, not a zone.
+        def naive?(string)
+          parsed = DateTime._parse(string, limit: MAX_CHARS)
+          zone = parsed[:zone]
+          parsed[:offset].nil? || (zone.length == 1 && !zone.casecmp?('z'))
+        end
+
+        # A local time that occurs twice (DST fall-back) reads as standard time (+dst+ false).
+        def at_local(timezone, datetime)
+          timezone.local_datetime(datetime.year, datetime.month, datetime.day,
+                                  datetime.hour, datetime.min, datetime.sec, 0, false, &:first)
+        end
+
+        # Blank reads as UTC; the config validator rejects unknown identifiers before runtime.
+        def timezone_for(time_zone)
+          identifier = time_zone.to_s
+          TZInfo::Timezone.get(identifier.empty? ? 'UTC' : identifier)
+        end
 
         # ISO +YYYY-MM-DD+ (and time) of a whitespace-collapsed {DAY_FIRST_SHORT_YEAR} value, else nil; a month
         # above 12 is swapped with the day (htmldate's +try_swap_values+; a day above 12 as well leaves no valid
