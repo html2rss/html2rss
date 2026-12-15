@@ -9,7 +9,7 @@ module Html2rss
       # Uses string scans instead of Regexp: CodeQL rb/polynomial-redos flags the
       # prior patterns on uncontrolled HTML attributes, and length guards alone
       # do not clear the query.
-      module Image
+      module Image # rubocop:disable Metrics/ModuleLength
         # Skip absurdly large attributes before scanning.
         MAX_ATTR_CHARS = 4_096
         # Optional quoting around a CSS `url(...)` value.
@@ -103,6 +103,35 @@ module Html2rss
               .max_by(&:size)
           end
 
+          ##
+          # Tokenizes a +srcset+ attribute into candidates. Commas may appear inside URLs: a candidate's URL is the
+          # whitespace-delimited token (trailing commas end a descriptor-less candidate) and its descriptor is the
+          # next token, up to whitespace or a comma. Scans bytes: separators are ASCII and UTF-8 continuation bytes
+          # (0x80+) never equal one, so byte offsets are safe; `getbyte` is nil past the end, which matches nothing.
+          #
+          # @param string [String] raw srcset attribute value
+          # @yieldparam url [String] the candidate URL, unresolved
+          # @yieldparam descriptor [String] the descriptor, empty when the candidate has none
+          # @return [void]
+          def each_srcset_candidate(string) # rubocop:disable Metrics/MethodLength, Metrics/AbcSize
+            i = 0
+            while i < string.bytesize
+              i = skip(string, i) { sep?(_1) }
+              url_end = skip(string, i) { !ws?(_1) }
+              url = string.byteslice(i, url_end - i)
+              i = url_end
+              if url.end_with?(',')
+                url = url.delete_suffix(',') while url.end_with?(',')
+                descriptor = ''
+              else
+                from = skip(string, i) { ws?(_1) }
+                i = skip(string, from) { !ws?(_1) && _1 != COMMA }
+                descriptor = string.byteslice(from, i - from)
+              end
+              yield url, descriptor unless url.empty?
+            end
+          end
+
           private
 
           def srcset_image(root)
@@ -120,27 +149,13 @@ module Html2rss
             end
           end
 
-          # URL token + `Nw`/`Nh` pairs. Commas may appear inside URLs; a candidate
-          # boundary is whitespace before a width/height descriptor.
-          # Scans bytes: every separator, digit and unit is ASCII, and UTF-8
-          # continuation bytes (0x80+) never equal an ASCII byte, so byte offsets are safe.
-          # `getbyte` returns nil past the end, which every predicate treats as no match.
-          def each_srcset_pair(string) # rubocop:disable Metrics/MethodLength, Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
-            i = 0
-            len = string.bytesize
-            while i < len
-              i += 1 while sep?(string.getbyte(i))
-              start = i
-              i += 1 until ws?(string.getbyte(i)) || i >= len
-              url = string.byteslice(start, i - start)
+          # URL token + `Nw`/`Nh` pairs; candidates with any other descriptor are skipped.
+          def each_srcset_pair(string)
+            each_srcset_candidate(string) do |url, descriptor|
+              size = descriptor[0...-1]
+              next unless UNIT_BYTES.include?(descriptor.getbyte(-1)) && !size.empty? && size.bytes.all? { digit?(_1) }
 
-              i += 1 while ws?(string.getbyte(i))
-              size_start = i
-              i += 1 while digit?(string.getbyte(i))
-              next unless i > size_start && UNIT_BYTES.include?(string.getbyte(i))
-
-              yield url, string.byteslice(size_start, i - size_start).to_i
-              i += 1
+              yield url, size.to_i
             end
           end
 
@@ -166,6 +181,12 @@ module Html2rss
           def slice_until(string, start, closer)
             close = string.index(closer, start)
             string[start, close - start] if close
+          end
+
+          # Index of the first byte at or after +index+ that fails the block, or the end of +string+.
+          def skip(string, index)
+            index += 1 while index < string.bytesize && yield(string.getbyte(index))
+            index
           end
 
           def sep?(byte) = ws?(byte) || byte == COMMA

@@ -54,5 +54,35 @@ RSpec.describe Html2rss::Selectors::PostProcessors::HtmlTransformers::TransformU
         expect(document.to_html).to eq(before_html)
       end
     end
+
+    context 'when the image has a srcset' do
+      def srcset_after_call(input)
+        node = Nokogiri::HTML(%(<img srcset="#{input}">)).at('img')
+        transformer.call(node_name: 'img', node:)
+        node['srcset']
+      end
+
+      it 'resolves relative and protocol-relative candidates, keeping descriptors' do
+        expect(srcset_after_call('/a.jpg 1x, b.jpg 2x, //cdn.test/c.jpg 480w')).to eq(
+          'https://example.com/a.jpg 1x, https://example.com/section/b.jpg 2x, https://cdn.test/c.jpg 480w'
+        )
+      end
+
+      it 'leaves absolute and data candidates untouched and resolves descriptor-less ones' do
+        expect(srcset_after_call('https://x.test/a.jpg 1x, data:image/png;base64,AAA 2x, /b.jpg')).to eq(
+          'https://x.test/a.jpg 1x, data:image/png;base64,AAA 2x, https://example.com/b.jpg'
+        )
+      end
+
+      it 'keeps a comma inside a URL' do
+        expect(srcset_after_call('/a,b.jpg 1x, /c.jpg 2x')).to eq(
+          'https://example.com/a,b.jpg 1x, https://example.com/c.jpg 2x'
+        )
+      end
+
+      it 'drops only a malformed candidate' do
+        expect(srcset_after_call('/a.jpg 1q, /b.jpg 2x')).to eq('https://example.com/b.jpg 2x')
+      end
+    end
   end
 end
