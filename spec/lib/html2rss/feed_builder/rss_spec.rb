@@ -5,7 +5,7 @@ RSpec.describe Html2rss::FeedBuilder::Rss do
     described_class.new(channel:,
                         articles:,
                         stylesheets: [
-                          { href: 'rss.xsl', type: 'text/xsl' }
+                          { href: 'rss.css', type: 'text/css' }
                         ],
                         generator: "html2rss V. #{Html2rss::VERSION} (scrapers: RSpec (1), AutoSource::Html (1))")
   end
@@ -101,6 +101,19 @@ RSpec.describe Html2rss::FeedBuilder::Rss do
     expect(described_class.new(channel:, articles:, generator:).call).to be_a(RSS::Rss)
   end
 
+  it 'drops text/xsl stylesheets with one deprecation warning and keeps text/css', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+    Html2rss::FeedBuilder::Rss::Stylesheet.reset_warned!
+    allow(Html2rss::Log).to receive(:event)
+    stylesheets = [{ href: '/rss.xsl', type: 'text/xsl' }, { href: '/rss.css', type: 'text/css' }]
+    xml = described_class.new(channel:, articles:, stylesheets:, generator: 'html2rss').call.to_s
+
+    expect(xml.scan('<?xml-stylesheet')).to eq(['<?xml-stylesheet'])
+    expect(xml).to include('href="/rss.css"')
+    expect(xml).not_to include('rss.xsl')
+    expect(Html2rss::Log).to have_received(:event)
+      .once.with(:warn, 'stylesheet.deprecated', hash_including(href: '/rss.xsl'))
+  end
+
   it 'builds without stylesheets when none are given' do
     rss = described_class.new(channel:, articles:, generator: 'html2rss').call
     expect(rss.to_s).not_to include('xml-stylesheet')
@@ -156,7 +169,7 @@ RSpec.describe Html2rss::FeedBuilder::Rss do
     let(:rss_feed) do
       <<~RSS.strip
         <?xml version="1.0" encoding="UTF-8"?>
-        <?xml-stylesheet href="rss.xsl" type="text/xsl" media="all"?>
+        <?xml-stylesheet href="rss.css" type="text/css" media="all"?>
         <rss version="2.0"\n
       RSS
     end

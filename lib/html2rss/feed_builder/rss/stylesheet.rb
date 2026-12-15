@@ -8,18 +8,43 @@ module Html2rss
       class Stylesheet
         class << self
           ##
-          # Adds the stylesheet XML tags to the RSS.
+          # Adds the stylesheet XML tags to the RSS. `text/xsl` entries are deprecated (browsers removed XSLT):
+          # they are dropped and each (href, type) logs one deprecation warning per process.
           #
           # @param maker [RSS::Maker::RSS20] RSS maker object.
           # @param stylesheets [Array<Html2rss::FeedBuilder::Rss::Stylesheet>] Array of stylesheet configurations.
           # @return [nil]
           def add(maker, stylesheets)
             stylesheets.each do |stylesheet|
+              next if drop_deprecated?(stylesheet)
+
               add_stylesheet(maker, stylesheet)
             end
           end
 
+          # Forgets which deprecated entries were already warned about. Only for specs.
+          #
+          # @api private
+          # @return [void]
+          def reset_warned!
+            WARNED_MUTEX.synchronize { WARNED.clear }
+          end
+
           private
+
+          def drop_deprecated?(stylesheet)
+            return false unless stylesheet.type == XSL_TYPE
+
+            warn_once(stylesheet)
+            true
+          end
+
+          def warn_once(stylesheet)
+            return unless WARNED_MUTEX.synchronize { WARNED.add?([stylesheet.href, stylesheet.type]) }
+
+            Log.event(:warn, 'stylesheet.deprecated', href: stylesheet.href, type: XSL_TYPE,
+                                                      reason: 'browsers removed XSLT; entry dropped')
+          end
 
           ##
           # Adds a single Stylesheet to the RSS.
@@ -36,8 +61,16 @@ module Html2rss
           end
         end
 
+        # Deprecated MIME type: still accepted by validation, dropped from the output.
+        XSL_TYPE = 'text/xsl'
+
+        # (href, type) pairs already warned about; keeps a long-running server from logging on every render.
+        WARNED = Set.new
+        WARNED_MUTEX = Mutex.new
+        private_constant :WARNED, :WARNED_MUTEX
+
         # Allowed stylesheet MIME types for RSS processing instructions.
-        TYPES = ['text/css', 'text/xsl'].to_set.freeze
+        TYPES = ['text/css', XSL_TYPE].to_set.freeze
 
         # @param href [String] stylesheet URL
         # @param type [String] MIME type (`text/css` or `text/xsl`)

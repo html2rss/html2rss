@@ -43,7 +43,7 @@ RSpec.describe Html2rss::FeedBuilder::Rss do
                                                           type: "audio/mpeg\u0007" }])
         dirty = RssRoundtrip.channel.with(author: "Pod\u0002cast", categories: [["Tech\u0003", "News\u0004"]])
         xml = described_class.new(channel: dirty, articles: [podcast], generator: "gen\u0001",
-                                  stylesheets: [{ href: "/s\u0005.xsl", type: 'text/xsl' }]).call.to_s
+                                  stylesheets: [{ href: "/s\u0005.css", type: 'text/css' }]).call.to_s
         Nokogiri::XML(xml, &:strict)
       end
 
