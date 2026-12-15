@@ -9,13 +9,15 @@ module Html2rss
       # Uses string scans instead of Regexp: CodeQL rb/polynomial-redos flags the
       # prior patterns on uncontrolled HTML attributes, and length guards alone
       # do not clear the query.
-      module Image
+      module Image # rubocop:disable Metrics/ModuleLength
         # Skip absurdly large attributes before scanning.
         MAX_ATTR_CHARS = 4_096
         # Optional quoting around a CSS `url(...)` value.
         QUOTES = ['"', "'"].freeze
         # Srcset width/height descriptor suffix bytes (`w`, `h`).
         UNIT_BYTES = [119, 104].freeze
+        # Srcset descriptor suffix bytes: the sizing units plus `x` (pixel density).
+        DESCRIPTOR_UNIT_BYTES = [*UNIT_BYTES, 120].freeze
         # HTML/CSS whitespace bytes (space, tab, LF, CR, FF) treated as srcset token separators.
         WS_BYTES = [32, 9, 10, 13, 12].freeze
         # Path extensions that name a document, archive, audio or video file, never an image. Any other path
@@ -29,6 +31,8 @@ module Html2rss
         SRCSET_NODES = Set[:img, :source, :picture].freeze
         # ASCII `,`.
         COMMA = 44
+        # ASCII `.`.
+        DOT = 46
         # ASCII `0`.
         ZERO = 48
         # ASCII `9`.
@@ -103,6 +107,48 @@ module Html2rss
               .max_by(&:size)
           end
 
+          ##
+          # Tokenizes a +srcset+ attribute into candidates. Commas may appear inside URLs: a candidate's URL is the
+          # whitespace-delimited token (trailing commas end a descriptor-less candidate) and its descriptor is the
+          # next token, up to whitespace or a comma. Scans bytes: separators are ASCII and UTF-8 continuation bytes
+          # (0x80+) never equal one, so byte offsets are safe; `getbyte` is nil past the end, which matches nothing.
+          # Known limitation: a junk token after a descriptor (`/a.jpg 1x foo`) reads as its own candidate.
+          #
+          # @param string [String] raw srcset attribute value
+          # @yieldparam url [String] the candidate URL, unresolved
+          # @yieldparam descriptor [String] the descriptor, empty when the candidate has none
+          # @return [void]
+          def each_srcset_candidate(string) # rubocop:disable Metrics/MethodLength, Metrics/AbcSize
+            i = 0
+            while i < string.bytesize
+              i = skip(string, i) { sep?(_1) }
+              url_end = skip(string, i) { !ws?(_1) }
+              url = string.byteslice(i, url_end - i)
+              i = url_end
+              if url.end_with?(',')
+                url = url.delete_suffix(',') while url.end_with?(',')
+                descriptor = ''
+                valid = true
+              else
+                from = skip(string, i) { ws?(_1) }
+                i = skip(string, from) { !ws?(_1) && _1 != COMMA }
+                descriptor = string.byteslice(from, i - from)
+                i, valid = skip_extra_descriptors(string, i, descriptor)
+              end
+              yield url, descriptor if valid && !url.empty?
+            end
+          end
+
+          ##
+          # @param token [String]
+          # @return [Boolean] whether +token+ is a width, height or pixel-density descriptor: digits with at most one
+          #   dot (+480w+, +1.5x+, +.5x+; +100h+ is legacy)
+          def srcset_descriptor?(token)
+            number = token.chop
+            DESCRIPTOR_UNIT_BYTES.include?(token.getbyte(-1)) && number.count('.') <= 1 &&
+              number.bytes.any? { digit?(_1) } && number.bytes.all? { digit?(_1) || _1 == DOT }
+          end
+
           private
 
           def srcset_image(root)
@@ -120,27 +166,14 @@ module Html2rss
             end
           end
 
-          # URL token + `Nw`/`Nh` pairs. Commas may appear inside URLs; a candidate
-          # boundary is whitespace before a width/height descriptor.
-          # Scans bytes: every separator, digit and unit is ASCII, and UTF-8
-          # continuation bytes (0x80+) never equal an ASCII byte, so byte offsets are safe.
-          # `getbyte` returns nil past the end, which every predicate treats as no match.
-          def each_srcset_pair(string) # rubocop:disable Metrics/MethodLength, Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
-            i = 0
-            len = string.bytesize
-            while i < len
-              i += 1 while sep?(string.getbyte(i))
-              start = i
-              i += 1 until ws?(string.getbyte(i)) || i >= len
-              url = string.byteslice(start, i - start)
+          # URL token + `Nw`/`Nh` pairs (whole numbers); candidates with any other descriptor are skipped.
+          def each_srcset_pair(string)
+            each_srcset_candidate(string) do |url, descriptor|
+              size = descriptor.chop
+              next unless srcset_descriptor?(descriptor) && UNIT_BYTES.include?(descriptor.getbyte(-1))
+              next unless size.bytes.all? { digit?(_1) }
 
-              i += 1 while ws?(string.getbyte(i))
-              size_start = i
-              i += 1 while digit?(string.getbyte(i))
-              next unless i > size_start && UNIT_BYTES.include?(string.getbyte(i))
-
-              yield url, string.byteslice(size_start, i - size_start).to_i
-              i += 1
+              yield url, size.to_i
             end
           end
 
@@ -166,6 +199,32 @@ module Html2rss
           def slice_until(string, start, closer)
             close = string.index(closer, start)
             string[start, close - start] if close
+          end
+
+          # Index of the first byte at or after +index+ that fails the block, or the end of +string+.
+          def skip(string, index)
+            index += 1 while index < string.bytesize && yield(string.getbyte(index))
+            index
+          end
+
+          # Consumes descriptors that follow a candidate's first one without a comma. Returns the index after them and
+          # whether the combination is valid (WHATWG): each unit at most once, +x+ alone, +h+ only beside +w+. A lone
+          # +h+ stays valid (legacy sizing). Invalid candidates are dropped with their stray tokens.
+          def skip_extra_descriptors(string, index, first)
+            units = [first[-1]]
+            loop do
+              from = skip(string, index) { ws?(_1) }
+              to = skip(string, from) { !ws?(_1) && _1 != COMMA }
+              token = string.byteslice(from, to - from)
+              return [index, coherent_units?(units)] unless srcset_descriptor?(token)
+
+              units << token[-1]
+              index = to
+            end
+          end
+
+          def coherent_units?(units)
+            units.size == 1 || units.sort == %w[h w]
           end
 
           def sep?(byte) = ws?(byte) || byte == COMMA
