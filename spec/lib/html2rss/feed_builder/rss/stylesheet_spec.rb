@@ -18,6 +18,25 @@ RSpec.describe Html2rss::FeedBuilder::Rss::Stylesheet do
     end
   end
 
+  describe '.add with a text/xsl entry' do
+    let(:xsl) { described_class.new(href: '/rss.xsl', type: 'text/xsl') }
+
+    before { allow(Html2rss::Log).to receive(:event) }
+
+    it 'keeps only the css entry', :aggregate_failures do
+      described_class.add(rss_maker, [xsl, stylesheet_config])
+
+      expect(rss_maker.xml_stylesheets.map(&:href)).to eq(['http://example.com/style.css'])
+    end
+
+    it 'logs one deprecation warning naming the dropped href' do
+      described_class.add(rss_maker, [xsl, stylesheet_config])
+
+      expect(Html2rss::Log).to have_received(:event)
+        .once.with(:warn, 'stylesheet.deprecated', hash_including(href: '/rss.xsl'))
+    end
+  end
+
   describe '#initialize' do
     context 'with valid parameters' do
       it 'creates a Stylesheet object', :aggregate_failures do

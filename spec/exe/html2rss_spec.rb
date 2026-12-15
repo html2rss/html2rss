@@ -14,7 +14,6 @@ RSpec.describe 'exe/html2rss', :slow do
 
   let(:stylesheets_xml) do
     <<~XML
-      <?xml-stylesheet href="/style.xls" type="text/xsl" media="all"?>
       <?xml-stylesheet href="/rss.css" type="text/css" media="all"?>
     XML
   end

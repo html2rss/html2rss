@@ -4,7 +4,7 @@ require 'spec_helper'
 
 RSpec.describe Html2rss::FeedResult do
   subject(:result) do
-    described_class.new(channel:, articles:, status:, stylesheets: [{ href: 'rss.xsl', type: 'text/xsl' }])
+    described_class.new(channel:, articles:, status:, stylesheets: [{ href: 'rss.css', type: 'text/css' }])
   end
 
   let(:channel) do
@@ -70,17 +70,17 @@ RSpec.describe Html2rss::FeedResult do
     it 'rejects String lists for articles and stylesheets', :aggregate_failures do
       expect { described_class.new(channel:, articles: 'hello', status:) }
         .to raise_error(Html2rss::FeedResult::InvalidError, 'articles must be an Array')
-      expect { described_class.new(channel:, articles:, status:, stylesheets: 'rss.xsl') }
+      expect { described_class.new(channel:, articles:, status:, stylesheets: 'rss.css') }
         .to raise_error(Html2rss::FeedResult::InvalidError, 'stylesheets must be an Array')
     end
 
     it 'accepts Array subclasses for articles and stylesheets', :aggregate_failures do
       article_list = Class.new(Array).new(articles)
-      sheet_list = Class.new(Array).new([{ href: 'rss.xsl', type: 'text/xsl' }])
+      sheet_list = Class.new(Array).new([{ href: 'rss.css', type: 'text/css' }])
       built = described_class.new(channel:, articles: article_list, status:, stylesheets: sheet_list)
 
       expect(built.empty?).to be(false)
-      expect(built.to_rss.to_s).to include('rss.xsl')
+      expect(built.to_rss.to_s).to include('rss.css')
     end
   end
 
@@ -123,7 +123,7 @@ RSpec.describe Html2rss::FeedResult do
       rss = result.to_rss.to_s
       xml = Nokogiri.XML(rss)
       expect(xml.at_css('channel > generator').text).to eq(status.to_generator_comment)
-      expect(rss).to include('rss.xsl')
+      expect(rss).to include('rss.css')
     end
   end
 
@@ -162,52 +162,52 @@ RSpec.describe Html2rss::FeedResult do
     # rubocop:disable-next RSpec/ExampleLength -- defensive copy of articles + stylesheet hashes
     it 'defensively copies articles and stylesheets from the caller', :aggregate_failures do
       articles_input = articles.dup
-      styles = [{ href: +'rss.xsl', type: +'text/xsl' }]
+      styles = [{ href: +'rss.css', type: +'text/css' }]
       built = described_class.new(channel:, articles: articles_input, status:, stylesheets: styles)
 
       articles_input << Html2rss::Article.new(id: '2', title: 'Nope', url: 'https://example.com/x')
-      styles.first[:href].replace('evil.xsl')
+      styles.first[:href].replace('evil.css')
 
       expect(built).not_to be_empty
       expect(built.to_json_feed[:items].size).to eq(1)
-      expect(built.to_rss.to_s).to include('rss.xsl')
-      expect(built.to_rss.to_s).not_to include('evil.xsl')
+      expect(built.to_rss.to_s).to include('rss.css')
+      expect(built.to_rss.to_s).not_to include('evil.css')
     end
 
     # rubocop:disable-next RSpec/ExampleLength -- string keys and caller mutation share one render
     it 'copies string-keyed stylesheet values before rendering', :aggregate_failures do
-      href = +'rss.xsl'
-      styles = [{ 'href' => href, 'type' => +'text/xsl' }]
+      href = +'rss.css'
+      styles = [{ 'href' => href, 'type' => +'text/css' }]
       built = described_class.new(channel:, articles:, status:, stylesheets: styles)
-      href.replace('evil.xsl')
+      href.replace('evil.css')
       rss = built.to_rss.to_s
-      expect(rss).to include('rss.xsl')
-      expect(rss).not_to include('evil.xsl')
+      expect(rss).to include('rss.css')
+      expect(rss).not_to include('evil.css')
     end
 
     it 'copies a String subclass stylesheet href' do
-      href = Class.new(String).new('rss.xsl')
-      built = described_class.new(channel:, articles:, status:, stylesheets: [{ href:, type: 'text/xsl' }])
-      href.replace('evil.xsl')
-      expect(built.to_rss.to_s).to include('rss.xsl')
+      href = Class.new(String).new('rss.css')
+      built = described_class.new(channel:, articles:, status:, stylesheets: [{ href:, type: 'text/css' }])
+      href.replace('evil.css')
+      expect(built.to_rss.to_s).to include('rss.css')
     end
 
     it 'rejects a non-string stylesheet media value' do
-      sheet = { href: 'rss.xsl', type: 'text/xsl', media: :all }
+      sheet = { href: 'rss.css', type: 'text/css', media: :all }
       built = described_class.new(channel:, articles:, status:, stylesheets: [sheet])
       expect { built.to_rss }.to raise_error(Html2rss::InvalidOption, 'stylesheet.media must be a String')
     end
 
     it 'copies stylesheet values from an object that converts to a hash' do
-      href = +'rss.xsl'
-      sheet = Struct.new(:href, :type).new(href, +'text/xsl')
+      href = +'rss.css'
+      sheet = Struct.new(:href, :type).new(href, +'text/css')
       built = described_class.new(channel:, articles:, status:, stylesheets: [sheet])
-      href.replace('evil.xsl')
-      expect(built.to_rss.to_s).to include('rss.xsl')
+      href.replace('evil.css')
+      expect(built.to_rss.to_s).to include('rss.css')
     end
 
     it 'freezes the stylesheet list, each sheet, and copied strings', :aggregate_failures do
-      built = described_class.new(channel:, articles:, status:, stylesheets: [{ href: +'rss.xsl', type: +'text/xsl' }])
+      built = described_class.new(channel:, articles:, status:, stylesheets: [{ href: +'rss.css', type: +'text/css' }])
       stored = built.instance_variable_get(:@stylesheets)
       expect(stored).to be_frozen
       expect(stored.first).to be_frozen
@@ -217,7 +217,7 @@ RSpec.describe Html2rss::FeedResult do
     it 'keeps a non-string stylesheet value as the same object' do
       extra = Object.new
       built = described_class.new(
-        channel:, articles:, status:, stylesheets: [{ href: +'rss.xsl', type: +'text/xsl', extra: }]
+        channel:, articles:, status:, stylesheets: [{ href: +'rss.css', type: +'text/css', extra: }]
       )
 
       expect(built.instance_variable_get(:@stylesheets).first[:extra]).to equal(extra)
@@ -242,7 +242,7 @@ RSpec.describe Html2rss::FeedResult do
       expect(restored.status.selected_strategy).to eq(status.selected_strategy)
       expect(restored.status.attempt_count).to eq(status.attempt_count)
       expect(restored.to_rss).to be_a(RSS::Rss)
-      expect(restored.to_rss.to_s).to include('rss.xsl')
+      expect(restored.to_rss.to_s).to include('rss.css')
       expect(restored.to_json_feed[:title]).to eq('Example')
     end
   end
