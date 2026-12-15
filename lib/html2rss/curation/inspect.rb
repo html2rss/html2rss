@@ -44,9 +44,12 @@ module Html2rss
       # @param strategy [String, Symbol]
       # @param deep [Boolean] when true and strategy is auto, one Botasaurus hop if configured
       # @param request [Hash, nil] config +request+ hash (e.g. botasaurus options)
+      # @param max_redirects [Integer, nil] redirect limit override
+      # @param max_requests [Integer, nil] request budget override
       # @return [Report]
-      def self.call(url:, strategy: :auto, deep: false, request: nil)
-        probe = PageProbe.probe(url, strategy: resolve_inspect_strategy(strategy, deep:), request:)
+      def self.call(url:, strategy: :auto, deep: false, request: nil, max_redirects: nil, max_requests: nil) # rubocop:disable Metrics/ParameterLists
+        probe = PageProbe.probe(url, strategy: resolve_inspect_strategy(strategy, deep:), request:, max_redirects:,
+                                     max_requests:)
         recon = probe.result
         response = probe.response
 
@@ -59,11 +62,11 @@ module Html2rss
       # @param urls [Enumerable<String>]
       # @param strategy [Symbol, String]
       # @param concurrency [Integer]
-      # @param request [Hash, nil] config +request+ hash
+      # @option options [Hash, nil] :request, :max_redirects, :max_requests see {.call}
       # @return [Array<Report>]
-      def self.batch(urls:, strategy: :auto, concurrency: Batch::DEFAULT_CONCURRENCY, request: nil)
+      def self.batch(urls:, strategy: :auto, concurrency: Batch::DEFAULT_CONCURRENCY, **options)
         Batch.map(Array(urls), concurrency:) do |url|
-          call(url:, strategy:, request:)
+          call(url:, strategy:, **options)
         rescue Html2rss::Error => error
           error_report(url, error)
         end

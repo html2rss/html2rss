@@ -345,7 +345,7 @@ RSpec.describe Html2rss::Curation::Batch do
 
     before do
       allow(Html2rss::Curation::Inspect).to receive(:batch).with(urls:, strategy: :auto,
-                                                                 concurrency: 2, request: nil) do
+                                                                 concurrency: 2) do
         [
           Html2rss::Curation::Inspect::Report.new(
             data: {
@@ -430,7 +430,7 @@ RSpec.describe Html2rss::Curation::Batch do
       described_class.batch_inspect(urls:, strategy: 'botasaurus')
 
       expect(Html2rss::Curation::Inspect).to have_received(:batch)
-        .with(urls:, strategy: :botasaurus, concurrency: described_class::DEFAULT_CONCURRENCY, request: nil)
+        .with(urls:, strategy: :botasaurus, concurrency: described_class::DEFAULT_CONCURRENCY)
       expect { described_class.batch_inspect(urls: []) }
         .to raise_error(Html2rss::InvalidOption, /urls must be a non-empty Array/)
     end
@@ -439,7 +439,7 @@ RSpec.describe Html2rss::Curation::Batch do
       allow(Html2rss::Curation::Inspect).to receive(:batch).and_return([])
       described_class.batch_inspect(urls:)
       expect(Html2rss::Curation::Inspect).to have_received(:batch).with(
-        urls:, strategy: :auto, concurrency: described_class::DEFAULT_CONCURRENCY, request: nil
+        urls:, strategy: :auto, concurrency: described_class::DEFAULT_CONCURRENCY
       )
     end
   end

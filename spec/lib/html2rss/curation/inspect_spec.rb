@@ -31,7 +31,7 @@ RSpec.describe Html2rss::Curation::Inspect do
   end
 
   it 'reports strategy, scrapers, and SST segment stats', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
-    report = described_class.call(url: 'https://example.com/blog', strategy: :auto, request: nil)
+    report = described_class.call(url: 'https://example.com/blog', strategy: :auto)
     result = report.to_wire_h
 
     expect(report).to be_a(described_class::Report)
@@ -97,7 +97,7 @@ RSpec.describe Html2rss::Curation::Inspect do
     end
 
     it 'maps FeedLink alternate feeds and does not guess /feed paths', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
-      report = described_class.call(url: 'https://example.com/blog', strategy: :auto, request: nil)
+      report = described_class.call(url: 'https://example.com/blog', strategy: :auto)
       result = report.to_wire_h
 
       expect(report.alternate_feeds?).to be(true)
@@ -240,9 +240,9 @@ RSpec.describe Html2rss::Curation::Inspect do
 
   describe '.batch' do
     it 'returns Reports in input order with per-URL error isolation', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
-      allow(described_class).to receive(:call).with(url: 'https://example.com/ok', strategy: :auto, request: nil)
+      allow(described_class).to receive(:call).with(url: 'https://example.com/ok', strategy: :auto)
                                               .and_return(described_class::Report.new(data: { status: 200 }))
-      allow(described_class).to receive(:call).with(url: 'https://example.com/fail', strategy: :auto, request: nil)
+      allow(described_class).to receive(:call).with(url: 'https://example.com/fail', strategy: :auto)
                                               .and_raise(Html2rss::Error, 'Connection failed')
 
       reports = described_class.batch(urls: ['https://example.com/ok', 'https://example.com/fail'], concurrency: 2)
@@ -255,7 +255,7 @@ RSpec.describe Html2rss::Curation::Inspect do
     end
 
     it 'builds the full error report shape for a failed URL', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
-      allow(described_class).to receive(:call).with(url: 'https://example.com/fail', strategy: :auto, request: nil)
+      allow(described_class).to receive(:call).with(url: 'https://example.com/fail', strategy: :auto)
                                               .and_raise(Html2rss::Error, 'Connection failed')
 
       report = described_class.batch(urls: ['https://example.com/fail']).first
@@ -322,7 +322,7 @@ RSpec.describe Html2rss::Curation::Inspect do
         )
       )
 
-      described_class.call(url: 'https://example.com/blog', strategy: :auto, request: nil)
+      described_class.call(url: 'https://example.com/blog', strategy: :auto)
 
       expect(Html2rss::Log).to have_received(:debug).with(
         'Diagnostics js_shell: bytesize=9000 surface_category=high_entropy_surface'

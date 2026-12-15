@@ -107,11 +107,11 @@ module Html2rss
         # @param urls [Enumerable<String>] list of URLs to inspect
         # @param strategy [Symbol, String] request strategy (+:auto+, +:default+, +:botasaurus+)
         # @param concurrency [Integer] number of worker threads (default 5, max 10)
-        # @param request [Hash, nil] config +request+ hash
+        # @option options [Hash, nil] :request, :max_redirects, :max_requests see {Inspect.call}
         # @return [BatchResult]
-        def batch_inspect(urls:, strategy: :auto, concurrency: DEFAULT_CONCURRENCY, request: nil)
+        def batch_inspect(urls:, strategy: :auto, concurrency: DEFAULT_CONCURRENCY, **)
           plan = FeedPipeline::StrategyPlan.coerce(strategy)
-          reports = Inspect.batch(urls: Option.list(:urls, urls), strategy: plan, concurrency:, request:)
+          reports = Inspect.batch(urls: Option.list(:urls, urls), strategy: plan, concurrency:, **)
           results = reports.map(&:to_wire_h)
           successful = reports.count { |report| diagnostic_success?(report) }
 

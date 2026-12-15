@@ -72,7 +72,7 @@ module Html2rss
 
       # Shortcut controls and +local_file_path+ win over the caller's +request+ hash.
       def merge_request(config)
-        merged = (request || {}).merge(config[:request] || {})
+        merged = HashUtil.deep_symbolize_keys(request || {}, context: 'request').merge(config[:request] || {})
         merged = merged.merge(local_file_path:) if local_file_path
         config[:request] = merged unless merged.empty?
       end

@@ -25,6 +25,8 @@ module Html2rss
   # @param strategy [Symbol] request strategy (:auto, :default, :botasaurus)
   # @param deep [Boolean] when true and strategy is :auto, one Botasaurus hop if configured
   # @option options [Hash, nil] :request config +request+ hash (same schema as config +request+)
+  # @option options [Integer, nil] :max_redirects redirect limit override
+  # @option options [Integer, nil] :max_requests request budget override
   # @return [Html2rss::Curation::Inspect::Report]
   def self.inspect(url, strategy: :auto, deep: false, **)
     Curation::Inspect.call(url:, strategy:, deep:, **)
