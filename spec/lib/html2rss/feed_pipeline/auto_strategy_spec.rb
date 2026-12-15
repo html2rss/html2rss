@@ -633,6 +633,54 @@ RSpec.describe Html2rss::FeedPipeline::AutoStrategy do
       end
     end
 
+    # The plain hop's transient retries (HttpxStrategy) wait on a fake monotonic clock; they must stay inside its
+    # connect + read ceiling (15s) so botasaurus still starts with the rest of the 30s build budget.
+    context 'when the plain fetch keeps answering HTTP 503' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+      let(:clock) { { now: 1_000.0, sleeps: [], botasaurus_remaining: [] } }
+
+      before do
+        allow(Html2rss::RequestService).to receive(:botasaurus_configured?).and_return(true)
+        allow(Process).to receive(:clock_gettime).and_call_original
+        allow(Process).to receive(:clock_gettime).with(Process::CLOCK_MONOTONIC) { clock[:now] + clock[:sleeps].sum }
+        allow(Html2rss::RequestService::HttpxStrategy).to receive(:new).and_wrap_original do |original, ctx|
+          original.call(ctx, sleeper: ->(seconds) { clock[:sleeps] << seconds })
+        end
+        allow(Html2rss::RequestService).to receive(:execute).and_call_original
+        allow(Html2rss::RequestService).to receive(:execute).with(anything, strategy: :botasaurus) do |ctx, **|
+          ctx.budget.consume!
+          clock[:botasaurus_remaining] << ctx.budget.remaining_timeout_seconds
+          item_response
+        end
+      end
+
+      it 'retries with backoff, then falls back with the rest of the budget', :aggregate_failures do
+        stub_request(:get, 'https://example.com/news').to_return(status: 503)
+
+        expect(pipeline.to_result.to_rss.items.map(&:title)).to eq(['bota'])
+        expect(clock[:sleeps]).to eq([1.0, 2.0, 4.0])
+        expect(clock[:botasaurus_remaining]).to eq([23.0])
+      end
+
+      it 'stops retrying once Retry-After would outlast the plain ceiling', :aggregate_failures do
+        stub_request(:get, 'https://example.com/news').to_return(status: 503, headers: { 'Retry-After' => '10' })
+
+        attempts = pipeline.to_result.status.strategy_attempts
+
+        expect([clock[:sleeps], clock[:botasaurus_remaining]]).to eq([[10.0], [20.0]])
+        expect(attempts.first).to include(strategy: :default, error_class: 'Html2rss::RequestService::RetryDeadlineExceeded')
+      end
+
+      it 'skips the plain fetch on the next run after Retry-After outlasted the ceiling', :aggregate_failures do
+        stub_request(:get, 'https://example.com/news').to_return(status: 503, headers: { 'Retry-After' => '20' })
+
+        2.times { Html2rss::FeedPipeline.new(config).to_result }
+
+        expect(clock[:sleeps]).to be_empty
+        expect(clock[:botasaurus_remaining]).to eq([30.0, 30.0])
+        expect(a_request(:get, 'https://example.com/news')).to have_been_made.once
+      end
+    end
+
     context 'when only the botasaurus entry fetch timed out' do # rubocop:disable RSpec/MultipleMemoizedHelpers
       let(:strategy_results) do
         { default: empty_response, botasaurus: Html2rss::RequestService::RequestTimedOut.new('timed out') }

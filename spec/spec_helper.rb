@@ -78,6 +78,8 @@ RSpec.configure do |config|
   config.after { Html2rss::RequestService.response_cache = nil }
   # The auto chain's plain-fetch timeout memo is process-wide too; every example starts with an empty one.
   config.before { Html2rss::FeedPipeline::AutoStrategy::TIMEOUT_MEMO.clear }
+  # Transient-retry backoff never sleeps in specs; examples that assert waits inject their own sleeper.
+  config.before { stub_const('Html2rss::RequestService::HttpxStrategy::SLEEPER', ->(_seconds) {}) }
 
   config.expect_with :rspec do |c|
     c.syntax = :expect
