@@ -83,6 +83,37 @@ RSpec.describe Html2rss::Selectors::PostProcessors::HtmlTransformers::TransformU
       it 'drops only a malformed candidate' do
         expect(srcset_after_call('/a.jpg 1q, /b.jpg 2x')).to eq('https://example.com/b.jpg 2x')
       end
+
+      it 'drops trailing commas of descriptor-less candidates' do
+        expect(srcset_after_call('/a.jpg,, /b.jpg 1x')).to eq('https://example.com/a.jpg, https://example.com/b.jpg 1x')
+      end
+
+      it 'reads a second descriptor as a separate descriptor-less candidate' do
+        expect(srcset_after_call('/a.jpg 1x 2x, /b.jpg 2x')).to eq(
+          'https://example.com/a.jpg 1x, https://example.com/section/2x, https://example.com/b.jpg 2x'
+        )
+      end
+
+      it 'drops a candidate whose URL cannot resolve' do
+        expect(srcset_after_call('http:///a.jpg 1x, /b.jpg 2x')).to eq('https://example.com/b.jpg 2x')
+      end
+
+      it 'leaves an unresolvable src as it is' do
+        node = Nokogiri::HTML('<img src="http:///a.jpg">').at('img')
+        expect { transformer.call(node_name: 'img', node:) }.not_to(change { node['src'] })
+      end
+
+      it 'keeps an image without srcset free of one' do
+        node = Nokogiri::HTML('<img src="/a.jpg">').at('img')
+        transformer.call(node_name: 'img', node:)
+        expect(node.key?('srcset')).to be(false)
+      end
+
+      it 'does not touch the srcset of other elements' do
+        node = Nokogiri::HTML('<p srcset="/a.jpg 1x">x</p>').at('p')
+        transformer.call(node_name: 'p', node:)
+        expect(node['srcset']).to eq('/a.jpg 1x')
+      end
     end
   end
 end

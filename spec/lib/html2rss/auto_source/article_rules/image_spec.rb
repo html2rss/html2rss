@@ -1,6 +1,27 @@
 # frozen_string_literal: true
 
 RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
+  describe '.each_srcset_candidate' do
+    def candidates(string)
+      [].tap { |out| described_class.each_srcset_candidate(string) { |url, descriptor| out << [url, descriptor] } }
+    end
+
+    it 'pairs each URL with its descriptor, keeping commas inside URLs', :aggregate_failures do
+      expect(candidates('/a,b.jpg 1x, /c.jpg 480w')).to eq([['/a,b.jpg', '1x'], ['/c.jpg', '480w']])
+      expect(candidates("  /a.jpg\t2x,/b.jpg\n3x ")).to eq([['/a.jpg', '2x'], ['/b.jpg', '3x']])
+    end
+
+    it 'yields descriptor-less candidates without their trailing commas', :aggregate_failures do
+      expect(candidates('/a.jpg,, /b.jpg 1x')).to eq([['/a.jpg', ''], ['/b.jpg', '1x']])
+      expect(candidates('/a.jpg')).to eq([['/a.jpg', '']])
+      expect(candidates(',, ,')).to eq([])
+    end
+
+    it 'does not yield multibyte URLs split' do
+      expect(candidates('/\u00fc.jpg 1x')).to eq([['/\u00fc.jpg', '1x']])
+    end
+  end
+
   describe '.remote_src?' do
     it 'accepts a URL and rejects blank or inline data sources', :aggregate_failures do
       expect(described_class.remote_src?('/posters/clip.jpg')).to be(true)

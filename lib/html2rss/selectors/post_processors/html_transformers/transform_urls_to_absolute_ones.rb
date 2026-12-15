@@ -38,7 +38,7 @@ module Html2rss
             url = node[url_attribute]
             resolved = Url.resolve_web(url, @base_url, web_only: false)
             node[url_attribute] = resolved.to_s if resolved
-            absolutize_srcset(node) if node_name == 'img'
+            absolutize_srcset(node)
           end
 
           private
@@ -46,12 +46,13 @@ module Html2rss
           # Resolves every +srcset+ candidate URL, keeping descriptors; a candidate that cannot resolve or whose
           # descriptor is malformed is dropped alone.
           def absolutize_srcset(node)
-            return unless node['srcset']
-
+            srcset = node['srcset'] || return
             candidates = []
-            AutoSource::ArticleRules::Image.each_srcset_candidate(node['srcset']) do |url, descriptor|
+            AutoSource::ArticleRules::Image.each_srcset_candidate(srcset) do |url, descriptor|
               resolved = Url.resolve_web(url, @base_url, web_only: false)
-              candidates << [resolved, descriptor].join(' ').strip if resolved && DESCRIPTOR.match?(descriptor)
+              if resolved && DESCRIPTOR.match?(descriptor)
+                candidates << (descriptor.empty? ? resolved : "#{resolved} #{descriptor}")
+              end
             end
             node['srcset'] = candidates.join(', ')
           end
