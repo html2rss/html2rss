@@ -71,13 +71,20 @@ RSpec.describe Html2rss::Article::PublishedAt do
 
     {
       '13/05/24' => '2024-05-13', '01.02.24' => '2024-02-01', '05/13/24' => '2024-05-13',
-      '31.12.95' => '1995-12-31', '01/02/89' => '2089-02-01', 'am 13.05.24 um 10:30' => '2024-05-13T10:30',
+      '31.12.95' => '1995-12-31', '01/02/89' => '2089-02-01', "13.05.24\t 10:30" => '2024-05-13T10:30',
+      '13/05/24 10:30:15' => '2024-05-13T10:30:15',
       '2024-05-13' => '2024-05-13', '13.05.2024' => '2024-05-13', '05/13/2024' => '2024-05-13',
       '13.08.24' => '2024-08-13', '09/13/24' => '2024-09-13', '05/12/24' => '2024-12-05', '13.05.08' => '2008-05-13',
       '01.02.90' => '1990-02-01'
     }.each do |text, iso|
       it "reads #{text} day first as #{iso}" do
         expect(described_class.read(text)).to eq(DateTime.parse(iso))
+      end
+    end
+
+    it 'keeps the general reading for a value that is not wholly a day-first date', :aggregate_failures do
+      ['Python 3.12.10', 'v2.10.15', 'am 13.05.24 um 10:30', '13.05.24 x'].each do |text|
+        expect(described_class.read(text)).to eq(DateTime.parse(text)), text
       end
     end
 
