@@ -323,11 +323,11 @@ module Html2rss
       end
     end
 
-    # Hash scrapers emit published_at strings; a naive one is read in the channel time zone.
+    # Hash scrapers emit published_at strings; a naive one is read in the channel time zone. A guessed date the
+    # bounds reject becomes nil, so the Article never reads the raw string as a stated date.
     def localized_date(item)
-      string = item[:published_at].to_s
-      parsed = AutoSource::ArticleRules::Date.parse_datetime(string, time_zone: @time_zone)
-      parsed ? item.merge(published_at: parsed) : item
+      item.merge(published_at: AutoSource::ArticleRules::Date.parse_datetime(item[:published_at].to_s,
+                                                                             time_zone: @time_zone))
     end
 
     def composed_title(item)

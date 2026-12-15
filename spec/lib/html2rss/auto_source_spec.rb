@@ -186,6 +186,27 @@ RSpec.describe Html2rss::AutoSource do
       end
     end
 
+    context 'with a structured item list dated next month' do
+      let(:next_month) { (Date.today >> 1).iso8601 }
+      let(:body) do
+        <<~HTML
+          <html><head><script type="application/ld+json">
+          {"@context":"https://schema.org","@type":"ItemList","itemListElement":[
+           {"@type":"NewsArticle","headline":"Council votes on the new harbour plan tonight",
+            "description":"The council meets to vote on the harbour plan.",
+            "url":"https://example.com/news/future-story-about-the-council-vote","datePublished":"#{next_month}"},
+           {"@type":"NewsArticle","headline":"City budget passes after long debate",
+            "description":"The budget passed after a long debate.",
+            "url":"https://example.com/news/past-story-about-the-city-budget","datePublished":"2024-01-01"}]}
+          </script></head><body></body></html>
+        HTML
+      end
+
+      it 'drops the guessed future date and keeps the past one' do
+        expect(articles.map { _1.published_at&.to_date }).to eq([nil, Date.new(2024, 1, 1)])
+      end
+    end
+
     context 'when no scrapers are found' do
       let(:body) { '<html><body></body></html>' }
 
