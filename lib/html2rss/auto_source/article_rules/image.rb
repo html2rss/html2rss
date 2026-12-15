@@ -16,6 +16,8 @@ module Html2rss
         QUOTES = ['"', "'"].freeze
         # Srcset width/height descriptor suffix bytes (`w`, `h`).
         UNIT_BYTES = [119, 104].freeze
+        # Srcset descriptor suffix bytes: the sizing units plus `x` (pixel density).
+        DESCRIPTOR_UNIT_BYTES = [*UNIT_BYTES, 120].freeze
         # HTML/CSS whitespace bytes (space, tab, LF, CR, FF) treated as srcset token separators.
         WS_BYTES = [32, 9, 10, 13, 12].freeze
         # Path extensions that name a document, archive, audio or video file, never an image. Any other path
@@ -110,6 +112,7 @@ module Html2rss
           # whitespace-delimited token (trailing commas end a descriptor-less candidate) and its descriptor is the
           # next token, up to whitespace or a comma. Scans bytes: separators are ASCII and UTF-8 continuation bytes
           # (0x80+) never equal one, so byte offsets are safe; `getbyte` is nil past the end, which matches nothing.
+          # Known limitation: a junk token after a descriptor (`/a.jpg 1x foo`) reads as its own candidate.
           #
           # @param string [String] raw srcset attribute value
           # @yieldparam url [String] the candidate URL, unresolved
@@ -138,10 +141,11 @@ module Html2rss
 
           ##
           # @param token [String]
-          # @return [Boolean] whether +token+ is a width or pixel-density descriptor (+480w+, +1.5x+)
+          # @return [Boolean] whether +token+ is a width or pixel-density descriptor (+480w+, +1.5x+, legacy +100h+)
           def srcset_descriptor?(token)
             number = token.chop
-            %w[w x].include?(token[-1]) && !number.empty? && number.bytes.all? { digit?(_1) || _1 == DOT }
+            DESCRIPTOR_UNIT_BYTES.include?(token.getbyte(-1)) && !number.empty? &&
+              number.bytes.all? { digit?(_1) || _1 == DOT }
           end
 
           private
@@ -161,11 +165,12 @@ module Html2rss
             end
           end
 
-          # URL token + `Nw`/`Nh` pairs; candidates with any other descriptor are skipped.
+          # URL token + `Nw`/`Nh` pairs (whole numbers); candidates with any other descriptor are skipped.
           def each_srcset_pair(string)
             each_srcset_candidate(string) do |url, descriptor|
-              size = descriptor[0...-1]
-              next unless UNIT_BYTES.include?(descriptor.getbyte(-1)) && !size.empty? && size.bytes.all? { digit?(_1) }
+              size = descriptor.chop
+              next unless srcset_descriptor?(descriptor) && UNIT_BYTES.include?(descriptor.getbyte(-1))
+              next unless size.bytes.all? { digit?(_1) }
 
               yield url, size.to_i
             end

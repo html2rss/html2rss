@@ -30,7 +30,7 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
 
   describe '.srcset_descriptor?' do
     it 'accepts widths and pixel densities only', :aggregate_failures do
-      %w[480w 1x 1.5x .5x].each { |token| expect(described_class.srcset_descriptor?(token)).to be(true) }
+      %w[480w 1x 1.5x .5x 100h].each { |token| expect(described_class.srcset_descriptor?(token)).to be(true) }
       ['', 'w', 'x', '1q', '1', 'ax', '1 x', 'b.jpg'].each do |token|
         expect(described_class.srcset_descriptor?(token)).to be(false)
       end
@@ -119,6 +119,11 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
       expect(described_class.largest_from_srcsets(['', ' , ', 'a.jpg', 'a.jpg ', 'a.jpg 100'])).to be_nil
       expect(described_class.largest_from_srcsets(['a.jpg 100w'])).to eq('a.jpg')
       expect(described_class.largest_from_srcsets(['a.jpg 100h'])).to eq('a.jpg')
+    end
+
+    it 'sizes only whole-number widths and heights', :aggregate_failures do
+      expect(described_class.largest_from_srcsets(['a.jpg 1.5w', 'b.jpg 2x'])).to be_nil
+      expect(described_class.largest_from_srcsets(['a.jpg 1.5w, b.jpg 10w'])).to eq('b.jpg')
     end
 
     it 'skips invalid candidates and continues with the next one', :aggregate_failures do
