@@ -124,7 +124,7 @@ module Html2rss
         channel_maker.generator = generator
         channel_maker.updated = channel.last_build_date
 
-        make_image(maker.image) if channel.image
+        make_image(maker.image) if channel.image || channel.icon
         make_podcast_channel(channel_maker) if media_feed
       end
 
@@ -141,7 +141,7 @@ module Html2rss
       end
 
       def make_image(image_maker)
-        image_maker.url = channel.image.to_s
+        image_maker.url = (channel.image || channel.icon).to_s
         image_maker.title = channel.title.to_s
       end
 

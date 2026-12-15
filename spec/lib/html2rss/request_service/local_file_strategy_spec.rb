@@ -60,6 +60,12 @@ RSpec.describe Html2rss::RequestService::LocalFileStrategy do
       expect(File).to have_received(:read).with(file_path, encoding: Encoding::UTF_8)
     end
 
+    it 'lets a meta declaration decide the encoding, as a browser opening the file would' do
+      File.binwrite(file_path, "<meta charset=windows-1252><h1>Caff\xE8</h1>".b)
+
+      expect(execute.parsed_body.at_css('h1').text).to eq('Caffè')
+    end
+
     it 'skips remote budget and policy preflight for CLI --input', :aggregate_failures do
       allow(Html2rss::RequestService::BlockedSurface).to receive(:interstitial_signature_for).and_call_original
 
