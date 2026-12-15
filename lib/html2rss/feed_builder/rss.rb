@@ -21,7 +21,16 @@ module Html2rss
       # An RSS 2.0 person: an email address, optionally followed by the name in parentheses.
       EMAIL_PERSON = /\A[^\s@()]+@[^\s@()]+(?: \(.+\))?\z/
 
+      # Characters outside the XML 1.0 +Char+ production (control characters, U+FFFE, U+FFFF). One of them makes
+      # a strict feed reader reject the whole feed, so every text written into the maker passes {.xml_text}.
+      XML_ILLEGAL = /[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/
+      private_constant :XML_ILLEGAL
+
       class << self
+        # @param value [Object] a value about to be written into the maker
+        # @return [Object] +value+ without XML-illegal characters when it is a String; anything else unchanged
+        def xml_text(value) = value.is_a?(String) ? value.gsub(XML_ILLEGAL, '') : value
+
         # @param article [Html2rss::Article] source article
         # @param item_maker [RSS::Maker::RSS20::ItemsBase::ItemBase] RSS item builder
         # @return [void]
@@ -39,8 +48,8 @@ module Html2rss
           return unless enclosure
 
           maker.enclosure.tap do |enclosure_maker|
-            enclosure_maker.url = enclosure.url.to_s
-            enclosure_maker.type = enclosure.type
+            enclosure_maker.url = xml_text(enclosure.url.to_s)
+            enclosure_maker.type = xml_text(enclosure.type)
             enclosure_maker.length = enclosure.bytes_length
           end
         end
@@ -48,12 +57,16 @@ module Html2rss
         private
 
         def add_item_string_values(article, item_maker)
-          item_maker.title = article.title
-          add_item_author(article.author, item_maker)
-          description = ItemPresentation.description_for(article)
-          item_maker.description = description if description
+          item_maker.title = xml_text(article.title)
+          add_item_author(xml_text(article.author), item_maker)
+          add_item_description(article, item_maker)
           item_maker.link = article.url.to_s if article.url
           item_maker.pubDate = article.published_at&.rfc2822
+        end
+
+        def add_item_description(article, item_maker)
+          description = ItemPresentation.description_for(article)
+          item_maker.description = xml_text(description) if description
         end
 
         # RSS 2.0 +author+ must be an email address; any other name goes to +dc:creator+.
@@ -66,12 +79,12 @@ module Html2rss
         end
 
         def add_item_categories(article, item_maker)
-          article.categories.each { |category| item_maker.categories.new_category.content = category }
+          article.categories.each { |category| item_maker.categories.new_category.content = xml_text(category) }
         end
 
         def add_item_guid(article, item_maker)
           item_maker.guid.tap do |guid|
-            guid.content = article.guid
+            guid.content = xml_text(article.guid)
             guid.isPermaLink = false
           end
         end
@@ -107,6 +120,8 @@ module Html2rss
 
       attr_reader :channel, :articles, :generator, :media_feed
 
+      def xml(value) = self.class.xml_text(value)
+
       def stylesheets
         @stylesheets.map { |style| Stylesheet.new(**style) }
       end
@@ -114,14 +129,14 @@ module Html2rss
       # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength
       def make_channel(maker)
         channel_maker = maker.channel
-        channel_maker.language = channel.language
-        channel_maker.title = channel.title
-        channel_maker.description = channel.description
+        channel_maker.language = xml(channel.language)
+        channel_maker.title = xml(channel.title)
+        channel_maker.description = xml(channel.description)
         channel_maker.ttl = channel.ttl
 
-        channel_maker.managingEditor = channel.author if EMAIL_PERSON.match?(channel.author)
-        channel_maker.link = channel.url.to_s
-        channel_maker.generator = generator
+        channel_maker.managingEditor = xml(channel.author) if EMAIL_PERSON.match?(channel.author)
+        channel_maker.link = xml(channel.url.to_s)
+        channel_maker.generator = xml(generator)
         channel_maker.updated = channel.last_build_date
 
         make_image(maker.image) if channel.image || channel.icon
@@ -129,20 +144,20 @@ module Html2rss
       end
 
       def make_podcast_channel(channel_maker)
-        channel_maker.itunes_image = channel.image
-        channel_maker.itunes_author = channel.author
+        channel_maker.itunes_image = xml(channel.image)
+        channel_maker.itunes_author = xml(channel.author)
         channel_maker.itunes_explicit = channel.explicit&.to_s
         channel.categories.each { add_itunes_category(channel_maker, *_1) }
       end
 
       def add_itunes_category(channel_maker, name, *subcategories)
-        category = channel_maker.new_itunes_category(name)
-        subcategories.each { category.new_category.text = _1 }
+        category = channel_maker.new_itunes_category(xml(name))
+        subcategories.each { category.new_category.text = xml(_1) }
       end
 
       def make_image(image_maker)
-        image_maker.url = (channel.image || channel.icon).to_s
-        image_maker.title = channel.title.to_s
+        image_maker.url = xml((channel.image || channel.icon).to_s)
+        image_maker.title = xml(channel.title.to_s)
       end
 
       def make_items(maker)
@@ -157,7 +172,7 @@ module Html2rss
       def make_podcast_item(article, item_maker)
         duration = ItemPresentation.rss_enclosure_for(article)&.duration
         item_maker.itunes_duration = format_duration(duration) if duration
-        item_maker.itunes_image = article.image
+        item_maker.itunes_image = xml(article.image)
       end
 
       # +HH:MM:SS+; plain seconds from 100 hours on, which +HH+ cannot spell.

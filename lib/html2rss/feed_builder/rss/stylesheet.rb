@@ -29,9 +29,9 @@ module Html2rss
           # @return [nil]
           def add_stylesheet(maker, stylesheet)
             maker.xml_stylesheets.new_xml_stylesheet do |xss|
-              xss.href = stylesheet.href
+              xss.href = Rss.xml_text(stylesheet.href)
               xss.type = stylesheet.type
-              xss.media = stylesheet.media
+              xss.media = Rss.xml_text(stylesheet.media)
             end
           end
         end
