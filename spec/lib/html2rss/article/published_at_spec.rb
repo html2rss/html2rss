@@ -32,7 +32,43 @@ RSpec.describe Html2rss::Article::PublishedAt do
     end
   end
 
+  describe '.segment' do
+    it 'passes a strict ISO timestamp whole, past the phone-number rule' do
+      expect(described_class.segment('2024-05-10T08:30:00.000+02:00')).to eq('2024-05-10T08:30:00.000+02:00')
+    end
+
+    it 'cuts text to MAX_SEGMENT_CHARS before counting digits', :aggregate_failures do
+      expect(described_class.segment("#{'x' * 42}2024-05-10")).to eq("#{'x' * 42}2024-05-10")
+      expect(described_class.segment("#{'x' * 49}2024-05-10 more")).to be_nil
+    end
+
+    it 'needs 4-18 digits, or 1-18 beside an English month name', :aggregate_failures do
+      expect(described_class.segment('Dec 8')).to eq('Dec 8')
+      expect(described_class.segment('No. 7 of 9')).to be_nil
+      expect(described_class.segment('May')).to be_nil
+      expect(described_class.segment('2024-05-10 1234567890123')).to be_nil
+    end
+
+    it 'rejects a discarded shape' do
+      expect(described_class.segment('$ 2024-05-10')).to be_nil
+    end
+  end
+
+  describe '.epoch' do
+    it 'reads padded seconds and milliseconds in base 10', :aggregate_failures do
+      expect(described_class.epoch('0999999999').iso8601).to eq('2001-09-09T01:46:39+00:00')
+      expect(described_class.epoch('1700000000500').iso8601(3)).to eq('2023-11-14T22:13:20.500+00:00')
+      expect(described_class.epoch('17000000000')).to be_nil
+    end
+  end
+
   describe '.read' do
+    it 'swaps a month above 12 with the day, keeping the time and offset', :aggregate_failures do
+      expect(described_class.read('05/13/2024 10:30:15 +1400')).to eq(DateTime.new(2024, 5, 13, 10, 30, 15, '+14:00'))
+      expect(described_class.read('05/13/2024 10:30:15 -0530')).to eq(DateTime.new(2024, 5, 13, 10, 30, 15, '-05:30'))
+      expect(described_class.read('13/13/2024')).to be_nil
+    end
+
     {
       '13/05/24' => '2024-05-13', '01.02.24' => '2024-02-01', '05/13/24' => '2024-05-13',
       '31.12.95' => '1995-12-31', '01/02/89' => '2089-02-01', 'am 13.05.24 um 10:30' => '2024-05-13T10:30',
