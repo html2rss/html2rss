@@ -81,9 +81,15 @@ module Html2rss
         def referenced_urls(text)
           Nokogiri::HTML.fragment(text).xpath(URL_ATTRIBUTES).flat_map do |attribute|
             value = attribute.value
-            values = attribute.name == 'srcset' ? value.split(',').map { _1[/\S+/] } : [value]
+            values = attribute.name == 'srcset' ? srcset_urls(value) : [value]
             values.map { resolve(_1) }
           end
+        end
+
+        def srcset_urls(value)
+          urls = []
+          AutoSource::ArticleRules::Image.each_srcset_candidate(value) { |url, _descriptor| urls << url }
+          urls
         end
 
         def resolve(value)
