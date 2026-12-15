@@ -52,9 +52,8 @@ RSpec.describe Html2rss::RequestService::TransientRetry do
 
   describe '#call' do
     subject(:retry_loop) do
-      described_class.new(remaining: -> { remaining }, sleeper: lambda { |seconds|
-        sleeps << seconds
-      })
+      # Returns nil like a sleeper whose result means nothing, so the loop cannot lean on it.
+      described_class.new(remaining: -> { remaining }, sleeper: ->(seconds) { sleeps.push(seconds) && nil })
     end
 
     let(:remaining) { 15.0 }
