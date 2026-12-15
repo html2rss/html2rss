@@ -24,6 +24,9 @@ module Html2rss
   # @param url [String] source page URL
   # @param strategy [Symbol] request strategy (:auto, :default, :botasaurus)
   # @param deep [Boolean] when true and strategy is :auto, one Botasaurus hop if configured
+  # @option options [Hash, nil] :request config +request+ hash (same schema as config +request+)
+  # @option options [Integer, nil] :max_redirects redirect limit override
+  # @option options [Integer, nil] :max_requests request budget override
   # @return [Html2rss::Curation::Inspect::Report]
   def self.inspect(url, strategy: :auto, deep: false, **)
     Curation::Inspect.call(url:, strategy:, deep:, **)
@@ -35,6 +38,7 @@ module Html2rss
   #
   # @param url [String, Html2rss::Url] source page URL
   # @param strategy [Symbol] request strategy (:auto, :default, :botasaurus)
+  # @option options [Hash, nil] :request config +request+ hash
   # @return [Html2rss::Curation::Recon::Result]
   def self.recon(url, strategy: :auto, **)
     Curation::Recon.call(url, strategy:, **)
@@ -54,6 +58,8 @@ module Html2rss
   # @option options [Boolean, nil] :enhance whether to force enhance: true
   # @option options [Integer, nil] :max_redirects optional redirect limit override
   # @option options [Integer, nil] :max_requests optional request budget override
+  # @option options [Hash, nil] :request config +request+ hash (e.g. +{ botasaurus: { caller: 'create' } }+);
+  #   runtime only, never emitted
   # @option options [Integer, nil] :limit max articles to keep
   # @option options [String, nil] :local_file_path optional local HTML file path
   # @return [Html2rss::Curation::Capture::CaptureResult]
@@ -133,6 +139,7 @@ module Html2rss
   # @option options [String, nil] :items_selector optional selector hint for item extraction
   # @option options [Integer, nil] :max_redirects optional redirect limit override
   # @option options [Integer, nil] :max_requests optional request budget override (nil derives it, max 10)
+  # @option options [Hash, nil] :request config +request+ hash (e.g. +{ botasaurus: { caller: 'create' } }+)
   # @option options [String, nil] :local_file_path optional local HTML file path
   # @option options [Integer, nil] :limit max articles to keep (default: {AutoSource::DEFAULT_LIMIT})
   # @option options [Integer, nil] :max_pages rel=next pages to read, first included (default: 1)
@@ -152,9 +159,10 @@ module Html2rss
   # @param strategy [Symbol] request strategy (:auto, :default, :botasaurus)
   # @param limit [Integer] max articles to keep per URL (default: 10)
   # @param concurrency [Integer] max worker threads (default: 5)
+  # @option options [Hash, nil] :request config +request+ hash (e.g. botasaurus options)
   # @return [Html2rss::Curation::Batch::BatchResult]
-  def self.batch_scrape(urls, strategy: :auto, limit: 10, concurrency: Curation::Batch::DEFAULT_CONCURRENCY)
-    Curation::Batch.batch_scrape(urls:, strategy:, limit:, concurrency:)
+  def self.batch_scrape(urls, strategy: :auto, limit: 10, concurrency: Curation::Batch::DEFAULT_CONCURRENCY, **)
+    Curation::Batch.batch_scrape(urls:, strategy:, limit:, concurrency:, **)
   end
 
   ##
@@ -163,9 +171,10 @@ module Html2rss
   # @param urls [Enumerable<String>] list of URLs to inspect
   # @param strategy [Symbol] request strategy (:auto, :default, :botasaurus)
   # @param concurrency [Integer] max worker threads (default: 5)
+  # @option options [Hash, nil] :request config +request+ hash
   # @return [Html2rss::Curation::Batch::BatchResult]
-  def self.batch_inspect(urls, strategy: :auto, concurrency: Curation::Batch::DEFAULT_CONCURRENCY)
-    Curation::Batch.batch_inspect(urls:, strategy:, concurrency:)
+  def self.batch_inspect(urls, strategy: :auto, concurrency: Curation::Batch::DEFAULT_CONCURRENCY, **)
+    Curation::Batch.batch_inspect(urls:, strategy:, concurrency:, **)
   end
 
   ##
@@ -175,6 +184,7 @@ module Html2rss
   # @param strategy [Symbol] request strategy (:auto, :default, :botasaurus)
   # @param concurrency [Integer] max worker threads (default: 5)
   # @option options [String, nil] :cache_dir optional HTML cache directory
+  # @option options [Hash, nil] :request config +request+ hash
   # @return [Html2rss::Curation::Batch::BatchResult]
   def self.batch_recon(urls, strategy: :auto, concurrency: Curation::Batch::DEFAULT_CONCURRENCY, **)
     Curation::Batch.batch_recon(urls:, strategy:, concurrency:, **)

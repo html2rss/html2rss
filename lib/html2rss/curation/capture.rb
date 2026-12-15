@@ -44,7 +44,7 @@ module Html2rss
 
       # Request keys {Capture.build} forwards to {Config::AutoSourceRequest}.
       REQUEST_KEYS = %i[
-        items_selector limit max_pages local_file_path max_redirects max_requests total_timeout_seconds
+        items_selector limit max_pages local_file_path max_redirects max_requests total_timeout_seconds request
       ].freeze
       private_constant :REQUEST_KEYS
 
@@ -180,6 +180,7 @@ module Html2rss
       # @option options [Integer, nil] :max_redirects optional redirect limit override
       # @option options [Integer, nil] :max_requests optional request budget override
       # @option options [Integer, nil] :total_timeout_seconds optional wall-clock bound for the request chain
+      # @option options [Hash, nil] :request config +request+ hash (e.g. botasaurus); runtime only, never emitted
       # @option options [Array<String>, nil] :topics see {Options}
       # @option options [String, nil] :title see {Options}
       # @option options [String, nil] :summary see {Options}
