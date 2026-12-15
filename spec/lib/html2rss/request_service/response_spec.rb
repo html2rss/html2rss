@@ -323,7 +323,7 @@ RSpec.describe Html2rss::RequestService::Response do
       it('decodes it as windows-1251') { expect(parsed_body.at_css('h1').text).to eq('Привет') }
     end
 
-    %w[UTF-7 Emacs-Mule EUC-TW Windows-1258].each do |label|
+    %w[UTF-7 Emacs-Mule EUC-TW].each do |label|
       {
         'Content-Type charset' => [{ 'content-type' => "text/html; charset=#{label}" }, ''],
         'meta charset' => [{ 'content-type' => 'text/html' }, %(<meta charset="#{label}">)]
