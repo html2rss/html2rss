@@ -23,6 +23,21 @@ RSpec.describe Html2rss::Selectors do
     HTML
   end
 
+  describe 'a stated future date' do
+    let(:selectors) do
+      { items: { selector: 'article', enhance: false }, title: { selector: 'h1' },
+        url: { selector: 'a', extractor: 'href' }, published_at: { selector: 'time' } }
+    end
+    let(:next_year) { Date.today.year + 1 }
+    let(:body) do
+      "<html><body><article><h1>Event</h1><a href='/e'>More</a><time>#{next_year}-06-01</time></article></body></html>"
+    end
+
+    it 'keeps a configured published_at dated next year' do
+      expect(instance.articles.first.published_at.to_date).to eq(Date.new(next_year, 6, 1))
+    end
+  end
+
   describe 'a malformed link among valid items' do
     ['http://exa mple.com/x', 'http://[bad/x', 'http://a..b/x'].each do |bad|
       context "when one item links to #{bad.inspect}" do

@@ -6,17 +6,20 @@ module Html2rss
   class Article
     ##
     # Sole owner of "could this be a publication date": the string gate run before parsing, the epoch and
-    # month-first readings, and the bounds every parsed instant must meet. {Article#published_at} reads its
-    # value here; {AutoSource::ArticleRules::Date} composes the same steps with channel-zone localization.
-    # The gate follows htmldate's +try_date_expr+ (Adrien Barbaresi, Apache-2.0): cut to {MAX_SEGMENT_CHARS},
-    # require 4-18 digits, then reject {DISCARD} shapes. A strict ISO 8601 timestamp skips the gate, since its milliseconds and offset
-    # trip the digit and phone-number rules. Two-digit years get no rule of their own: with a month name
-    # (+10 May 95+) Ruby reads 69-99 as 19xx and 00-68 as 20xx, and the bounds reject the years where that
-    # differs from htmldate's 90 cutoff. All-numeric two-digit-year dates are read year first
-    # (+13/05/24+ is 2013-05-24, +01.02.24+ is 2001-02-24); a day-first reading is not attempted.
+    # month-first readings, and the bounds every parsed instant must meet ({.plausible?}). {Article#published_at}
+    # reads its value here; {AutoSource::ArticleRules::Date} composes the same steps with channel-zone
+    # localization. The gate follows htmldate's +try_date_expr+ (Adrien Barbaresi, Apache-2.0): cut to
+    # {MAX_SEGMENT_CHARS}, require 4-18 digits, then reject {DISCARD} shapes. A strict ISO 8601 timestamp skips
+    # the gate, since its milliseconds and offset trip the digit and phone-number rules. Two-digit years get no
+    # rule of their own: with a month name (+10 May 95+) Ruby reads 69-99 as 19xx and 00-68 as 20xx, and the
+    # bounds reject the years where that differs from htmldate's 90 cutoff. All-numeric two-digit-year dates
+    # are read year first (+13/05/24+ is 2013-05-24, +01.02.24+ is 2001-02-24); a day-first reading is not
+    # attempted.
     module PublishedAt
       # Earliest accepted instant.
       EARLIEST = DateTime.new(1995, 1, 1)
+      # Days past today (UTC) a guessed date may fall on.
+      GUESSED_DAYS_AHEAD = 1
       # Longer text is no date.
       MAX_CHARS = 128
       # Gate input is cut to this many characters.
@@ -52,13 +55,14 @@ module Html2rss
       class << self
         ##
         # @param value [String, Time, DateTime, nil] raw publication timestamp
-        # @return [DateTime, nil] the parsed instant within the bounds; naive values read as UTC
+        # @return [DateTime, nil] the stated instant on or after {EARLIEST}, future ones included; naive values
+        #   read as UTC
         def parse(value)
           return if value.to_s.length > MAX_CHARS
 
           text = value.to_s.strip
           parsed = epoch(text) || read(segment(text))
-          parsed if parsed && plausible?(parsed)
+          parsed if parsed && plausible?(parsed, guessed: false)
         end
 
         ##
@@ -94,11 +98,20 @@ module Html2rss
         end
 
         ##
+        # A date the publisher states (a config selector, a native feed item) may lie ahead: event listings and
+        # scheduled items carry one. A date core guesses (listing text, page markup, a URL path) may not: it
+        # ends {GUESSED_DAYS_AHEAD} days after today (UTC), which covers a naive local date in every zone
+        # east of UTC without zone logic.
         # @param datetime [DateTime] parsed instant
-        # @return [Boolean] whether +datetime+ falls between {EARLIEST} and the end of today (UTC)
-        def plausible?(datetime)
-          tomorrow = utc_today + 1
-          datetime >= EARLIEST && datetime < DateTime.new(tomorrow.year, tomorrow.month, tomorrow.day)
+        # @param guessed [Boolean] whether core guessed the date rather than the publisher stating it
+        # @return [Boolean] whether +datetime+ is on or after {EARLIEST} and, when guessed, before the end of
+        #   tomorrow (UTC)
+        def plausible?(datetime, guessed:)
+          return false if datetime < EARLIEST
+          return true unless guessed
+
+          limit = utc_today + GUESSED_DAYS_AHEAD + 1
+          datetime < DateTime.new(limit.year, limit.month, limit.day)
         end
 
         # @return [::Date] today's calendar day in UTC

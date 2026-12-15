@@ -429,10 +429,14 @@ RSpec.describe Html2rss::Article do
       expect(instance.published_at).to be_nil
     end
 
-    it 'returns nil for a date outside the publication bounds', :aggregate_failures do
+    it 'returns nil for a date before the publication bounds', :aggregate_failures do
       expect(described_class.new(published_at: '1970-01-01T00:00:00Z').published_at).to be_nil
-      expect(described_class.new(published_at: (Date.today + 2).iso8601).published_at).to be_nil
       expect(described_class.new(published_at: DateTime.new(1969, 12, 31)).published_at).to be_nil
+    end
+
+    it 'keeps a stated future date, as an event listing or a scheduled feed item carries' do
+      next_year = Date.today.next_year
+      expect(described_class.new(published_at: next_year.iso8601).published_at.to_date).to eq(next_year)
     end
 
     it 'parses once and reads only the published_at value', :aggregate_failures do

@@ -64,7 +64,7 @@ module Html2rss
             return unless ::Date.valid_date?(*parts)
 
             midnight = Date.at_midnight(::Date.new(*parts), time_zone:)
-            midnight if Article::PublishedAt.plausible?(midnight)
+            midnight if Article::PublishedAt.plausible?(midnight, guessed: true)
           end
         end
       end

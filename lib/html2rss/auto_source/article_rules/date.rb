@@ -65,14 +65,14 @@ module Html2rss
           ##
           # @param string [String] raw datetime text
           # @param time_zone [String, nil] channel time zone for a naive value (nil reads as UTC)
-          # @return [DateTime, nil] parsed instant within {Article::PublishedAt} bounds; naive values are read in
-          #   +time_zone+. The text passes the {Article::PublishedAt} gate first; an epoch is read as UTC.
+          # @return [DateTime, nil] parsed instant within the guessed-date bounds ({Article::PublishedAt}); naive
+          #   values are read in +time_zone+. The text passes the gate first; an epoch is read as UTC.
           def parse_datetime(string, time_zone:)
             return if string.to_s.length > Article::PublishedAt::MAX_CHARS
 
             text = string.to_s.strip
             parsed = Article::PublishedAt.epoch(text) || parse_segment(Article::PublishedAt.segment(text), time_zone)
-            parsed if parsed && Article::PublishedAt.plausible?(parsed)
+            parsed if parsed && Article::PublishedAt.plausible?(parsed, guessed: true)
           end
 
           ##

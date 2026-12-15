@@ -124,6 +124,15 @@ RSpec.describe Html2rss::FeedPipeline::Enrichment do
       expect(published_at_for.call('ed', '<p class="entry-date">6 May 2024</p>').to_date).to eq(Date.new(2024, 5, 6))
     end
 
+    it 'rejects a page date next month for the next plausible candidate' do
+      allow(Html2rss::Article::PublishedAt).to receive(:utc_today).and_return(Date.new(2026, 11, 20))
+      html = ld_page({ '@type' => 'NewsArticle', headline: 'H', datePublished: '2026-12-20T10:00:00Z' })
+             .sub('</head>', '<meta name="date" content="2026-11-21">' \
+                             '<meta name="parsely-pub-date" content="2026-12-21T10:00:00Z"></head>')
+
+      expect(published_at_for.call('nm', html).to_date).to eq(Date.new(2026, 11, 21))
+    end
+
     it 'leaves the date empty when every candidate is implausible' do
       html = '<meta name="date" content="2999-01-01"><i class="entry-date">$5</i>'
 

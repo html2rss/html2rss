@@ -105,24 +105,30 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
       expect(described_class.parse_datetime('not a date', time_zone: nil)).to be_nil
     end
 
-    context 'with bounds of 1995-01-01 to the end of today (UTC)' do
+    context 'with guessed-date bounds of 1995-01-01 to the end of tomorrow (UTC)' do
       before { allow(Html2rss::Article::PublishedAt).to receive(:utc_today).and_return(Date.new(2026, 11, 20)) }
 
       {
         '1995-01-01T00:00:00Z' => '1995-01-01T00:00:00+00:00',
-        '2026-11-20T23:59:59Z' => '2026-11-20T23:59:59+00:00',
-        '2026-11-21T08:00:00+09:00' => '2026-11-21T08:00:00+09:00'
+        '2026-11-21T23:59:59Z' => '2026-11-21T23:59:59+00:00',
+        '2026-11-22T08:00:00+09:00' => '2026-11-22T08:00:00+09:00'
       }.each do |text, iso|
         it "accepts #{text} on the bound" do
           expect(described_class.parse_datetime(text, time_zone: nil).iso8601).to eq(iso)
         end
       end
 
-      %w[1994-12-31T23:59:59Z 1970-01-01T00:00:00Z 2026-11-21T00:00:00Z 2026-11-20T23:00:00-05:00
-         0000000000].each do |text|
+      %w[1994-12-31T23:59:59Z 1970-01-01T00:00:00Z 2026-11-22T00:00:00Z 2026-11-21T23:00:00-05:00
+         2026-12-20 0000000000].each do |text|
         it "rejects #{text} outside the bounds" do
           expect(described_class.parse_datetime(text, time_zone: nil)).to be_nil
         end
+      end
+
+      it 'keeps a zone-less date of tomorrow, as a site east of UTC dates its evening items', :aggregate_failures do
+        expect(described_class.parse_datetime('2026-11-21 08:00', time_zone: 'Asia/Tokyo').iso8601)
+          .to eq('2026-11-21T08:00:00+09:00')
+        expect(described_class.parse_datetime('21.11.2026', time_zone: nil).to_date).to eq(Date.new(2026, 11, 21))
       end
     end
 
