@@ -163,6 +163,15 @@ RSpec.describe Html2rss::Config::Schema do
                                   'description')).to include('runtime validation enforces those references')
     end
 
+    it 'exposes dynamic parameters as name to optional type and default', :aggregate_failures do
+      parameters = json_schema.dig('properties', 'parameters')
+
+      expect(parameters.fetch('type')).to eq('object')
+      expect(parameters.fetch('additionalProperties')).to include(
+        'type' => 'object', 'properties' => { 'type' => { 'type' => 'string' }, 'default' => {} }
+      )
+    end
+
     it 'does not expose internal validation helper properties' do
       expect(json_schema.fetch('properties')).not_to include('dynamic_params_error')
     end

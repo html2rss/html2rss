@@ -284,6 +284,11 @@ RSpec.describe Html2rss::Config::Validator do
       ],
       'non-string header value' => [{ headers: { 'X' => 1 } },
                                     [[[:headers, 'X'], 'must be a String, but got Integer']]],
+      'parameter definitions' => [{ parameters: { q: { type: 'string', default: 'ruby' }, n: {} } }, []],
+      'non-mapping parameter definition' => [{ parameters: { q: 'ruby' } },
+                                             [[%i[parameters q], 'must be a mapping with optional type and default']]],
+      'non-string parameter type' => [{ parameters: { q: { type: 1 } } },
+                                      [[%i[parameters q type], 'must be a string']]],
       'invalid stylesheet type' => [
         { stylesheets: [{ href: 'a', type: 'text/x' }] },
         [[[:stylesheets, 0, :type], 'must be one of: text/css, text/xsl']]
