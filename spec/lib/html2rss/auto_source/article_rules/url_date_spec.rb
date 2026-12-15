@@ -2,7 +2,7 @@
 
 RSpec.describe Html2rss::AutoSource::ArticleRules::UrlDate do
   describe '.call' do
-    before { allow(Html2rss::AutoSource::ArticleRules::Date).to receive(:local_today).and_return(Date.new(2026, 11, 20)) }
+    before { allow(Html2rss::Article::PublishedAt).to receive(:utc_today).and_return(Date.new(2026, 11, 20)) }
 
     fixture = File.join(__dir__, '../../../../fixtures/link_destination/newspaper4k_pubdate_urls.txt')
     File.readlines(fixture, chomp: true).grep_v(/\A#/).reject(&:empty?).map { _1.split(' ', 2) }.each do |label, url|
@@ -17,9 +17,9 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::UrlDate do
       'https://e.com/news/2026_11_05/slug' => '2026-11-05',
       'https://e.com/2026/1/5/slug' => '2026-01-05',
       'https://e.com/2026-11-20/slug' => '2026-11-20',
-      'https://e.com/2026/11/21/slug' => '2026-11-21',
       'https://e.com/2026/11/20/x-2026-11-20' => '2026-11-20',
       'https://e.com/1995/01/02/slug' => '1995-01-02',
+      'https://e.com/2026/11/21/tomorrow-in-utc' => '2026-11-21',
       'https://e.com/2026/11/20/2026-11-20-slug' => '2026-11-20',
       'https://e.com/2026/11/20/日本語-スラッグ' => '2026-11-20',
       'https://e.com/2026/11/20/%E6%97%A5%E6%9C%AC%E8%AA%9E-%E3%82%B9%E3%83%A9%E3%83%83%E3%82%B0' => '2026-11-20',
@@ -37,8 +37,10 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::UrlDate do
       'https://e.com/58201224-219/slug',
       'https://e.com/2020/06/88083',
       'https://e.com/2026/11/22/future',
+      'https://e.com/2026/12/20/next-month',
       'https://e.com/1994/12/31/old',
       'https://e.com/2026/13/01/bad-month',
+      'https://e.com/2020/19/39/invalid-month-and-day',
       'https://e.com/2026/02/30/bad-day',
       'https://e.com/2025/01/02/vs/2025/03/04/two-dates',
       'https://e.com/11/20/2026/slug',
@@ -79,13 +81,10 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::UrlDate do
       expect(described_class.call('mailto:a@b.c', time_zone: 'UTC')).to be_nil
     end
 
-    it 'judges the future bound against today in the configured time zone', :aggregate_failures do
-      rules_date = Html2rss::AutoSource::ArticleRules::Date
-      allow(rules_date).to receive(:local_today).with(time_zone: 'Pacific/Kiritimati').and_return(Date.new(2026, 11,
-                                                                                                           21))
-
+    it 'judges the future bound by the local midnight instant against the end of tomorrow (UTC)', :aggregate_failures do
       expect(described_class.call('https://e.com/2026/11/22/a', time_zone: 'Pacific/Kiritimati')).not_to be_nil
       expect(described_class.call('https://e.com/2026/11/23/a', time_zone: 'Pacific/Kiritimati')).to be_nil
+      expect(described_class.call('https://e.com/1995/01/01/a', time_zone: 'Pacific/Kiritimati')).to be_nil
     end
 
     it 'returns nil for nil' do

@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require 'date'
-require 'tzinfo'
 
 module Html2rss
   class AutoSource
@@ -11,8 +10,6 @@ module Html2rss
       module Date
         # An ASCII digit: every {DATE_SHAPES} entry needs one.
         DIGIT = /\d/
-        # Skip date detection / DateTime.parse above this length.
-        MAX_DATE_CHARS = 128
         # Optional type-chip / clock separators (ASCII/en/em dash, pipe, bullet).
         CHIP_SEPARATORS = [' - ', ' – ', ' — ', ' | ', ' • '].freeze
         # Whole-line date shapes after normalize (ISO, numeric, day-month, month-day).
@@ -22,8 +19,6 @@ module Html2rss
           /\A\d{1,2}\.? \p{L}{3,9}\.?(?:\s*,)?\s*\d{4}(?: \d{1,2}:\d{2}(?::\d{2})?)?\z/i,
           /\A\p{L}{3,9}\.? \d{1,2}(?:\s*,)?\s*\d{4}(?: \d{1,2}:\d{2}(?::\d{2})?)?\z/i
         ].freeze
-        # Prefer standard time when a local clock time occurs twice (DST fall-back).
-        AMBIGUOUS_DST = false
         # Most consecutive fragment lines read together as one date.
         MAX_RUN_LINES = 6
 
@@ -52,26 +47,19 @@ module Html2rss
           end
 
           ##
-          # @param time_zone [String] channel time zone
-          # @return [::Date] today's calendar day in +time_zone+
-          def local_today(time_zone:) = timezone_for(time_zone).now.to_date
-
-          ##
           # @param date [::Date] calendar day
           # @param time_zone [String] channel time zone
           # @return [DateTime] midnight of +date+ in +time_zone+
-          def at_midnight(date, time_zone:) = localize(DateTime.new(date.year, date.month, date.day), time_zone)
+          def at_midnight(date, time_zone:)
+            Article::PublishedAt.localize(DateTime.new(date.year, date.month, date.day), time_zone)
+          end
 
           ##
           # @param string [String] raw datetime text
           # @param time_zone [String, nil] channel time zone for a naive value (nil reads as UTC)
-          # @return [DateTime, nil] parsed instant; naive values are read in +time_zone+
-          def parse_datetime(string, time_zone:)
-            parsed = DateTime.parse(string, limit: MAX_DATE_CHARS)
-            naive?(string) ? localize(parsed, time_zone) : parsed
-          rescue ArgumentError, TypeError
-            nil
-          end
+          # @return [DateTime, nil] parsed instant within the guessed-date bounds ({Article::PublishedAt}); naive
+          #   values are read in +time_zone+. The text passes the gate first; an epoch is read as UTC.
+          def parse_datetime(string, time_zone:) = Article::PublishedAt.parse(string, guessed: true, time_zone:)
 
           ##
           # @param line [String, nil]
@@ -80,7 +68,7 @@ module Html2rss
             return false unless line.to_s.match?(DIGIT) # every date shape holds a digit
 
             core = date_core(line)
-            return false if core.empty? || core.length > MAX_DATE_CHARS
+            return false if core.empty? || core.length > Article::PublishedAt::MAX_CHARS
 
             DATE_SHAPES.any? { |shape| core.match?(shape) }
           end
@@ -138,31 +126,6 @@ module Html2rss
             return unless date_shaped?(line)
 
             parse_datetime(date_core(line), time_zone:)
-          end
-
-          # Naive unless the parser resolved a real offset: unknown words ("Uhr", "ET") leave it nil, and a
-          # single-letter military zone other than Z ("h") is a stray letter, not a zone.
-          def naive?(string)
-            parsed = DateTime._parse(string, limit: MAX_DATE_CHARS)
-            zone = parsed[:zone]
-            parsed[:offset].nil? || (zone.length == 1 && !zone.casecmp?('z'))
-          end
-
-          def localize(datetime, time_zone)
-            at_local(timezone_for(time_zone), datetime)
-          rescue TZInfo::PeriodNotFound
-            at_local(TZInfo::Timezone.get('UTC'), datetime)
-          end
-
-          def at_local(timezone, datetime)
-            timezone.local_datetime(datetime.year, datetime.month, datetime.day,
-                                    datetime.hour, datetime.min, datetime.sec, 0, AMBIGUOUS_DST, &:first)
-          end
-
-          # Blank reads as UTC; the config validator rejects unknown identifiers before runtime.
-          def timezone_for(time_zone)
-            identifier = time_zone.to_s
-            TZInfo::Timezone.get(identifier.empty? ? 'UTC' : identifier)
           end
         end
       end

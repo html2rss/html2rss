@@ -263,6 +263,50 @@ RSpec.describe Html2rss::Curation::Test::EnhanceAudit do
     end
   end
 
+  describe '.suggestions' do
+    let(:gains) { { keys_added: { title: 0, url: 0, description: 2 } } }
+    let(:patch) { { selectors: { items: { enhance: false } } } }
+    let(:warnings) do
+      %i[duplicate_urls enhance_no_op native_feed_present enhance_category_only_description
+         enhance_image_only_description]
+    end
+
+    it 'suggests the frozen enhance-off patch for each enhance warning only', :aggregate_failures do
+      suggestions = described_class.suggestions(warnings, gains)
+
+      expect(suggestions.keys).to eq(%i[enhance_no_op enhance_category_only_description enhance_image_only_description])
+      expect(suggestions.values).to all(contain_exactly(a_hash_including(patch:)))
+      expect(suggestions.values.map { _1.first.fetch(:summary) }.uniq.size).to eq(3)
+      expect(suggestions.fetch(:enhance_no_op).first.fetch(:patch).dig(:selectors, :items)).to be_frozen
+    end
+
+    it 'warns that the description fixes drop enhance-added descriptions from all items', :aggregate_failures do
+      summaries = described_class.suggestions(warnings, gains).transform_values { _1.first.fetch(:summary) }
+
+      expect(summaries.fetch(:enhance_no_op)).not_to include('all items')
+      expect(summaries.values_at(:enhance_category_only_description, :enhance_image_only_description))
+        .to all(include('drops enhance-added descriptions from all items'))
+      expect(summaries.values).to all(end_with('Item guids change unless the config has an id selector.'))
+    end
+
+    it 'suggests nothing without enhance gains or enhance warnings', :aggregate_failures do
+      expect(described_class.suggestions(warnings, nil)).to eq({})
+      expect(described_class.suggestions(%i[duplicate_urls], gains)).to eq({})
+    end
+
+    it 'treats an untracked title or url key as nothing added' do
+      expect(described_class.suggestions(%i[enhance_no_op], { keys_added: { description: 2 } }).keys)
+        .to eq(%i[enhance_no_op])
+    end
+
+    %i[title url published_at].each do |key|
+      it "suggests nothing when enhance supplied #{key}, since turning it off would lose it" do
+        expect(described_class.suggestions(warnings, { keys_added: gains.fetch(:keys_added).merge(key => 1) }))
+          .to eq({})
+      end
+    end
+  end
+
   describe '.compare' do
     let(:selectors) do
       {

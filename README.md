@@ -165,8 +165,8 @@ Module guide: [`lib/html2rss/mcp/README.md`](lib/html2rss/mcp/README.md).
 | `batch_recon`   | Parallel recon across multiple URLs                                            |
 | `capture`       | YAML draft in `payload.yaml` with `registry.id`; strive `enhance: true`        |
 | `validate`      | Schema-check a `config` hash XOR `yaml` string (`isError` on failure)          |
-| `test`          | Schema + live extraction; `quality_report.enhance_gains` when enhance on; optional `compare_enhance` (counts non-empty values only; reports `guids_changed`, `items_added`) |
-| `apply`         | RSS in `payload.rss`; `isError` when zero items; `quality_report` may include `enhance_gains`; `save: true` keeps the config in a local feeds directory for your own instance, not for html2rss-configs contributions (`payload.saved`: `id`, `url`, `title`, `saved_at`, `digest`, `path`) |
+| `test`          | Schema + live extraction; `quality_report.enhance_gains` when enhance on; `quality_report.suggestions` (warning code → list of `{ patch, summary }` config fixes) for enhance warnings that turning enhance off fixes; optional `compare_enhance` (counts non-empty values only; reports `guids_changed`, `items_added`) |
+| `apply`         | RSS in `payload.rss`; `isError` when zero items; `quality_report` may include `enhance_gains` and `suggestions`; `save: true` keeps the config in a local feeds directory for your own instance, not for html2rss-configs contributions (`payload.saved`: `id`, `url`, `title`, `saved_at`, `digest`, `path`) |
 | `feeds`         | Saved feeds in `payload.feeds` (`id`, `url`, `title`, `saved_at`, `digest`); `isError` when `HTML2RSS_FEEDS_DIR` is unset |
 | `remove`        | Remove a saved feed by `id` (`payload.removed`)                                                         |
 

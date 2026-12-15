@@ -184,11 +184,15 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
             <span itemprop="uploadDate">2021-01-01</span>
             <span itemprop="headline">Uploaded</span><a itemprop="url" href="/uploaded">Open</a>
           </article>
+          <article itemscope itemtype="https://schema.org/NewsArticle">
+            <span itemprop="dateModified">2022-01-01</span>
+            <span itemprop="headline">Modified only</span><a itemprop="url" href="/modified-only">Open</a>
+          </article>
         HTML
       end
 
-      it 'prefers datePublished, dateCreated, dateModified, then uploadDate' do
-        expect(articles.map { _1[:published_at] }).to eq(%w[2024-01-01 2023-01-01 2022-01-01 2021-01-01])
+      it 'prefers datePublished, dateCreated, then uploadDate, and never takes dateModified' do
+        expect(articles.map { _1[:published_at] }).to eq(['2024-01-01', '2023-01-01', '2021-01-01', '2021-01-01', nil])
       end
     end
 

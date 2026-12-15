@@ -16,14 +16,14 @@ RSpec.describe Html2rss::FeedBuilder::Rss do
                             id: 1,
                             title: 'Title 1',
                             description: 'Description 1',
-                            published_at: '1969-12-31 23:59:59',
+                            published_at: '2024-12-31 23:59:59',
                             image: 'http://example.com/image1.jpg',
                             scraper: RSpec),
       Html2rss::Article.new(url: 'http://example.com/2',
                             id: 2,
                             title: 'Title 2',
                             description: 'Description 2',
-                            published_at: '1969-12-31 23:59:59',
+                            published_at: '2024-12-31 23:59:59',
                             image: 'http://example.com/image2.jpg',
                             scraper: Html2rss::AutoSource::Scraper::Html)
     ]
@@ -221,7 +221,7 @@ RSpec.describe Html2rss::FeedBuilder::Rss do
         ['Channel Author', 'editor@example.com', 'editor@example.com (Channel Author)', 'editor@example.com Author']
           .map do |author|
             authored = instance_double(Html2rss::Channel, title: 'T', url: 'http://example.com', description: 'D',
-                                                          language: 'en', image: nil, author:, ttl: nil,
+                                                          language: 'en', image: nil, icon: nil, author:, ttl: nil,
                                                           last_build_date: nil)
             channel_tag = Nokogiri::XML(described_class.new(channel: authored, articles: [], generator: 'g').call.to_s)
             channel_tag.at_xpath('//channel/managingEditor')&.text
@@ -238,7 +238,8 @@ RSpec.describe Html2rss::FeedBuilder::Rss do
 
       let(:bare_channel) do
         instance_double(Html2rss::Channel, title: 'Bare', url: 'http://example.com', description: 'D',
-                                           language: 'en', image: nil, author: nil, ttl: nil, last_build_date: nil)
+                                           language: 'en', image: nil, icon: nil, author: nil, ttl: nil,
+                                           last_build_date: nil)
       end
       let(:bare_rss) do
         described_class.new(channel: bare_channel, articles: [], generator: 'html2rss').call
@@ -311,7 +312,7 @@ RSpec.describe Html2rss::FeedBuilder::Rss do
             id: 1,
             title: 'Title 1',
             description: 'Description 1',
-            published_at: '1969-12-31 23:59:59',
+            published_at: '2024-12-31 23:59:59',
             image: 'http://example.com/image1.jpg',
             enclosures: [{
               url: Html2rss::Url.from_absolute('http://example.com/episode.mp3'),
@@ -352,6 +353,18 @@ RSpec.describe Html2rss::FeedBuilder::Rss do
 
         expect(channel_tag.at_xpath('itunes:image')['href']).to eq('http://example.com/image.jpg')
         expect(channel_tag.at_xpath('itunes:author').text).to eq('Channel Author')
+      end
+
+      # rubocop:disable-next RSpec/ExampleLength -- a real Channel carrying only an icon
+      it 'uses the page icon for the RSS image only, never as itunes artwork', :aggregate_failures do
+        iconic = Html2rss::Channel.new(title: 'Iconic', url: 'https://example.com', description: 'D', language: nil,
+                                       ttl: 1, last_build_date: Time.now, image: nil, author: nil,
+                                       icon: 'https://example.com/icon.svg')
+        channel_tag = Nokogiri::XML(described_class.new(channel: iconic, articles:, generator: 'g').call.to_s)
+                              .at_css('channel')
+
+        expect(channel_tag.css('image > url').text).to eq('https://example.com/icon.svg')
+        expect(channel_tag.at_xpath('itunes:image')).to be_nil
       end
 
       it 'omits itunes explicit and category when the channel states neither' do
@@ -398,7 +411,7 @@ RSpec.describe Html2rss::FeedBuilder::Rss do
       let(:stated) do
         lambda do |explicit|
           instance_double(Html2rss::Channel, title: 'Show', url: 'http://example.com', description: 'D',
-                                             language: 'en', image: nil, author: 'Host', ttl: nil,
+                                             language: 'en', image: nil, icon: nil, author: 'Host', ttl: nil,
                                              last_build_date: nil, explicit:,
                                              categories: [['Society & Culture', 'Documentary'], ['News']])
         end
@@ -436,8 +449,8 @@ RSpec.describe Html2rss::FeedBuilder::Rss do
     context 'with a media feed whose channel has no image or author' do
       let(:channel) do
         instance_double(Html2rss::Channel, title: 'Bare', url: 'http://example.com', description: 'D',
-                                           language: 'en', image: nil, author: nil, ttl: nil, last_build_date: nil,
-                                           categories: [], explicit: nil)
+                                           language: 'en', image: nil, icon: nil, author: nil, ttl: nil,
+                                           last_build_date: nil, categories: [], explicit: nil)
       end
       let(:articles) do
         [Html2rss::Article.new(url: 'http://example.com/1', id: 1, title: 'Episode 1', scraper: RSpec,

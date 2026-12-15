@@ -32,6 +32,9 @@ module Html2rss
           parsed_body.is_a?(Hash) || parsed_body.is_a?(Array)
         end
 
+        # @return [Boolean] true for a JSON Feed, whose items state their dates
+        def stated_dates? = json_feed?
+
         # @yield [Hash{Symbol => Object}] normalized article hash
         # @return [Enumerator, void] article enumerator when no block is given
         def each(&block)

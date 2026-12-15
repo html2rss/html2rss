@@ -12,7 +12,9 @@ module Html2rss
         private_constant :TRACKED_KEYS, :CURATOR_KEYS
 
         ##
-        # Aggregate enhance probe metrics for one configuration test.
+        # Aggregate enhance probe metrics for one configuration test. +no_op+ counts curator keys only (title, url,
+        # description, published_at): enhance still supplies each item's id, and so its guid, unless the config has
+        # an +id+ selector, so toggling enhance on a no-op feed still changes guids.
         EnhanceGains = Data.define(:items_probed, :keys_added, :descriptions_added, :no_op)
 
         ##
@@ -21,6 +23,29 @@ module Html2rss
 
         IMAGE_FILENAME = /\.(jpe?g|png|gif|webp|avif|svg)\z/i
         private_constant :IMAGE_FILENAME
+
+        # The config patch that clears every enhance warning: it uses only +selectors+, a key clients already sign.
+        ENHANCE_OFF_PATCH = { selectors: { items: { enhance: false }.freeze }.freeze }.freeze
+        private_constant :ENHANCE_OFF_PATCH
+
+        # Enhance warnings that turning enhance off fixes, with the summary shown beside the fix.
+        # Every summary names the guid change: enhance supplies each item's id unless the config has an +id+ selector.
+        GUID_NOTE = 'Item guids change unless the config has an id selector.'
+        private_constant :GUID_NOTE
+
+        SUGGESTION_SUMMARIES = {
+          enhance_no_op: "Turn off enhance: it adds nothing the item selectors miss. #{GUID_NOTE}",
+          enhance_category_only_description: 'Turn off enhance: some descriptions are only category labels. ' \
+                                             "This drops enhance-added descriptions from all items. #{GUID_NOTE}",
+          enhance_image_only_description: 'Turn off enhance: some descriptions are only image text. ' \
+                                          "This drops enhance-added descriptions from all items. #{GUID_NOTE}"
+        }.freeze
+        private_constant :SUGGESTION_SUMMARIES
+
+        # Keys enhance must not have supplied for the fix to be safe: without title or url items can drop, and
+        # without published_at they lose their date.
+        REQUIRED_KEYS = %i[title url published_at].freeze
+        private_constant :REQUIRED_KEYS
 
         ##
         # @param response [Html2rss::RequestService::Response]
@@ -57,6 +82,23 @@ module Html2rss
             ),
             warnings: warnings.freeze
           )
+        end
+
+        ##
+        # One-click fixes for the enhance warnings, offered only when the probe shows enhance supplied no title, url
+        # or published_at, so turning it off keeps every item and its date.
+        #
+        # @param warnings [Array<Symbol>] warning codes; only enhance warnings get a suggestion
+        # @param enhance_gains [Hash{Symbol => Object}, nil] {EnhanceGains} as a Hash, from the report's metrics
+        # @return [Hash{Symbol => Array<Hash>}] warning code => candidate fixes, each +{ patch:, summary: }+
+        def self.suggestions(warnings, enhance_gains)
+          added = enhance_gains&.fetch(:keys_added)
+          return {} unless added && REQUIRED_KEYS.none? { |key| added[key].to_i.positive? }
+
+          warnings.filter_map do |code|
+            summary = SUGGESTION_SUMMARIES[code]
+            [code, [{ patch: ENHANCE_OFF_PATCH, summary: }]] if summary
+          end.to_h
         end
 
         ##

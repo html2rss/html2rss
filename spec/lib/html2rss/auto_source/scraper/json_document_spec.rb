@@ -21,6 +21,14 @@ RSpec.describe Html2rss::AutoSource::Scraper::JsonDocument do
     end
   end
 
+  describe '#stated_dates?' do
+    it 'is true only for a JSON Feed document', :aggregate_failures do
+      feed = { version: 'https://jsonfeed.org/version/1.1', items: [] }
+      expect(described_class.new(feed, url: base_url).stated_dates?).to be(true)
+      expect(described_class.new({ items: [] }, url: base_url).stated_dates?).to be(false)
+    end
+  end
+
   describe '#extractable?' do
     it 'is true for a Hash body' do
       expect(described_class.new({ status: 'ok' }, url: base_url)).to be_extractable

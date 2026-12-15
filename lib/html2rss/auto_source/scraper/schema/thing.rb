@@ -112,9 +112,10 @@ module Html2rss
             @image = img_url ? Url.from_relative(img_url, base_url || img_url) : nil
           end
 
-          # @return [String, nil] first non-empty of datePublished, datePosted, dateCreated, dateModified, uploadDate
+          # A modified date is never read as published: it moves on every edit.
+          # @return [String, nil] first non-empty of datePublished, datePosted, dateCreated, uploadDate
           def published_at
-            schema_object.values_at(:datePublished, :datePosted, :dateCreated, :dateModified, :uploadDate)
+            schema_object.values_at(:datePublished, :datePosted, :dateCreated, :uploadDate)
                          .map { first_scalar(_1) }
                          .find { !_1.to_s.empty? }
           end

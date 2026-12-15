@@ -138,7 +138,8 @@ module Html2rss
             description: 'Validate schema and execute live extraction (asserting >= min_items items). ' \
                          'Call after capture or validate; on success next_step is apply. ' \
                          'Returns test summary in payload with sample items, timing, failure_kind, ' \
-                         'and quality_report (warnings for duplicate URLs, junk titles, native feed). ' \
+                         'and quality_report (warnings for duplicate URLs, junk titles, native feed; ' \
+                         'suggestions maps a warning code to a config patch that clears it). ' \
                          'Set strict_quality to fail on duplicate URLs, >50% junk titles, or short titles. ' \
                          'compare_enhance reports enhance on vs off: non-empty keys added, real descriptions ' \
                          '(not blank or equal to the title), guids_changed and items_added.',
