@@ -29,13 +29,16 @@ module Html2rss
         # Enhance warnings that turning enhance off fixes, with the summary shown beside the fix.
         SUGGESTION_SUMMARIES = {
           enhance_no_op: 'Turn off enhance: it adds nothing the item selectors miss.',
-          enhance_category_only_description: 'Turn off enhance: it fills descriptions with category labels.',
-          enhance_image_only_description: 'Turn off enhance: it fills descriptions with image text.'
+          enhance_category_only_description: 'Turn off enhance: some descriptions are only category labels. ' \
+                                             'This drops enhance-added descriptions from all items.',
+          enhance_image_only_description: 'Turn off enhance: some descriptions are only image text. ' \
+                                          'This drops enhance-added descriptions from all items.'
         }.freeze
         private_constant :SUGGESTION_SUMMARIES
 
-        # Keys an item needs after enhance is off; when enhance supplied any of them, the fix could empty the feed.
-        REQUIRED_KEYS = %i[title url].freeze
+        # Keys enhance must not have supplied for the fix to be safe: without title or url items can drop, and
+        # without published_at they lose their date.
+        REQUIRED_KEYS = %i[title url published_at].freeze
         private_constant :REQUIRED_KEYS
 
         ##
@@ -76,19 +79,19 @@ module Html2rss
         end
 
         ##
-        # One-click fixes for the enhance warnings, offered only when the probe shows enhance supplied no title or
-        # url, so turning it off keeps every item.
+        # One-click fixes for the enhance warnings, offered only when the probe shows enhance supplied no title, url
+        # or published_at, so turning it off keeps every item and its date.
         #
         # @param warnings [Array<Symbol>] warning codes; only enhance warnings get a suggestion
         # @param enhance_gains [Hash{Symbol => Object}, nil] {EnhanceGains} as a Hash, from the report's metrics
-        # @return [Hash{Symbol => Hash}] warning code => +{ patch:, summary: }+
+        # @return [Hash{Symbol => Array<Hash>}] warning code => candidate fixes, each +{ patch:, summary: }+
         def self.suggestions(warnings, enhance_gains)
           added = enhance_gains&.fetch(:keys_added)
           return {} unless added && REQUIRED_KEYS.none? { |key| added[key].to_i.positive? }
 
           warnings.filter_map do |code|
             summary = SUGGESTION_SUMMARIES[code]
-            [code, { patch: ENHANCE_OFF_PATCH, summary: }] if summary
+            [code, [{ patch: ENHANCE_OFF_PATCH, summary: }]] if summary
           end.to_h
         end
 

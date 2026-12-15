@@ -275,9 +275,17 @@ RSpec.describe Html2rss::Curation::Test::EnhanceAudit do
       suggestions = described_class.suggestions(warnings, gains)
 
       expect(suggestions.keys).to eq(%i[enhance_no_op enhance_category_only_description enhance_image_only_description])
-      expect(suggestions.values.map { _1.fetch(:patch) }).to all(eq(patch))
-      expect(suggestions.values.map { _1.fetch(:summary) }.uniq.size).to eq(3)
-      expect(suggestions.fetch(:enhance_no_op).fetch(:patch).dig(:selectors, :items)).to be_frozen
+      expect(suggestions.values).to all(contain_exactly(a_hash_including(patch:)))
+      expect(suggestions.values.map { _1.first.fetch(:summary) }.uniq.size).to eq(3)
+      expect(suggestions.fetch(:enhance_no_op).first.fetch(:patch).dig(:selectors, :items)).to be_frozen
+    end
+
+    it 'warns that the description fixes drop enhance-added descriptions from all items', :aggregate_failures do
+      summaries = described_class.suggestions(warnings, gains).transform_values { _1.first.fetch(:summary) }
+
+      expect(summaries.fetch(:enhance_no_op)).not_to include('all items')
+      expect(summaries.values_at(:enhance_category_only_description, :enhance_image_only_description))
+        .to all(include('drops enhance-added descriptions from all items'))
     end
 
     it 'suggests nothing without enhance gains or enhance warnings', :aggregate_failures do
@@ -290,10 +298,11 @@ RSpec.describe Html2rss::Curation::Test::EnhanceAudit do
         .to eq(%i[enhance_no_op])
     end
 
-    it 'suggests nothing when enhance supplied titles or urls, since turning it off would drop them',
-       :aggregate_failures do
-      expect(described_class.suggestions(warnings, { keys_added: { title: 1, url: 0 } })).to eq({})
-      expect(described_class.suggestions(warnings, { keys_added: { title: 0, url: 1 } })).to eq({})
+    %i[title url published_at].each do |key|
+      it "suggests nothing when enhance supplied #{key}, since turning it off would lose it" do
+        expect(described_class.suggestions(warnings, { keys_added: gains.fetch(:keys_added).merge(key => 1) }))
+          .to eq({})
+      end
     end
   end
 

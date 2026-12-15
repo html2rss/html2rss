@@ -38,7 +38,7 @@ RSpec.describe 'Enhance warning suggestions' do # rubocop:disable RSpec/Describe
         suggestions = report.to_h.fetch(:suggestions)
 
         expect(suggestions.keys).to match_array(setup.fetch(:warnings))
-        retest = run_test(apply_patch(config, suggestions.values.first.fetch(:patch)))
+        retest = run_test(apply_patch(config, suggestions.values.first.first.fetch(:patch)))
 
         expect(retest).to have_attributes(success: true, item_count: 2)
         expect(retest.quality_report.warnings).not_to include(*setup.fetch(:warnings))

@@ -75,16 +75,13 @@ module Html2rss
         def emptied_by_exclusion? = metrics.key?(:excluded_items) && metrics.fetch(:item_count).zero?
 
         ##
-        # @return [Hash{Symbol => Hash}] warning code => +{ patch:, summary: }+, a config fragment that clears that
-        #   warning ({EnhanceAudit.suggestions}); warnings without a known fix are absent
-        def suggestions = EnhanceAudit.suggestions(warnings, metrics[:enhance_gains])
-
-        ##
-        # Wire shape: +warnings+ stay codes; +suggestions+ (keyed by warning code) is present only when non-empty.
+        # Wire shape: +warnings+ stay codes; +suggestions+ maps a warning code to candidate fixes, each
+        # +{ patch:, summary: }+ with a config fragment that clears it ({EnhanceAudit.suggestions}); the key is present
+        # only when some warning has a fix.
         #
         # @return [Hash{Symbol => Object}]
         def to_h
-          fixes = suggestions
+          fixes = EnhanceAudit.suggestions(warnings, metrics[:enhance_gains])
           {
             warnings: warnings.map(&:to_s),
             metrics:,

@@ -89,7 +89,7 @@ RSpec.describe Html2rss::Curation::Test::QualityReport do
                                                        { enhance_gains: { keys_added: { title: 0, url: 0 } } })
       fix = { patch: { selectors: { items: { enhance: false } } }, summary: a_string_starting_with('Turn off enhance') }
 
-      expect(report.to_h).to include(warnings: %w[duplicate_urls enhance_no_op], suggestions: { enhance_no_op: fix })
+      expect(report.to_h).to include(warnings: %w[duplicate_urls enhance_no_op], suggestions: { enhance_no_op: [fix] })
     end
   end
 end
