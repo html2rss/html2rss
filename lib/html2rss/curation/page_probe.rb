@@ -69,6 +69,7 @@ module Html2rss
       # @param strategy [Symbol] request strategy (:auto resolves to a concrete diagnostic strategy)
       # @option options [Integer, nil] :max_redirects
       # @option options [Integer, nil] :max_requests
+      # @option options [Hash, nil] :request config +request+ hash
       # @return [Fetch]
       def self.probe(url, strategy: :auto, **)
         url_obj = Url.from_absolute(url)
@@ -91,7 +92,7 @@ module Html2rss
       # @return [Html2rss::RequestSession]
       def self.build_probe_session(url_obj, strategy, **options) # rubocop:disable Metrics/MethodLength
         raw_config = Config::AutoSourceRequest.from_shortcut(
-          url_obj.to_s, strategy:, max_redirects: options[:max_redirects], max_requests: options[:max_requests]
+          url_obj.to_s, strategy:, **options.slice(:max_redirects, :max_requests, :request)
         ).to_config
         raw_config[:strategy] = strategy
         config = Config.from_hash(raw_config)

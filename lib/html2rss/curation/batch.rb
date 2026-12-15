@@ -90,12 +90,14 @@ module Html2rss
         # @param limit [Integer] max articles to extract per URL
         # @param concurrency [Integer] number of worker threads (default 5, max 10)
         # @param resolution_scope [String, Symbol, nil] +section+ or +site+
+        # @param request [Hash, nil] config +request+ hash (e.g. botasaurus options)
         # @return [BatchResult]
-        def batch_scrape(urls:, strategy: :auto, limit: 10, concurrency: DEFAULT_CONCURRENCY, resolution_scope: nil)
+        def batch_scrape(urls:, strategy: :auto, limit: 10, concurrency: DEFAULT_CONCURRENCY, resolution_scope: nil, # rubocop:disable Metrics/ParameterLists
+                         request: nil)
           strategy = FeedPipeline::StrategyPlan.coerce(strategy)
           Option.integer(:limit, limit, min: 1)
           run(Option.list(:urls, urls), concurrency:) do |url|
-            scrape_single_url(url:, strategy:, limit:, resolution_scope:)
+            scrape_single_url(url:, strategy:, limit:, resolution_scope:, request:)
           end
         end
 
@@ -105,10 +107,11 @@ module Html2rss
         # @param urls [Enumerable<String>] list of URLs to inspect
         # @param strategy [Symbol, String] request strategy (+:auto+, +:default+, +:botasaurus+)
         # @param concurrency [Integer] number of worker threads (default 5, max 10)
+        # @param request [Hash, nil] config +request+ hash
         # @return [BatchResult]
-        def batch_inspect(urls:, strategy: :auto, concurrency: DEFAULT_CONCURRENCY)
+        def batch_inspect(urls:, strategy: :auto, concurrency: DEFAULT_CONCURRENCY, request: nil)
           plan = FeedPipeline::StrategyPlan.coerce(strategy)
-          reports = Inspect.batch(urls: Option.list(:urls, urls), strategy: plan, concurrency:)
+          reports = Inspect.batch(urls: Option.list(:urls, urls), strategy: plan, concurrency:, request:)
           results = reports.map(&:to_wire_h)
           successful = reports.count { |report| diagnostic_success?(report) }
 
@@ -152,8 +155,8 @@ module Html2rss
           wire
         end
 
-        def scrape_single_url(url:, strategy:, limit:, resolution_scope: nil)
-          wire = scrape_wire(url:, strategy:, limit:, resolution_scope:)
+        def scrape_single_url(url:, strategy:, limit:, resolution_scope: nil, request: nil)
+          wire = scrape_wire(url:, strategy:, limit:, resolution_scope:, request:)
           {
             url: url.to_s, ok: true, items_count: wire.fetch(:items).size,
             items: wire.fetch(:items), channel_title: wire.fetch(:channel_title),

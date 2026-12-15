@@ -43,9 +43,10 @@ module Html2rss
       # @param url [String]
       # @param strategy [String, Symbol]
       # @param deep [Boolean] when true and strategy is auto, one Botasaurus hop if configured
+      # @param request [Hash, nil] config +request+ hash (e.g. botasaurus options)
       # @return [Report]
-      def self.call(url:, strategy: :auto, deep: false)
-        probe = PageProbe.probe(url, strategy: resolve_inspect_strategy(strategy, deep:))
+      def self.call(url:, strategy: :auto, deep: false, request: nil)
+        probe = PageProbe.probe(url, strategy: resolve_inspect_strategy(strategy, deep:), request:)
         recon = probe.result
         response = probe.response
 
@@ -58,10 +59,11 @@ module Html2rss
       # @param urls [Enumerable<String>]
       # @param strategy [Symbol, String]
       # @param concurrency [Integer]
+      # @param request [Hash, nil] config +request+ hash
       # @return [Array<Report>]
-      def self.batch(urls:, strategy: :auto, concurrency: Batch::DEFAULT_CONCURRENCY)
+      def self.batch(urls:, strategy: :auto, concurrency: Batch::DEFAULT_CONCURRENCY, request: nil)
         Batch.map(Array(urls), concurrency:) do |url|
-          call(url:, strategy:)
+          call(url:, strategy:, request:)
         rescue Html2rss::Error => error
           error_report(url, error)
         end

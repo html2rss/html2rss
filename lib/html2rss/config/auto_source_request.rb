@@ -4,7 +4,7 @@ module Html2rss
   class Config
     AutoSourceRequest = Data.define(
       :url, :items_selector, :request_controls, :limit, :keep_different_domain, :keep_sponsored, :local_file_path,
-      :resolution_scope, :max_pages
+      :resolution_scope, :max_pages, :request
     )
 
     ##
@@ -15,7 +15,7 @@ module Html2rss
       DEFAULTS = {
         items_selector: nil, request_controls: nil, limit: nil,
         keep_different_domain: nil, keep_sponsored: nil, local_file_path: nil, resolution_scope: nil,
-        max_pages: nil
+        max_pages: nil, request: nil
       }.freeze
       private_constant :DEFAULTS
 
@@ -27,6 +27,8 @@ module Html2rss
       # @option options [Integer, nil] :max_redirects redirect limit override
       # @option options [Integer, nil] :max_requests request budget override
       # @option options [Integer, nil] :total_timeout_seconds wall-clock bound for the request chain
+      # @option options [Hash{Symbol => Object}, nil] :request config +request+ hash (same schema, e.g.
+      #   +{ botasaurus: { caller: 'create' } }+); the keywords above win on conflict
       # @option options [Object] :items_selector, :limit, :max_pages, :keep_different_domain, :keep_sponsored,
       #   :local_file_path,
       #   :resolution_scope
@@ -50,6 +52,7 @@ module Html2rss
       # @option optional [String, nil] :local_file_path local HTML file path
       # @option optional [String, Symbol, nil] :resolution_scope +section+ or +site+, overrides
       #   auto_source.entry_resolution.scope
+      # @option optional [Hash{Symbol => Object}, nil] :request config +request+ hash, validated with the config
       # @option optional [Integer, nil] :max_pages rel=next pages to read, first included (default: 1)
       def initialize(url:, **optional)
         super(url:, **DEFAULTS, **optional)
@@ -61,11 +64,18 @@ module Html2rss
         config = { channel: Config.default_config[:channel].merge(url:), auto_source: }
         (request_controls || RequestControls.new).apply_to(config)
         config[:selectors] = { items: { selector: items_selector, enhance: true } } if items_selector
-        config[:request] = (config[:request] || {}).merge(local_file_path:) if local_file_path
+        merge_request(config)
         config
       end
 
       private
+
+      # Shortcut controls and +local_file_path+ win over the caller's +request+ hash.
+      def merge_request(config)
+        merged = (request || {}).merge(config[:request] || {})
+        merged = merged.merge(local_file_path:) if local_file_path
+        config[:request] = merged unless merged.empty?
+      end
 
       def integer_overrides
         { limit:, max_pages: }.compact.to_h { |name, value| [name, Option.integer(name, value, min: 1)] }
