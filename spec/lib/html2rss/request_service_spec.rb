@@ -364,6 +364,25 @@ RSpec.describe Html2rss::RequestService do
     end
   end
 
+  describe 'response cache key' do
+    let(:budget) { Html2rss::RequestService::Budget.new(max_requests: 1, total_timeout_seconds: 60) }
+
+    def key_for(request)
+      ctx = Html2rss::RequestService::Context.new(url: 'https://example.com/', budget:, request:)
+      described_class.send(:response_cache_key, ctx, :botasaurus)
+    end
+
+    it 'ignores the botasaurus caller label', :aggregate_failures do
+      expect(key_for({ botasaurus: { caller: 'create', lang: 'de' } }))
+        .to eq(key_for({ botasaurus: { caller: 'refresh', lang: 'de' } }))
+      expect(key_for({ botasaurus: { caller: 'create' } })).to eq(key_for({ botasaurus: {} }))
+    end
+
+    it 'still separates other botasaurus options' do
+      expect(key_for({ botasaurus: { lang: 'de' } })).not_to eq(key_for({ botasaurus: { lang: 'en' } }))
+    end
+  end
+
   describe '.observe_cache_hits' do
     let(:strategy_instance) { instance_double(described_class::HttpxStrategy) }
     let(:context) do
