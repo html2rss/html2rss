@@ -21,7 +21,16 @@ RSpec.describe Html2rss::FeedBuilder::Rss::Stylesheet do
   describe '.add with a text/xsl entry' do
     let(:xsl) { described_class.new(href: '/rss.xsl', type: 'text/xsl') }
 
-    before { allow(Html2rss::Log).to receive(:event) }
+    before do
+      described_class.reset_warned!
+      allow(Html2rss::Log).to receive(:event)
+    end
+
+    it 'logs the deprecation once per process across renders' do
+      2.times { described_class.add(RSS::Maker::RSS20.new, [xsl]) }
+
+      expect(Html2rss::Log).to have_received(:event).once
+    end
 
     it 'keeps only the css entry', :aggregate_failures do
       described_class.add(rss_maker, [xsl, stylesheet_config])

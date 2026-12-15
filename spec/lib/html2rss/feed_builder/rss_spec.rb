@@ -102,6 +102,7 @@ RSpec.describe Html2rss::FeedBuilder::Rss do
   end
 
   it 'drops text/xsl stylesheets with one deprecation warning and keeps text/css', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+    Html2rss::FeedBuilder::Rss::Stylesheet.reset_warned!
     allow(Html2rss::Log).to receive(:event)
     stylesheets = [{ href: '/rss.xsl', type: 'text/xsl' }, { href: '/rss.css', type: 'text/css' }]
     xml = described_class.new(channel:, articles:, stylesheets:, generator: 'html2rss').call.to_s
