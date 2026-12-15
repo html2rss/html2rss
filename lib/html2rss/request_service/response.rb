@@ -6,7 +6,7 @@ module Html2rss
   class RequestService
     ##
     # To be used by strategies to provide their response.
-    class Response # rubocop:disable Metrics/ClassLength -- transport + capture + cache fields stay co-located
+    class Response
       # Default when a strategy does not attach transport telemetry.
       EMPTY_TRANSPORT_META = {}.freeze
       # Default when a strategy does not capture sub-resource responses.
@@ -20,26 +20,14 @@ module Html2rss
       FEED_CT_MARKERS = %w[rss+xml atom+xml rdf+xml rss atom].freeze
       # Body sniff for unlabeled syndication (first 800 bytes, downcased).
       FEED_BODY_MARKERS = ['<rss', '<feed xmlns', '<feed ', '<rdf:rdf'].freeze
-      # Charset from Content-Type or a leading <meta charset>.
+      # Charset parameter of the Content-Type header.
       CHARSET_PARAMETER = /charset\s*=\s*["']?([\w.:-]+)/i
-      # WHATWG gbk/big5 label families: encodings tried after the one Ruby resolves for the label (if any), so a page
-      # that decoded before decodes identically and only previously scrubbed pages are rescued. gbk labels fall back
-      # to GB18030 (a superset); big5 labels to Big5-HKSCS. Labels Ruby does not know start from GBK or Big5.
-      CHARSET_FALLBACK_ENCODINGS = {
-        **%w[chinese csgb2312 csiso58gb231280 gbk gb_2312 gb_2312-80 iso-ir-58 x-gbk].to_h do |label|
-          [label, [Encoding::GBK, Encoding::GB18030].freeze]
-        end,
-        'gb2312' => [Encoding::GBK, Encoding::GB18030].freeze,
-        **%w[big5 cn-big5 csbig5 x-x-big5].to_h { |label| [label, [Encoding::Big5, Encoding::Big5_HKSCS].freeze] }
-      }.freeze
-      # Bytes scanned for a meta charset hint (HTML spec looks at the first 1024).
-      META_CHARSET_BYTES = 2048
       # The element that sets the document base URL: the first +<base>+ with an +href+ in tree order, unless the
       # parser leaves it inert (inside +template+, +noscript+, +iframe+, +textarea+ or +title+) or it is not an
       # HTML +base+ (inside +svg+).
       BASE_ELEMENT = '//base[@href][not(ancestor::template or ancestor::noscript or ancestor::iframe or ' \
                      'ancestor::textarea or ancestor::title or ancestor::svg)]'
-      private_constant :BASE_ELEMENT, :CHARSET_PARAMETER, :META_CHARSET_BYTES, :FEED_CT_MARKERS, :FEED_BODY_MARKERS
+      private_constant :BASE_ELEMENT, :CHARSET_PARAMETER, :FEED_CT_MARKERS, :FEED_BODY_MARKERS
 
       ##
       # @param capture [Hash] captured response hash (+'url'+ or +:url+)
@@ -183,40 +171,7 @@ module Html2rss
         end.freeze
       end
 
-      def decoded_html_body
-        bytes = body.to_s.b
-        transcode_html(bytes, header_charset || meta_charset(bytes))
-      end
-
-      def transcode_html(bytes, charset)
-        html_encodings_for(charset).each do |encoding|
-          return bytes.dup.force_encoding(encoding).encode(Encoding::UTF_8)
-        rescue Encoding::UndefinedConversionError, Encoding::InvalidByteSequenceError,
-               Encoding::ConverterNotFoundError
-          # try the next candidate
-        end
-        utf8_scrub(bytes)
-      end
-
-      def html_encodings_for(charset)
-        return [] if charset.nil? || utf8_charset?(charset)
-
-        [Encoding.find(charset), *CHARSET_FALLBACK_ENCODINGS[charset.downcase]].compact
-      rescue ArgumentError
-        CHARSET_FALLBACK_ENCODINGS.fetch(charset.downcase, [])
-      end
-
-      def utf8_charset?(charset) = charset.to_s.downcase.gsub(/[\s_-]/, '') == 'utf8'
-
-      def utf8_scrub(bytes) = bytes.dup.force_encoding(Encoding::UTF_8).scrub
-
-      def header_charset
-        content_type[CHARSET_PARAMETER, 1]
-      end
-
-      def meta_charset(bytes)
-        bytes.byteslice(0, META_CHARSET_BYTES).to_s[CHARSET_PARAMETER, 1]
-      end
+      def decoded_html_body = Charset.decode(body.to_s, content_type[CHARSET_PARAMETER, 1])
 
       def html_looking_body?
         body.to_s.b.match?(HTML_BODY_SNIFF)
