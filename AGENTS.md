@@ -37,7 +37,7 @@ Layering rule (core owns every capability; html2rss-web sits on top): [workspace
 
 ## Curation CLI / MCP
 
-User/agent surfaces (CLI, MCP, `next_step`, contributor docs) share nine verbs (`inspect`, `recon`, `capture`, `validate`, `test`, `apply`, `scrape`, `feeds`, `remove`) plus batch variants (`batch_inspect`, `batch_recon`, `batch_scrape`). Canonical contract: `CONTEXT.md` § Frozen contract. Module guide: `lib/html2rss/mcp/README.md`. When verbs change, update `CONTEXT.md` § Frozen contract, this section, `README.md`, and `lib/html2rss/mcp/README.md`.
+User/agent surfaces (CLI, MCP, `next_step`, contributor docs) share nine verbs (`inspect`, `recon`, `capture`, `validate`, `test`, `apply`, `scrape`, `feeds`, `remove`) plus batch variants (`batch_inspect`, `batch_recon`, `batch_scrape`). Canonical contract: `CONTEXT.md` § Frozen contract. Module guide: `lib/html2rss/mcp/README.md`. When verbs change, update `CONTEXT.md` § Frozen contract, this section, the verb list in `README.md`, and `lib/html2rss/mcp/README.md`.
 
 - **Pages:** `max_pages` on `scrape`/`capture` is `auto_source.max_pages`, walked by `FeedPipeline#auto_source_articles` through `RequestSession#page_responses`; `limit` stays the one global cap.
 - **Apply:** `Curation::Apply.call` / `Curation::Apply::Result` is the one result of the apply verb (feed, RSS, lazy `quality_report`, `empty?`); CLI and MCP render it. CLI `apply` exits 1 on zero items, MCP returns `isError`, `Html2rss.apply` returns the empty result without raising.
@@ -56,6 +56,7 @@ User/agent surfaces (CLI, MCP, `next_step`, contributor docs) share nine verbs (
 - Catalog metadata on `directory` (`title`, `summary`, `topics`) is validated in `DirectoryConfig`. When changing rules, run `make schema` and coordinate `html2rss-configs` validation plus `Html2rss::Configs::Catalog`.
 - Keep YARD lint clean without baseline/todo suppression files. `docs/` is generated YARD HTML only (`make docs` / `make clean`); never commit source markdown there.
 - `CHANGELOG.md` is the 0.19.x archive; release notes are GitHub Releases (release-drafter).
+- Docs: a change to a user-facing surface (config keys or defaults, env vars or flags, CLI/MCP verbs, feed output, user-visible error kinds, operator signals such as logs, health, metrics) updates its page on https://html2rss.github.io in a linked docs PR. The README is an entry point: keep only what a reader needs before a first run or first PR; depth lives on the docs site. Rule owner: html2rss/workspace AGENTS.md.
 - Keep living module guides at `lib/html2rss/{auto_source,capture,feed_pipeline,mcp,selectors}/README.md`, wired via `{include:file:lib/.../README.md}` on the owning class. Never add them to `.yardopts --files` (all `README.md` extra files emit `file.README.html` and clobber the gem README).
 - Zeitwerk ignores `.md`. `lib/html2rss/curation/capture.rb` owns the class; `lib/html2rss/curation/capture/` holds `README.md` and `selector_candidates.rb` (no nested `capture.rb`).
 
