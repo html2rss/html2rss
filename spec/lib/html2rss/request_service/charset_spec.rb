@@ -102,7 +102,7 @@ RSpec.describe Html2rss::RequestService::Charset do
     end
 
     it 'matches every entry of the WHATWG index-windows-1258.txt' do
-      expected = File.readlines('spec/fixtures/windows_1258_index.txt', chomp: true).map do |line|
+      expected = File.readlines('spec/fixtures/windows_1258_index.txt', chomp: true, encoding: 'UTF-8').map do |line|
         line.split("\t")[1].hex
       end
       expect(described_class::INDEX).to eq(expected)
