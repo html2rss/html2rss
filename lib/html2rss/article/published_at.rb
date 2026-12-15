@@ -32,7 +32,9 @@ module Html2rss
       MONTH_NAME = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i
       # Day, month and two-digit year split by one dot or slash kind (+13/05/24+, +01.02.24+), not part of a
       # longer number.
-      DAY_FIRST_SHORT_YEAR = %r{(?<!\d|\d[./])(\d{1,2})([./])(\d{1,2})\2(\d{2})(?!\d|[./]\d)}
+      DAY_FIRST_SHORT_YEAR = %r{
+        (?<!\d|\d[./]) (?<day>\d{1,2}) (?<sep>[./]) (?<month>\d{1,2}) \k<sep> (?<year>\d{2}) (?!\d|[./]\d)
+      }x
       # Unix epoch seconds (10 digits) or milliseconds (13 digits).
       EPOCH = /\A\d{10}(?:\d{3})?\z/
       # Machine timestamp: +YYYY-MM-DD+ with optional time, fraction and offset.
@@ -95,7 +97,7 @@ module Html2rss
         def read(segment)
           return unless segment
 
-          DateTime.parse(segment.sub(DAY_FIRST_SHORT_YEAR) { day_first(*Regexp.last_match.values_at(1, 3, 4)) })
+          DateTime.parse(segment.sub(DAY_FIRST_SHORT_YEAR) { day_first(Regexp.last_match) })
         rescue ::Date::Error
           month_first(DateTime._parse(segment))
         end
@@ -122,13 +124,14 @@ module Html2rss
 
         private
 
-        # ISO +YYYY-MM-DD+ of a day-first two-digit-year date; a month above 12 beside a day of at most 12 is
-        # swapped (htmldate's +try_swap_values+), and a year of 90 or above reads as 19xx, below it as 20xx
-        # (its +correct_year+).
-        def day_first(day, month, year)
-          day, month = month, day if month.to_i > 12 && day.to_i <= 12
-          year = year.to_i + (year.to_i >= 90 ? 1900 : 2000)
-          format('%<year>04d-%<month>02d-%<day>02d', year:, month: month.to_i, day: day.to_i)
+        # ISO +YYYY-MM-DD+ of a day-first two-digit-year match; a month above 12 is swapped with the day
+        # (htmldate's +try_swap_values+; a day above 12 as well leaves no valid date either way), and a year of 90
+        # or above reads as 19xx, below it as 20xx (its +correct_year+).
+        def day_first(match)
+          day, month, year = match.values_at(:day, :month, :year).map(&:to_i)
+          day, month = month, day if month > 12
+          year += year >= 90 ? 1900 : 2000
+          format('%<year>04d-%<month>02d-%<day>02d', year:, month:, day:)
         end
 
         # Swaps day and month of a date DateTime.parse rejected. Only a month above 12 can yield a valid

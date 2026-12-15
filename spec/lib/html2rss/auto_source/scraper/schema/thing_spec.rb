@@ -113,6 +113,22 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema::Thing do
       end
     end
 
+    context 'when datePosted and dateCreated are present' do
+      let(:schema_object) { { datePosted: '2024-02-01', dateCreated: '2024-03-01' } }
+
+      it 'prefers datePosted' do
+        expect(published_at).to eq('2024-02-01')
+      end
+    end
+
+    context 'when datePublished is a list' do
+      let(:schema_object) { { datePublished: %w[2024-01-01 2024-02-01] } }
+
+      it 'takes its first value' do
+        expect(published_at).to eq('2024-01-01')
+      end
+    end
+
     context 'when only uploadDate is present' do
       let(:schema_object) { { uploadDate: '2024-05-01' } }
 
