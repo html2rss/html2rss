@@ -11,8 +11,7 @@ module Html2rss
       # Byte order marks and the encoding each one selects; the mark itself is dropped.
       BOMS = { [0xEF, 0xBB, 0xBF] => 'utf-8', [0xFE, 0xFF] => 'utf-16be', [0xFF, 0xFE] => 'utf-16le' }
              .transform_keys { |bytes| bytes.pack('C*') }.freeze
-      # Canonical encoding name => Ruby encodings tried in order. UTF-8 has none: it is the scrub fallback, and
-      # windows-1258 has none: Ruby lacks a converter, so {Windows1258} decodes it.
+      # Canonical encoding name => Ruby encodings tried in order. UTF-8 has none: it is the scrub fallback.
       # GBK falls back to GB18030 (a superset) and Big5 to Big5-HKSCS, so a page that decoded under the narrower
       # table before still decodes identically.
       RUBY_ENCODINGS = {
@@ -32,7 +31,6 @@ module Html2rss
         'windows-1252' => [Encoding::Windows_1252], 'windows-1253' => [Encoding::Windows_1253],
         'windows-1254' => [Encoding::Windows_1254], 'windows-1255' => [Encoding::Windows_1255],
         'windows-1256' => [Encoding::Windows_1256], 'windows-1257' => [Encoding::Windows_1257],
-        'windows-1258' => [],
         'GBK' => [Encoding::GBK, Encoding::GB18030], 'gb18030' => [Encoding::GB18030],
         'Big5' => [Encoding::Big5, Encoding::Big5_HKSCS],
         'EUC-JP' => [Encoding::EUC_JP], 'ISO-2022-JP' => [Encoding::ISO_2022_JP],

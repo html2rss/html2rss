@@ -101,9 +101,11 @@ RSpec.describe Html2rss::RequestService::Charset do
       expect(described_class::INDEX.size).to eq(128)
     end
 
-    it 'matches spot entries of index-windows-1258.txt' do
-      expect(described_class::TABLE.values_at(0x41, 0x80, 0xC3, 0xD0, 0xEC, 0xF2, 0xFE, 0xFF))
-        .to eq(['A', "\u20AC", "\u0102", "\u0110", "\u0301", "\u0323", "\u20AB", "\u00FF"])
+    it 'matches every entry of the WHATWG index-windows-1258.txt' do
+      expected = File.readlines('spec/fixtures/windows_1258_index.txt', chomp: true).map do |line|
+        line.split("\t")[1].hex
+      end
+      expect(described_class::INDEX).to eq(expected)
     end
   end
 end
