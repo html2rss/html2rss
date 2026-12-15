@@ -12,7 +12,9 @@ module Html2rss
         private_constant :TRACKED_KEYS, :CURATOR_KEYS
 
         ##
-        # Aggregate enhance probe metrics for one configuration test.
+        # Aggregate enhance probe metrics for one configuration test. +no_op+ counts curator keys only (title, url,
+        # description, published_at): enhance still supplies each item's id, and so its guid, unless the config has
+        # an +id+ selector, so toggling enhance on a no-op feed still changes guids.
         EnhanceGains = Data.define(:items_probed, :keys_added, :descriptions_added, :no_op)
 
         ##
@@ -27,12 +29,16 @@ module Html2rss
         private_constant :ENHANCE_OFF_PATCH
 
         # Enhance warnings that turning enhance off fixes, with the summary shown beside the fix.
+        # Every summary names the guid change: enhance supplies each item's id unless the config has an +id+ selector.
+        GUID_NOTE = 'Item guids change unless the config has an id selector.'
+        private_constant :GUID_NOTE
+
         SUGGESTION_SUMMARIES = {
-          enhance_no_op: 'Turn off enhance: it adds nothing the item selectors miss.',
+          enhance_no_op: "Turn off enhance: it adds nothing the item selectors miss. #{GUID_NOTE}",
           enhance_category_only_description: 'Turn off enhance: some descriptions are only category labels. ' \
-                                             'This drops enhance-added descriptions from all items.',
+                                             "This drops enhance-added descriptions from all items. #{GUID_NOTE}",
           enhance_image_only_description: 'Turn off enhance: some descriptions are only image text. ' \
-                                          'This drops enhance-added descriptions from all items.'
+                                          "This drops enhance-added descriptions from all items. #{GUID_NOTE}"
         }.freeze
         private_constant :SUGGESTION_SUMMARIES
 

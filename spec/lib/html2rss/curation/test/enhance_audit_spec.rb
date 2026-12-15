@@ -286,6 +286,7 @@ RSpec.describe Html2rss::Curation::Test::EnhanceAudit do
       expect(summaries.fetch(:enhance_no_op)).not_to include('all items')
       expect(summaries.values_at(:enhance_category_only_description, :enhance_image_only_description))
         .to all(include('drops enhance-added descriptions from all items'))
+      expect(summaries.values).to all(end_with('Item guids change unless the config has an id selector.'))
     end
 
     it 'suggests nothing without enhance gains or enhance warnings', :aggregate_failures do
