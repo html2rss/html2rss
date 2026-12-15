@@ -8,7 +8,7 @@
 - Reads pages in 29 languages and in legacy encodings such as Shift_JIS, GBK, Big5 and Windows-125x.
 - Turns podcast and media pages into feeds with audio and video enclosures.
 - Switches to a real browser when a page blocks plain requests or comes back empty.
-- Serves RSS or JSON Feed from your own instance.
+- Writes RSS or JSON Feed; html2rss-web serves them from your own instance.
 
 If auto-source misses a page, Customize fixes it; YAML configs are the escape hatch.
 [See what html2rss handles](https://html2rss.github.io/#what-it-handles)
