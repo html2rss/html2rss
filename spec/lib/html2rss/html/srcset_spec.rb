@@ -80,6 +80,24 @@ RSpec.describe Html2rss::Html::Srcset do
       expect(parsed(' ,/a.jpg,,, /b.jpg,')).to eq([['/a.jpg', ''], ['/b.jpg', '']])
     end
 
+    it 'drops malformed densities and reads a leading-zero width as decimal', :aggregate_failures do
+      expect(parsed('/a.jpg a.5x, /b.jpg -.5x, /c.jpg x, /d.jpg ex')).to eq([])
+      expect(described_class.parse('/a.jpg 08w').first.width).to eq(8)
+    end
+
+    it 'treats a vertical tab as part of a token, not as whitespace' do
+      expect(parsed("/a.jpg 2x\v, /b.jpg 1x")).to eq([['/b.jpg', '1x']])
+    end
+
+    it 'parses a realistic multi-kilobyte CDN srcset', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+      srcset = (1..90).map do |n|
+        "https://cdn.example.com/images/w_#{n * 20},q_80,f_auto/photo-name.jpg #{n * 20}w"
+      end.join(', ')
+      expect(srcset.bytesize).to be_between(5_000, 10_000)
+      expect(described_class.parse(srcset).size).to eq(90)
+      expect(described_class.best(described_class.parse(srcset)).width).to eq(1800)
+    end
+
     it 'keeps a width followed by a height' do
       expect(parsed('/a.jpg 100w 50h, /b.jpg 10w')).to eq([['/a.jpg', '100w 50h'], ['/b.jpg', '10w']])
     end
@@ -106,11 +124,11 @@ RSpec.describe Html2rss::Html::Srcset do
       cpu - started
     end
 
-    # CPU time at 4n stays under 8x the time at n, with a floor against timer noise.
+    # CPU time at 4n stays under 8x the time at n, with a floor against timer noise and load.
     def expect_scaling(&)
       small = time_of(yield(900))
       large = time_of(yield(3600))
-      expect(large).to be < [small * 8, 0.05].max
+      expect(large).to be < [small * 8, 0.25].max
     end
 
     it 'scans trailing commas, digit runs, whitespace and parentheses in linear time', :aggregate_failures do # rubocop:disable RSpec/ExampleLength

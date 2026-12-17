@@ -13,7 +13,7 @@ module Html2rss
       # ASCII whitespace of the HTML spec: space, tab, LF, FF, CR.
       WHITESPACE = [32, 9, 10, 12, 13].freeze
       # Longest srcset attribute parsed; a longer one yields no candidates (it bounds every later scan).
-      MAX_CHARS = 4_096
+      MAX_CHARS = 16_384
       # ASCII `,`.
       COMMA = 44
       # ASCII `(`.
@@ -55,7 +55,7 @@ module Html2rss
 
           candidates = []
           index = 0
-          while index < string.bytesize
+          loop do
             index = skip(string, index) { sep?(_1) }
             break if index >= string.bytesize
 
@@ -79,7 +79,7 @@ module Html2rss
           return candidate_without_descriptors(string, index, url_end, candidates) if url.end_with?(',')
 
           stop = descriptors_end(string, url_end)
-          tokens = string.byteslice(url_end, stop - url_end).split(/[ \t\n\f\r]+/).reject(&:empty?)
+          tokens = string.byteslice(url_end, stop - url_end).split(/[ \t\n\f\r]/).reject(&:empty?)
           candidate = build(url, tokens)
           candidates << candidate if candidate
           stop + 1

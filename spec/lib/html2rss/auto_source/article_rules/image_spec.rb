@@ -105,7 +105,7 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
     end
 
     it 'skips oversized srcset attributes' do
-      oversized = "#{'a' * (described_class::MAX_ATTR_CHARS + 1)} 800w"
+      oversized = "#{'a' * (Html2rss::Html::Srcset::MAX_CHARS + 1)} 800w"
       expect(described_class.best_from_srcsets([oversized])).to be_nil
     end
 
