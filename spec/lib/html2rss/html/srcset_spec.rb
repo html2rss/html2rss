@@ -68,6 +68,18 @@ RSpec.describe Html2rss::Html::Srcset do
       expect(parsed("#{at_cap} ")).to eq([])
     end
 
+    it 'reads exactly the valid non-negative floating-point densities', :aggregate_failures do
+      valid = %w[1 0 1.5 .5 1e3 1.5e-2 1E+2 10 007]
+      invalid = %w[. 1. 1.2.3 e1 1e 1e1e1 1ee -1 +1 1_0 0x1 NaN]
+      expect(valid.map { described_class.parse("/a.jpg #{_1}x").size }).to eq([1] * valid.size)
+      expect(invalid.map { described_class.parse("/a.jpg #{_1}x").size }).to eq([0] * invalid.size)
+    end
+
+    it 'strips every trailing comma of a descriptor-less URL and no more', :aggregate_failures do
+      expect(parsed('/a.jpg, /b.jpg 1x')).to eq([['/a.jpg', ''], ['/b.jpg', '1x']])
+      expect(parsed(' ,/a.jpg,,, /b.jpg,')).to eq([['/a.jpg', ''], ['/b.jpg', '']])
+    end
+
     it 'keeps a width followed by a height' do
       expect(parsed('/a.jpg 100w 50h, /b.jpg 10w')).to eq([['/a.jpg', '100w 50h'], ['/b.jpg', '10w']])
     end
@@ -120,6 +132,8 @@ RSpec.describe Html2rss::Html::Srcset do
       expect(best('/a.jpg 200w, /b.jpg 200w')).to eq('/b.jpg')
       expect(best('/a.jpg 2x, /b.jpg 2x, /c.jpg 1x')).to eq('/b.jpg')
       expect(best('/a.jpg 3x, /b.jpg 100w')).to eq('/b.jpg')
+      expect(best('/a.jpg 100w, /b.jpg 5000x')).to eq('/a.jpg')
+      expect(best('/a.jpg 100w, /b.jpg 5000x, /c.jpg 99w')).to eq('/a.jpg')
       expect(best('')).to be_nil
     end
   end

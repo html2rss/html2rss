@@ -12,7 +12,7 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
     end
 
     # Rules ported from Mozilla Readability's _unwrapNoscriptImages (Apache-2.0).
-    describe 'noscript images' do
+    shared_examples 'noscript image unwrapping' do
       def images(html)
         described_class.call("<html><body><article>#{html}</article></body></html>",
                              vocabulary: all_scope).root.each_node.select(&:image?)
@@ -62,6 +62,33 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
         end
       end
     end
+
+    # Mutant picks specs by method name: these groups run the unwrapping examples for each private method.
+    # rubocop:disable RSpec/RepeatedExampleGroupBody
+    describe '#noscript_image' do
+      it_behaves_like 'noscript image unwrapping'
+    end
+
+    describe '#sole_wrapped?' do
+      it_behaves_like 'noscript image unwrapping'
+    end
+
+    describe '#single_image' do
+      it_behaves_like 'noscript image unwrapping'
+    end
+
+    describe '#swap_size' do
+      it_behaves_like 'noscript image unwrapping'
+    end
+
+    describe '#extract_attrs' do
+      it_behaves_like 'noscript image unwrapping'
+    end
+
+    describe '#raw_attrs' do
+      it_behaves_like 'noscript image unwrapping'
+    end
+    # rubocop:enable RSpec/RepeatedExampleGroupBody
 
     it 'strips script tags from the tree' do
       doc = described_class.call(simple_html, vocabulary: all_scope)

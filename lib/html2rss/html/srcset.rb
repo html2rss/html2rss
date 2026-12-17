@@ -132,19 +132,16 @@ module Html2rss
         # A non-negative floating-point number: digits, an optional fraction (digits after the dot) and an
         # optional exponent.
         def density(value)
-          mantissa, exponent, extra = value.downcase.split('e', 3)
-          valid = !extra && !mantissa.to_s.empty? && decimal?(mantissa) && (exponent.nil? || exponent?(exponent))
-          value.to_f if valid
+          mantissa, exponent = value.downcase.split('e', 2)
+          value.to_f if decimal?(mantissa.to_s) && (exponent.nil? || exponent?(exponent))
+        end
+
+        def decimal?(text)
+          whole, dot, fraction = text.partition('.')
+          (digits?(whole) || (whole.empty? && !dot.empty?)) && (dot.empty? || digits?(fraction))
         end
 
         def exponent?(text) = digits?(text.delete_prefix('+').delete_prefix('-'))
-
-        def decimal?(mantissa)
-          whole, fraction, more = mantissa.split('.', -1)
-          return false if more
-
-          fraction.nil? ? digits?(whole) : (whole.empty? || digits?(whole)) && digits?(fraction)
-        end
 
         def digits?(value) = !value.empty? && value.bytes.all? { _1.between?(48, 57) }
 

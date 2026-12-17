@@ -2,6 +2,11 @@
 
 RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
   describe '.remote_src?' do
+    it 'rejects a document even when image_url? is the only check', :aggregate_failures do
+      expect(described_class.remote_src?('/files/report.pdf')).to be(false)
+      expect(described_class.remote_src?('/a.jpg')).to be(true)
+    end
+
     it 'rejects fragments, about: and javascript: values in any case', :aggregate_failures do
       ['#', '#top', 'about:blank', 'ABOUT:blank', 'javascript:void(0)', ' JavaScript:void(0)'].each do |value|
         expect(described_class.remote_src?(value)).to be(false), value
@@ -54,6 +59,11 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
       expect(described_class.remote_src?('/files/report.pdf')).to be(false)
       expect(described_class.best_from_srcsets(['/files/report.pdf 800w'])).to be_nil
       expect(described_class.best_from_styles(["background:url('/files/report.pdf')"])).to be_nil
+    end
+
+    it 'ignores the case and trailing space of an extension', :aggregate_failures do
+      expect(described_class.image_url?('https://example.com/REPORT.PDF')).to be(false)
+      expect(described_class.image_url?('https://example.com/report.pdf ')).to be(false)
     end
 
     it 'ignores the case of a placeholder file name' do
@@ -297,6 +307,7 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
     it 'trims lazy values' do
       expect(described_class.lazy_src({ 'data-src' => " /real.jpg \n" }, nil)).to eq('/real.jpg')
       expect(described_class.lazy_src({}, " /real.jpg \n")).to eq('/real.jpg')
+      expect(described_class.lazy_src({}, nil)).to be_nil
     end
 
     def lazy(attrs, src = nil) = described_class.lazy_src(attrs, src)
@@ -355,6 +366,20 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
       expect(described_class.src_of(img('src="/a.jpg" width="0" height="100"'))).to eq('/a.jpg')
       expect(described_class.src_of(img('src="/a.jpg" width="100" height="0"'))).to eq('/a.jpg')
       expect(described_class.src_of(img('src="/a.jpg" width="1000px " height="90px "'))).to be_nil
+    end
+
+    it 'rejects a declared single pixel but not a larger side', :aggregate_failures do
+      expect(described_class.src_of(img('src="/a.jpg" width="1" height="1"'))).to be_nil
+      %w[1x2 2x1 2x2 5x5].each do |size|
+        width, height = size.split('x')
+        expect(described_class.src_of(img(%(src="/a.jpg" width="#{width}" height="#{height}")))).to eq('/a.jpg'), size
+      end
+    end
+
+    it 'reads at most nine digits, in decimal', :aggregate_failures do
+      expect(described_class.src_of(img('src="/a.jpg" width="100000000" height="1"'))).to be_nil
+      expect(described_class.src_of(img('src="/a.jpg" width="1000000000" height="1"'))).to eq('/a.jpg')
+      expect(described_class.src_of(img('src="/a.jpg" width="0x64" height="1"'))).to eq('/a.jpg')
     end
 
     it 'judges a lone height and a px size', :aggregate_failures do
