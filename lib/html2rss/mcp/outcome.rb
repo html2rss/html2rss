@@ -19,6 +19,14 @@ module Html2rss
       CAPTURE_PAGES_HINT = 'raise max_requests to reach more pages'
       private_constant :SCRAPE_PAGES_HINT, :CAPTURE_PAGES_HINT
 
+      # Error kinds of a failed fetch; a +test+ that raised one is routed by {Outcome.from_error}, not as a bad config.
+      TRANSPORT_KINDS = %i[timeout blocked upstream_status connection scraper_unavailable].freeze
+      # Reason of a transport failure by its routed step (a +stop+ carries none).
+      TRANSPORT_REASONS = { read_runtime: :scraper_unavailable, inspect: :transport_failed }.freeze
+      # Attempt kinds that never fetched the page: the service was down or Botasaurus was not configured.
+      BOTASAURUS_NOT_RUN_KINDS = %w[scraper_unavailable environment].freeze
+      private_constant :TRANSPORT_KINDS, :TRANSPORT_REASONS, :BOTASAURUS_NOT_RUN_KINDS
+
       NextStep = Data.define(:name, :guidance)
 
       ##
@@ -308,10 +316,18 @@ module Html2rss
         def test_decision(test_result)
           return [NextStep[:apply]] if test_result.success
           return [NextStep[:validate]] if test_result.failure_kind&.schema?
-          return [NextStep[:read_runtime], :scraper_unavailable] if scraper_unavailable?(test_result.error)
+          return transport_decision(test_result.error) if transport_failure?(test_result.error)
 
           [NextStep[:validate], :test_failed]
         end
+
+        # A fetch that failed is not a config fault: route it as the same error would route on its own.
+        def transport_decision(error)
+          step = classified_error_step(error)
+          [step, TRANSPORT_REASONS[step.name]]
+        end
+
+        def transport_failure?(error) = error.is_a?(Error) && TRANSPORT_KINDS.include?(error.kind)
 
         # The message of an unreachable service can name its host, so that guidance leaves it out.
         def test_guidance(test_result, next_step, reason)
@@ -432,9 +448,9 @@ module Html2rss
           UNREADABLE_SURFACES.include?(error.surface_category.to_s) || error.attempts.any? { botasaurus_ran?(_1) }
         end
 
-        # An unreachable service never fetched the page, so its attempt is not a Botasaurus run.
+        # An unreachable or unconfigured service never fetched the page, so its attempt is not a Botasaurus run.
         def botasaurus_ran?(attempt)
-          attempt[:strategy].to_s == 'botasaurus' && attempt[:error_kind].to_s != 'scraper_unavailable'
+          attempt[:strategy].to_s == 'botasaurus' && !BOTASAURUS_NOT_RUN_KINDS.include?(attempt[:error_kind].to_s)
         end
 
         def scraper_unavailable?(error) = error.is_a?(Error) && error.kind == :scraper_unavailable

@@ -624,6 +624,42 @@ RSpec.describe Html2rss::MCP::Outcome do
       end
     end
 
+    context 'when the execution failure is a failed fetch' do
+      let(:request_service) { Html2rss::RequestService }
+      let(:execution) { Html2rss::Curation::Test::FailureKind[:execution] }
+
+      {
+        'a timeout' => %i[RequestTimedOut inspect],
+        'a blocked surface' => %i[BlockedSurfaceDetected inspect],
+        'a refused connection' => %i[ConnectionFailed inspect],
+        'a Botasaurus service error' => %i[BotasaurusServiceFailed inspect],
+        'a deterministic HTTP status' => %i[DeterministicHttpStatus stop]
+      }.each do |label, (error_class, step)|
+        it "routes #{label} as the error alone would, not as a bad config", :aggregate_failures do
+          error = request_service.const_get(error_class).new('failed')
+          outcome = described_class.test(test_result(failure_kind: execution, error_message: 'failed', error:))
+
+          expect(outcome.next_step.name).to eq(step)
+          expect(outcome.guidance).not_to include(described_class::Playbook::REASONS.fetch(:test_failed))
+        end
+      end
+
+      it 'explains that the fetch failed, not the config', :aggregate_failures do
+        error = request_service::RequestTimedOut.new('slow')
+        outcome = described_class.test(test_result(failure_kind: execution, error:))
+
+        expect(outcome.guidance).to include(described_class::Playbook::REASONS.fetch(:transport_failed))
+        expect(outcome.guidance).to include('payload.error_kind')
+      end
+
+      it 'still asks for a config revision when a config error raised during execution' do
+        error = Html2rss::Selectors::InvalidSelectorName.new('bad name')
+        outcome = described_class.test(test_result(failure_kind: execution, error:))
+
+        expect(outcome.guidance).to include(described_class::Playbook::REASONS.fetch(:test_failed))
+      end
+    end
+
     context 'when the execution failure is an unreachable Botasaurus service' do
       let(:outcome) do
         error = Html2rss::RequestService::BotasaurusConnectionFailed.new('connection refused (host:1234)')
@@ -746,7 +782,7 @@ RSpec.describe Html2rss::MCP::Outcome do
     end
 
     context 'when the Botasaurus service is unreachable' do
-      let(:message) { 'Botasaurus connection failed: Connection refused for "scraper.invalid" port 9' }
+      let(:message) { 'Connection refused for "scraper.invalid" port 9' }
       let(:auto_chain) do
         [{ strategy: :default, items_count: 0, error_class: nil },
          { strategy: :botasaurus, items_count: nil, error_class: 'Html2rss::RequestService::BotasaurusConnectionFailed',
@@ -781,6 +817,16 @@ RSpec.describe Html2rss::MCP::Outcome do
 
         expect(described_class.from_error(empty, tool: 'scrape').next_step.name).to eq(:inspect)
         expect(described_class.from_error(empty, tool: 'scrape').guidance).not_to include('Stop:')
+      end
+
+      it 'does not count an unconfigured Botasaurus attempt as a run' do
+        unset = Html2rss::NoItemsError.new(
+          attempts: [{ strategy: :botasaurus, error_class: 'Html2rss::RequestService::BotasaurusNotConfigured',
+                       error_kind: :environment }],
+          surface_category: :app_shell
+        )
+
+        expect(described_class.from_error(unset, tool: 'scrape').next_step.name).to eq(:inspect)
       end
 
       it 'still counts a Botasaurus attempt that fetched the page as a run' do

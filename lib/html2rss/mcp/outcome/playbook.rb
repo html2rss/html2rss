@@ -43,6 +43,8 @@ module Html2rss
           capture_unusable: 'Capture found no articles to build selectors from; this page needs ' \
                             'hand-written selectors or a different URL.',
           capture_scrape_only: 'Capture drafted no selectors, but auto-source reads the page: scrape it.',
+          transport_failed: 'The fetch failed (payload.error_kind), so the config is not necessarily wrong: ' \
+                            'inspect the URL, then test again.',
           test_failed: 'The config does not extract as written: revise it, then validate and test again; ' \
                        'after two failed revisions capture again or report the failure.',
           apply_empty: 'The config renders zero items, so nothing can be shipped: revise the selectors ' \
