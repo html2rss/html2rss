@@ -27,6 +27,14 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
         expect(image.attrs.raw.slice('width', 'height')).to eq({ 'width' => '640', 'height' => '480' })
       end
 
+      it 'keeps the other raw attributes of the placeholder, as strings', :aggregate_failures do
+        image = images('<img src="/a.jpg" data-x="1" width="1"><noscript><img src="/b" height="9"></noscript>').first
+        plain = images('<img src="/a.jpg" data-x="1" width="5">').first
+
+        expect(image.attrs.raw).to eq({ 'data-x' => '1', 'height' => '9' })
+        expect(plain.attrs.raw).to eq({ 'data-x' => '1', 'width' => '5' })
+      end
+
       it 'drops the placeholder size when the noscript image declares none', :aggregate_failures do
         image = images('<img src="/a.jpg" width="1" height="1"><noscript><img src="/b.jpg"></noscript>').first
 
