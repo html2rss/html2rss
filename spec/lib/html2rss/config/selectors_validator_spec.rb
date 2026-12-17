@@ -697,8 +697,19 @@ RSpec.describe Html2rss::Config::SelectorsValidator do
       'non-gsub post_process ignores pattern' => [
         { title: { post_process: [{ name: 'substring', start: 0, pattern: 1 }] } },
         []
+      ],
+      'a bare string where a selector hash belongs' => [
+        { items: { selector: 'div' }, url: 'a[href]' },
+        [[%i[url], "must be a hash of selector options, e.g. `{ selector: 'a[href]' }`"]]
+      ],
+      'a bare string for the items selector' => [
+        { items: 'div' },
+        [[%i[items], "must be a hash of selector options, e.g. `{ selector: 'a[href]' }`"]]
+      ],
+      'a nil enclosure' => [
+        { items: { selector: 'div' }, enclosure: nil },
+        [[%i[enclosure], "must be a hash of selector options, e.g. `{ selector: 'a[href]' }`"]]
       ]
-
     }.each do |label, (config, expected)|
       it "reports #{label}" do
         expect(described_class.call(config).errors.map { [_1.path, _1.text] }).to eq(expected)

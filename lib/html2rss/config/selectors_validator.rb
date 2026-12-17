@@ -175,6 +175,9 @@ module Html2rss
         end
       end
 
+      # Message of a selector entry that is not a Hash; names the expected shape.
+      NOT_A_HASH = "must be a hash of selector options, e.g. `{ selector: 'a[href]' }`"
+
       class << self
         ##
         # The one CSS syntax check for selector options; parses with the engine that runs the selector.
@@ -217,7 +220,11 @@ module Html2rss
           end
         end
 
+        # A selector is a Hash of options; any other value (the common slip is the bare CSS string) is one
+        # error at the selector's own path, since a Dry contract raises on a non-Hash input.
         def collect_contract_errors(contract_class, selector, selector_key, errors)
+          return errors << Error.new(path: [selector_key], text: NOT_A_HASH) unless selector.is_a?(Hash)
+
           contract_class.new.call(selector).errors.each do |error|
             errors << Error.new(path: [selector_key, *error.path], text: error.text)
           end
