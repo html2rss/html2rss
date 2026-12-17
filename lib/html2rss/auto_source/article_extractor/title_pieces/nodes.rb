@@ -165,7 +165,10 @@ module Html2rss
 
           def descendants(node) = node.descendants
           def style(node) = node.attrs.style
-          def visible_text(node, exclude) = node.visible_text(exclude:)
+
+          def visible_text(node, exclude)
+            node.visible_text(exclude:)&.then { Html::Visibility.strip_tag_characters(_1) }
+          end
 
           # The direct text right before and right after +node+.
           def texts_beside(node)
