@@ -330,7 +330,7 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
   bundle_fixes = {
     'an id collision' => [:IdCollision, 'apply', 'pass a different `id` or `force: true`'],
     'an invalid id' => [:InvalidId, 'apply', 'fits the format the error message states'],
-    'an unknown id' => [:UnknownId, 'remove', 'the next call is `feeds`']
+    'an unknown id' => [:UnknownId, 'remove', 'call `feeds` for the saved ids']
   }
   bundle_fixes.each do |name, (error_class, tool, fix)|
     it "gives #{name} its own fix and ends in validate", :aggregate_failures do

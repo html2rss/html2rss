@@ -11,8 +11,7 @@ module Html2rss
         GUIDANCE = {
           FeedsDirectory::IdCollision => 'Pass a different `id` or `force: true`.',
           FeedsDirectory::InvalidId => 'Pass an `id` that fits the format the error message states.',
-          FeedsDirectory::UnknownId => 'The next call is `feeds`, which lists the saved ids; then call the tool ' \
-                                       'again with one of them.',
+          FeedsDirectory::UnknownId => 'Call `feeds` for the saved ids, then retry `remove`.',
           Registry::InvalidManifest => 'Delete manifest.json in the feeds directory, then save or import again; ' \
                                        'the config files are untouched.',
           Curation::LocalFeeds::NotConfigured => 'Set HTML2RSS_FEEDS_DIR to the feeds directory.'

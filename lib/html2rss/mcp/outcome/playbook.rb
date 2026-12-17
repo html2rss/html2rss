@@ -8,14 +8,16 @@ module Html2rss
       # and prompt bodies. {Server} delegates here — do not duplicate prose in
       # +server.rb+.
       class Playbook # rubocop:disable Metrics/ClassLength -- guidance copy table stays co-located
+        # Closes every guidance that sends the agent to revise its input; advisory, the server keeps no count.
+        REVISION_CAP = 'After two failed revisions, capture again or report the failure.'
+
         # Default guidance copy; {Outcome::NextStep::ALL} is built from these keys.
         GUIDANCE = {
           done: 'Done. Read payload for the result.',
           inspect: 'Call inspect next. Read payload for diagnostics (final_url, status, ' \
                    'scheme_downgrade, alternate_feeds, likely_js_shell, redirect_summary).',
           recon: 'Call recon next. Read payload for verdict and native_feed preference.',
-          validate: 'Call validate with yaml or a config hash (XOR, not both). After two failed revisions, ' \
-                    'capture again or report the failure.',
+          validate: "Call validate with yaml or a config hash (XOR, not both). #{REVISION_CAP}",
           apply: 'Call apply next. Confirm payload.item_count before shipping.',
           scrape: 'Call scrape for articles now. strategy auto already runs default (HTTPX) then Botasaurus ' \
                   'and promotes native RSS/Atom when present. Compare payload.scrape_url to the requested URL; ' \
@@ -25,7 +27,7 @@ module Html2rss
           capture: 'Call capture for a reusable YAML draft, then follow next_step.',
           read_runtime: 'Read html2rss://runtime. Compare mcp_contract_version and catalog_fingerprint ' \
                         'to your cached tools/list before retrying unknown tools.',
-          stop: 'Stop: no further tool call can change this result for this input. ' \
+          stop: 'Stop: no further tool call with the same input can change this result. ' \
                 'Do not call inspect for this URL.',
           test: 'Call test next (schema + live extraction). Confirm payload.item_count, ' \
                 'failure_kind, and payload.quality_report warnings before shipping.'
@@ -68,6 +70,10 @@ module Html2rss
         # Appended to the validate guidance of a {ConfigError}: the message names the key path of the bad input.
         ERROR_CONFIG_GUIDANCE = 'The input is invalid: payload.message names the offending key or value. ' \
                                 'Fix it and call the tool again.'
+
+        # Appended when the request budget ran out: +max_requests+ is a published input of capture.
+        ERROR_BUDGET_GUIDANCE = 'The request budget ran out: raise max_requests (capture) or lower max_pages, ' \
+                                'then call the tool again.'
 
         # Guidance when the Botasaurus service could not be reached (kind +scraper_unavailable+), on an error envelope
         # or a failed test. Names the variable, never its value.
@@ -151,6 +157,16 @@ module Html2rss
           # @return [String]
           def guidance(next_step, reason = nil)
             [next_step.guidance, (REASONS.fetch(reason) if reason)].compact.join(' ')
+          end
+
+          ##
+          # Validate-step guidance of a failed tool that takes no config (scrape, inspect, recon, capture):
+          # there is no config to validate, so it names the input and the tool to call again.
+          #
+          # @param tool [String]
+          # @return [String]
+          def input_error_guidance(tool)
+            "#{ERROR_CONFIG_GUIDANCE.sub('the tool', tool)} #{REVISION_CAP}"
           end
 
           ##

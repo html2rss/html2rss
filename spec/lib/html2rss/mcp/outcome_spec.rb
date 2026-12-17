@@ -784,7 +784,7 @@ RSpec.describe Html2rss::MCP::Outcome do
       outcome = described_class.from_error(error, tool: 'remove')
 
       expect(outcome.next_step.name).to eq(:validate)
-      expect(outcome.guidance).to start_with('The next call is `feeds`')
+      expect(outcome.guidance).to start_with('Call `feeds` for the saved ids')
     end
 
     it 'gives an unset feeds directory on apply the retry-without-save fix and read_runtime', :aggregate_failures do
@@ -974,6 +974,41 @@ RSpec.describe Html2rss::MCP::Outcome do
       end
     end
 
+    it 'sends an exhausted request budget to validate with the max_requests hint', :aggregate_failures do
+      outcome = described_class.from_error(Html2rss::RequestService::RequestBudgetExceeded.new('x'), tool: 'capture')
+
+      expect(outcome.next_step.name).to eq(:validate)
+      expect(outcome.guidance).to include(described_class::Playbook::ERROR_BUDGET_GUIDANCE)
+    end
+
+    it 'does not open with the config wording for a tool that takes no config', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- one envelope per tool
+      %w[scrape inspect recon capture].each do |tool|
+        guidance = described_class.from_error(Html2rss::InvalidUrl.new('x'), tool:).guidance
+
+        expect(guidance).to start_with('The input is invalid:')
+        expect(guidance).to include("call #{tool} again", described_class::Playbook::REVISION_CAP)
+        expect(guidance).not_to include('yaml or a config hash')
+      end
+    end
+
+    it 'keeps the config wording for a tool that takes a config', :aggregate_failures do
+      %w[validate test apply].each do |tool|
+        guidance = described_class.from_error(Html2rss::InvalidOption.new('x'), tool:).guidance
+
+        expect(guidance).to start_with('Call validate with yaml or a config hash')
+        expect(guidance).to include(described_class::Playbook::REVISION_CAP)
+      end
+    end
+
+    it 'gives a failed batch row the same input guidance as a single scrape or recon call', :aggregate_failures do
+      error = Html2rss::InvalidUrl.new('x')
+      batch = Html2rss::Curation::Batch::BatchResult.new(total: 1, successful: 0, results: [{ url: 'u' }],
+                                                         errors: [error])
+
+      expect(described_class.batch_scrape(batch).payload[:results].first[:next_step]).to eq('validate')
+      expect(described_class.batch_recon(batch).payload[:results].first[:next_step]).to eq('validate')
+    end
+
     it 'sends a corrupt feeds manifest to read_runtime with its recovery', :aggregate_failures do
       outcome = described_class.from_error(Html2rss::Registry::InvalidManifest.new('Missing files'), tool: 'feeds')
 
@@ -987,8 +1022,12 @@ RSpec.describe Html2rss::MCP::Outcome do
       expect(described_class.from_error(error).next_step.name).to eq(:read_runtime)
     end
 
-    it 'maps each deterministic rejection that is no config error to stop', :aggregate_failures do
-      Html2rss::FeedPipeline::AutoStrategy::NON_RETRYABLE_ERRORS.reject { _1 <= Html2rss::ConfigError }.each do |klass|
+    it 'maps each deterministic rejection that is no config error to stop', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- one table
+      rejections = Html2rss::FeedPipeline::AutoStrategy::NON_RETRYABLE_ERRORS.reject do |klass|
+        klass <= Html2rss::ConfigError || klass <= Html2rss::RequestService::RequestBudgetExceeded
+      end
+
+      rejections.each do |klass|
         expect(described_class.from_error(klass.new('no')).next_step.name).to eq(:stop)
       end
     end

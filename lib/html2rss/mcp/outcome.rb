@@ -21,7 +21,9 @@ module Html2rss
 
       # Attempt kinds that never fetched the page: the service was down or Botasaurus was not configured.
       BOTASAURUS_NOT_RUN_KINDS = %w[scraper_unavailable environment].freeze
-      private_constant :BOTASAURUS_NOT_RUN_KINDS
+      # Tools that take a config, so a failed one is repaired by validate; the others take a URL.
+      CONFIG_TOOLS = %w[validate test apply].freeze
+      private_constant :BOTASAURUS_NOT_RUN_KINDS, :CONFIG_TOOLS
 
       NextStep = Data.define(:name, :guidance)
 
@@ -135,7 +137,9 @@ module Html2rss
         ##
         # @param batch_result [Html2rss::Curation::Batch::BatchResult]
         # @return [Outcome]
-        def batch_scrape(batch_result) = batch(batch_result, NextStep[:scrape]) { |row, error| failed_row(row, error) }
+        def batch_scrape(batch_result)
+          batch(batch_result, NextStep[:scrape]) { |row, error| failed_row(row, error, tool: 'scrape') }
+        end
 
         ##
         # @param batch_result [Html2rss::Curation::Batch::BatchResult]
@@ -155,7 +159,7 @@ module Html2rss
         # @return [Outcome]
         def batch_recon(batch_result)
           batch(batch_result, NextStep[:recon]) do |row, error|
-            next failed_row(row, error) if error
+            next failed_row(row, error, tool: 'recon') if error
 
             row.merge(next_step: recon_next_step(Curation::Recon::Verdict[row.fetch(:verdict)]).name.to_s)
           end
@@ -334,7 +338,7 @@ module Html2rss
           end
         end
 
-        # The message of an unreachable service can name its host, so that guidance leaves it out.
+        # An unreachable service has one fixed guidance; its error message adds nothing.
         def test_guidance(test_result, next_step, reason)
           return Playbook::SCRAPER_UNAVAILABLE_GUIDANCE if reason == :scraper_unavailable
 
@@ -417,13 +421,19 @@ module Html2rss
           when :inspect then inspect_guidance(error)
           when :stop then stop_guidance(next_step)
           when :read_runtime then runtime_guidance(error, next_step)
-          when :validate then validate_guidance(next_step, payload)
+          when :validate then validate_guidance(next_step, error, payload, tool)
           end
         end
 
-        def validate_guidance(next_step, payload)
+        def validate_guidance(next_step, error, payload, tool)
+          lead = if tool.nil? || CONFIG_TOOLS.include?(tool)
+                   "#{next_step.guidance} #{Playbook::ERROR_CONFIG_GUIDANCE}"
+                 else
+                   Playbook.input_error_guidance(tool)
+                 end
           retry_url = Playbook::ERROR_RETRY_URL_GUIDANCE if payload.key?(:retry_url)
-          [next_step.guidance, Playbook::ERROR_CONFIG_GUIDANCE, retry_url].compact.join(' ')
+          budget = Playbook::ERROR_BUDGET_GUIDANCE if error.is_a?(RequestService::RequestBudgetExceeded)
+          [lead, retry_url, budget].compact.join(' ')
         end
 
         def runtime_guidance(error, next_step)
@@ -471,10 +481,13 @@ module Html2rss
 
         def classified_error_step(error)
           return NextStep[:read_runtime] if runtime_fix?(error)
-          return NextStep[:validate] if error.is_a?(ConfigError)
+          return NextStep[:validate] if input_error?(error)
 
           terminal_error?(error) ? NextStep[:stop] : NextStep[:inspect]
         end
+
+        # The caller can repair it by changing the input: a config error, or a request budget its +max_requests+ raises.
+        def input_error?(error) = error.is_a?(ConfigError) || error.is_a?(RequestService::RequestBudgetExceeded)
 
         # Only the operator can repair it: the environment, an unreachable service or a corrupt feeds manifest.
         def runtime_fix?(error)
