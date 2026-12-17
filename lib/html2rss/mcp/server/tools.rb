@@ -158,14 +158,15 @@ module Html2rss
             title: 'Apply',
             description: 'Apply a validated feed config (hash XOR yaml) and return RSS XML in payload.rss. ' \
                          'isError when the feed has zero items (ship gate). payload.item_count is RSS item count. ' \
+                         'channel.url comes from the config; url is only a fallback when the config has none. ' \
                          'Use after test succeeds. save: true keeps the config of a non-empty feed in the ' \
                          'local feeds directory for your own instance, not for html2rss-configs contributions ' \
                          '(needs HTML2RSS_FEEDS_DIR on the MCP process); payload.saved names it. ' \
                          'id defaults to URL host and path; force replaces an existing id.',
             input_schema: Contract::APPLY_INPUT_SCHEMA,
             annotations: Contract::ANNOTATIONS_WRITE,
-            call: lambda { |url:, config: nil, yaml: nil, **options|
-              apply_outcome(url:, config:, yaml:, **options.slice(:save, :id, :force))
+            call: lambda { |config: nil, yaml: nil, **options|
+              apply_outcome(url: options[:url], config:, yaml:, **options.slice(:save, :id, :force))
             }
           ),
           Tool.new(
@@ -234,17 +235,29 @@ module Html2rss
 
           ##
           # @api private
-          # @param url [String]
+          # @param feed_config [Hash]
+          # @param url [String, nil]
+          # @return [Hash] the config with +channel.url+ set
+          # @raise [Contract::InvalidArgumentsError] when neither the config nor +url+ carries one
+          def with_channel_url(feed_config, url)
+            feed_config[:channel] ||= {}
+            feed_config[:channel][:url] ||= url
+            return feed_config if feed_config[:channel][:url]
+
+            raise Contract::InvalidArgumentsError, 'apply needs channel.url in the config or a url argument'
+          end
+
+          ##
+          # @api private
+          # @param url [String, nil] fallback for +channel.url+ when the config has none
           # @param config [Hash, nil]
           # @param yaml [String, nil]
           # @option save_options [Boolean] :save keep the config in the local feeds directory
           # @option save_options [String] :id feed id
           # @option save_options [Boolean] :force replace an existing feed id
           # @return [Outcome]
-          def apply_outcome(url:, config: nil, yaml: nil, **save_options)
-            feed_config = ConfigArgument.parse(config:, yaml:).config
-            feed_config[:channel] ||= {}
-            feed_config[:channel][:url] ||= url
+          def apply_outcome(url: nil, config: nil, yaml: nil, **save_options)
+            feed_config = with_channel_url(ConfigArgument.parse(config:, yaml:).config, url)
             result = Html2rss.apply(feed_config, **save_options)
             Outcome.apply(rss: result.to_rss.to_s, item_count: result.item_count, empty: result.empty?,
                           quality_report: result.quality_report.to_h, saved: saved_wire(result))

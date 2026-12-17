@@ -113,6 +113,27 @@ RSpec.describe Html2rss::MCP::Server::Tools do
         .with(hash_including(channel: hash_including(url: 'https://other.example/news')))
     end
 
+    it 'applies a config that carries channel.url without a url argument', :aggregate_failures do
+      config[:channel][:url] = 'https://example.com/news'
+      outcome = described_class.apply_outcome(config:)
+
+      expect(outcome).to have_attributes(ok: true, payload: hash_including(item_count: 1))
+      expect(outcome.payload[:rss]).to include('<link>https://example.com/news</link>')
+    end
+
+    it 'applies yaml that carries channel.url without a url argument' do
+      yaml = "channel:\n  title: Yaml News\n  url: https://example.com/news\nstrategy: default\nselectors:\n  " \
+             "items:\n    selector: article\n  title:\n    selector: h1\n  url:\n    selector: a\n    " \
+             "extractor: href\n"
+
+      expect(described_class.apply_outcome(yaml:)).to have_attributes(ok: true)
+    end
+
+    it 'rejects a config without channel.url when no url argument is given' do
+      expect { described_class.apply_outcome(config:) }
+        .to raise_error(Html2rss::MCP::Contract::InvalidArgumentsError, /channel\.url.*url argument/)
+    end
+
     it 'accepts yaml input', :aggregate_failures do
       yaml = "channel:\n  title: Yaml News\nstrategy: default\nselectors:\n  items:\n    selector: article\n  " \
              "title:\n    selector: h1\n  url:\n    selector: a\n    extractor: href\n"

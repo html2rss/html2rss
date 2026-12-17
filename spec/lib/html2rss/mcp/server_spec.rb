@@ -120,7 +120,7 @@ RSpec.describe Html2rss::MCP::Server do
         )
       end
 
-      %w[scrape inspect recon capture apply batch_scrape batch_inspect batch_recon].each do |tool|
+      %w[scrape inspect recon capture batch_scrape batch_inspect batch_recon].each do |tool|
         it "answers a #{tool} call without its required argument with the validate envelope", :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- tools/call envelope contract
           result = call_tool.call(tool, {})
           envelope = JSON.parse(result.dig(:result, :content, 0, :text), symbolize_names: true)
