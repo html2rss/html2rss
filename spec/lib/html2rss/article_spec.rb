@@ -242,6 +242,12 @@ RSpec.describe Html2rss::Article do
       expect(description.call("a\u{1F3F4}#{tags('ignore')}\u{E007F}b")).to eq("a\u{1F3F4}b")
     end
 
+    it 'hands text without tag characters on as the same object' do
+      text = +'Zürich 日本 🏴 😀'
+
+      expect(described_class.allocate.send(:without_tag_characters, text)).to equal(text)
+    end
+
     it 'strips a String subclass too' do
       expect(described_class.new(description: Class.new(String).new("a#{tags('x')}b")).description).to eq('ab')
     end

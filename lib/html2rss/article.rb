@@ -203,8 +203,13 @@ module Html2rss
     # so junk checks, deduplication, filters and every feed and payload format see the stripped text.
     #
     # @param value [Object]
-    # @return [Object] +value+ without tag characters when it is a String; anything else unchanged
-    def without_tag_characters(value) = value.is_a?(String) ? value.gsub(TAG_CHARACTERS, '\\1') : value
+    # @return [Object] +value+ without tag characters when it is a String; anything else, and text without any,
+    #   is returned as the same object
+    def without_tag_characters(value)
+      return value unless value.is_a?(String) && value.match?(TAG_CHARACTERS)
+
+      value.gsub(TAG_CHARACTERS, '\\1')
+    end
 
     def present?(value)
       case value
