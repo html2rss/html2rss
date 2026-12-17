@@ -116,7 +116,7 @@ module Html2rss
         # Cuts the text at each point where bracket depth returns to zero outside strings.
         def split_values(text)
           [0, *cut_points(text), text.size].each_cons(2).map do |from, to|
-            text.slice(from, to - from).sub(/\A[\s,]+/, '').strip
+            text.slice(from, to - from).sub(/\A[\s,]+/, '')
           end
         end
 

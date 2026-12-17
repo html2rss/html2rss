@@ -141,6 +141,11 @@ RSpec.describe Html2rss::Html::JsonLdParser do
       expect(described_class.parse('{"a":[[1,],],}')).to eq({ 'a' => [[1]] })
     end
 
+    it 'parses three concatenated values and a trailing scalar' do
+      expect(described_class.parse('{"a":1}{"b":2}{"c":3} "tail"')).to eq([{ 'a' => 1 }, { 'b' => 2 }, { 'c' => 3 },
+                                                                           'tail'])
+    end
+
     it 'raises when nothing helps' do
       expect { described_class.parse('not json at all {') }.to raise_error(JSON::ParserError)
     end
