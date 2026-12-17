@@ -16,7 +16,7 @@ module Html2rss
     # 1. raw control characters inside strings are escaped;
     # 2. framing lines (+<!--+, +-->+, +//+ comments, CDATA wrappers) and trailing commas are dropped;
     # 3. invalid escapes are fixed (+\'+ becomes +'+, +\xNN+ becomes +\u00NN+);
-    # 4. concatenated top-level values (+{...}{...}+) are parsed one by one and returned as an Array.
+    # 4. concatenated top-level values (two JSON objects back to back) are parsed one by one and returned as an Array.
     #
     # When every rung fails, the text is HTML-unescaped (+&quot;+) and the rungs run once more.
     #
