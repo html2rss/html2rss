@@ -12,5 +12,9 @@ lychee (https://github.com/lycheeverse/lychee)
   Licensed under MIT OR Apache-2.0.
   Test cases adapted from its srcset tests: spec/lib/html2rss/html/srcset_spec.rb
 
+extruct (https://github.com/scrapinghub/extruct)
+  Licensed under the BSD 3-Clause License.
+  JSON-LD repair rules ported by the JSON-LD slice; each names its source in a code comment.
+
 WHATWG HTML Standard, "parse a srcset attribute" (https://html.spec.whatwg.org/multipage/images.html)
   Implemented in lib/html2rss/html/srcset.rb.
