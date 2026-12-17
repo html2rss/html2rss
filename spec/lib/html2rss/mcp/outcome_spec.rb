@@ -681,11 +681,29 @@ RSpec.describe Html2rss::MCP::Outcome do
         expect(outcome.guidance).to include('payload.error_kind')
       end
 
-      it 'still asks for a config revision when a config error raised during execution' do
+      it 'repairs a config error raised during execution as the error path does', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- one envelope
         error = Html2rss::Selectors::InvalidSelectorName.new('bad name')
+        outcome = described_class.test(test_result(failure_kind: execution, error_message: 'bad name', error:))
+
+        expect(outcome.guidance).to start_with('bad name Call validate with yaml or a config hash')
+        expect(outcome.guidance).to include('payload.error_message names the offending key or value',
+                                            described_class::Playbook::REVISION_CAP)
+        expect(outcome.guidance).not_to include('payload.message', described_class::Playbook::REASONS.fetch(:test_failed))
+      end
+
+      it 'tells an exhausted request budget to raise max_requests', :aggregate_failures do
+        error = request_service::RequestBudgetExceeded.new('budget')
         outcome = described_class.test(test_result(failure_kind: execution, error:))
 
-        expect(outcome.guidance).to include(described_class::Playbook::REASONS.fetch(:test_failed))
+        expect(outcome.next_step.name).to eq(:validate)
+        expect(outcome.guidance).to include(described_class::Playbook::ERROR_BUDGET_GUIDANCE)
+      end
+
+      it 'never names payload.retry_url, which a test payload does not carry' do
+        error = request_service::UnsupportedUrlScheme.new('downgraded', retry_url: 'https://example.com/a')
+
+        expect(described_class.test(test_result(failure_kind: execution, error:)).guidance)
+          .not_to include('retry_url')
       end
     end
 

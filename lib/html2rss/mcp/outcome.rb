@@ -342,16 +342,21 @@ module Html2rss
         def test_guidance(test_result, next_step, reason)
           return Playbook::SCRAPER_UNAVAILABLE_GUIDANCE if reason == :scraper_unavailable
 
-          base = if test_result.success || test_result.error_message.nil?
-                   Playbook.guidance(next_step, reason)
-                 else
-                   "#{test_result.error_message} #{Playbook.guidance(next_step, reason)}"
-                 end
+          step = test_step_guidance(test_result, next_step, reason)
+          base = test_result.success || test_result.error_message.nil? ? step : "#{test_result.error_message} #{step}"
           report = test_result.quality_report
           return base if report.nil?
 
           warnings = " Review payload.quality_report warnings: #{report.warnings.join(', ')}." if report.warnings.any?
           "#{base}#{warnings}#{dropped_without_url_hint(report)}#{excluded_items_hint(report)}"
+        end
+
+        # A config error or exhausted budget raised during the run is repaired as it would be on the error path.
+        def test_step_guidance(test_result, next_step, reason)
+          error = test_result.error
+          return Playbook.guidance(next_step, reason) unless reason == :test_failed && input_error?(error)
+
+          validate_guidance(next_step, error, test_result.to_h, 'test')
         end
 
         def excluded_items_hint(report)
@@ -427,7 +432,7 @@ module Html2rss
 
         def validate_guidance(next_step, error, payload, tool)
           lead = if tool.nil? || CONFIG_TOOLS.include?(tool)
-                   "#{next_step.guidance} #{Playbook::ERROR_CONFIG_GUIDANCE}"
+                   "#{next_step.guidance} #{config_error_guidance(payload)}"
                  else
                    Playbook.input_error_guidance(tool)
                  end
@@ -484,6 +489,13 @@ module Html2rss
           return NextStep[:validate] if input_error?(error)
 
           terminal_error?(error) ? NextStep[:stop] : NextStep[:inspect]
+        end
+
+        # A test names its message as +error_message+; an error envelope as +message+.
+        def config_error_guidance(payload)
+          return Playbook::ERROR_CONFIG_GUIDANCE if payload.key?(:message)
+
+          Playbook::ERROR_CONFIG_GUIDANCE.sub('payload.message', 'payload.error_message')
         end
 
         # The caller can repair it by changing the input: a config error, or a request budget its +max_requests+ raises.
