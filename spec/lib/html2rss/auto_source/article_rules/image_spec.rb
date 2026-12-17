@@ -280,7 +280,7 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
     end
   end
 
-  describe '.lazy_src' do
+  describe '.lazy_src', :aggregate_failures do
     it 'trims lazy values' do
       expect(described_class.lazy_src({ 'data-src' => " /real.jpg \n" }, nil)).to eq('/real.jpg')
       expect(described_class.lazy_src({}, " /real.jpg \n")).to eq('/real.jpg')
