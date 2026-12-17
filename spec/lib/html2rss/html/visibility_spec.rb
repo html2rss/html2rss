@@ -91,6 +91,26 @@ RSpec.describe Html2rss::Html::Visibility do
     end
   end
 
+  describe 'hostile input' do
+    def cpu_seconds
+      started = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
+      yield
+      Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - started
+    end
+
+    def zeros_style(count) = "position:absolute;left:0#{'00' * count}x;font-size:0#{'00' * count}x"
+
+    def read_seconds(count) = cpu_seconds { described_class.visually_hidden_style?(zeros_style(count), leaf: true) }
+
+    it 'reads a long run of zeros in linear time', :aggregate_failures do
+      read_seconds(1_000) # warm up
+      base = read_seconds(12_000)
+
+      expect(read_seconds(50_000)).to be < [base, 0.005].max * 8
+      expect(described_class.visually_hidden_style?(zeros_style(50_000), leaf: true)).to be(false)
+    end
+  end
+
   describe '.screen_reader_only?' do
     it 'reads the inline style as well as the classes', :aggregate_failures do
       expect(described_class.screen_reader_only?([], style: 'position:absolute;left:-9999px')).to be(true)

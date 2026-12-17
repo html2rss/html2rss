@@ -49,7 +49,7 @@ module Html2rss
       EMPTY_CLIP_PATH = /\Ainset\(\s*(?:50|100)%\s*\)\z/
       # Properties the inline rules read; a style naming none of them is not parsed.
       STYLE_PROPERTIES = /left|top|font-size|clip/i
-      LENGTH = /\A(?:(-?(?:\d+\.?\d*|\.\d+))px|0+)\z/
+      LENGTH = /\A(?:(-?(?:\d+(?:\.\d*)?|\.\d+))px|0+)\z/
       private_constant :OFFSCREEN_LIMIT_PX, :OFFSET_PROPERTIES, :CLIPPED_POSITIONS, :TINY_FONT_PX,
                        :EMPTY_CLIP_PATH, :LENGTH, :STYLE_PROPERTIES
 
