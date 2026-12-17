@@ -35,6 +35,36 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
         expect(plain.attrs.raw).to eq({ 'data-x' => '1', 'width' => '5' })
       end
 
+      it 'adopts a noscript image for an img without attributes and leaves other nodes plain', :aggregate_failures do
+        bare = images('<img><noscript><img src="/b.jpg"></noscript>').first
+        div = described_class.call('<html><body><article><div></div></article></body></html>', vocabulary: all_scope)
+                             .root.find { _1.name == :div }
+
+        expect([bare.attrs.src, div.attrs]).to eq(['/b.jpg', Html2rss::Html::SST::Attrs.empty])
+      end
+
+      it 'does not climb out of the document for a lone image', :aggregate_failures do
+        doc = described_class.call('<html><body><img src="/a.jpg" width="1"></body></html>', vocabulary: all_scope)
+        lone = doc.root.each_node.find(&:image?)
+
+        expect([lone.attrs.src, lone.attrs.raw]).to eq(['/a.jpg', { 'width' => '1' }])
+      end
+
+      it 'unwraps through whitespace-only wrappers', :aggregate_failures do
+        image = images("<div>\n  <img src=\"/a.jpg\">\n</div><noscript><img src=\"/b.jpg\"></noscript>").first
+
+        expect(image.attrs.src).to eq('/b.jpg')
+      end
+
+      it 'ignores a noscript lookalike and a noscript holding no image', :aggregate_failures do
+        lookalike = images('<img src="/a.jpg" width="1"><div><img src="/b.jpg"></div>').first
+        hollow = images('<img src="/a.jpg" width="1"><noscript><div><span></span></div></noscript>').first
+
+        expect([lookalike.attrs.src, lookalike.attrs.raw, hollow.attrs.raw]).to eq(
+          ['/a.jpg', { 'width' => '1' }, { 'width' => '1' }]
+        )
+      end
+
       it 'drops the placeholder size when the noscript image declares none', :aggregate_failures do
         image = images('<img src="/a.jpg" width="1" height="1"><noscript><img src="/b.jpg"></noscript>').first
 
