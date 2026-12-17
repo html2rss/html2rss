@@ -624,6 +624,35 @@ RSpec.describe Html2rss::MCP::Outcome do
       end
     end
 
+    context 'when comparing a raised error with the same error on the error path' do
+      let(:request_service) { Html2rss::RequestService }
+      let(:errors) do
+        [request_service::RequestTimedOut.new('x'), request_service::BlockedSurfaceDetected.new('x'),
+         request_service::ConnectionFailed.new('x'), request_service::BotasaurusServiceFailed.new('x'),
+         request_service::BotasaurusConnectionFailed.new('x'), request_service::BotasaurusNotConfigured.new('x'),
+         request_service::DeterministicHttpStatus.new('x', status: 404), request_service::PrivateNetworkDenied.new('x'),
+         request_service::RequestBudgetExceeded.new('x'), request_service::UnknownStrategy.new('x'),
+         request_service::UnsupportedUrlScheme.new('x'), Html2rss::Selectors::InvalidSelectorName.new('x'),
+         Html2rss::MCP::Server::HttpTransportUnavailable.new('x')]
+      end
+
+      it 'routes test and from_error to the same step', :aggregate_failures do
+        errors.each do |error|
+          result = test_result(failure_kind: Html2rss::Curation::Test::FailureKind[:execution], error:)
+
+          expect(described_class.test(result).next_step.name)
+            .to eq(described_class.from_error(error).next_step.name), error.class.name
+        end
+      end
+
+      it 'keeps an empty extraction a config revision, not an inspect' do
+        error = Html2rss::NoItemsError.new(attempts: [{ strategy: :default, items_count: 0 }])
+        result = test_result(failure_kind: Html2rss::Curation::Test::FailureKind[:execution], error:)
+
+        expect(described_class.test(result).next_step.name).to eq(:validate)
+      end
+    end
+
     context 'when the execution failure is a failed fetch' do
       let(:request_service) { Html2rss::RequestService }
       let(:execution) { Html2rss::Curation::Test::FailureKind[:execution] }
@@ -755,7 +784,7 @@ RSpec.describe Html2rss::MCP::Outcome do
       outcome = described_class.from_error(error, tool: 'remove')
 
       expect(outcome.next_step.name).to eq(:validate)
-      expect(outcome.guidance).to eq('Call `feeds` to list ids.')
+      expect(outcome.guidance).to start_with('The next call is `feeds`')
     end
 
     it 'gives an unset feeds directory on apply the retry-without-save fix and read_runtime', :aggregate_failures do
@@ -939,10 +968,17 @@ RSpec.describe Html2rss::MCP::Outcome do
       end
     end
 
-    it 'keeps a config-kind deterministic rejection on stop' do
-      error = Html2rss::RequestService::UnknownStrategy.new('no such strategy')
+    it 'sends a config-kind request rejection to validate', :aggregate_failures do
+      [Html2rss::RequestService::UnknownStrategy, Html2rss::RequestService::UnsupportedUrlScheme].each do |klass|
+        expect(described_class.from_error(klass.new('no such strategy')).next_step.name).to eq(:validate)
+      end
+    end
 
-      expect(described_class.from_error(error).next_step.name).to eq(:stop)
+    it 'sends a corrupt feeds manifest to read_runtime with its recovery', :aggregate_failures do
+      outcome = described_class.from_error(Html2rss::Registry::InvalidManifest.new('Missing files'), tool: 'feeds')
+
+      expect(outcome.next_step.name).to eq(:read_runtime)
+      expect(outcome.guidance).to eq(described_class::FeedsDirectoryErrors::GUIDANCE.fetch(Html2rss::Registry::InvalidManifest))
     end
 
     it 'maps every environment-kind error to read_runtime' do
@@ -951,8 +987,8 @@ RSpec.describe Html2rss::MCP::Outcome do
       expect(described_class.from_error(error).next_step.name).to eq(:read_runtime)
     end
 
-    it 'maps each deterministic rejection to stop', :aggregate_failures do
-      Html2rss::FeedPipeline::AutoStrategy::NON_RETRYABLE_ERRORS.each do |klass|
+    it 'maps each deterministic rejection that is no config error to stop', :aggregate_failures do
+      Html2rss::FeedPipeline::AutoStrategy::NON_RETRYABLE_ERRORS.reject { _1 <= Html2rss::ConfigError }.each do |klass|
         expect(described_class.from_error(klass.new('no')).next_step.name).to eq(:stop)
       end
     end
@@ -1061,6 +1097,7 @@ RSpec.describe Html2rss::MCP::Outcome do
         outcome = described_class.from_error(error, url: 'https://example.com/')
 
         expect(outcome.payload).to include(retry_url: 'https://example.com/a')
+        expect(outcome.next_step.name).to eq(:validate)
         expect(outcome.guidance).to include('payload.retry_url')
       end
 

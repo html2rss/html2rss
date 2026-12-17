@@ -19,13 +19,9 @@ module Html2rss
       CAPTURE_PAGES_HINT = 'raise max_requests to reach more pages'
       private_constant :SCRAPE_PAGES_HINT, :CAPTURE_PAGES_HINT
 
-      # Error kinds of a failed fetch; a +test+ that raised one is routed by {Outcome.from_error}, not as a bad config.
-      TRANSPORT_KINDS = %i[timeout blocked upstream_status connection scraper_unavailable].freeze
-      # Reason of a transport failure by its routed step (a +stop+ carries none).
-      TRANSPORT_REASONS = { read_runtime: :scraper_unavailable, inspect: :transport_failed }.freeze
       # Attempt kinds that never fetched the page: the service was down or Botasaurus was not configured.
       BOTASAURUS_NOT_RUN_KINDS = %w[scraper_unavailable environment].freeze
-      private_constant :TRANSPORT_KINDS, :TRANSPORT_REASONS, :BOTASAURUS_NOT_RUN_KINDS
+      private_constant :BOTASAURUS_NOT_RUN_KINDS
 
       NextStep = Data.define(:name, :guidance)
 
@@ -316,18 +312,27 @@ module Html2rss
         def test_decision(test_result)
           return [NextStep[:apply]] if test_result.success
           return [NextStep[:validate]] if test_result.failure_kind&.schema?
-          return transport_decision(test_result.error) if transport_failure?(test_result.error)
 
-          [NextStep[:validate], :test_failed]
+          error = test_result.error
+          return [NextStep[:validate], :test_failed] if error.nil? || error.is_a?(NoItemsError)
+
+          error_decision(error)
         end
 
-        # A fetch that failed is not a config fault: route it as the same error would route on its own.
-        def transport_decision(error)
+        # An error that is not a plain extraction failure routes as it would on its own (the same step as
+        # {.from_error}): a failed fetch is not a config fault.
+        def error_decision(error)
           step = classified_error_step(error)
-          [step, TRANSPORT_REASONS[step.name]]
+          [step, error_reason(step, error)]
         end
 
-        def transport_failure?(error) = error.is_a?(Error) && TRANSPORT_KINDS.include?(error.kind)
+        def error_reason(step, error)
+          case step.name
+          when :read_runtime then (:scraper_unavailable if scraper_unavailable?(error))
+          when :inspect then :transport_failed
+          when :validate then :test_failed
+          end
+        end
 
         # The message of an unreachable service can name its host, so that guidance leaves it out.
         def test_guidance(test_result, next_step, reason)
@@ -410,19 +415,23 @@ module Html2rss
 
           case next_step.name
           when :inspect then inspect_guidance(error)
-          when :stop then stop_guidance(next_step, payload)
+          when :stop then stop_guidance(next_step)
           when :read_runtime then runtime_guidance(error, next_step)
-          when :validate then "#{next_step.guidance} #{Playbook::ERROR_CONFIG_GUIDANCE}"
+          when :validate then validate_guidance(next_step, payload)
           end
+        end
+
+        def validate_guidance(next_step, payload)
+          retry_url = Playbook::ERROR_RETRY_URL_GUIDANCE if payload.key?(:retry_url)
+          [next_step.guidance, Playbook::ERROR_CONFIG_GUIDANCE, retry_url].compact.join(' ')
         end
 
         def runtime_guidance(error, next_step)
           scraper_unavailable?(error) ? Playbook::SCRAPER_UNAVAILABLE_GUIDANCE : next_step.guidance
         end
 
-        def stop_guidance(next_step, payload)
-          retry_url = Playbook::ERROR_RETRY_URL_GUIDANCE if payload.key?(:retry_url)
-          [next_step.guidance, Playbook::ERROR_STOP_GUIDANCE, retry_url].compact.join(' ')
+        def stop_guidance(next_step)
+          [next_step.guidance, Playbook::ERROR_STOP_GUIDANCE].join(' ')
         end
 
         # A timeout where every attempted strategy timed out: repeating the request is unlikely to help.
@@ -461,11 +470,16 @@ module Html2rss
         end
 
         def classified_error_step(error)
-          return NextStep[:read_runtime] if error.is_a?(Error) && error.kind == :environment
-          return NextStep[:read_runtime] if scraper_unavailable?(error)
-          return NextStep[:stop] if terminal_error?(error)
+          return NextStep[:read_runtime] if runtime_fix?(error)
+          return NextStep[:validate] if error.is_a?(ConfigError)
 
-          error.is_a?(ConfigError) ? NextStep[:validate] : NextStep[:inspect]
+          terminal_error?(error) ? NextStep[:stop] : NextStep[:inspect]
+        end
+
+        # Only the operator can repair it: the environment, an unreachable service or a corrupt feeds manifest.
+        def runtime_fix?(error)
+          error.is_a?(Registry::InvalidManifest) || (error.is_a?(Error) && error.kind == :environment) ||
+            scraper_unavailable?(error)
         end
       end
     end

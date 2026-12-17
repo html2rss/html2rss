@@ -14,7 +14,8 @@ module Html2rss
           inspect: 'Call inspect next. Read payload for diagnostics (final_url, status, ' \
                    'scheme_downgrade, alternate_feeds, likely_js_shell, redirect_summary).',
           recon: 'Call recon next. Read payload for verdict and native_feed preference.',
-          validate: 'Call validate with yaml or a config hash (XOR, not both).',
+          validate: 'Call validate with yaml or a config hash (XOR, not both). After two failed revisions, ' \
+                    'capture again or report the failure.',
           apply: 'Call apply next. Confirm payload.item_count before shipping.',
           scrape: 'Call scrape for articles now. strategy auto already runs default (HTTPX) then Botasaurus ' \
                   'and promotes native RSS/Atom when present. Compare payload.scrape_url to the requested URL; ' \
@@ -43,10 +44,9 @@ module Html2rss
           capture_unusable: 'Capture found no articles to build selectors from; this page needs ' \
                             'hand-written selectors or a different URL.',
           capture_scrape_only: 'Capture drafted no selectors, but auto-source reads the page: scrape it.',
-          transport_failed: 'The fetch failed (payload.error_kind), so the config is not necessarily wrong: ' \
-                            'inspect the URL, then test again.',
-          test_failed: 'The config does not extract as written: revise it, then validate and test again; ' \
-                       'after two failed revisions capture again or report the failure.',
+          transport_failed: 'The run failed outside extraction (payload.error_kind), so the config is not ' \
+                            'necessarily wrong: inspect the URL, then test again.',
+          test_failed: 'The config does not extract as written: revise it, then validate and test again.',
           apply_empty: 'The config renders zero items, so nothing can be shipped: revise the selectors ' \
                        '(title or description must match), validate, and test before applying again.'
         }.freeze
@@ -76,7 +76,7 @@ module Html2rss
                                        'Start the service (or correct that variable in this process), ' \
                                        'then retry the same call.'
 
-        # Appended to the stop guidance of a redirect downgraded from https to http.
+        # Appended to the validate guidance of a redirect downgraded from https to http.
         ERROR_RETRY_URL_GUIDANCE = 'Retry once with payload.retry_url, the https form of the redirect target.'
 
         # Appended to {GUIDANCE}+[:stop]+ on error envelopes, whose payload always has these fields.
@@ -137,7 +137,7 @@ module Html2rss
               Build a reusable html2rss feed config for #{url}:
               1) capture — YAML is payload.yaml. Check payload.articles_count, payload.has_selectors, and payload.suggested_channel_url. enhance defaults to true: the YAML has only an items selector, and enhance fills title and url. When payload.native_feed is set, follow next_step (done — use the native feed).
               2) Follow next_step. If weak or you need recon, inspect then recon when alternates warrant it. Auto already hops to Botasaurus; do not retry capture with botasaurus unless default was blocked.
-              3) test with yaml (or config hash) — schema + live extraction. On :schema failure, validate; on :execution/:min_items, recapture. Read payload.quality_report.enhance_gains when enhance is on, and apply a payload.quality_report.suggestions patch to clear its warning; optional compare_enhance compares enhance off vs on without changing shipped RSS.
+              3) test with yaml (or config hash) — schema + live extraction. On :schema, :min_items or :quality failure, revise the config, validate, then test again; after two failed revisions, capture again. On an :execution failure follow next_step (a failed fetch is not a config fault). Read payload.quality_report.enhance_gains when enhance is on, and apply a payload.quality_report.suggestions patch to clear its warning; optional compare_enhance compares enhance off vs on without changing shipped RSS.
               4) apply — isError if zero items. Confirm payload.item_count and payload.quality_report (including enhance_gains and suggestions) before shipping.
               If the destination is html2rss-configs, capture with directory: true for directory.topics and directory.summary, then set explicit channel title/url. Return YAML.
             MSG
