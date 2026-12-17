@@ -86,11 +86,7 @@ module Html2rss
           end
         end
 
-        def srcset_urls(value)
-          urls = []
-          AutoSource::ArticleRules::Image.each_srcset_candidate(value) { |url, _descriptor| urls << url }
-          urls
-        end
+        def srcset_urls(value) = Html::Srcset.parse(value).map(&:url)
 
         def resolve(value)
           Url.from_relative(value, @url).to_s

@@ -6,8 +6,8 @@ require_relative '../../support/saved_responses'
 
 RSpec.describe RevisionComparison do
   let(:new_run) do
-    lambda do |items:, drops: {}, wall_ms: 1.0, error: nil, feed: nil|
-      RevisionComparison::Run.new(items:, drops:, wall_ms:, error:, feed:)
+    lambda do |items:, drops: {}, wall_ms: 1.0, error: nil, feed: nil, details: {}|
+      RevisionComparison::Run.new(items:, drops:, wall_ms:, error:, feed:, details:)
     end
   end
   let(:page) { RevisionComparison::Page.new(file: 'list.html', url: 'https://example.com/news/') }
@@ -66,7 +66,7 @@ RSpec.describe RevisionComparison do
                    + "New"
           drops  sponsored: 0 -> 1
           wall   10.0ms -> 8.5ms
-        TOTAL  items 2 -> 1  lost 1  gained 0  retitled 1  errored 0  wall 10.0ms -> 8.5ms
+        TOTAL  items 2 -> 1  lost 1  gained 0  retitled 1  image-changed 0  desc-changed 0  errored 0  wall 10.0ms -> 8.5ms
       REPORT
     end
 
@@ -74,6 +74,19 @@ RSpec.describe RevisionComparison do
       diffs = described_class.diffs([page], [base], [head])
 
       expect(described_class.report(diffs, %w[abc123 def456])).to eq(expected)
+    end
+
+    it 'shows per-item image and description changes, with - for a missing image', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+      a = 'https://example.com/a'
+      base_run = base.with(details: { a => ['https://example.com/old.jpg', '10c aaaaaaaa'] })
+      head_run = head.with(details: { a => [nil, '12c bbbbbbbb'] })
+      report = described_class.report(described_class.diffs([page], [base_run], [head_run]), %w[a b])
+
+      expect(report.lines(chomp: true)).to include(
+        "  image  #{a}", '           - https://example.com/old.jpg', '           + -',
+        "  desc   #{a}", '           - 10c aaaaaaaa', '           + 12c bbbbbbbb'
+      )
+      expect(report.lines(chomp: true).last).to include('image-changed 1  desc-changed 1')
     end
 
     it 'shows the native feed split where a feed contributed' do
@@ -96,7 +109,7 @@ RSpec.describe RevisionComparison do
       diffs = described_class.diffs([page, other], [base, base], [base.with(items: {}, error: 'boom'), head])
 
       expect(described_class.report(diffs, %w[a b]).lines(chomp: true).last)
-        .to start_with('TOTAL  items 4 -> 1  lost 1  gained 0  retitled 1  errored 1  wall')
+        .to start_with('TOTAL  items 4 -> 1  lost 1  gained 0  retitled 1  image-changed 0  desc-changed 0  errored 1')
     end
 
     it 'counts a page that errored on the base side as errored' do
@@ -104,7 +117,7 @@ RSpec.describe RevisionComparison do
         described_class.diffs([page], [base.with(items: {}, error: 'RuntimeError: boom')], [head]), %w[a b]
       )
 
-      expect(report.lines(chomp: true).last).to include('lost 0  gained 0  retitled 0  errored 1')
+      expect(report.lines(chomp: true).last).to include('lost 0  gained 0  retitled 0', 'errored 1')
     end
   end
 

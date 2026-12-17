@@ -1,0 +1,75 @@
+# frozen_string_literal: true
+
+# Cases adapted from the srcset tests of the lychee link checker (MIT OR Apache-2.0) and the WHATWG HTML
+# "parse a srcset attribute" algorithm.
+RSpec.describe Html2rss::Html::Srcset do
+  def parsed(string) = described_class.parse(string).map { [_1.url, _1.descriptor] }
+
+  describe '.parse' do
+    it 'reads pixel density and width candidates', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+      expect(parsed('image-1x.png 1x, image-2x.png 2x, image-3x.png 3x')).to eq(
+        [['image-1x.png', '1x'], ['image-2x.png', '2x'], ['image-3x.png', '3x']]
+      )
+      expect(parsed('elva-320w.jpg 320w, elva-480w.jpg 480w, elva-800w.jpg 800w')).to eq(
+        [['elva-320w.jpg', '320w'], ['elva-480w.jpg', '480w'], ['elva-800w.jpg', '800w']]
+      )
+    end
+
+    it 'keeps commas inside URLs', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+      expect(parsed('/a,b.jpg 1x, /c.jpg 480w')).to eq([['/a,b.jpg', '1x'], ['/c.jpg', '480w']])
+      expect(parsed('image,with,commas.jpg 256w, another,image,with,commas.jpg 1w')).to eq(
+        [['image,with,commas.jpg', '256w'], ['another,image,with,commas.jpg', '1w']]
+      )
+      expect(parsed('https://example.com/i/w_100,h_100/a.jpg 2x')).to eq([['https://example.com/i/w_100,h_100/a.jpg',
+                                                                           '2x']])
+    end
+
+    it 'treats a candidate without descriptor as 1x and strips its trailing commas', :aggregate_failures do
+      expect(parsed('/a.jpg,, /b.jpg 1x')).to eq([['/a.jpg', ''], ['/b.jpg', '1x']])
+      expect(parsed('/a.jpg')).to eq([['/a.jpg', '']])
+      expect(described_class.parse('/a.jpg').first.density).to eq(1.0)
+    end
+
+    it 'splits on any ASCII whitespace and skips empty candidates', :aggregate_failures do
+      expect(parsed("  /a.jpg\t2x,/b.jpg\n3x ")).to eq([['/a.jpg', '2x'], ['/b.jpg', '3x']])
+      expect(parsed(',, ,')).to eq([])
+      expect(parsed('')).to eq([])
+      expect(parsed(nil)).to eq([])
+    end
+
+    it 'drops only a candidate with invalid descriptors', :aggregate_failures do
+      expect(parsed('/a.jpg 1x 2x, /b.jpg 2x')).to eq([['/b.jpg', '2x']])
+      expect(parsed('/a.jpg 100w 100w, /b.jpg 1x 1w, /c.jpg 1h 2w 3h, /d.jpg 1x')).to eq([['/d.jpg', '1x']])
+      expect(parsed('/a.jpg 100h, /b.jpg 2x')).to eq([['/b.jpg', '2x']])
+      expect(parsed('/a.jpg 2q, /b.jpg -1x, /c.jpg 0w, /d.jpg 1.x, /e.jpg 1.2.3x, /f.jpg 1x')).to eq([['/f.jpg', '1x']])
+    end
+
+    it 'keeps a width followed by a height' do
+      expect(parsed('/a.jpg 100w 50h, /b.jpg 10w')).to eq([['/a.jpg', '100w 50h'], ['/b.jpg', '10w']])
+    end
+
+    it 'reads fractional and exponent densities', :aggregate_failures do
+      expect(described_class.parse('/a.jpg 1.5x, /b.jpg .5x, /c.jpg 1e1x').map(&:density)).to eq([1.5, 0.5, 10.0])
+    end
+
+    it 'does not split on commas inside descriptor parentheses' do
+      expect(parsed('/a.jpg (a,b) 1x, /b.jpg 2x')).to eq([['/b.jpg', '2x']])
+    end
+
+    it 'does not yield multibyte URLs split' do
+      expect(parsed('/ü.jpg 1x')).to eq([['/ü.jpg', '1x']])
+    end
+  end
+
+  describe '.best' do
+    def best(string) = described_class.best(described_class.parse(string))&.url
+
+    it 'prefers the largest width, else the highest density, else the later of equals', :aggregate_failures do
+      expect(best('/a.jpg 200w, /b.jpg 800w, /c.jpg 400w')).to eq('/b.jpg')
+      expect(best('/a.jpg, /b.jpg 2x, /c.jpg 1.5x')).to eq('/b.jpg')
+      expect(best('/a.jpg 200w, /b.jpg 200w')).to eq('/b.jpg')
+      expect(best('/a.jpg 3x, /b.jpg 100w')).to eq('/b.jpg')
+      expect(best('')).to be_nil
+    end
+  end
+end

@@ -1,48 +1,6 @@
 # frozen_string_literal: true
 
 RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
-  describe '.each_srcset_candidate' do
-    def candidates(string)
-      [].tap { |out| described_class.each_srcset_candidate(string) { |url, descriptor| out << [url, descriptor] } }
-    end
-
-    it 'pairs each URL with its descriptor, keeping commas inside URLs', :aggregate_failures do
-      expect(candidates('/a,b.jpg 1x, /c.jpg 480w')).to eq([['/a,b.jpg', '1x'], ['/c.jpg', '480w']])
-      expect(candidates("  /a.jpg\t2x,/b.jpg\n3x ")).to eq([['/a.jpg', '2x'], ['/b.jpg', '3x']])
-    end
-
-    it 'yields descriptor-less candidates without their trailing commas', :aggregate_failures do
-      expect(candidates('/a.jpg,, /b.jpg 1x')).to eq([['/a.jpg', ''], ['/b.jpg', '1x']])
-      expect(candidates('/a.jpg')).to eq([['/a.jpg', '']])
-      expect(candidates(',, ,')).to eq([])
-    end
-
-    it 'drops a candidate followed by a second descriptor, with the stray token', :aggregate_failures do
-      expect(candidates('/a.jpg 1x 2x, /b.jpg 2x')).to eq([['/b.jpg', '2x']])
-      expect(candidates('/a.jpg 1x 1.5x /b.jpg 2x')).to eq([['/b.jpg', '2x']])
-      expect(candidates('/a.jpg 1x 2x, /b.jpg,, /c.jpg 1x')).to eq([['/b.jpg', ''], ['/c.jpg', '1x']])
-      expect(candidates('/a.jpg 100w 100w, /b.jpg 1x 1w, /c.jpg 1h 2w 3h, /d.jpg 1x')).to eq([['/d.jpg', '1x']])
-      expect(candidates('/a.jpg 1w b.jpg 2w')).to eq([['/a.jpg', '1w'], ['b.jpg', '2w']])
-    end
-
-    it 'keeps a width followed by a height, which is not an error' do
-      expect(candidates('/a.jpg 100w 50h, /b.jpg 10w')).to eq([['/a.jpg', '100w'], ['/b.jpg', '10w']])
-    end
-
-    it 'does not yield multibyte URLs split' do
-      expect(candidates('/\u00fc.jpg 1x')).to eq([['/\u00fc.jpg', '1x']])
-    end
-  end
-
-  describe '.srcset_descriptor?' do
-    it 'accepts widths and pixel densities only', :aggregate_failures do
-      %w[480w 1x 1.5x .5x 100h].each { |token| expect(described_class.srcset_descriptor?(token)).to be(true) }
-      ['', 'w', 'x', '.x', '..x', '1.2.3x', '1q', '1', 'ax', '1 x', 'b.jpg'].each do |token|
-        expect(described_class.srcset_descriptor?(token)).to be(false)
-      end
-    end
-  end
-
   describe '.remote_src?' do
     it 'accepts a URL and rejects blank or inline data sources', :aggregate_failures do
       expect(described_class.remote_src?('/posters/clip.jpg')).to be(true)
@@ -87,79 +45,80 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
 
     it 'keeps a pdf out of every source', :aggregate_failures do
       expect(described_class.remote_src?('/files/report.pdf')).to be(false)
-      expect(described_class.largest_from_srcsets(['/files/report.pdf 800w'])).to be_nil
+      expect(described_class.best_from_srcsets(['/files/report.pdf 800w'])).to be_nil
       expect(described_class.best_from_styles(["background:url('/files/report.pdf')"])).to be_nil
     end
   end
 
-  describe '.largest_from_srcsets' do
+  describe '.best_from_srcsets' do
     it 'picks the largest width candidate and skips data URLs' do
       srcsets = [
         'data:image/jpeg;base64,abc 100w, https://example.com/a.jpg 200w, https://example.com/b.jpg 800w'
       ]
-      expect(described_class.largest_from_srcsets(srcsets)).to eq('https://example.com/b.jpg')
+      expect(described_class.best_from_srcsets(srcsets)).to eq('https://example.com/b.jpg')
     end
 
     it 'takes the later candidate of equal size, across attributes too' do
       srcsets = ['https://example.com/a.webp 200w, https://example.com/b.jpg 200w', 'https://example.com/c.png 200w']
 
-      expect(described_class.largest_from_srcsets(srcsets)).to eq('https://example.com/c.png')
+      expect(described_class.best_from_srcsets(srcsets)).to eq('https://example.com/c.png')
     end
 
     it 'skips oversized srcset attributes' do
       oversized = "#{'a' * (described_class::MAX_ATTR_CHARS + 1)} 800w"
-      expect(described_class.largest_from_srcsets([oversized])).to be_nil
+      expect(described_class.best_from_srcsets([oversized])).to be_nil
     end
 
     it 'keeps commas inside URL tokens' do
       srcsets = ['image,with,commas.jpg 256w, another,image,with,commas.jpg 1w']
-      expect(described_class.largest_from_srcsets(srcsets)).to eq('image,with,commas.jpg')
+      expect(described_class.best_from_srcsets(srcsets)).to eq('image,with,commas.jpg')
     end
 
     it 'handles candidates joined by comma without spaces' do
       srcsets = ['https://example.com/a.jpg 88w,https://example.com/b.jpg 175w']
-      expect(described_class.largest_from_srcsets(srcsets)).to eq('https://example.com/b.jpg')
+      expect(described_class.best_from_srcsets(srcsets)).to eq('https://example.com/b.jpg')
     end
 
     it 'tolerates input that ends inside each token kind', :aggregate_failures do
-      expect(described_class.largest_from_srcsets(['', ' , ', 'a.jpg', 'a.jpg ', 'a.jpg 100'])).to be_nil
-      expect(described_class.largest_from_srcsets(['a.jpg 100w'])).to eq('a.jpg')
-      expect(described_class.largest_from_srcsets(['a.jpg 100h'])).to eq('a.jpg')
+      expect(described_class.best_from_srcsets(['', ' , ', 'a.jpg 100'])).to be_nil
+      expect(described_class.best_from_srcsets(['a.jpg', 'a.jpg '])).to eq('a.jpg')
+      expect(described_class.best_from_srcsets(['a.jpg 100w'])).to eq('a.jpg')
+      expect(described_class.best_from_srcsets(['a.jpg 100h'])).to be_nil
     end
 
     it 'sizes a width that is followed by a height' do
-      expect(described_class.largest_from_srcsets(['/a.jpg 100w 50h, /b.jpg 10w'])).to eq('/a.jpg')
+      expect(described_class.best_from_srcsets(['/a.jpg 100w 50h, /b.jpg 10w'])).to eq('/a.jpg')
     end
 
     it 'sizes only whole-number widths and heights', :aggregate_failures do
-      expect(described_class.largest_from_srcsets(['a.jpg 1.5w', 'b.jpg 2x'])).to be_nil
-      expect(described_class.largest_from_srcsets(['a.jpg 1.5w, b.jpg 10w'])).to eq('b.jpg')
+      expect(described_class.best_from_srcsets(['a.jpg 1.5w', 'b.jpg 2x'])).to eq('b.jpg')
+      expect(described_class.best_from_srcsets(['a.jpg 1.5w, b.jpg 10w'])).to eq('b.jpg')
     end
 
     it 'skips invalid candidates and continues with the next one', :aggregate_failures do
-      expect(described_class.largest_from_srcsets(['junk 12x, ok.jpg 5w'])).to eq('ok.jpg')
-      expect(described_class.largest_from_srcsets(['nodescriptor, ok.jpg 5w'])).to eq('ok.jpg')
-      expect(described_class.largest_from_srcsets(["a.jpg\t1w,\nb.jpg\r\f2w"])).to eq('b.jpg')
+      expect(described_class.best_from_srcsets(['junk 12x, ok.jpg 5w'])).to eq('ok.jpg')
+      expect(described_class.best_from_srcsets(['nodescriptor, ok.jpg 5w'])).to eq('ok.jpg')
+      expect(described_class.best_from_srcsets(["a.jpg\t1w,\nb.jpg\r\f2w"])).to eq('b.jpg')
     end
 
     it 'rejects descriptors without digits or with another unit', :aggregate_failures do
-      expect(described_class.largest_from_srcsets(['a.jpg w, b.jpg 2x'])).to be_nil
-      expect(described_class.largest_from_srcsets(['a.jpg 0w'])).to eq('a.jpg')
+      expect(described_class.best_from_srcsets(['a.jpg w, b.jpg 2q'])).to be_nil
+      expect(described_class.best_from_srcsets(['a.jpg 0w'])).to be_nil
     end
 
     it 'reads descriptors as decimal and resumes right after the unit', :aggregate_failures do
-      expect(described_class.largest_from_srcsets(['a.jpg 010w, b.jpg 9w'])).to eq('a.jpg')
-      expect(described_class.largest_from_srcsets(['a.jpg 1w b.jpg 2w'])).to eq('b.jpg')
+      expect(described_class.best_from_srcsets(['a.jpg 010w, b.jpg 9w'])).to eq('a.jpg')
+      expect(described_class.best_from_srcsets(['a.jpg 1w b.jpg 2w, c.jpg 1w'])).to eq('c.jpg')
     end
 
     it 'keeps multibyte URLs intact with byte-based offsets' do
       srcsets = ['https://example.com/bild-ü.jpg 200w, https://example.com/日本語/ä😀.jpg 800w']
-      expect(described_class.largest_from_srcsets(srcsets)).to eq('https://example.com/日本語/ä😀.jpg')
+      expect(described_class.best_from_srcsets(srcsets)).to eq('https://example.com/日本語/ä😀.jpg')
     end
 
     it 'parses descriptors that follow multibyte URLs' do
       srcsets = ['/é.jpg 900w, /a.jpg 100w']
-      expect(described_class.largest_from_srcsets(srcsets)).to eq('/é.jpg')
+      expect(described_class.best_from_srcsets(srcsets)).to eq('/é.jpg')
     end
   end
 
@@ -296,6 +255,96 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
       expect(described_class.from_card(card.call(html))).to eq('/s.jpg')
       expect(described_class.from_card(card.call('<video poster="/p.jpg"></video>'))).to eq('/p.jpg')
       expect(described_class.from_card(card.call('<p>none</p>'))).to be_nil
+    end
+  end
+
+  describe 'density candidates' do
+    it 'picks the highest pixel density when no candidate has a width', :aggregate_failures do
+      expect(described_class.best_from_srcsets(['/a.jpg, /b.jpg 2x, /c.jpg 1.5x'])).to eq('/b.jpg')
+      expect(described_class.best_from_srcsets(['/a.jpg 1x'])).to eq('/a.jpg')
+    end
+
+    it 'keeps a good candidate beside a bad one' do
+      expect(described_class.best_from_srcsets(['/a.jpg 1x 2x, /b.jpg 1x, /c.jpg zz'])).to eq('/b.jpg')
+    end
+  end
+
+  describe '.lazy_src' do
+    def lazy(attrs, src = nil) = described_class.lazy_src(attrs, src)
+
+    it 'reads data-src, data-lazy-src, data-original, data-srcset, then src, in that order', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+      all = { 'data-src' => '/1.jpg', 'data-lazy-src' => '/2.jpg', 'data-original' => '/3.jpg',
+              'data-srcset' => '/4.jpg 2x' }
+      expect(lazy(all, '/5.jpg')).to eq('/1.jpg')
+      expect(lazy(all.except('data-src'), '/5.jpg')).to eq('/2.jpg')
+      expect(lazy(all.slice('data-original', 'data-srcset'), '/5.jpg')).to eq('/3.jpg')
+      expect(lazy(all.slice('data-srcset'), '/5.jpg')).to eq('/4.jpg')
+      expect(lazy({}, '/5.jpg')).to eq('/5.jpg')
+    end
+
+    it 'lets a placeholder lose to a real source', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+      gif = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+      expect(lazy({ 'data-src' => '/real.jpg' }, gif)).to eq('/real.jpg')
+      expect(lazy({ 'data-src' => '/real.jpg' }, '/img/spacer.gif')).to eq('/real.jpg')
+      expect(lazy({ 'data-src' => ' ' }, '/real.jpg')).to eq('/real.jpg')
+      expect(lazy({ 'data-src' => '/img/1x1.png' }, '/real.jpg')).to eq('/real.jpg')
+      expect(lazy({}, gif)).to be_nil
+      expect(lazy({}, '/img/blank.gif')).to be_nil
+    end
+  end
+
+  describe '.image_url? placeholders and beacons' do
+    it 'rejects spacer, blank, 1x1, pixel and beacon files', :aggregate_failures do
+      %w[spacer.gif blank.png pixel.gif beacon.gif 1x1.gif track-1x1.png clear.gif transparent.png
+         tiny_spacer.gif a.beacon.gif].each do |name|
+        expect(described_class.image_url?("https://example.com/i/#{name}?v=1")).to be(false), name
+      end
+    end
+
+    it 'keeps photos that merely mention those words', :aggregate_failures do
+      %w[pixel-9-review.jpg blank-slate.jpg spacers-and-more.jpg].each do |name|
+        expect(described_class.image_url?("https://example.com/i/#{name}")).to be(true), name
+      end
+    end
+  end
+
+  describe '.src_of and .plausible_size?' do
+    def img(attrs) = document_for("<html><body><article><img #{attrs}></article></body></html>").root.find(&:image?)
+
+    it 'rejects a declared single pixel and ratios outside 0.1 to 10', :aggregate_failures do
+      expect(described_class.src_of(img('src="/a.jpg" width="1" height="1"'))).to be_nil
+      expect(described_class.src_of(img('src="/a.jpg" width="1000" height="90"'))).to be_nil
+      expect(described_class.src_of(img('src="/a.jpg" width="10" height="500"'))).to be_nil
+    end
+
+    it 'accepts the ratio bounds and undeclared or non-numeric sizes', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+      expect(described_class.src_of(img('src="/a.jpg" width="1000" height="100"'))).to eq('/a.jpg')
+      expect(described_class.src_of(img('src="/a.jpg" width="100" height="1000"'))).to eq('/a.jpg')
+      expect(described_class.src_of(img('src="/a.jpg" width="100"'))).to eq('/a.jpg')
+      expect(described_class.src_of(img('src="/a.jpg" width="100%" height="auto"'))).to eq('/a.jpg')
+      expect(described_class.src_of(img('src="/a.jpg" width="640px" height="480px"'))).to eq('/a.jpg')
+      expect(described_class.src_of(img('src="/a.jpg" width="0" height="0"'))).to eq('/a.jpg')
+    end
+
+    it 'reads a lazy image source from the node' do
+      expect(described_class.src_of(img('src="data:image/gif;base64,R0lG" data-src="/real.jpg"'))).to eq('/real.jpg')
+    end
+  end
+
+  describe '.from_card with lazy images' do
+    def card(html)
+      document_for("<html><body><article>#{html}</article></body></html>").root.find { _1.name == :article }
+    end
+
+    it 'finds a lazy image and a density srcset', :aggregate_failures do
+      expect(described_class.from_card(card('<img src="/spacer.gif" data-src="/real.jpg">'))).to eq('/real.jpg')
+      expect(described_class.from_card(card('<img srcset="/a.jpg 1x, /b.jpg 2x">'))).to eq('/b.jpg')
+    end
+
+    it 'skips an img that is a beacon by its declared size', :aggregate_failures do
+      html = '<img src="/t.png" width="1" height="1"><img src="/real.jpg">'
+      expect(described_class.from_card(card(html))).to eq('/real.jpg')
+      expect(described_class.from_card(card('<img srcset="/t.png 2x" width="1" height="1">'))).to be_nil
     end
   end
 end

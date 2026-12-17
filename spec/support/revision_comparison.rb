@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'digest'
 require 'json'
 require_relative 'auto_source_corpus'
 
@@ -23,8 +24,9 @@ module RevisionComparison # rubocop:disable Metrics/ModuleLength -- run, diff an
   # One page run on one revision: admitted items (URL => title), Cleanup drop tallies,
   # wall time, the error message when the run raised, and the native feed split when the
   # feed contributed: +[feed items, page items added, merged items]+ (merged is nil on a
-  # revision without {Html2rss::Article#merge}).
-  Run = Data.define(:items, :drops, :wall_ms, :error, :feed) do
+  # revision without {Html2rss::Article#merge}). +details+ maps each item URL to +[image URL or nil,
+  # description digest or nil]+ (see {RevisionComparison.digest}).
+  Run = Data.define(:items, :drops, :wall_ms, :error, :feed, :details) do
     # @param hash [Hash{String => Object}] a parsed {#to_h} document
     # @return [Run]
     def self.from_h(hash) = new(**hash.slice(*members.map(&:to_s)).transform_keys(&:to_sym))
@@ -61,10 +63,27 @@ module RevisionComparison # rubocop:disable Metrics/ModuleLength -- run, diff an
       end
     end
 
+    # @return [Array<Array(String, String, String)>] +[url, base image, head image]+ for shared items whose
+    #   image differs; a missing image shows as +-+
+    def image_changes = detail_changes(0)
+
+    # @return [Array<Array(String, String, String)>] +[url, base digest, head digest]+ for shared items whose
+    #   description differs
+    def description_changes = detail_changes(1)
+
     # @return [Hash{String => Array(Integer, Integer)}] reason => +[base, head]+ Cleanup drop tally
     def drop_tallies
       reasons = (base.drops.keys | head.drops.keys).sort
       reasons.to_h { [_1, [base.drops.fetch(_1, 0), head.drops.fetch(_1, 0)]] }
+    end
+
+    private
+
+    def detail_changes(slot)
+      (head.items.keys & base.items.keys).filter_map do |url|
+        from, to = [base, head].map { _1.details.dig(url, slot) }
+        [url, from || '-', to || '-'] unless from == to
+      end
     end
   end
 
@@ -122,20 +141,25 @@ module RevisionComparison # rubocop:disable Metrics/ModuleLength -- run, diff an
 
     def measure_page(page, dir, responses)
       started = now
-      items, drops, feed = extract(page, dir, responses)
-      Run.new(items:, drops:, wall_ms: ((now - started) * 1000).round(2), error: nil, feed:)
+      items, drops, feed, details = extract(page, dir, responses)
+      Run.new(items:, drops:, wall_ms: ((now - started) * 1000).round(2), error: nil, feed:, details:)
     rescue StandardError => error
-      Run.new(items: {}, drops: {}, wall_ms: 0.0, error: "#{error.class}: #{error.message}", feed: nil)
+      Run.new(items: {}, drops: {}, wall_ms: 0.0, error: "#{error.class}: #{error.message}", feed: nil, details: {})
     ensure
       Thread.current[MERGED] = nil
     end
 
-    def extract(page, dir, responses)
+    def extract(page, dir, responses) # rubocop:disable Metrics/AbcSize
       merged = install_merge_probe
       source = AutoSourceCorpus.auto_source(path: File.join(dir, page.file), url: page.url, request_session: responses)
       articles = source.articles
-      [articles.to_h { [_1.url.to_s, _1.title.to_s] }, source.admission_drops, feed_split(articles, merged)]
+      [articles.to_h { [_1.url.to_s, _1.title.to_s] }, source.admission_drops, feed_split(articles, merged),
+       articles.to_h { [_1.url.to_s, [_1.image&.to_s, digest(_1.description)]] }]
     end
+
+    # @param text [String, nil] an item description
+    # @return [String, nil] a short marker of its content: size and a hash prefix, nil for no description
+    def digest(text) = text && "#{text.size}c #{Digest::SHA1.hexdigest(text)[0, 8]}"
 
     # @return [Set, nil] the merged identities of this run, nil when the revision cannot merge
     def install_merge_probe
@@ -183,7 +207,12 @@ module RevisionComparison # rubocop:disable Metrics/ModuleLength -- run, diff an
     end
 
     def change_lines(diff)
-      [*item_lines('lost', diff.lost), *item_lines('gained', diff.gained), *title_lines(diff)]
+      [*item_lines('lost', diff.lost), *item_lines('gained', diff.gained), *title_lines(diff),
+       *value_lines('image', diff.image_changes), *value_lines('desc', diff.description_changes)]
+    end
+
+    def value_lines(label, changes)
+      changes.flat_map { |url, from, to| ["  #{label.ljust(6)} #{url}", "           - #{from}", "           + #{to}"] }
     end
 
     def item_lines(label, items) = items.map { |url, title| "  #{label.ljust(6)} #{url}  #{title.inspect}" }
@@ -197,10 +226,12 @@ module RevisionComparison # rubocop:disable Metrics/ModuleLength -- run, diff an
     def drop_lines(diff) = diff.drop_tallies.map { |reason, (from, to)| "  drops  #{reason}: #{from} -> #{to}" }
 
     # Pages that errored in either revision count as +errored+, not as lost or gained items.
-    def totals_line(diffs)
+    def totals_line(diffs) # rubocop:disable Metrics/AbcSize
       errored, comparable = diffs.partition(&:errored?)
       counts = ["lost #{comparable.sum { _1.lost.size }}", "gained #{comparable.sum { _1.gained.size }}",
-                "retitled #{comparable.sum { _1.title_changes.size }}", "errored #{errored.size}"]
+                "retitled #{comparable.sum { _1.title_changes.size }}",
+                "image-changed #{comparable.sum { _1.image_changes.size }}",
+                "desc-changed #{comparable.sum { _1.description_changes.size }}", "errored #{errored.size}"]
       ['TOTAL', items_total(diffs), *counts, wall_total(diffs)].join('  ')
     end
 

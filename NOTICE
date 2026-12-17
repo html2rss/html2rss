@@ -1,0 +1,16 @@
+html2rss
+Third-party rules and test cases that html2rss ports or adapts.
+
+Mozilla Readability (https://github.com/mozilla/readability)
+  Copyright (c) Mozilla Foundation. Licensed under the Apache License, Version 2.0.
+  Ported rules, each named in a code comment where it is applied:
+    - lazy-image attribute handling (_fixLazyImages): lib/html2rss/auto_source/article_rules/image.rb
+    - noscript image unwrapping (_unwrapNoscriptImages): lib/html2rss/html/sst/normalizer.rb
+    - image aspect-ratio bounds: lib/html2rss/auto_source/article_rules/image.rb
+
+lychee (https://github.com/lycheeverse/lychee)
+  Licensed under MIT OR Apache-2.0.
+  Test cases adapted from its srcset tests: spec/lib/html2rss/html/srcset_spec.rb
+
+WHATWG HTML Standard, "parse a srcset attribute" (https://html.spec.whatwg.org/multipage/images.html)
+  Implemented in lib/html2rss/html/srcset.rb.

@@ -11,6 +11,38 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
       HTML
     end
 
+    # Rules ported from Mozilla Readability's _unwrapNoscriptImages (Apache-2.0).
+    describe 'noscript images' do
+      def images(html)
+        described_class.call("<html><body><article>#{html}</article></body></html>",
+                             vocabulary: all_scope).root.each_node.select(&:image?)
+      end
+
+      it 'gives a placeholder image the source, srcset and size of the noscript image after it', :aggregate_failures do
+        image = images('<img class="lazy" src="data:image/gif;base64,R0lG" width="1" height="1">' \
+                       '<noscript><img src="/real.jpg" srcset="/r2.jpg 2x" width="640" height="480"></noscript>').first
+
+        expect([image.attrs.src, image.attrs.srcset,
+                image.attrs.class_names]).to eq(['/real.jpg', '/r2.jpg 2x', ['lazy']])
+        expect(image.attrs.raw.slice('width', 'height')).to eq({ 'width' => '640', 'height' => '480' })
+      end
+
+      it 'reaches through single-image wrappers on both sides', :aggregate_failures do
+        image = images('<span><img src="data:image/gif;base64,R0lG"></span>' \
+                       '<noscript><div><img src="/real.jpg"></div></noscript>').first
+
+        expect(image.attrs.src).to eq('/real.jpg')
+      end
+
+      it 'leaves an image alone when the noscript holds more than the image or does not follow it',
+         :aggregate_failures do
+        ['<noscript><img src="/b.jpg"> Enable JS</noscript>', '<p>x</p><noscript><img src="/b.jpg"></noscript>',
+         '<i></i><noscript><img src="/b.jpg"></noscript>'].each do |after|
+          expect(images("<img src=\"/a.jpg\">#{after}").first.attrs.src).to eq('/a.jpg')
+        end
+      end
+    end
+
     it 'strips script tags from the tree' do
       doc = described_class.call(simple_html, vocabulary: all_scope)
       expect(doc.root.find { |n| n.name == :script }).to be_nil
@@ -57,7 +89,7 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
 
       expect(div.attrs.to_h).to eq(
         href: nil, src: nil, id: 'i', class_names: %w[a b], datetime: '2020', itemprop: 'x', style: 'c:d',
-        srcset: 's 1x', type: 't', raw: { 'data-k' => 'v', 'aria-label' => 'L', 'role' => 'r' }
+        srcset: 's 1x', type: 't', raw: { 'data-k' => 'v', 'aria-label' => 'L', 'role' => 'r', 'width' => '3' }
       )
     end
 
