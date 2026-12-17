@@ -27,6 +27,9 @@ module RevisionComparison # rubocop:disable Metrics/ModuleLength -- run, diff an
   # revision without {Html2rss::Article#merge}). +details+ maps each item URL to +[image URL or nil,
   # description digest or nil]+ (see {RevisionComparison.digest}).
   Run = Data.define(:items, :drops, :wall_ms, :error, :feed, :details) do
+    # +details+ is optional, so other tools building runs by hand (bin/language-check) keep working.
+    def initialize(details: {}, **fields) = super
+
     # @param hash [Hash{String => Object}] a parsed {#to_h} document
     # @return [Run]
     def self.from_h(hash) = new(**hash.slice(*members.map(&:to_s)).transform_keys(&:to_sym))
