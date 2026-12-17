@@ -146,6 +146,22 @@ RSpec.describe Html2rss::Html::JsonLdParser do
                                                                            'tail'])
     end
 
+    it 'runs the repairs once on entity-free input that cannot be repaired' do
+      allow(described_class).to receive(:repaired).and_call_original
+
+      swallowing_parse_errors('{"a":1 {"b":')
+
+      expect(described_class).to have_received(:repaired).once
+    end
+
+    it 'runs the repairs twice when entities may hide the JSON' do
+      allow(described_class).to receive(:repaired).and_call_original
+
+      swallowing_parse_errors('{&amp;"a":1 {"b":')
+
+      expect(described_class).to have_received(:repaired).twice
+    end
+
     it 'raises when nothing helps' do
       expect { described_class.parse('not json at all {') }.to raise_error(JSON::ParserError)
     end
@@ -159,7 +175,7 @@ RSpec.describe Html2rss::Html::JsonLdParser do
     end
 
     it 'raises when no chunk parses' do
-      expect { described_class.parse('{"a":1 {"b":') }.to raise_error(JSON::ParserError, 'no JSON value found')
+      expect { described_class.parse('{"a":1 {"b":&amp;') }.to raise_error(JSON::ParserError, 'no JSON value found')
     end
 
     it 'decodes a run of \\xNN escapes as UTF-8 when valid' do

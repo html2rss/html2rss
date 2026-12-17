@@ -20,7 +20,8 @@ module Html2rss
     # 4. when that still fails, the text is cut into concatenated top-level values (two JSON objects back to back),
     #    each is parsed, those that fail are dropped, and the rest are returned as an Array.
     #
-    # When nothing parses, the text is HTML-unescaped (+&quot;+) and the repairs run once more.
+    # When nothing parses and the text holds HTML entities, it is HTML-unescaped (+&quot;+) and the repairs run once
+    # more; without entities the original error is raised at once.
     #
     # Every rung is a single left-to-right pass over the text (no backtracking over page text), so a hostile
     # script costs time linear in its size.
@@ -48,11 +49,14 @@ module Html2rss
         # @raise [JSON::ParserError] when no rung produces JSON
         def parse(text, symbolize_names: false)
           JSON.parse(text, symbolize_names:)
-        rescue JSON::ParserError
+        rescue JSON::ParserError => error
           begin
             repaired(text, symbolize_names)
           rescue JSON::ParserError
-            repaired(CGI.unescapeHTML(text), symbolize_names)
+            unescaped = CGI.unescapeHTML(text)
+            raise error if unescaped == text
+
+            repaired(unescaped, symbolize_names)
           end
         end
 
