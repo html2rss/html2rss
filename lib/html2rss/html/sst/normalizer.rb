@@ -265,8 +265,8 @@ module Html2rss
         # no text, down to an +img+ (Readability's +_isSingleImage+).
         def single_image(element)
           node = element
-          node = node.element_children.first while node && node.name != 'img' && single_element_child?(node)
-          node if node&.name == 'img'
+          node = node.element_children.first while single_element_child?(node)
+          node if node.name == 'img'
         end
 
         # Whether +node+ is the only element in a text-free parent. Sibling checks come first and are O(1), so
