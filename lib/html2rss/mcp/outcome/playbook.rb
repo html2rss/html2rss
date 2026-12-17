@@ -7,7 +7,7 @@ module Html2rss
       # Single source of truth for MCP agent instructions, next-step guidance,
       # and prompt bodies. {Server} delegates here — do not duplicate prose in
       # +server.rb+.
-      class Playbook
+      class Playbook # rubocop:disable Metrics/ClassLength -- guidance copy table stays co-located
         # Default guidance copy; {Outcome::NextStep::ALL} is built from these keys.
         GUIDANCE = {
           done: 'Done. Read payload for the result.',
@@ -43,9 +43,10 @@ module Html2rss
           capture_unusable: 'Capture found no articles to build selectors from; this page needs ' \
                             'hand-written selectors or a different URL.',
           capture_scrape_only: 'Capture drafted no selectors, but auto-source reads the page: scrape it.',
-          test_failed: 'The config does not extract as written: revise it, or capture again from scratch.',
-          apply_empty: 'The config renders zero items; nothing can be shipped. Revise the selectors ' \
-                       '(title or description must match) before applying again.'
+          test_failed: 'The config does not extract as written: revise it, then validate and test again; ' \
+                       'after two failed revisions capture again or report the failure.',
+          apply_empty: 'The config renders zero items, so nothing can be shipped: revise the selectors ' \
+                       '(title or description must match), validate, and test before applying again.'
         }.freeze
 
         # Guidance of a successful apply that saved the feed.
@@ -61,6 +62,17 @@ module Html2rss
         # Replaces {ERROR_INSPECT_GUIDANCE} when every attempted strategy timed out: the same request keeps failing.
         ERROR_TIMEOUT_GUIDANCE = 'Every attempted strategy timed out, so a retry is unlikely to help. ' \
                                  "#{ERROR_DIAGNOSTICS_HINT}".freeze
+
+        # Appended to the validate guidance of a {ConfigError}: the message names the key path of the bad input.
+        ERROR_CONFIG_GUIDANCE = 'The input is invalid: payload.message names the offending key or value. ' \
+                                'Fix it and call the tool again.'
+
+        # Guidance when the Botasaurus service could not be reached (kind +scraper_unavailable+), on an error envelope
+        # or a failed test. Names the variable, never its value.
+        SCRAPER_UNAVAILABLE_GUIDANCE = 'The Botasaurus service named by BOTASAURUS_SCRAPER_URL is unreachable, ' \
+                                       'so the page was not fetched and this says nothing about the site. ' \
+                                       'Start the service (or correct that variable in this process), ' \
+                                       'then retry the same call.'
 
         # Appended to the stop guidance of a redirect downgraded from https to http.
         ERROR_RETRY_URL_GUIDANCE = 'Retry once with payload.retry_url, the https form of the redirect target.'

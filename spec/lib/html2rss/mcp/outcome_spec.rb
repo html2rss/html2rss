@@ -518,7 +518,7 @@ RSpec.describe Html2rss::MCP::Outcome do
 
       expect(outcome.guidance).to eq(
         'Extracted 0 items (minimum required: 1) ' \
-        "#{described_class::Playbook.guidance(described_class::NextStep[:stop], :test_failed)} " \
+        "#{described_class::Playbook.guidance(described_class::NextStep[:validate], :test_failed)} " \
         'Review payload.quality_report warnings: dropped_without_url. ' \
         'Selector matches dropped for having no URL: 2. Narrow selectors.items to the article nodes ' \
         'or fix the selectors.url selector (it must match a link on each item).'
@@ -552,7 +552,7 @@ RSpec.describe Html2rss::MCP::Outcome do
       outcome = described_class.test(test_result.with(error_message: nil))
 
       expect(outcome.guidance).to eq(
-        described_class::Playbook.guidance(described_class::NextStep[:stop], :test_failed)
+        described_class::Playbook.guidance(described_class::NextStep[:validate], :test_failed)
       )
     end
   end
@@ -614,19 +614,27 @@ RSpec.describe Html2rss::MCP::Outcome do
       expect(described_class.test(result).next_step.name).to eq(:validate)
     end
 
-    it 'stops on execution failure' do
-      result = test_result(failure_kind: Html2rss::Curation::Test::FailureKind[:execution])
-      expect(described_class.test(result).next_step.name).to eq(:stop)
+    %i[execution min_items quality].each do |kind|
+      it "sends a #{kind} failure to a config revision, not to stop", :aggregate_failures do
+        outcome = described_class.test(test_result(failure_kind: Html2rss::Curation::Test::FailureKind[kind]))
+
+        expect(outcome.next_step.name).to eq(:validate)
+        expect(outcome.guidance).to include(described_class::Playbook::REASONS.fetch(:test_failed))
+        expect(outcome.guidance).not_to include('Stop:')
+      end
     end
 
-    it 'stops on min_items failure' do
-      result = test_result(failure_kind: Html2rss::Curation::Test::FailureKind[:min_items])
-      expect(described_class.test(result).next_step.name).to eq(:stop)
-    end
+    context 'when the execution failure is an unreachable Botasaurus service' do
+      let(:outcome) do
+        error = Html2rss::RequestService::BotasaurusConnectionFailed.new('connection refused (host:1234)')
+        described_class.test(test_result(failure_kind: Html2rss::Curation::Test::FailureKind[:execution],
+                                         error_message: error.message, error:))
+      end
 
-    it 'stops on quality failure' do
-      result = test_result(failure_kind: Html2rss::Curation::Test::FailureKind[:quality])
-      expect(described_class.test(result).next_step.name).to eq(:stop)
+      it 'points at the runtime with the service guidance and never leaks the message', :aggregate_failures do
+        expect(outcome.next_step.name).to eq(:read_runtime)
+        expect(outcome.guidance).to eq(described_class::Playbook::SCRAPER_UNAVAILABLE_GUIDANCE)
+      end
     end
   end
 
@@ -653,19 +661,19 @@ RSpec.describe Html2rss::MCP::Outcome do
       expect(outcome.payload).to eq(rss: '<rss/>', item_count: 1)
     end
 
-    it 'is not ok and stops when item_count is zero' do
+    it 'is not ok and asks for a config revision when item_count is zero' do
       outcome = described_class.apply(rss: '<rss/>', item_count: 0)
 
       expect(outcome).to have_attributes(
-        ok: false, next_step: have_attributes(name: :stop),
-        guidance: described_class::Playbook.guidance(described_class::NextStep[:stop], :apply_empty)
+        ok: false, next_step: have_attributes(name: :validate),
+        guidance: described_class::Playbook.guidance(described_class::NextStep[:validate], :apply_empty)
       )
     end
 
     it 'is not ok when the ship gate reports empty even with items', :aggregate_failures do
       outcome = described_class.apply(rss: '<rss/>', item_count: 3, empty: true)
 
-      expect(outcome).to have_attributes(ok: false, next_step: have_attributes(name: :stop))
+      expect(outcome).to have_attributes(ok: false, next_step: have_attributes(name: :validate))
       expect(outcome.payload).to eq(rss: '<rss/>', item_count: 3)
     end
 
@@ -706,12 +714,20 @@ RSpec.describe Html2rss::MCP::Outcome do
                                  dom_outline: [{ selector: 'div.entry-header', count: 4 }])
     end
 
-    it 'ends a bundle error in stop with its own fix', :aggregate_failures do
+    it 'ends a bundle error in validate with its own fix', :aggregate_failures do
       error = Html2rss::FeedsDirectory::UnknownId.new('No saved feed x.')
       outcome = described_class.from_error(error, tool: 'remove')
 
-      expect(outcome.next_step.name).to eq(:stop)
+      expect(outcome.next_step.name).to eq(:validate)
       expect(outcome.guidance).to eq('Call `feeds` to list ids.')
+    end
+
+    it 'gives an unset feeds directory on apply the retry-without-save fix and read_runtime', :aggregate_failures do
+      error = Html2rss::Curation::LocalFeeds::NotConfigured.new('unset')
+      outcome = described_class.from_error(error, tool: 'apply')
+
+      expect(outcome.next_step.name).to eq(:read_runtime)
+      expect(outcome.guidance).to eq(described_class::FeedsDirectoryErrors::APPLY_NOT_CONFIGURED)
     end
 
     it 'carries dom_outline from an empty extraction and names it in guidance', :aggregate_failures do
@@ -727,6 +743,53 @@ RSpec.describe Html2rss::MCP::Outcome do
 
       expect(result.payload).not_to have_key(:dom_outline)
       expect(result.guidance).not_to include('dom_outline')
+    end
+
+    context 'when the Botasaurus service is unreachable' do
+      let(:message) { 'Botasaurus connection failed: Connection refused for "scraper.invalid" port 9' }
+      let(:auto_chain) do
+        [{ strategy: :default, items_count: 0, error_class: nil },
+         { strategy: :botasaurus, items_count: nil, error_class: 'Html2rss::RequestService::BotasaurusConnectionFailed',
+           error_kind: :scraper_unavailable }]
+      end
+
+      # rubocop:disable RSpec/ExampleLength -- one envelope per tool
+      %w[capture inspect scrape].each do |tool|
+        it "tells #{tool} to start the service and retry the call, never to stop or inspect", :aggregate_failures do
+          error = Html2rss::RequestService::BotasaurusConnectionFailed.new(message)
+          outcome = described_class.from_error(error, url: 'https://example.com', tool:)
+
+          expect(outcome.next_step.name).to eq(:read_runtime)
+          expect(outcome.guidance).to eq(described_class::Playbook::SCRAPER_UNAVAILABLE_GUIDANCE)
+          expect(outcome.guidance).to include('BOTASAURUS_SCRAPER_URL', 'retry the same call')
+          expect(outcome.guidance).not_to match(/inspect|stop/i)
+          expect(outcome.guidance).not_to include('scraper.invalid')
+        end
+      end
+
+      it 'routes an auto chain whose Botasaurus hop was unreachable the same way', :aggregate_failures do
+        error = Html2rss::RequestService::BotasaurusConnectionFailed.new(message)
+        error.attempts = auto_chain
+        outcome = described_class.from_error(error, url: 'https://example.com', tool: 'scrape')
+
+        expect(outcome.next_step.name).to eq(:read_runtime)
+        expect(outcome.payload).to include(kind: :scraper_unavailable)
+      end
+
+      it 'does not count the unreachable attempt as Botasaurus having run', :aggregate_failures do
+        empty = Html2rss::NoItemsError.new(attempts: auto_chain, surface_category: :app_shell)
+
+        expect(described_class.from_error(empty, tool: 'scrape').next_step.name).to eq(:inspect)
+        expect(described_class.from_error(empty, tool: 'scrape').guidance).not_to include('Stop:')
+      end
+
+      it 'still counts a Botasaurus attempt that fetched the page as a run' do
+        ran = Html2rss::NoItemsError.new(attempts: [{ strategy: :botasaurus, items_count: 0 }],
+                                         surface_category: :app_shell)
+
+        expect(described_class.from_error(ran, tool: 'scrape').next_step.name).to eq(:stop)
+      end
+      # rubocop:enable RSpec/ExampleLength
     end
 
     it 'maps BotasaurusNotConfigured to read_runtime without leaking env', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- class/message only
@@ -772,7 +835,8 @@ RSpec.describe Html2rss::MCP::Outcome do
       error = Html2rss::MCP::Contract::InvalidArgumentsError.new('Missing required arguments: yaml')
 
       expect(described_class.from_error(error, tool: 'validate')).to have_attributes(
-        next_step: have_attributes(name: :validate), guidance: described_class::NextStep[:validate].guidance
+        next_step: have_attributes(name: :validate),
+        guidance: "#{described_class::NextStep[:validate].guidance} #{described_class::Playbook::ERROR_CONFIG_GUIDANCE}"
       )
     end
 
@@ -796,16 +860,16 @@ RSpec.describe Html2rss::MCP::Outcome do
       expect(outcome.next_step.name).to eq(:validate)
     end
 
-    it 'maps another InvalidOption to stop' do
+    it 'maps another InvalidOption to validate' do
       outcome = described_class.from_error(Html2rss::InvalidOption.new('Provide exactly one of config or yaml'))
 
-      expect(outcome.next_step.name).to eq(:stop)
+      expect(outcome.next_step.name).to eq(:validate)
     end
 
-    it 'maps InvalidOption from the MCP edge to stop', :aggregate_failures do
+    it 'maps InvalidOption from the MCP edge to validate', :aggregate_failures do
       outcome = described_class.from_error(Html2rss::InvalidOption.new('config must be a Hash, got String'))
 
-      expect(outcome.next_step.name).to eq(:stop)
+      expect(outcome.next_step.name).to eq(:validate)
       expect(outcome.payload).to eq(class: 'Html2rss::InvalidOption', kind: :config,
                                     message: 'config must be a Hash, got String')
     end
@@ -820,11 +884,19 @@ RSpec.describe Html2rss::MCP::Outcome do
       expect(described_class.from_error(Encoding::CompatibilityError.new('x')).next_step.name).to eq(:stop)
     end
 
-    it 'maps every config-kind error to stop, by kind', :aggregate_failures do
-      [Html2rss::Config::InvalidConfig, Html2rss::RequestService::UnknownStrategy,
-       Html2rss::Selectors::InvalidSelectorName].each do |klass|
-        expect(described_class.from_error(klass.new('no')).next_step.name).to eq(:stop)
+    it 'maps every config-kind error to validate and names the offending input, by kind', :aggregate_failures do
+      [Html2rss::Config::InvalidConfig, Html2rss::InvalidUrl, Html2rss::Selectors::InvalidSelectorName].each do |klass|
+        outcome = described_class.from_error(klass.new('no'))
+
+        expect(outcome.next_step.name).to eq(:validate)
+        expect(outcome.guidance).to include('payload.message names the offending key or value')
       end
+    end
+
+    it 'keeps a config-kind deterministic rejection on stop' do
+      error = Html2rss::RequestService::UnknownStrategy.new('no such strategy')
+
+      expect(described_class.from_error(error).next_step.name).to eq(:stop)
     end
 
     it 'maps every environment-kind error to read_runtime' do

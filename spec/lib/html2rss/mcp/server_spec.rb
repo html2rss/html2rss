@@ -381,7 +381,7 @@ RSpec.describe Html2rss::MCP::Server do
         )
       end
 
-      it 'routes quality failure next_step to stop', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+      it 'routes quality failure next_step to validate', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
         quality_report = Html2rss::Curation::Test::QualityReport.new(
           warnings: [:duplicate_urls],
           metrics: { item_count: 2, unique_url_count: 1, junk_title_count: 0, short_title_count: 0,
@@ -402,7 +402,7 @@ RSpec.describe Html2rss::MCP::Server do
         envelope = JSON.parse(result.dig(:result, :content, 0, :text), symbolize_names: true)
 
         expect(result.dig(:result, :isError)).to be(true)
-        expect(envelope).to include(ok: false, next_step: 'stop')
+        expect(envelope).to include(ok: false, next_step: 'validate')
         expect(envelope[:payload]).to include(failure_kind: 'quality')
         expect(envelope[:guidance]).to include('quality_report')
       end
@@ -470,9 +470,8 @@ RSpec.describe Html2rss::MCP::Server do
         expect(envelope.dig(:payload, :class)).to eq('Html2rss::MCP::Contract::UnpublishedRequestError')
       end
 
-      # rubocop:disable RSpec/ExampleLength -- one envelope per tool
       %w[validate test].each do |tool|
-        it "names selectors.url when #{tool} gets a string where a selector hash belongs", :aggregate_failures do
+        it "names selectors.url when #{tool} gets a string where a selector hash belongs", :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- one envelope per tool
           yaml = "channel:\n  url: https://example.com\nselectors:\n  items:\n    selector: div\n  url: 'a[href]'\n"
           result = call_tool.call(tool, { yaml: })
           envelope = JSON.parse(result.dig(:result, :content, 0, :text), symbolize_names: true)
@@ -483,7 +482,6 @@ RSpec.describe Html2rss::MCP::Server do
           expect(envelope.to_s).not_to include('ArgumentError')
         end
       end
-      # rubocop:enable RSpec/ExampleLength
 
       it 'marks invalid configs as isError with structured issues', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
         result = call_tool.call('validate', { config: { bad: true } })
