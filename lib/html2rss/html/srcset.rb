@@ -65,7 +65,7 @@ module Html2rss
         ##
         # @param candidates [Array<Candidate>]
         # @return [Candidate, nil] the widest candidate, else the densest; of equal ones, the later
-        def best(candidates) = candidates.each_with_index.max_by { |candidate, index| [*candidate.rank, index] }&.first
+        def best(candidates) = candidates.each_with_index.max_by { |candidate, index| [candidate.rank, index] }&.first
 
         private
 
@@ -85,7 +85,7 @@ module Html2rss
 
         def candidate_without_descriptors(url, candidates, index)
           url = url.chomp(',') while url.end_with?(',')
-          candidates << build(url, []) unless url.empty?
+          candidates << build(url, [])
           index
         end
 
@@ -104,10 +104,8 @@ module Html2rss
           index
         end
 
-        # @return [Candidate, nil] nil when the URL is empty or the descriptors are invalid
+        # @return [Candidate, nil] nil when the descriptors are invalid
         def build(url, tokens)
-          return if url.empty?
-
           found = {}
           return unless tokens.all? { accept?(found, _1) } && (found[:width] || !found.key?(:height))
 

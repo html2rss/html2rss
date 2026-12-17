@@ -44,6 +44,15 @@ RSpec.describe Html2rss::Html::Srcset do
       expect(parsed('/a.jpg 2q, /b.jpg -1x, /c.jpg 0w, /d.jpg 1.x, /e.jpg 1.2.3x, /f.jpg 1x')).to eq([['/f.jpg', '1x']])
     end
 
+    it 'rejects malformed numbers, parentheses and unit case', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+      expect(parsed('/a.jpg 1.5w, /b.jpg 1eax, /c.jpg 1e+x, /d.jpg 1x)), /e.jpg 2x')).to eq([['/e.jpg', '2x']])
+      expect(described_class.parse('/a.jpg 1E1x').map(&:density)).to eq([10.0])
+      expect(parsed(',/a.jpg 1x')).to eq([['/a.jpg', '1x']])
+      expect(parsed('/a.jpg 1ex')).to eq([])
+      expect(described_class.parse('/a.jpg 1e-1x, /b.jpg 1e+1x, /c.jpg 010w').map { [_1.density, _1.width] })
+        .to eq([[0.1, nil], [10.0, nil], [1.0, 10]])
+    end
+
     it 'keeps a width followed by a height' do
       expect(parsed('/a.jpg 100w 50h, /b.jpg 10w')).to eq([['/a.jpg', '100w 50h'], ['/b.jpg', '10w']])
     end

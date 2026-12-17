@@ -258,6 +258,15 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
     end
   end
 
+  describe 'input forms' do
+    it 'accepts a string or nil for srcsets and trims lazy values', :aggregate_failures do
+      expect(described_class.best_from_srcsets('/a.jpg 2x')).to eq('/a.jpg')
+      expect(described_class.best_from_srcsets(nil)).to be_nil
+      expect(described_class.lazy_src({ 'data-src' => " /real.jpg \n" }, nil)).to eq('/real.jpg')
+      expect(described_class.image_url?('https://example.com/SPACER.GIF')).to be(false)
+    end
+  end
+
   describe 'density candidates' do
     it 'picks the highest pixel density when no candidate has a width', :aggregate_failures do
       expect(described_class.best_from_srcsets(['/a.jpg, /b.jpg 2x, /c.jpg 1.5x'])).to eq('/b.jpg')
@@ -324,6 +333,15 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
       expect(described_class.src_of(img('src="/a.jpg" width="100%" height="auto"'))).to eq('/a.jpg')
       expect(described_class.src_of(img('src="/a.jpg" width="640px" height="480px"'))).to eq('/a.jpg')
       expect(described_class.src_of(img('src="/a.jpg" width="0" height="0"'))).to eq('/a.jpg')
+    end
+
+    it 'judges a lone height, a px size and a non-image node', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+      expect(described_class.src_of(img('src="/a.jpg" height="500"'))).to eq('/a.jpg')
+      expect(described_class.src_of(img('src="/a.jpg" width="1000px" height="90px"'))).to be_nil
+      div = document_for('<html><body><article><div src="/a.jpg"></div></article></body></html>').root.find do |node|
+        node.name == :div
+      end
+      expect(described_class.src_of(div)).to be_nil
     end
 
     it 'reads a lazy image source from the node' do
