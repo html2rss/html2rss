@@ -258,11 +258,21 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
     end
   end
 
-  describe 'input forms' do
-    it 'accepts a string or nil for srcsets and trims lazy values', :aggregate_failures do
-      expect(described_class.best_from_srcsets('/a.jpg 2x')).to eq('/a.jpg')
-      expect(described_class.best_from_srcsets(nil)).to be_nil
+  describe '.best_from_srcsets' do
+    it 'accepts a string or nil' do
+      expect([described_class.best_from_srcsets('/a.jpg 2x'),
+              described_class.best_from_srcsets(nil)]).to eq(['/a.jpg', nil])
+    end
+  end
+
+  describe '.lazy_src' do
+    it 'trims lazy values' do
       expect(described_class.lazy_src({ 'data-src' => " /real.jpg \n" }, nil)).to eq('/real.jpg')
+    end
+  end
+
+  describe '.image_url?' do
+    it 'ignores the case of a placeholder file name' do
       expect(described_class.image_url?('https://example.com/SPACER.GIF')).to be(false)
     end
   end
@@ -302,7 +312,7 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
     end
   end
 
-  describe '.image_url? placeholders and beacons' do
+  describe '.image_url?' do
     it 'rejects spacer, blank, 1x1, pixel and beacon files', :aggregate_failures do
       %w[spacer.gif blank.png pixel.gif beacon.gif 1x1.gif track-1x1.png clear.gif transparent.png
          tiny_spacer.gif a.beacon.gif].each do |name|
@@ -317,7 +327,7 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
     end
   end
 
-  describe '.src_of and .plausible_size?' do
+  describe '.plausible_size?' do
     def img(attrs) = document_for("<html><body><article><img #{attrs}></article></body></html>").root.find(&:image?)
 
     it 'rejects a declared single pixel and ratios outside 0.1 to 10', :aggregate_failures do
@@ -335,12 +345,20 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
       expect(described_class.src_of(img('src="/a.jpg" width="0" height="0"'))).to eq('/a.jpg')
     end
 
-    it 'judges a lone height, a px size and a non-image node', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+    it 'judges a lone height and a px size', :aggregate_failures do
       expect(described_class.src_of(img('src="/a.jpg" height="500"'))).to eq('/a.jpg')
       expect(described_class.src_of(img('src="/a.jpg" width="1000px" height="90px"'))).to be_nil
+    end
+  end
+
+  describe '.src_of' do
+    def img(attrs) = document_for("<html><body><article><img #{attrs}></article></body></html>").root.find(&:image?)
+
+    it 'reads no source from a non-image node' do
       div = document_for('<html><body><article><div src="/a.jpg"></div></article></body></html>').root.find do |node|
         node.name == :div
       end
+
       expect(described_class.src_of(div)).to be_nil
     end
 
