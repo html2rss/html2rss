@@ -209,6 +209,17 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema do
     end
   end
 
+  describe '.from_script' do
+    let(:script) do
+      Nokogiri::HTML(%(<script type="application/ld+json">{"@type":"NewsArticle","headline":"It\\'s\nhere",}</script>))
+              .at_css('script')
+    end
+
+    it 'repairs sloppy JSON-LD instead of skipping the block' do
+      expect(described_class.from_script(script).map { _1[:headline] }).to eq(["It's\nhere"])
+    end
+  end
+
   describe '.self.from(object)' do
     subject(:array) { described_class.from(object) }
 

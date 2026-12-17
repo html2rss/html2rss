@@ -1,0 +1,146 @@
+# frozen_string_literal: true
+
+require 'timeout'
+
+# Broken-JSON-LD cases follow the kinds of input extruct (BSD-3-Clause, scrapinghub/extruct) repairs; the
+# payloads here are written for this suite.
+RSpec.describe Html2rss::Html::JsonLdParser do
+  describe '.parse' do
+    let(:valid) { %({ "@type": "Article", "headline": "a,\\n b ]" , "x": ["//", "<!--"] }) }
+
+    it 'returns valid JSON exactly as JSON.parse does' do
+      expect(described_class.parse(valid)).to eq(JSON.parse(valid))
+    end
+
+    it 'never runs a repair rung for valid JSON' do
+      allow(described_class).to receive(:repaired)
+      described_class.parse(valid)
+
+      expect(described_class).not_to have_received(:repaired)
+    end
+
+    it 'symbolizes names on request' do
+      expect(described_class.parse('{"a":1}', symbolize_names: true)).to eq({ a: 1 })
+    end
+
+    it 'escapes raw control characters inside strings' do
+      expect(described_class.parse(%({"headline":"line\none\ttwo"}))).to eq({ 'headline' => "line\none\ttwo" })
+    end
+
+    it 'strips comment and CDATA framing lines' do
+      text = "<!--\n//<![CDATA[\n{\"headline\":\"Hi\"}\n//]]>\n-->"
+
+      expect(described_class.parse(text)).to eq({ 'headline' => 'Hi' })
+    end
+
+    it 'strips inline CDATA framing' do
+      expect(described_class.parse('<![CDATA[{"headline":"Hi"}]]>')).to eq({ 'headline' => 'Hi' })
+    end
+
+    it 'drops whole-line // comments' do
+      expect(described_class.parse("{\n// note\n\"a\": 1}")).to eq({ 'a' => 1 })
+    end
+
+    it 'drops trailing commas but keeps commas in strings' do
+      expect(described_class.parse('{"a":[1,2,],"b":"x,}",}')).to eq({ 'a' => [1, 2], 'b' => 'x,}' })
+    end
+
+    it 'fixes backslash-quote and \\xNN escapes' do
+      expect(described_class.parse('{"a":"it\\\'s \\x41 \\\\x41"}')).to eq({ 'a' => "it's A \\x41" })
+    end
+
+    it 'parses concatenated values into an Array' do
+      expect(described_class.parse('{"a":1}{"b":2}')).to eq([{ 'a' => 1 }, { 'b' => 2 }])
+    end
+
+    it 'parses comma-separated top-level values and flattens arrays' do
+      expect(described_class.parse('{"a":1},[{"b":2}]')).to eq([{ 'a' => 1 }, { 'b' => 2 }])
+    end
+
+    it 'splits concatenated values after multibyte text' do
+      expect(described_class.parse('{"a":"é"}{"b":"ü"}')).to eq([{ 'a' => 'é' }, { 'b' => 'ü' }])
+    end
+
+    it 'HTML-unescapes then repairs' do
+      expect(described_class.parse('{&quot;headline&quot;:&quot;Hi&quot;,}')).to eq({ 'headline' => 'Hi' })
+    end
+
+    it 'combines rungs' do
+      text = "<!--\n{\"a\":\"x\ny\\'s\",}\n-->"
+
+      expect(described_class.parse(text)).to eq({ 'a' => "x\ny's" })
+    end
+
+    ["{\"a\":\"x\ny\"}", '{"a":1,}', '{"a":"\\x41"}', '{"a":1}{"a":2}'].each do |text|
+      it "symbolizes names after repairing #{text.inspect}" do
+        expect([described_class.parse(text, symbolize_names: true)].flatten.flat_map(&:keys).uniq).to eq([:a])
+      end
+    end
+
+    it 'keeps the other escapes when fixing invalid ones' do
+      expect(described_class.parse('{"a":"q\\"\\n\\u0041\\\\\\\'",}')).to eq({ 'a' => "q\"\nA\\'" })
+    end
+
+    it 'does not unescape HTML entities that sit inside valid strings' do
+      expect(described_class.parse('{"a":"say &quot;hi&quot;",}')).to eq({ 'a' => 'say &quot;hi&quot;' })
+    end
+
+    ['-->', '<!--', '<![CDATA[', ']]>', '/*<![CDATA[*/', '/*]]>*/', '//<![CDATA[', '//]]>'].each do |framing|
+      it "drops a #{framing} line" do
+        expect(described_class.parse("#{framing}\n{\"a\":1}\n#{framing}")).to eq({ 'a' => 1 })
+      end
+    end
+
+    it 'strips whitespace around framing' do
+      expect(described_class.parse("\n  <!-- {\"a\":1} -->  \n")).to eq({ 'a' => 1 })
+    end
+
+    it 'cuts concatenated values only at the outermost close' do
+      expect(described_class.parse('{"a":{"b":[1]}} {"c":2}')).to eq([{ 'a' => { 'b' => [1] } }, { 'c' => 2 }])
+    end
+
+    it 'ignores brackets inside strings and escaped quotes when cutting' do
+      text = '{"a":"}{ \\" ]["}{"b":"\\\\"}'
+
+      expect(described_class.parse(text)).to eq([{ 'a' => '}{ " ][' }, { 'b' => '\\' }])
+    end
+
+    it 'skips separators between concatenated values' do
+      expect(described_class.parse(" ,\n{\"a\":1} , {\"b\":2} \n")).to eq([{ 'a' => 1 }, { 'b' => 2 }])
+    end
+
+    it 'flattens concatenated arrays and keeps scalars' do
+      expect(described_class.parse('[1][2,3]')).to eq([1, 2, 3])
+    end
+
+    it 'raises when nothing helps' do
+      expect { described_class.parse('not json at all {') }.to raise_error(JSON::ParserError)
+    end
+
+    it 'raises for a single broken value, not an Array of one' do
+      expect { described_class.parse('{"a":1} garbage') }.to raise_error(JSON::ParserError)
+    end
+
+    it 'terminates in bounded time on adversarial input' do
+      inputs = ['"' * 200_000, '\\"' * 100_000, ',' * 200_000, "{#{'[' * 50_000}", "#{'{"a":1}' * 20_000}x",
+                '"\\' * 100_000, "#{', ' * 50_000}}", '&amp;' * 50_000, "//\n" * 50_000, "\u0001" * 100_000]
+
+      expect { inputs.each { |input| Timeout.timeout(5) { swallowing_parse_errors(input) } } }
+        .not_to raise_error
+    end
+
+    it 'terminates on random byte soup' do
+      alphabet = ['"', '\\', ',', '{', '}', '[', ']', "\n", ' ', 'a', '&', '<!--', '//', "'", 'x4']
+      rng = Random.new(755)
+      soups = Array.new(200) { Array.new(rng.rand(1..200)) { alphabet[rng.rand(alphabet.size)] }.join }
+
+      expect { Timeout.timeout(10) { soups.each { |soup| swallowing_parse_errors(soup) } } }.not_to raise_error
+    end
+
+    def swallowing_parse_errors(input)
+      described_class.parse(input)
+    rescue JSON::ParserError
+      nil
+    end
+  end
+end

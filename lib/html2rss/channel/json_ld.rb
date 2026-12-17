@@ -6,7 +6,8 @@ module Html2rss
   class Channel
     ##
     # The page-level facts of a page's JSON-LD: only top-level nodes and +@graph+ members count, so a listing's
-    # nested article never speaks for the channel. Malformed scripts are skipped.
+    # nested article never speaks for the channel. Sloppy scripts are repaired
+    # ({Html::JsonLdParser}); unrepairable ones are skipped.
     class JsonLd
       # @param document [Nokogiri::HTML::Document]
       def initialize(document)
@@ -39,7 +40,7 @@ module Html2rss
       end
 
       def nodes_of(script)
-        parsed = JSON.parse(script.text)
+        parsed = Html::JsonLdParser.parse(script.text)
         (parsed.is_a?(Array) ? parsed : [parsed]).grep(Hash).flat_map do |node|
           graph = node['@graph']
           [node, *(graph.is_a?(Array) ? graph.grep(Hash) : [])]
