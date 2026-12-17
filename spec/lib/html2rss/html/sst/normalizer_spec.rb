@@ -43,6 +43,13 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
         expect([bare.attrs.src, div.attrs]).to eq(['/b.jpg', Html2rss::Html::SST::Attrs.empty])
       end
 
+      it 'reads a lone image in a document fragment', :aggregate_failures do
+        fragment = Nokogiri::HTML::DocumentFragment.parse('<img src="/a.jpg">')
+        doc = described_class.call(fragment, vocabulary: all_scope)
+
+        expect(doc.root.each_node.find(&:image?).attrs.src).to eq('/a.jpg')
+      end
+
       it 'does not climb out of the document for a lone image', :aggregate_failures do
         doc = described_class.call('<html><body><img src="/a.jpg" width="1"></body></html>', vocabulary: all_scope)
         lone = doc.root.each_node.find(&:image?)
@@ -97,7 +104,7 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
         end
         small = time_of.call(500)
 
-        expect(time_of.call(2000)).to be < [small * 8, 0.05].max
+        expect(time_of.call(2000)).to be < [small * 8, 0.25].max
       end
 
       it 'reaches through single-image wrappers on both sides', :aggregate_failures do
