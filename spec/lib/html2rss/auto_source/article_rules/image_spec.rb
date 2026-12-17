@@ -337,6 +337,11 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
       expect(described_class.src_of(img('src="/a.jpg" width="0" height="0"'))).to eq('/a.jpg')
     end
 
+    it 'ignores a zero width and trims a px size', :aggregate_failures do
+      expect(described_class.src_of(img('src="/a.jpg" width="0" height="100"'))).to eq('/a.jpg')
+      expect(described_class.src_of(img('src="/a.jpg" width="1000px " height="90px "'))).to be_nil
+    end
+
     it 'judges a lone height and a px size', :aggregate_failures do
       expect(described_class.src_of(img('src="/a.jpg" height="500"'))).to eq('/a.jpg')
       expect(described_class.src_of(img('src="/a.jpg" width="1000px" height="90px"'))).to be_nil
@@ -345,6 +350,14 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
 
   describe '.src_of' do
     def img(attrs) = document_for("<html><body><article><img #{attrs}></article></body></html>").root.find(&:image?)
+
+    it 'reads no source from a beacon image' do
+      expect(described_class.src_of(img('src="/a.jpg" width="1" height="1"'))).to be_nil
+    end
+
+    it 'trims the src' do
+      expect(described_class.src_of(img('src=" /a.jpg "'))).to eq('/a.jpg')
+    end
 
     it 'reads no source from a non-image node' do
       div = document_for('<html><body><article><div src="/a.jpg"></div></article></body></html>').root.find do |node|
