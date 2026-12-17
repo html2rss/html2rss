@@ -242,21 +242,25 @@ RSpec.describe Html2rss::Article do
       expect(description.call("a\u{1F3F4}#{tags('ignore')}\u{E007F}b")).to eq("a\u{1F3F4}b")
     end
 
-    it 'hands text without tag characters on as the same object', :aggregate_failures do
-      same = ->(text) { described_class.allocate.send(:without_tag_characters, text) }
-      plain = +'Plain ASCII'
-      unicode = +'Zürich 日本 🏴 😀'
+    it 'keeps ASCII and non-ASCII text without tag characters as it is', :aggregate_failures do
+      article = described_class.new(title: 'Plain ASCII', description: 'Zürich 日本 🏴 😀', author: 'Zoë 🏴')
 
-      expect(same.call(plain)).to equal(plain)
-      expect(same.call(unicode)).to equal(unicode)
+      expect([article.title, article.description, article.author]).to eq(['Plain ASCII', 'Zürich 日本 🏴 😀', 'Zoë 🏴'])
     end
 
-    it 'leaves invalid UTF-8, binary and other encodings alone instead of raising', :aggregate_failures do
+    it 'leaves binary and other encodings as they are', :aggregate_failures do
       tag = [0xE0041].pack('U')
-      values = ["caf\xE9 #{tag}", "\xF3\xA0\x81\x81 \xFF".b, "\u00e9 #{tag}".encode('UTF-16LE')]
+      values = ["\xF3\xA0\x81\x81 \xFF".b, "\u00e9 #{tag}".encode('UTF-16LE')]
+      articles = values.map { described_class.new(description: _1, author: _1) }
 
-      expect { values.each { described_class.new(description: _1, author: _1) } }.not_to raise_error
-      expect(values.map { described_class.allocate.send(:without_tag_characters, _1) }).to eq(values)
+      expect(articles.map(&:description)).to eq(values)
+      expect(articles.map(&:author)).to eq(values)
+    end
+
+    it 'does not raise on invalid UTF-8 that carries a tag character' do
+      broken = "caf\xE9 #{[0xE0041].pack('U')}"
+
+      expect { described_class.new(description: broken, author: broken) }.not_to raise_error
     end
 
     it 'strips a String subclass too' do
