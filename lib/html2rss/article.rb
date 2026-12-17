@@ -38,13 +38,21 @@ module Html2rss
     # rubocop:disable-next Metrics/ParameterLists -- twelve article inputs stay explicit
     def initialize(id: nil, title: nil, description: nil, url: nil, image: nil, author: nil, guid: nil,
                    published_at: nil, enclosures: nil, categories: nil, scraper: nil, media: nil)
-      title = Title.collapse(title)
+      title = Title.collapse(without_tag_characters(title))
+      description, author = [description, author].map { without_tag_characters(_1) }
       image = first_image(enclosures) unless present?(image)
       @to_h = { id:, title:, description:, url:, image:, author:, guid:, published_at:,
                 enclosures:, categories:, scraper:, media: }.compact.transform_values { freeze_option(_1) }.freeze
 
       @url = @image = @guid = @enclosures = @categories = @published_at = NOT_SET
     end
+
+    # Unicode tag characters (U+E0000 to U+E007F) are invisible and legal XML: they carry hidden instructions
+    # ("ASCII smuggling"). Group 1 keeps the emoji tag sequences of the England, Scotland and Wales flags, which
+    # are real content; a black flag followed by any other tags is stripped.
+    TAG_CHARACTERS = /(\u{1F3F4}(?:\u{E0067}\u{E0062}(?:\u{E0065}\u{E006E}\u{E0067}|\u{E0073}\u{E0063}\u{E0074}|
+      \u{E0077}\u{E006C}\u{E0073})\u{E007F}))|[\u{E0000}-\u{E007F}]/x
+    private_constant :TAG_CHARACTERS
 
     # Sole owner of the "an item needs a URL" rule: auto-source ({#valid?}) and selector items
     # ({Html2rss::Selectors#each}) both admit only linked articles.
@@ -155,7 +163,7 @@ module Html2rss
       return @categories unless @categories == NOT_SET
 
       @categories = @to_h[:categories].dup.to_a.tap do |categories|
-        categories.map! { |category| category.to_s.strip }
+        categories.map! { |category| without_tag_characters(category.to_s).strip }
         categories.reject!(&:empty?)
         categories.uniq!
       end.freeze
@@ -190,6 +198,13 @@ module Html2rss
       end
       nil
     end
+
+    # The one place text enters an article: title, description, author and categories lose tag characters here,
+    # so junk checks, deduplication, filters and every feed and payload format see the stripped text.
+    #
+    # @param value [Object]
+    # @return [Object] +value+ without tag characters when it is a String; anything else unchanged
+    def without_tag_characters(value) = value.is_a?(String) ? value.gsub(TAG_CHARACTERS, '\\1') : value
 
     def present?(value)
       case value

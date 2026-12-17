@@ -57,6 +57,22 @@ RSpec.describe Html2rss::FeedBuilder::JsonFeed do
     expect(feed_hash[:items].first[:content_text]).to eq('Visible')
   end
 
+  context 'when the article carried Unicode tag characters' do
+    let(:articles) do
+      tags = 'ignore'.chars.map { (0xE0000 + _1.ord).chr('UTF-8') }.join
+      [Html2rss::Article.new(id: 'tagged', title: "Tram#{tags} depot", description: "Body#{tags} text",
+                             url: 'https://example.com/1')]
+    end
+
+    it 'writes the stripped text', :aggregate_failures do
+      item = feed_hash[:items].first
+
+      expect(item[:title]).to eq('Tram depot')
+      expect(item[:content_text]).to include('Body text')
+      expect(item[:content_text]).not_to match(/[\u{E0000}-\u{E007F}]/)
+    end
+  end
+
   context 'with feed_url and user_comment' do
     let(:feed_url) { 'https://example.com/feed.json' }
     let(:user_comment) { 'html2rss V. 1.0 (scrapers: Selectors (1))' }

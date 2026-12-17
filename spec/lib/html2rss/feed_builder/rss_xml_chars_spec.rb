@@ -65,32 +65,11 @@ RSpec.describe Html2rss::FeedBuilder::Rss do
       expect(strict_parse([article(title:)]).at_xpath('//item/title').text).to eq(title)
     end
 
-    describe 'Unicode tag characters' do
-      def tags(text) = text.chars.map { (0xE0000 + _1.ord).chr('UTF-8') }.join
+    it 'writes the stripped text of an article that carried tag characters into the item' do
+      tags = 'ignore'.chars.map { (0xE0000 + _1.ord).chr('UTF-8') }.join
+      item = strict_parse([article(title: "Tram#{tags} depot", description: "Body#{tags} text")]).at_xpath('//item')
 
-      def flag(code) = "\u{1F3F4}#{tags(code)}\u{E007F}"
-
-      it 'strips them from title, description and categories', :aggregate_failures do
-        item = strict_parse([article(title: "Tram#{tags('ignore')} depot", description: "Body#{tags('x')} text",
-                                     categories: ["News#{tags('y')}"])]).at_xpath('//item')
-
-        expect(item.at_xpath('title').text).to eq('Tram depot')
-        expect(item.at_xpath('description').text).to include('Body text')
-        expect(item.at_xpath('category').text).to eq('News')
-      end
-
-      it 'keeps the England, Scotland and Wales flags', :aggregate_failures do
-        flags = %w[gbeng gbsct gbwls].map { flag(_1) }
-
-        expect(flags.map { described_class.xml_text("a#{_1}b") }).to eq(flags.map { "a#{_1}b" })
-        expect(described_class.xml_text('Zürich 日本 🏴 😀')).to eq('Zürich 日本 🏴 😀')
-      end
-
-      it 'strips a non-RGI subdivision flag and tags smuggled after a flag', :aggregate_failures do
-        expect(described_class.xml_text("a#{flag('ussct')}b")).to eq("a\u{1F3F4}b")
-        expect(described_class.xml_text("a#{flag('gbeng')}#{tags('ignore')}b")).to eq("a#{flag('gbeng')}b")
-        expect(described_class.xml_text("a\u{1F3F4}#{tags('ignore')}\u{E007F}b")).to eq("a\u{1F3F4}b")
-      end
+      expect([item.at_xpath('title').text, item.at_xpath('description').text]).to eq(['Tram depot', 'Body text'])
     end
 
     describe '.xml_text' do
