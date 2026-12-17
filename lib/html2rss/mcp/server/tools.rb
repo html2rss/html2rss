@@ -165,8 +165,8 @@ module Html2rss
                          'id defaults to URL host and path; force replaces an existing id.',
             input_schema: Contract::APPLY_INPUT_SCHEMA,
             annotations: Contract::ANNOTATIONS_WRITE,
-            call: lambda { |config: nil, yaml: nil, **options|
-              apply_outcome(url: options[:url], config:, yaml:, **options.slice(:save, :id, :force))
+            call: lambda { |url: nil, config: nil, yaml: nil, **options|
+              apply_outcome(url:, config:, yaml:, **options.slice(:save, :id, :force))
             }
           ),
           Tool.new(

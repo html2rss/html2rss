@@ -19,15 +19,6 @@ RSpec.describe Html2rss::MCP::Server::ArgumentGate do
     )
   end
 
-  it 'answers apply with neither url nor channel.url with the validate envelope', :aggregate_failures do
-    config = { channel: { title: 'No URL' }, selectors: { items: { selector: 'article' } } }
-    result = server.call_tool({ name: 'apply', arguments: { config: } }, instrumentation_data: {})
-
-    expect(result[:isError]).to be(true)
-    expect(envelope.call(result)).to include(ok: false, next_step: 'validate')
-    expect(envelope.call(result).dig(:payload, :message)).to include('channel.url')
-  end
-
   it 'lists every missing required argument', :aggregate_failures do
     sdk = MCP::Server.new(name: 'two').extend(described_class)
     sdk.define_tool(name: 'two', input_schema: { properties: { a: {}, b: {} }, required: %w[a b] }) { nil }
