@@ -21,6 +21,10 @@ module Html2rss
 
       # Minimum matched segment/article pairs required to emit an items selector.
       MIN_SELECTOR_MATCHES = 2
+      # Draft emitted instead of an items selector when auto-source yields more usable items: the validated
+      # config fills the +auto_source+ defaults. +segment_strategy+ names it so callers see which draft they got.
+      AUTO_SOURCE_DRAFT = [{}.freeze, :auto_source].freeze
+      private_constant :AUTO_SOURCE_DRAFT
       # Start of a class usable verbatim after +.+ in an items selector.
       CSS_IDENTIFIER_START = /\A-?[_a-zA-Z]/
       # A character that needs escaping in a class selector (utility classes such as +md:p-4+ or +[&_a]:x+).
@@ -41,6 +45,9 @@ module Html2rss
         'education' => /educat|universit|school|student|academi|learn/,
         'transport' => /transport|traffic|automotive|vehicle|train|bus/
       }.freeze
+
+      CHANNEL_TIME_ZONE = 'UTC'
+      private_constant :CHANNEL_TIME_ZONE
 
       # Request keys {Capture.build} forwards to {Config::AutoSourceRequest}.
       REQUEST_KEYS = %i[
@@ -104,7 +111,8 @@ module Html2rss
         # @param articles_count [Integer]
         # @param channel_title [String]
         # @param has_selectors [Boolean]
-        # @param segment_strategy [Symbol]
+        # @param segment_strategy [Symbol] the derivation that drafted the config; +:auto_source+ when it drafts
+        #   +auto_source+ instead of +selectors+
         # @param yaml [String, nil]
         # @param admission_drops [Hash]
         # @param selected_strategy [Symbol, nil]
@@ -201,7 +209,7 @@ module Html2rss
       # @return [CaptureResult]
       def build # rubocop:disable Metrics/AbcSize, Metrics/MethodLength
         outcome = FeedPipeline.new(raw_config).to_outcome
-        selectors, segment_strategy, candidates = derive_selectors(outcome.response, outcome.articles)
+        selectors, segment_strategy, candidates = draft_selectors(outcome)
         selectors = paginated(selectors)
         ch_title = @options.title || channel_title_from(outcome.response)
         id = feed_id
@@ -213,6 +221,7 @@ module Html2rss
           directory: build_directory(ch_title || id, topics),
           channel: build_channel(outcome.response, ch_title),
           selectors: selectors.empty? ? nil : selectors,
+          auto_source: ({} if segment_strategy == :auto_source),
           **strategy_stamp(outcome),
           **local_file_request_overlay
         }.compact
@@ -324,6 +333,38 @@ module Html2rss
         return [*default_selectors, SelectorCandidates.empty] unless sst
 
         select_enhance_selectors(sst, articles, vocabulary)
+      end
+
+      # @return [Array(Hash, Symbol, nil, Hash)] the derived draft, or the auto_source draft when that reads more
+      def draft_selectors(outcome)
+        selectors, segment_strategy, candidates = derive_selectors(outcome.response, outcome.articles)
+        selectors, segment_strategy = AUTO_SOURCE_DRAFT if auto_source_outyields?(outcome, selectors, segment_strategy)
+        [selectors, segment_strategy, candidates]
+      end
+
+      # Hand selectors are the escape hatch: the draft yields to auto-source when auto-source reads strictly more
+      # usable items off the same page. A hint is the caller's choice, and a +max_pages+ run reads more pages than
+      # the selector draft evaluates, so neither is compared.
+      def auto_source_outyields?(outcome, selectors, segment_strategy)
+        return false if selectors.empty? || segment_strategy == :hint || outcome.pages_read > 1
+
+        vocabulary = Vocabulary[Channel.language_for(outcome.response)]
+        drafted = selector_articles(outcome.response, selectors, vocabulary)
+        usable_count(outcome.articles, vocabulary) > usable_count(drafted, vocabulary)
+      end
+
+      def selector_articles(response, selectors, vocabulary)
+        Selectors.new(response, selectors:, time_zone: CHANNEL_TIME_ZONE, vocabulary:).articles
+      end
+
+      # Linked articles whose title reads as a title: the audit's junk and word-count rules ({Test::Quality}),
+      # so a calendar day or year does not count.
+      def usable_count(articles, vocabulary)
+        articles.count do |article|
+          title = article.title
+          article.linked? && AutoSource::Cleanup.junk_reason(title, vocabulary:).nil? &&
+            WordCount.at_least?(title, AutoSource::Cleanup::MIN_WORDS)
+        end
       end
 
       def hint_selectors
@@ -496,7 +537,7 @@ module Html2rss
         {
           url: @url,
           title: title || channel_title_from(response),
-          time_zone: 'UTC'
+          time_zone: CHANNEL_TIME_ZONE
         }.compact
       end
 

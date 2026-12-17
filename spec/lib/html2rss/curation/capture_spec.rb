@@ -263,10 +263,10 @@ RSpec.describe Html2rss::Curation::Capture do
       expect(derive.call(html, articles_for.call(3, offset: 50))).to eq([default_selector, :default])
     end
 
-    it 'falls back to the default selector for links without an href' do
+    it 'drafts auto_source rather than a default selector that reads nothing off links without an href' do
       html = page.call((1..2).map { card.call(_1, href: '') }.join)
 
-      expect(derive.call(html, articles_for.call(2))).to eq([default_selector, :default])
+      expect(derive.call(html, articles_for.call(2))).to eq([nil, :auto_source])
     end
 
     {
@@ -964,7 +964,7 @@ RSpec.describe Html2rss::Curation::Capture do
       let(:selector) { described_class.new(url).build.config.dig(:selectors, :items, :selector) }
 
       it 'lifts structurally identical heading roots independently' do
-        stub_roots.call(card * 2)
+        stub_roots.call(card + second_card)
 
         expect(selector).to eq('article.research-card')
       end
@@ -991,10 +991,14 @@ RSpec.describe Html2rss::Curation::Capture do
         expect(selector).to eq('article.research-card')
       end
 
-      it 'stops at a wrapper holding several structurally identical roots' do
-        stub_roots.call("<div class=\"grid\">#{card * 2}</div>")
+      context 'when the roots are identical copies of one card' do
+        let(:articles) { super().first(1) }
 
-        expect(selector).to eq('article.research-card')
+        it 'stops at a wrapper holding several structurally identical roots' do
+          stub_roots.call("<div class=\"grid\">#{card * 2}</div>")
+
+          expect(selector).to eq('article.research-card')
+        end
       end
 
       it 'keeps lifting through nested wrappers until a stop tag' do
@@ -1057,15 +1061,11 @@ RSpec.describe Html2rss::Curation::Capture do
         allow(Html2rss::Html::SST::Normalizer).to receive(:call).and_return(nil)
       end
 
-      # rubocop:disable-next RSpec/ExampleLength -- default selector plus test next_step
-      it 'emits the default items selector when the document normalizes to nothing', :aggregate_failures do
-        expect(result.config[:selectors]).to eq(
-          items: { selector: Html2rss::Selectors::DEFAULT_ITEMS_SELECTOR, enhance: true }
-        )
-        expect(result.has_selectors).to be true
-        expect(result.segment_strategy).to eq(:default)
-        next_step = Html2rss::MCP::Outcome.capture(result:, requested_strategy: 'auto').next_step
-        expect(next_step.name).to eq(:test)
+      it 'drafts auto_source: the default selector reads nothing off a document that normalizes to nothing',
+         :aggregate_failures do
+        expect(result.config).to include(auto_source: {})
+        expect(result.config).not_to have_key(:selectors)
+        expect(result).to have_attributes(has_selectors: false, segment_strategy: :auto_source)
       end
     end
 
@@ -1274,7 +1274,10 @@ RSpec.describe Html2rss::Curation::Capture do
     end
 
     it 'falls back to cluster when list yields too few matches', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
-      response = html_response('<html><body><div class="card">Alpha</div></body></html>')
+      response = html_response(
+        '<html><body><div class="card"><a href="/a">Alpha Beta Gamma</a></div>' \
+        '<div class="card"><a href="/b">Delta Epsilon Zeta</a></div></body></html>'
+      )
       articles = [
         Html2rss::Article.new(url: Html2rss::Url.from_absolute("#{url}/a"), title: 'Alpha Beta Gamma', id: '1'),
         Html2rss::Article.new(url: Html2rss::Url.from_absolute("#{url}/b"), title: 'Delta Epsilon Zeta', id: '2')
@@ -1294,6 +1297,7 @@ RSpec.describe Html2rss::Curation::Capture do
           instance_double(Html2rss::AutoSource::Segment, primary_link: link, root_node: cluster_root)
         end
       end
+      allow(Html2rss::Url).to receive(:from_relative).and_call_original
       allow(Html2rss::Url).to receive(:from_relative).with('/a', url)
                                                      .and_return(Html2rss::Url.from_absolute("#{url}/a"))
       allow(Html2rss::Url).to receive(:from_relative).with('/b', url)
@@ -1303,6 +1307,136 @@ RSpec.describe Html2rss::Curation::Capture do
       expect(result.segment_strategy).to eq(:cluster)
       expect(result.has_selectors).to be true
       expect(result.config.dig(:selectors, :items, :enhance)).to be true
+    end
+  end
+
+  describe 'drafting auto_source instead of selectors' do
+    let(:html) { File.read(File.expand_path('../../../fixtures/capture/calendar_and_articles.html', __dir__)) }
+    let(:response) { html_response(html) }
+    let(:article_for) do
+      lambda do |path, title|
+        Html2rss::Article.new(id: path, title:, url: Html2rss::Url.from_absolute("https://example.com#{path}"))
+      end
+    end
+    # Calendar tiles an earlier tier admitted without a title: they root the selector draft, count for nothing.
+    let(:calendar_articles) do
+      [article_for.call('/archive/2026', nil),
+       *(1..6).map { |day| article_for.call("/archive/2026/12/#{format('%02d', day)}", nil) }]
+    end
+    let(:story_articles) do
+      (1..4).map do |i|
+        article_for.call("/news/story-#{i}-harbor-council-approves-plan",
+                         "Harbor council approves plan number #{i} today")
+      end
+    end
+
+    context 'when the segmenter roots the calendar tiles' do
+      before do
+        allow(Html2rss::AutoSource::Segmenter).to receive(:call) do |sst, strategy:, **|
+          next [] unless strategy == :list
+
+          tiles = sst.index.each_node.select { _1.name.to_s == 'div' && _1.attrs.class_names.include?('tile') }
+          tiles.filter_map do |tile|
+            link = sst.index.each_node.find do |node|
+              node.name.to_s == 'a' && tile.equal?(sst.index.each_ancestor(node).first)
+            end
+            instance_double(Html2rss::AutoSource::Segment, primary_link: link, root_node: tile) if link
+          end
+        end
+      end
+
+      it 'drafts auto_source when it yields more usable items than the calendar selector', :aggregate_failures do
+        stub_outcome(response, articles: calendar_articles + story_articles)
+        result = described_class.new(url).build
+
+        expect(result).to have_attributes(segment_strategy: :auto_source, has_selectors: false, articles_count: 11)
+        expect(result.config).to include(auto_source: {})
+        expect(result.config).not_to have_key(:selectors)
+        expect(result.yaml).to include('auto_source: {}')
+        expect { Html2rss::Config.from_hash(result.config) }.not_to raise_error
+      end
+
+      it 'keeps the selector draft when auto-source read several pages', :aggregate_failures do
+        stub_outcome(response, articles: calendar_articles + story_articles, pages_read: 2)
+        result = described_class.new(url).build
+
+        expect(result.config.dig(:selectors, :items, :selector)).to eq('div.tile')
+        expect(result.config).not_to have_key(:auto_source)
+      end
+
+      it 'counts one page of auto-source against the selector draft', :aggregate_failures do
+        stub_outcome(response, articles: calendar_articles + story_articles, pages_read: 1)
+
+        expect(described_class.new(url).build.segment_strategy).to eq(:auto_source)
+      end
+    end
+
+    it 'keeps the selector draft when it out-yields auto-source', :aggregate_failures do
+      stub_outcome(response, articles: story_articles.first(2))
+      result = described_class.new(url).build
+
+      expect(result.segment_strategy).to eq(:list)
+      expect(result.config.dig(:selectors, :items, :selector)).to eq('article.tile')
+      expect(result.config).not_to have_key(:auto_source)
+    end
+
+    it 'keeps the selector draft when both yield the same usable count', :aggregate_failures do
+      stub_outcome(response, articles: story_articles)
+      result = described_class.new(url).build
+
+      expect(result.config.dig(:selectors, :items, :selector)).to eq('article.tile')
+      expect(result.config).not_to have_key(:auto_source)
+    end
+
+    it 'does not count unlinked or untitled auto-source articles', :aggregate_failures do
+      untitled = (1..3).map { |i| Html2rss::Article.new(id: "u#{i}", url: "https://example.com/u#{i}", description: 'text') }
+      unlinked = (1..3).map { |i| Html2rss::Article.new(id: "n#{i}", title: "Unlinked story number #{i} here") }
+      stub_outcome(response, articles: story_articles.first(2) + untitled + unlinked)
+      result = described_class.new(url).build
+
+      expect(result.config.dig(:selectors, :items, :selector)).to eq('article.tile')
+    end
+
+    it 'leaves a non-HTML response without selectors and without an auto_source draft', :aggregate_failures do
+      stub_outcome(html_response('{}', content_type: 'application/json'), articles: story_articles)
+      result = described_class.new(url).build
+
+      expect(result).to have_attributes(has_selectors: false, segment_strategy: nil)
+      expect(result.config).not_to have_key(:auto_source)
+    end
+
+    it 'judges titles in the page language', :aggregate_failures do
+      allow(Html2rss::AutoSource::Cleanup).to receive(:junk_reason).and_call_original
+      stub_outcome(html_response(html.sub('<html lang="en">', '<html lang="es">')), articles: story_articles)
+      described_class.new(url).build
+
+      expect(Html2rss::AutoSource::Cleanup).to have_received(:junk_reason)
+        .with(anything, vocabulary: be(Html2rss::Vocabulary[:es])).at_least(:once)
+    end
+
+    it 'counts a card the page repeats once', :aggregate_failures do
+      repeated = html.sub('</main>', "#{html[%r{<article.*?</article>}m]}</main>")
+      off_page = article_for.call('/news/story-5-from-the-feed', 'Story five that only the feed lists')
+      stub_outcome(html_response(repeated), articles: story_articles + [off_page])
+      result = described_class.new(url).build
+
+      expect(result).to have_attributes(segment_strategy: :auto_source, has_selectors: false)
+    end
+
+    it 'does not count an auto-source article with a junk title', :aggregate_failures do
+      junk = article_for.call('/news/template', 'Created from Template ID 4242')
+      stub_outcome(response, articles: story_articles + [junk])
+      result = described_class.new(url).build
+
+      expect(result.config.dig(:selectors, :items, :selector)).to eq('article.tile')
+    end
+
+    it 'keeps an items_selector hint', :aggregate_failures do
+      stub_outcome(response, articles: calendar_articles + story_articles)
+      result = described_class.new(url, items_selector: 'div.tile').build
+
+      expect(result.segment_strategy).to eq(:hint)
+      expect(result.config.dig(:selectors, :items, :selector)).to eq('div.tile')
     end
   end
 
