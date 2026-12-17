@@ -27,6 +27,21 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
         expect(image.attrs.raw.slice('width', 'height')).to eq({ 'width' => '640', 'height' => '480' })
       end
 
+      it 'drops the placeholder size when the noscript image declares none', :aggregate_failures do
+        image = images('<img src="/a.jpg" width="1" height="1"><noscript><img src="/b.jpg"></noscript>').first
+
+        expect(image.attrs.raw.slice('width', 'height')).to eq({})
+      end
+
+      it 'leaves a wrapper with text or other elements alone, and a non-image node', :aggregate_failures do
+        text = images('<div>caption<img src="/a.jpg"></div><noscript><img src="/b.jpg"></noscript>').first
+        other = images('<div><b></b><img src="/a.jpg"></div><noscript><img src="/b.jpg"></noscript>').first
+        div = described_class.call('<html><body><article><div class="x"></div><noscript><img src="/b.jpg"></noscript>' \
+                                   '</article></body></html>', vocabulary: all_scope).root.find { _1.name == :div }
+
+        expect([text.attrs.src, other.attrs.src, div.attrs.src]).to eq(['/a.jpg', '/a.jpg', nil])
+      end
+
       it 'keeps the img own src and srcset when the noscript image has none', :aggregate_failures do
         image = images('<img src="/a.jpg" srcset="/a2.jpg 2x"><noscript><img src="/b.jpg"></noscript>').first
         bare = images('<img src="/a.jpg" srcset="/a2.jpg 2x"><noscript><img data-x="1"></noscript>').first
