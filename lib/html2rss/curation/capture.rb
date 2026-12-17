@@ -21,8 +21,9 @@ module Html2rss
 
       # Minimum matched segment/article pairs required to emit an items selector.
       MIN_SELECTOR_MATCHES = 2
-      # Draft emitted instead of an items selector when auto-source yields more usable items: the validated
-      # config fills the +auto_source+ defaults. +segment_strategy+ names it so callers see which draft they got.
+      # Draft emitted instead of an items selector when auto-source yields more usable items: no selectors, and
+      # +segment_strategy+ +:auto_source+ names it so callers see which draft they got. The config carries the
+      # request's own +auto_source+ settings ({#auto_source_overrides}).
       AUTO_SOURCE_DRAFT = [{}.freeze, :auto_source].freeze
       private_constant :AUTO_SOURCE_DRAFT
       # Start of a class usable verbatim after +.+ in an items selector.
@@ -221,7 +222,7 @@ module Html2rss
           directory: build_directory(ch_title || id, topics),
           channel: build_channel(outcome.response, ch_title),
           selectors: selectors.empty? ? nil : selectors,
-          auto_source: ({} if segment_strategy == :auto_source),
+          auto_source: (auto_source_overrides if segment_strategy == :auto_source),
           **strategy_stamp(outcome),
           **local_file_request_overlay
         }.compact
@@ -328,7 +329,7 @@ module Html2rss
         return [{}, nil, SelectorCandidates.empty] unless response.html_response?
         return [*default_selectors, SelectorCandidates.empty] if articles.empty?
 
-        vocabulary = Vocabulary[Channel.language_for(response)]
+        vocabulary = page_vocabulary(response)
         sst = Html::SST::Normalizer.call(response.body, vocabulary:)
         return [*default_selectors, SelectorCandidates.empty] unless sst
 
@@ -348,22 +349,40 @@ module Html2rss
       def auto_source_outyields?(outcome, selectors, segment_strategy)
         return false if selectors.empty? || segment_strategy == :hint || outcome.pages_read > 1
 
-        vocabulary = Vocabulary[Channel.language_for(outcome.response)]
-        drafted = selector_articles(outcome.response, selectors, vocabulary)
-        usable_count(outcome.articles, vocabulary) > usable_count(drafted, vocabulary)
+        vocabulary = page_vocabulary(outcome.response)
+        auto_count = usable_count(outcome.articles, vocabulary)
+        auto_count.positive? && auto_count > usable_count(selector_articles(outcome.response, selectors, vocabulary),
+                                                          vocabulary)
+      end
+
+      # The page language's scope, read once per capture as the scrape reads it.
+      def page_vocabulary(response) = @page_vocabulary ||= Vocabulary[Channel.language_for(response)]
+
+      # The +auto_source+ settings the request sets beyond {AutoSource::DEFAULT_CONFIG} (+limit+, +max_pages+, ...):
+      # the draft must read the page as this capture did.
+      def auto_source_overrides = non_default(@request.to_config[:auto_source], AutoSource::DEFAULT_CONFIG)
+
+      def non_default(config, defaults)
+        config.each_with_object({}) do |(key, value), overrides|
+          default = defaults[key]
+          if value.is_a?(Hash) && default.is_a?(Hash)
+            nested = non_default(value, default)
+            overrides[key] = nested unless nested.empty?
+          elsif value != default
+            overrides[key] = value
+          end
+        end
       end
 
       def selector_articles(response, selectors, vocabulary)
         Selectors.new(response, selectors:, time_zone: CHANNEL_TIME_ZONE, vocabulary:).articles
       end
 
-      # Linked articles whose title reads as a title: the audit's junk and word-count rules ({Test::Quality}),
-      # so a calendar day or year does not count.
+      # Linked articles whose title passes admission ({AutoSource::Cleanup.title_reject_reason}), so a calendar
+      # day or year does not count.
       def usable_count(articles, vocabulary)
         articles.count do |article|
-          title = article.title
-          article.linked? && AutoSource::Cleanup.junk_reason(title, vocabulary:).nil? &&
-            WordCount.at_least?(title, AutoSource::Cleanup::MIN_WORDS)
+          article.linked? && AutoSource::Cleanup.title_reject_reason(article.title, vocabulary:).nil?
         end
       end
 

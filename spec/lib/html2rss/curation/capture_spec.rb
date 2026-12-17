@@ -992,6 +992,8 @@ RSpec.describe Html2rss::Curation::Capture do
       end
 
       context 'when the roots are identical copies of one card' do
+        # Both copies link /pub/1, so the selector side reads one article per URL: keep one auto-source article so
+        # the draft stays on selectors and the wrapper lift is what the example asserts.
         let(:articles) { super().first(1) }
 
         it 'stops at a wrapper holding several structurally identical roots' do
@@ -1364,6 +1366,22 @@ RSpec.describe Html2rss::Curation::Capture do
         expect(result.config).not_to have_key(:auto_source)
       end
 
+      it 'carries the request auto_source settings into the draft', :aggregate_failures do
+        stub_outcome(response, articles: calendar_articles + story_articles, pages_read: 1)
+        result = described_class.new(url, limit: 7, max_pages: 2).build
+
+        expect(result.config[:auto_source]).to eq(limit: 7, max_pages: 2)
+        expect(result.yaml).to include('max_pages: 2')
+      end
+
+      it 'never evaluates the selectors when auto-source has nothing usable' do
+        allow(Html2rss::Selectors).to receive(:new).and_call_original
+        stub_outcome(response, articles: calendar_articles)
+        described_class.new(url).build
+
+        expect(Html2rss::Selectors).not_to have_received(:new)
+      end
+
       it 'counts one page of auto-source against the selector draft', :aggregate_failures do
         stub_outcome(response, articles: calendar_articles + story_articles, pages_read: 1)
 
@@ -1406,11 +1424,11 @@ RSpec.describe Html2rss::Curation::Capture do
     end
 
     it 'judges titles in the page language', :aggregate_failures do
-      allow(Html2rss::AutoSource::Cleanup).to receive(:junk_reason).and_call_original
+      allow(Html2rss::AutoSource::Cleanup).to receive(:title_reject_reason).and_call_original
       stub_outcome(html_response(html.sub('<html lang="en">', '<html lang="es">')), articles: story_articles)
       described_class.new(url).build
 
-      expect(Html2rss::AutoSource::Cleanup).to have_received(:junk_reason)
+      expect(Html2rss::AutoSource::Cleanup).to have_received(:title_reject_reason)
         .with(anything, vocabulary: be(Html2rss::Vocabulary[:es])).at_least(:once)
     end
 
@@ -1429,6 +1447,17 @@ RSpec.describe Html2rss::Curation::Capture do
       result = described_class.new(url).build
 
       expect(result.config.dig(:selectors, :items, :selector)).to eq('article.tile')
+    end
+
+    it 'reads the fixture through the real pipeline and segmenter', :aggregate_failures do
+      # Real segmenter: it never roots the short-titled calendar tiles (it segments only the four stories), so the
+      # draft is the story selector and auto-source ties it. The calendar-rooted case above stubs the segmenter.
+      path = File.expand_path('../../../fixtures/capture/calendar_and_articles.html', __dir__)
+      result = described_class.build(url, strategy: :local_file, local_file_path: path)
+
+      expect(result).to have_attributes(articles_count: 4, segment_strategy: :list, has_selectors: true)
+      expect(result.config.dig(:selectors, :items, :selector)).to eq('article.tile')
+      expect(result.config).not_to have_key(:auto_source)
     end
 
     it 'keeps an items_selector hint', :aggregate_failures do
