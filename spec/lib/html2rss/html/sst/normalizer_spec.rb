@@ -27,6 +27,26 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
         expect(image.attrs.raw.slice('width', 'height')).to eq({ 'width' => '640', 'height' => '480' })
       end
 
+      it 'keeps the img own src and srcset when the noscript image has none', :aggregate_failures do
+        image = images('<img src="/a.jpg" srcset="/a2.jpg 2x"><noscript><img src="/b.jpg"></noscript>').first
+        bare = images('<img src="/a.jpg" srcset="/a2.jpg 2x"><noscript><img data-x="1"></noscript>').first
+
+        expect([image.attrs.src, image.attrs.srcset]).to eq(['/b.jpg', '/a2.jpg 2x'])
+        expect([bare.attrs.src, bare.attrs.srcset]).to eq(['/a.jpg', '/a2.jpg 2x'])
+      end
+
+      it 'scales linearly with the images of one parent' do # rubocop:disable RSpec/ExampleLength
+        time_of = lambda do |count|
+          html = '<img src="/a.jpg" width="640" height="480">' * count
+          started = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
+          images(html)
+          Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - started
+        end
+        small = time_of.call(500)
+
+        expect(time_of.call(2000)).to be < [small * 8, 0.05].max
+      end
+
       it 'reaches through single-image wrappers on both sides', :aggregate_failures do
         image = images('<span><img src="data:image/gif;base64,R0lG"></span>' \
                        '<noscript><div><img src="/real.jpg"></div></noscript>').first

@@ -12,6 +12,8 @@ module Html2rss
     module Srcset
       # ASCII whitespace of the HTML spec: space, tab, LF, FF, CR.
       WHITESPACE = [32, 9, 10, 12, 13].freeze
+      # Longest srcset attribute parsed; a longer one yields no candidates (it bounds every later scan).
+      MAX_CHARS = 4_096
       # ASCII `,`.
       COMMA = 44
       # ASCII `(`.
@@ -45,10 +47,12 @@ module Html2rss
 
       class << self
         ##
-        # @param string [String, nil] raw srcset attribute value
+        # @param string [String, nil] raw srcset attribute value; one over {MAX_CHARS} bytes yields nothing
         # @return [Array<Candidate>] the valid candidates in source order
         def parse(string)
           string = string.to_s
+          return [] if string.bytesize > MAX_CHARS
+
           candidates = []
           index = 0
           while index < string.bytesize
@@ -72,7 +76,7 @@ module Html2rss
           url_end = skip(string, index) { !ws?(_1) }
           url = string.byteslice(index, url_end - index)
           # A URL ending in commas has no descriptors: the commas end the candidate.
-          return candidate_without_descriptors(url, candidates, url_end) if url.end_with?(',')
+          return candidate_without_descriptors(string, index, url_end, candidates) if url.end_with?(',')
 
           stop = descriptors_end(string, url_end)
           tokens = string.byteslice(url_end, stop - url_end).split(/[ \t\n\f\r]+/).reject(&:empty?)
@@ -81,10 +85,12 @@ module Html2rss
           stop + 1
         end
 
-        def candidate_without_descriptors(url, candidates, index)
-          url = url.chomp(',') while url.end_with?(',')
-          candidates << build(url, [])
-          index
+        # One scan back over the trailing commas of the URL token at +start...stop+.
+        def candidate_without_descriptors(string, start, stop, candidates)
+          last = stop
+          last -= 1 while string.getbyte(last - 1) == COMMA
+          candidates << build(string.byteslice(start, last - start), [])
+          stop
         end
 
         # Index of the comma that ends the descriptors starting at +index+ (one inside parentheses does not), or

@@ -30,6 +30,12 @@ module Html2rss
         # File name stems (lowercase) of blank placeholders and tracking beacons; a stem containing +1x1+ or a
         # +-+/+_+/+.+ separated +spacer+ or +beacon+ token is one too.
         PLACEHOLDER_STEMS = %w[blank pixel spacer beacon transparent clear].freeze
+        # A +1x1+ size token: not part of a longer number (+1921x1080+, +201x113+, +721x1+ are photos).
+        ONE_BY_ONE = /(?<!\d)1x1(?!\d)/
+        # Value prefixes that are no fetchable image: inline data, a fragment, a script or blank page.
+        UNFETCHABLE_PREFIXES = %w[data: about: javascript: #].freeze
+        # Longest width/height attribute read as a number; anything longer is not judged.
+        MAX_DIMENSION_DIGITS = 9
         # Smallest and largest width/height ratio an image may declare (Mozilla Readability, Apache-2.0).
         ASPECT_RATIOS = (0.1..10)
 
@@ -56,9 +62,13 @@ module Html2rss
 
           ##
           # @param src [String, nil] an image URL attribute, e.g. a video +poster+
-          # @return [Boolean] whether it names a fetchable image: not blank, not an inline +data:+ URI,
+          # @return [Boolean] whether it names a fetchable image: not blank, not an inline +data:+ URI, a +#+
+          #   fragment or an +about:+ or +javascript:+ URL,
           #   and its path is no document, archive, audio or video file
-          def remote_src?(src) = src.to_s.match?(/\S/) && !src.start_with?('data:') && image_url?(src)
+          def remote_src?(src)
+            value = src.to_s.strip
+            !value.empty? && !value.downcase.start_with?(*UNFETCHABLE_PREFIXES) && image_url?(value)
+          end
 
           ##
           # @param url [String] an image candidate
@@ -82,7 +92,8 @@ module Html2rss
           # The one owner of lazy-image attribute precedence. Following Mozilla Readability's lazy-image rules
           # (Apache-2.0): the first usable of +data-src+, +data-lazy-src+, +data-original+, the best +data-srcset+
           # candidate, then +src+. A placeholder (blank, +data:+ URI such as a short base64 gif, a spacer or 1x1
-          # file) is never usable, so it loses to any real URL.
+          # file) is never usable, so it loses to any real URL. The lazy attributes outrank a real +src+, as in
+          # Readability, which copies them over it; kept so the same pages yield the same image.
           #
           # @param attributes [#[]] reads attribute values by name (an SST raw hash, a Nokogiri node)
           # @param src [String, nil] the +src+ attribute
@@ -142,33 +153,20 @@ module Html2rss
             best_from_srcsets(nodes.map { |n| n.attrs.srcset })
           end
 
-          def fetchable_candidates(srcset)
-            srcset = srcset.to_s
-            return [] if srcset.length > MAX_ATTR_CHARS
-
-            Html::Srcset.parse(srcset).select { remote_src?(_1.url) }
-          end
+          def fetchable_candidates(srcset) = Html::Srcset.parse(srcset).select { remote_src?(_1.url) }
 
           # An absent or non-decimal dimension (+auto+, +50%+) is nil; a +px+ suffix is ignored.
-          def dimension(value) = Integer(value.to_s.strip.delete_suffix('px'), 10, exception: false)
+          def dimension(value)
+            number = value.to_s.strip.delete_suffix('px')
+            Integer(number, 10, exception: false) if number.length <= MAX_DIMENSION_DIGITS
+          end
 
           # Whether the file name of +path+ marks a placeholder or beacon: a stem of {PLACEHOLDER_STEMS}, one
           # containing +1x1+, or a +spacer+/+beacon+ token of a longer stem.
           def placeholder_path?(path)
             stem = File.basename(path, '.*').downcase
-            PLACEHOLDER_STEMS.include?(stem) || stem.include?('1x1') ||
+            PLACEHOLDER_STEMS.include?(stem) || stem.match?(ONE_BY_ONE) ||
               stem.split(/[-_.]/).intersect?(%w[spacer beacon])
-          end
-
-          def merge_srcset!(by_size, srcset)
-            s = srcset.to_s
-            return if s.length > MAX_ATTR_CHARS
-
-            each_srcset_pair(s) do |url, size|
-              next unless remote_src?(url)
-
-              by_size[size] = url
-            end
           end
 
           def style_url(style)

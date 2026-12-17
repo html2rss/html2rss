@@ -2,6 +2,13 @@
 
 RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
   describe '.remote_src?' do
+    it 'rejects fragments, about: and javascript: values in any case', :aggregate_failures do
+      ['#', '#top', 'about:blank', 'ABOUT:blank', 'javascript:void(0)', ' JavaScript:void(0)'].each do |value|
+        expect(described_class.remote_src?(value)).to be(false), value
+      end
+      expect(described_class.lazy_src({ 'data-src' => '#' }, '/real.jpg')).to eq('/real.jpg')
+    end
+
     it 'accepts a URL and rejects blank or inline data sources', :aggregate_failures do
       expect(described_class.remote_src?('/posters/clip.jpg')).to be(true)
       expect(described_class.remote_src?('data:image/png;base64,AAAA')).to be(false)
@@ -57,6 +64,12 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
       %w[spacer.gif blank.png pixel.gif beacon.gif 1x1.gif track-1x1.png clear.gif transparent.png
          tiny_spacer.gif a.beacon.gif].each do |name|
         expect(described_class.image_url?("https://example.com/i/#{name}?v=1")).to be(false), name
+      end
+    end
+
+    it 'keeps photos whose size contains a 1x1 inside a longer number', :aggregate_failures do
+      %w[photo-1921x1080.jpg img-201x113.jpg a-721x1.jpg 1x12.jpg].each do |name|
+        expect(described_class.image_url?("https://example.com/i/#{name}")).to be(true), name
       end
     end
 

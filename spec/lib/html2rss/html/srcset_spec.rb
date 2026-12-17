@@ -53,6 +53,21 @@ RSpec.describe Html2rss::Html::Srcset do
         .to eq([[0.1, nil], [10.0, nil], [1.0, 10]])
     end
 
+    it 'follows WHATWG for h: an error alone or beside x, ignored beside w', :aggregate_failures do
+      expect(parsed('/a.jpg 50h, /b.jpg 2x 50h, /c.jpg 50h 2x, /d.jpg 100w 50h')).to eq([['/d.jpg', '100w 50h']])
+      expect(described_class.parse('/d.jpg 100w 50h').first.width).to eq(100)
+    end
+
+    it 'rejects a width beside a density in either order', :aggregate_failures do
+      expect(parsed('/a.jpg 100w 2x, /b.jpg 2x 100w, /c.jpg 1x')).to eq([['/c.jpg', '1x']])
+    end
+
+    it 'yields nothing for an attribute over the length cap, and parses one at it', :aggregate_failures do
+      at_cap = "/a.jpg 1x#{' ' * (described_class::MAX_CHARS - 9)}"
+      expect(parsed(at_cap)).to eq([['/a.jpg', '1x']])
+      expect(parsed("#{at_cap} ")).to eq([])
+    end
+
     it 'keeps a width followed by a height' do
       expect(parsed('/a.jpg 100w 50h, /b.jpg 10w')).to eq([['/a.jpg', '100w 50h'], ['/b.jpg', '10w']])
     end
@@ -70,13 +85,40 @@ RSpec.describe Html2rss::Html::Srcset do
     end
   end
 
+  describe 'hostile input' do
+    def cpu = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
+
+    def time_of(string)
+      started = cpu
+      20.times { described_class.parse(string) }
+      cpu - started
+    end
+
+    # CPU time at 4n stays under 8x the time at n, with a floor against timer noise.
+    def expect_scaling(&)
+      small = time_of(yield(900))
+      large = time_of(yield(3600))
+      expect(large).to be < [small * 8, 0.05].max
+    end
+
+    it 'scans trailing commas, digit runs, whitespace and parentheses in linear time', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+      expect_scaling { |n| "/a.jpg#{',' * n}" }
+      expect_scaling { |n| "/a.jpg #{'9' * n}w" }
+      expect_scaling { |n| "/a.jpg #{'9' * n}.#{'9' * n}x" }
+      expect_scaling { |n| "/a.jpg#{' ' * n}1x" }
+      expect_scaling { |n| "/a.jpg (#{'(' * n}" }
+      expect_scaling { |n| '/a.jpg 1x,' * (n / 9) }
+    end
+  end
+
   describe '.best' do
     def best(string) = described_class.best(described_class.parse(string))&.url
 
-    it 'prefers the largest width, else the highest density, else the later of equals', :aggregate_failures do
+    it 'prefers the largest width, else the highest density, else the later of equals', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
       expect(best('/a.jpg 200w, /b.jpg 800w, /c.jpg 400w')).to eq('/b.jpg')
       expect(best('/a.jpg, /b.jpg 2x, /c.jpg 1.5x')).to eq('/b.jpg')
       expect(best('/a.jpg 200w, /b.jpg 200w')).to eq('/b.jpg')
+      expect(best('/a.jpg 2x, /b.jpg 2x, /c.jpg 1x')).to eq('/b.jpg')
       expect(best('/a.jpg 3x, /b.jpg 100w')).to eq('/b.jpg')
       expect(best('')).to be_nil
     end

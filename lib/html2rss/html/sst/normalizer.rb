@@ -232,13 +232,13 @@ module Html2rss
           image = twin || nk_node
           Attrs.build(
             href: nk_node['href'],
-            src: image['src'],
+            src: image['src'] || nk_node['src'],
             id: nk_node['id'],
             class_names: class_tokens(nk_node['class']),
             datetime: nk_node['datetime'],
             itemprop: nk_node['itemprop'],
             style: nk_node['style'],
-            srcset: image['srcset'],
+            srcset: image['srcset'] || nk_node['srcset'],
             type: nk_node['type'],
             raw: raw_attrs(attr_nodes, twin)
           )
@@ -254,24 +254,27 @@ module Html2rss
           return unless nk_node.name == 'img'
 
           top = nk_node
-          top = top.parent while single_image_wrapper?(top.parent)
+          top = top.parent while sole_wrapped?(top)
           noscript = top.next_element
           return unless noscript&.name == 'noscript'
 
-          image = single_image(noscript)
-          image if image && image.name == 'img'
+          single_image(noscript)
         end
 
         # The sole image inside +element+ when it holds nothing else: elements with one element child and
-        # no text, down to an +img+ ({_isSingleImage}).
+        # no text, down to an +img+ (Readability's +_isSingleImage+).
         def single_image(element)
           node = element
           node = node.element_children.first while node && node.name != 'img' && single_element_child?(node)
           node if node&.name == 'img'
         end
 
-        def single_image_wrapper?(element)
-          element.is_a?(Nokogiri::XML::Element) && element.name != 'body' && single_element_child?(element)
+        # Whether +node+ is the only element in a text-free parent. Sibling checks come first and are O(1), so
+        # a parent of many images never counts its children per image.
+        def sole_wrapped?(node)
+          parent = node.parent
+          parent.is_a?(Nokogiri::XML::Element) && parent.name != 'body' && node.previous_element.nil? &&
+            node.next_element.nil? && parent.text.strip.empty?
         end
 
         def single_element_child?(element) = element.element_children.size == 1 && element.text.strip.empty?
