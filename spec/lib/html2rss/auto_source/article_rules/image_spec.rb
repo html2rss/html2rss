@@ -283,6 +283,7 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
   describe '.lazy_src' do
     it 'trims lazy values' do
       expect(described_class.lazy_src({ 'data-src' => " /real.jpg \n" }, nil)).to eq('/real.jpg')
+      expect(described_class.lazy_src({}, " /real.jpg \n")).to eq('/real.jpg')
     end
 
     def lazy(attrs, src = nil) = described_class.lazy_src(attrs, src)
@@ -339,6 +340,7 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
 
     it 'ignores a zero width and trims a px size', :aggregate_failures do
       expect(described_class.src_of(img('src="/a.jpg" width="0" height="100"'))).to eq('/a.jpg')
+      expect(described_class.src_of(img('src="/a.jpg" width="100" height="0"'))).to eq('/a.jpg')
       expect(described_class.src_of(img('src="/a.jpg" width="1000px " height="90px "'))).to be_nil
     end
 
