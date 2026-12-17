@@ -40,7 +40,7 @@ module Html2rss
 
       class << self
         ##
-        # @param text [String] the script's text
+        # @param text [String] the raw text of one +application/ld+json+ script
         # @param symbolize_names [Boolean] passed to +JSON.parse+
         # @return [Object] the parsed value; an Array when concatenated values were found
         # @raise [JSON::ParserError] when no rung produces JSON
