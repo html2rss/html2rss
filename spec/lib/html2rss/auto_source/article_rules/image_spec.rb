@@ -48,6 +48,23 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
       expect(described_class.best_from_srcsets(['/files/report.pdf 800w'])).to be_nil
       expect(described_class.best_from_styles(["background:url('/files/report.pdf')"])).to be_nil
     end
+
+    it 'ignores the case of a placeholder file name' do
+      expect(described_class.image_url?('https://example.com/SPACER.GIF')).to be(false)
+    end
+
+    it 'rejects spacer, blank, 1x1, pixel and beacon files', :aggregate_failures do
+      %w[spacer.gif blank.png pixel.gif beacon.gif 1x1.gif track-1x1.png clear.gif transparent.png
+         tiny_spacer.gif a.beacon.gif].each do |name|
+        expect(described_class.image_url?("https://example.com/i/#{name}?v=1")).to be(false), name
+      end
+    end
+
+    it 'keeps photos that merely mention those words', :aggregate_failures do
+      %w[pixel-9-review.jpg blank-slate.jpg spacers-and-more.jpg].each do |name|
+        expect(described_class.image_url?("https://example.com/i/#{name}")).to be(true), name
+      end
+    end
   end
 
   describe '.best_from_srcsets' do
@@ -119,6 +136,11 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
     it 'parses descriptors that follow multibyte URLs' do
       srcsets = ['/é.jpg 900w, /a.jpg 100w']
       expect(described_class.best_from_srcsets(srcsets)).to eq('/é.jpg')
+    end
+
+    it 'accepts a string or nil' do
+      expect([described_class.best_from_srcsets('/a.jpg 2x'),
+              described_class.best_from_srcsets(nil)]).to eq(['/a.jpg', nil])
     end
   end
 
@@ -258,37 +280,11 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
     end
   end
 
-  describe '.best_from_srcsets' do
-    it 'accepts a string or nil' do
-      expect([described_class.best_from_srcsets('/a.jpg 2x'),
-              described_class.best_from_srcsets(nil)]).to eq(['/a.jpg', nil])
-    end
-  end
-
   describe '.lazy_src' do
     it 'trims lazy values' do
       expect(described_class.lazy_src({ 'data-src' => " /real.jpg \n" }, nil)).to eq('/real.jpg')
     end
-  end
 
-  describe '.image_url?' do
-    it 'ignores the case of a placeholder file name' do
-      expect(described_class.image_url?('https://example.com/SPACER.GIF')).to be(false)
-    end
-  end
-
-  describe 'density candidates' do
-    it 'picks the highest pixel density when no candidate has a width', :aggregate_failures do
-      expect(described_class.best_from_srcsets(['/a.jpg, /b.jpg 2x, /c.jpg 1.5x'])).to eq('/b.jpg')
-      expect(described_class.best_from_srcsets(['/a.jpg 1x'])).to eq('/a.jpg')
-    end
-
-    it 'keeps a good candidate beside a bad one' do
-      expect(described_class.best_from_srcsets(['/a.jpg 1x 2x, /b.jpg 1x, /c.jpg zz'])).to eq('/b.jpg')
-    end
-  end
-
-  describe '.lazy_src' do
     def lazy(attrs, src = nil) = described_class.lazy_src(attrs, src)
 
     it 'reads data-src, data-lazy-src, data-original, data-srcset, then src, in that order', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
@@ -312,18 +308,14 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
     end
   end
 
-  describe '.image_url?' do
-    it 'rejects spacer, blank, 1x1, pixel and beacon files', :aggregate_failures do
-      %w[spacer.gif blank.png pixel.gif beacon.gif 1x1.gif track-1x1.png clear.gif transparent.png
-         tiny_spacer.gif a.beacon.gif].each do |name|
-        expect(described_class.image_url?("https://example.com/i/#{name}?v=1")).to be(false), name
-      end
+  describe 'density candidates' do
+    it 'picks the highest pixel density when no candidate has a width', :aggregate_failures do
+      expect(described_class.best_from_srcsets(['/a.jpg, /b.jpg 2x, /c.jpg 1.5x'])).to eq('/b.jpg')
+      expect(described_class.best_from_srcsets(['/a.jpg 1x'])).to eq('/a.jpg')
     end
 
-    it 'keeps photos that merely mention those words', :aggregate_failures do
-      %w[pixel-9-review.jpg blank-slate.jpg spacers-and-more.jpg].each do |name|
-        expect(described_class.image_url?("https://example.com/i/#{name}")).to be(true), name
-      end
+    it 'keeps a good candidate beside a bad one' do
+      expect(described_class.best_from_srcsets(['/a.jpg 1x 2x, /b.jpg 1x, /c.jpg zz'])).to eq('/b.jpg')
     end
   end
 
