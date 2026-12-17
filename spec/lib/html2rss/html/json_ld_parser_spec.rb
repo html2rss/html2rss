@@ -159,7 +159,7 @@ RSpec.describe Html2rss::Html::JsonLdParser do
     end
 
     it 'raises when no chunk parses' do
-      expect { described_class.parse('{"a":1 {"b":') }.to raise_error(JSON::ParserError)
+      expect { described_class.parse('{"a":1 {"b":') }.to raise_error(JSON::ParserError, 'no JSON value found')
     end
 
     it 'decodes a run of \\xNN escapes as UTF-8 when valid' do
