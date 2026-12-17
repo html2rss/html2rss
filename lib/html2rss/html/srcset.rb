@@ -19,6 +19,8 @@ module Html2rss
       # ASCII `)`.
       CLOSE_PAREN = 41
 
+      Candidate = Data.define(:url, :descriptor, :width, :density)
+
       ##
       # One image candidate.
       #
@@ -30,10 +32,6 @@ module Html2rss
       #   @return [Integer, nil] the width descriptor
       # @!attribute [r] density
       #   @return [Float] the pixel density descriptor; +1.0+ without a width or density descriptor
-      Candidate = Data.define(:url, :descriptor, :width, :density)
-
-      ##
-      # A srcset candidate; see the constant's attributes above.
       class Candidate
         # @return [Array<Numeric>] sort key: any width outranks any density, then the larger value
         def rank = width ? [1, width] : [0, density]
