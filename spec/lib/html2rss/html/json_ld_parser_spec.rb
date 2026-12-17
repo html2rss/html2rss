@@ -193,9 +193,10 @@ RSpec.describe Html2rss::Html::JsonLdParser do
     }.each do |name, build|
       it "scales linearly on #{name}" do
         time_of = ->(count) { timed { swallowing_parse_errors(build.call(count)) } }
-        small = [time_of.call(20_000), time_of.call(20_000)].min
+        small = Array.new(2) { time_of.call(20_000) }.min
+        large = Array.new(2) { time_of.call(80_000) }.min
 
-        expect(time_of.call(80_000)).to be < [small * 8, 0.05].max
+        expect(large).to be < [small * 8, 0.05].max
       end
     end
 
@@ -208,9 +209,9 @@ RSpec.describe Html2rss::Html::JsonLdParser do
     end
 
     def timed
-      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      started = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
       yield
-      Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+      Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - started
     end
 
     def swallowing_parse_errors(input)
