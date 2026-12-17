@@ -22,6 +22,16 @@ module Html2rss
     # when attributes are lazily/conditionally accessed in different sequences.
     NOT_SET = Object.new.freeze
 
+    # Unicode tag characters (U+E0000 to U+E007F) are invisible and legal XML: they carry hidden instructions
+    # ("ASCII smuggling"). Group 1 keeps the emoji tag sequences of the England, Scotland and Wales flags, which
+    # are real content; a black flag followed by any other tags is stripped.
+    TAG_CHARACTERS = /(\u{1F3F4}(?:\u{E0067}\u{E0062}(?:\u{E0065}\u{E006E}\u{E0067}|\u{E0073}\u{E0063}\u{E0074}|
+      \u{E0077}\u{E006C}\u{E0073})\u{E007F}))|[\u{E0000}-\u{E007F}]/x
+    # Every tag character encodes in UTF-8 as F3 A0 xx (U+E0000 is F3 A0 80 80, U+E007F is F3 A0 81 BF), so text
+    # without that prefix is passed over without running the regex.
+    TAG_PREFIX = [0xF3, 0xA0].pack('C*').freeze
+    private_constant :TAG_CHARACTERS, :TAG_PREFIX
+
     # @param id [String, nil] stable article identifier
     # @param title [String, nil] article headline
     # @param description [String, nil] raw extracted description/content (not feed-rendered HTML)
@@ -46,13 +56,6 @@ module Html2rss
 
       @url = @image = @guid = @enclosures = @categories = @published_at = NOT_SET
     end
-
-    # Unicode tag characters (U+E0000 to U+E007F) are invisible and legal XML: they carry hidden instructions
-    # ("ASCII smuggling"). Group 1 keeps the emoji tag sequences of the England, Scotland and Wales flags, which
-    # are real content; a black flag followed by any other tags is stripped.
-    TAG_CHARACTERS = /(\u{1F3F4}(?:\u{E0067}\u{E0062}(?:\u{E0065}\u{E006E}\u{E0067}|\u{E0073}\u{E0063}\u{E0074}|
-      \u{E0077}\u{E006C}\u{E0073})\u{E007F}))|[\u{E0000}-\u{E007F}]/x
-    private_constant :TAG_CHARACTERS
 
     # Sole owner of the "an item needs a URL" rule: auto-source ({#valid?}) and selector items
     # ({Html2rss::Selectors#each}) both admit only linked articles.
@@ -203,12 +206,18 @@ module Html2rss
     # so junk checks, deduplication, filters and every feed and payload format see the stripped text.
     #
     # @param value [Object]
-    # @return [Object] +value+ without tag characters when it is a String; anything else, and text without any,
-    #   is returned as the same object
+    # @return [Object] +value+ without tag characters when it is a UTF-8 String; anything else, text without any,
+    #   and text that is not valid UTF-8 (binary, broken bytes) is returned as the same object
     def without_tag_characters(value)
-      return value unless value.is_a?(String) && value.match?(TAG_CHARACTERS)
+      return value unless value.is_a?(String) && tag_bytes?(value)
 
       value.gsub(TAG_CHARACTERS, '\\1')
+    end
+
+    # ASCII text and text without the tag prefix skip the regex; invalid or non-UTF-8 text is left alone, since a
+    # UTF-8 pattern cannot read it.
+    def tag_bytes?(text)
+      !text.ascii_only? && text.encoding == Encoding::UTF_8 && text.valid_encoding? && text.b.include?(TAG_PREFIX)
     end
 
     def present?(value)

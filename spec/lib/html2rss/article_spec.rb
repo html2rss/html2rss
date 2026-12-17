@@ -242,10 +242,21 @@ RSpec.describe Html2rss::Article do
       expect(description.call("a\u{1F3F4}#{tags('ignore')}\u{E007F}b")).to eq("a\u{1F3F4}b")
     end
 
-    it 'hands text without tag characters on as the same object' do
-      text = +'Zürich 日本 🏴 😀'
+    it 'hands text without tag characters on as the same object', :aggregate_failures do
+      same = ->(text) { described_class.allocate.send(:without_tag_characters, text) }
+      plain = +'Plain ASCII'
+      unicode = +'Zürich 日本 🏴 😀'
 
-      expect(described_class.allocate.send(:without_tag_characters, text)).to equal(text)
+      expect(same.call(plain)).to equal(plain)
+      expect(same.call(unicode)).to equal(unicode)
+    end
+
+    it 'leaves invalid UTF-8, binary and other encodings alone instead of raising', :aggregate_failures do
+      tag = [0xE0041].pack('U')
+      values = ["caf\xE9 #{tag}", "\xF3\xA0\x81\x81 \xFF".b, "\u00e9 #{tag}".encode('UTF-16LE')]
+
+      expect { values.each { described_class.new(description: _1, author: _1) } }.not_to raise_error
+      expect(values.map { described_class.allocate.send(:without_tag_characters, _1) }).to eq(values)
     end
 
     it 'strips a String subclass too' do
