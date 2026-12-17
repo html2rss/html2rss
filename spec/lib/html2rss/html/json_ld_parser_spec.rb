@@ -113,6 +113,34 @@ RSpec.describe Html2rss::Html::JsonLdParser do
       expect(described_class.parse('[1][2,3]')).to eq([1, 2, 3])
     end
 
+    it 'symbolizes names after HTML-unescaping' do
+      expect(described_class.parse('{&quot;a&quot;:1,}', symbolize_names: true)).to eq({ a: 1 })
+    end
+
+    it 'cuts values that end right after a string' do
+      expect(described_class.parse('{"a":"x"}{"b":"y"}')).to eq([{ 'a' => 'x' }, { 'b' => 'y' }])
+    end
+
+    it 'drops indented framing lines' do
+      expect(described_class.parse("  <!--  \n\t{\"a\":1}\n  -->")).to eq({ 'a' => 1 })
+    end
+
+    it 'drops a broken value between good ones' do
+      expect(described_class.parse('{"a":1}}{"b":2}{"c":3}')).to eq([{ 'a' => 1 }, { 'c' => 3 }])
+    end
+
+    it 'flattens concatenated arrays one level only' do
+      expect(described_class.parse('[[1]][[2]]')).to eq([[1], [2]])
+    end
+
+    it 'drops indented framing lines inside the text' do
+      expect(described_class.parse("{\n  -->\n\"a\":1}")).to eq({ 'a' => 1 })
+    end
+
+    it 'drops every trailing comma in one run of structure' do
+      expect(described_class.parse('{"a":[[1,],],}')).to eq({ 'a' => [[1]] })
+    end
+
     it 'raises when nothing helps' do
       expect { described_class.parse('not json at all {') }.to raise_error(JSON::ParserError)
     end

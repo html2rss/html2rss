@@ -29,10 +29,10 @@ module Html2rss
       # Lines that only frame the payload, compared after stripping.
       FRAMING_LINES = ['<!--', '-->', '<![CDATA[', ']]>', '/*<![CDATA[*/', '/*]]>*/', '//<![CDATA[', '//]]>'].freeze
 
-      # Unescaped text up to the next quote or backslash.
-      PLAIN = /[^"\\]+/
-      # An escape pair (a backslash and one character).
-      ESCAPE_PAIR = /\\(x\h\h|.)/m
+      # A run of string content: plain text, or one escape pair (a backslash and one character).
+      STRING_UNIT = /[^"\\]+|\\./m
+      # An escape pair a repair may rewrite: +\xNN+ or any other pair.
+      ESCAPE_PAIR = /\\(?:x\h\h|.)/m
       # A comma directly before a closing bracket (whitespace between is kept).
       TRAILING_COMMA = /,(\s*[}\]])/
       # Characters JSON forbids unescaped inside strings.
@@ -46,8 +46,8 @@ module Html2rss
         # @raise [JSON::ParserError] when no rung produces JSON
         def parse(text, symbolize_names: false)
           JSON.parse(text, symbolize_names:)
-        rescue JSON::ParserError => error
-          repaired(text, symbolize_names) || repaired(CGI.unescapeHTML(text), symbolize_names) || raise(error)
+        rescue JSON::ParserError
+          repaired(text, symbolize_names) || repaired(CGI.unescapeHTML(text), symbolize_names) || raise
         end
 
         private
@@ -76,9 +76,7 @@ module Html2rss
 
         def string_body(scanner)
           body = +''
-          until scanner.eos? || scanner.peek(1) == '"'
-            body << (scanner.scan(PLAIN) || scanner.scan(/\\./m) || scanner.getch)
-          end
+          body << (scanner.scan(STRING_UNIT) || scanner.getch) until scanner.eos? || scanner.peek(1) == '"'
           scanner.skip(/"/)
           body
         end
@@ -93,14 +91,13 @@ module Html2rss
         end
 
         def fix_escapes(text)
-          rebuild(text, strings: ->(body) { body.gsub(ESCAPE_PAIR) { fixed_escape(Regexp.last_match) } })
+          rebuild(text, strings: ->(body) { body.gsub(ESCAPE_PAIR) { |pair| fixed_escape(pair) } })
         end
 
-        def fixed_escape(match)
-          body = match[1]
-          return "\\u00#{body[1..]}" if body.length == 3
+        def fixed_escape(pair)
+          return "\\u00#{pair[2..]}" if pair.length == 4
 
-          body == "'" ? body : match[0]
+          pair == "\\'" ? "'" : pair
         end
 
         def strip_framing(text)
@@ -113,13 +110,14 @@ module Html2rss
 
         def concatenated(text, symbolize_names)
           values = split_values(text).filter_map { |chunk| attempt(chunk, symbolize_names) }
-          values.flat_map { |value| value.is_a?(Array) ? value : [value] } if values.size > 1
+          values.flatten(1) if values.size > 1
         end
 
         # Cuts the text at each point where bracket depth returns to zero outside strings.
         def split_values(text)
-          [0, *cut_points(text), text.size].each_cons(2).map { |from, to| text[from...to].sub(/\A[\s,]+/, '').strip }
-                                           .reject(&:empty?)
+          [0, *cut_points(text), text.size].each_cons(2).map do |from, to|
+            text.slice(from, to - from).sub(/\A[\s,]+/, '').strip
+          end
         end
 
         def cut_points(text)
@@ -135,9 +133,16 @@ module Html2rss
         end
 
         def step(scanner, depth)
-          return depth.tap { string_body(scanner) } if scanner.skip(/"/)
+          if scanner.skip(/"/)
+            string_body(scanner)
+            depth
+          else
+            bracket_depth(scanner.getch, depth)
+          end
+        end
 
-          case scanner.getch
+        def bracket_depth(char, depth)
+          case char
           when '{', '[' then depth + 1
           when '}', ']' then [depth - 1, 0].max
           else depth
