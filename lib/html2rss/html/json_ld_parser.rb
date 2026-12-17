@@ -10,29 +10,31 @@ module Html2rss
     # Parses the text of a JSON-LD +<script>+, repairing the sloppy JSON real pages ship. The owner of the repair
     # ladder: {Channel::JsonLd} and {AutoSource::Scraper::Schema} both parse through {.parse}.
     #
-    # Valid JSON is parsed as-is and never altered. Only on a +JSON::ParserError+ do the rungs run, each on top of
-    # the previous one, with a parse attempt after each:
+    # Valid JSON is parsed as-is and never altered. Only on a +JSON::ParserError+ do the repairs run: all of them,
+    # in this order, then one parse of the result:
     #
     # 1. raw control characters inside strings are escaped;
     # 2. framing lines (+<!--+, +-->+, +//+ comments, CDATA wrappers) and trailing commas are dropped;
-    # 3. invalid escapes are fixed (+\'+ becomes +'+, +\xNN+ becomes +\u00NN+);
-    # 4. concatenated top-level values (two JSON objects back to back) are parsed one by one and returned as an Array.
+    # 3. invalid escapes are fixed (+\'+ becomes +'+; a run of +\xNN+ is read as bytes, UTF-8 when valid, else
+    #    Latin-1 per byte);
+    # 4. when that still fails, the text is cut into concatenated top-level values (two JSON objects back to back),
+    #    each is parsed, those that fail are dropped, and the rest are returned as an Array.
     #
-    # When every rung fails, the text is HTML-unescaped (+&quot;+) and the rungs run once more.
+    # When nothing parses, the text is HTML-unescaped (+&quot;+) and the repairs run once more.
     #
     # Every rung is a single left-to-right pass over the text (no backtracking over page text), so a hostile
     # script costs time linear in its size.
     #
     # Ported in spirit from extruct's invalid-JSON-LD handling (BSD-3-Clause, https://github.com/scrapinghub/extruct):
     # control characters, comment/CDATA framing, trailing commas, concatenated objects and HTML-escaped payloads.
-    module JsonLdParser
+    module JsonLdParser # rubocop:disable Metrics/ModuleLength -- the whole ladder has one owner
       # Lines that only frame the payload, compared after stripping.
       FRAMING_LINES = ['<!--', '-->', '<![CDATA[', ']]>', '/*<![CDATA[*/', '/*]]>*/', '//<![CDATA[', '//]]>'].freeze
 
       # A run of string content: plain text, or one escape pair (a backslash and one character).
       STRING_UNIT = /[^"\\]+|\\./m
-      # An escape pair a repair may rewrite: +\xNN+ or any other pair.
-      ESCAPE_PAIR = /\\(?:x\h\h|.)/m
+      # A run of +\xNN+ escapes, or any other escape pair.
+      ESCAPE_PAIR = /(?:\\x\h\h)+|\\./m
       # A comma directly before a closing bracket (whitespace between is kept).
       TRAILING_COMMA = /,(\s*[}\]])/
       # Characters JSON forbids unescaped inside strings.
@@ -47,22 +49,30 @@ module Html2rss
         def parse(text, symbolize_names: false)
           JSON.parse(text, symbolize_names:)
         rescue JSON::ParserError
-          repaired(text, symbolize_names) || repaired(CGI.unescapeHTML(text), symbolize_names) || raise
+          begin
+            repaired(text, symbolize_names)
+          rescue JSON::ParserError
+            repaired(CGI.unescapeHTML(text), symbolize_names)
+          end
         end
 
         private
 
-        # The rungs compose (each only touches what the previous left broken), so one parse after all of them is
-        # the same result as a parse after each.
+        # @raise [JSON::ParserError] when neither the repaired text nor any of its concatenated values parse
         def repaired(text, symbolize_names)
           fixed = fix_escapes(strip_framing(escape_controls(text)))
-          attempt(fixed, symbolize_names) || concatenated(fixed, symbolize_names)
+          begin
+            JSON.parse(fixed, symbolize_names:)
+          rescue JSON::ParserError
+            concatenated(fixed, symbolize_names)
+          end
         end
 
-        def attempt(text, symbolize_names)
-          JSON.parse(text, symbolize_names:)
+        # @return [Array] the one parsed value, or nothing when the chunk is not JSON (a +null+ chunk still counts)
+        def parse_chunk(chunk, symbolize_names)
+          [JSON.parse(chunk, symbolize_names:)]
         rescue JSON::ParserError
-          nil
+          []
         end
 
         # Splits text into [true, string body] and [false, text between strings] pieces; an unterminated string runs
@@ -95,9 +105,16 @@ module Html2rss
         end
 
         def fixed_escape(pair)
-          return "\\u00#{pair[2..]}" if pair.length == 4
+          return "'" if pair == "\\'"
+          return pair unless pair.start_with?('\\x')
 
-          pair == "\\'" ? "'" : pair
+          JSON.generate(decoded_bytes(pair.scan(/\h\h/).map(&:hex)))[1..-2]
+        end
+
+        # UTF-8 when the bytes form valid UTF-8, else each byte as a Latin-1 character.
+        def decoded_bytes(bytes)
+          utf8 = bytes.pack('C*').force_encoding(Encoding::UTF_8)
+          utf8.valid_encoding? ? utf8 : bytes.pack('C*').force_encoding(Encoding::ISO_8859_1).encode(Encoding::UTF_8)
         end
 
         def strip_framing(text)
@@ -108,18 +125,22 @@ module Html2rss
 
         def framing?(line) = line.start_with?('//') || FRAMING_LINES.include?(line)
 
+        # @raise [JSON::ParserError] when no chunk parses
         def concatenated(text, symbolize_names)
-          values = split_values(text).filter_map { |chunk| attempt(chunk, symbolize_names) }
-          values.flatten(1) if values.size > 1
+          values = split_values(text).flat_map { |chunk| parse_chunk(chunk, symbolize_names) }
+          raise JSON::ParserError, 'no JSON value found' if values.empty?
+
+          values.flatten(1)
         end
 
         # Cuts the text at each point where bracket depth returns to zero outside strings.
         def split_values(text)
-          [0, *cut_points(text), text.size].each_cons(2).map do |from, to|
-            text.slice(from, to - from).sub(/\A[\s,]+/, '')
+          [0, *cut_points(text), text.bytesize].each_cons(2).map do |from, to|
+            text.byteslice(from, to - from).sub(/\A[\s,]+/, '')
           end
         end
 
+        # Byte offsets (+StringScanner#pos+ is O(1), +charpos+ is O(n)).
         def cut_points(text)
           scanner = StringScanner.new(text)
           depth = 0
@@ -127,7 +148,7 @@ module Html2rss
           until scanner.eos?
             before = depth
             depth = step(scanner, depth)
-            cuts << scanner.charpos if before.positive? && depth.zero?
+            cuts << scanner.pos if before.positive? && depth.zero?
           end
           cuts
         end

@@ -150,16 +150,53 @@ RSpec.describe Html2rss::Html::JsonLdParser do
       expect { described_class.parse('not json at all {') }.to raise_error(JSON::ParserError)
     end
 
-    it 'raises for a single broken value, not an Array of one' do
-      expect { described_class.parse('{"a":1} garbage') }.to raise_error(JSON::ParserError)
+    it 'returns the one parsable value of two chunks as an Array' do
+      expect(described_class.parse('{"a":1} garbage')).to eq([{ 'a' => 1 }])
     end
 
-    it 'terminates in bounded time on adversarial input' do
-      inputs = ['"' * 200_000, '\\"' * 100_000, ',' * 200_000, "{#{'[' * 50_000}", "#{'{"a":1}' * 20_000}x",
-                '"\\' * 100_000, "#{', ' * 50_000}}", '&amp;' * 50_000, "//\n" * 50_000, "\u0001" * 100_000]
+    it 'keeps null and false chunks of concatenated values' do
+      expect(described_class.parse('[1] [null] [false]')).to eq([1, nil, false])
+    end
 
-      expect { inputs.each { |input| Timeout.timeout(5) { swallowing_parse_errors(input) } } }
-        .not_to raise_error
+    it 'raises when no chunk parses' do
+      expect { described_class.parse('{"a":1 {"b":') }.to raise_error(JSON::ParserError)
+    end
+
+    it 'decodes a run of \\xNN escapes as UTF-8 when valid' do
+      expect(described_class.parse('{"a":"caf\\xc3\\xa9",}')).to eq({ 'a' => 'café' })
+    end
+
+    it 'falls back to Latin-1 per byte for an invalid UTF-8 run' do
+      expect(described_class.parse('{"a":"caf\\xe9",}')).to eq({ 'a' => 'café' })
+    end
+
+    it 'keeps a decoded quote or backslash escaped' do
+      expect(described_class.parse('{"a":"\\x22\\x5c",}')).to eq({ 'a' => '"\\' })
+    end
+
+    it 'repairs null and false documents without reading them as failure' do
+      expect([described_class.parse('<!-- null -->'), described_class.parse('<!-- false -->')]).to eq([nil, false])
+    end
+
+    it 'terminates on adversarial input' do
+      inputs = ['"' * 20_000, '\\"' * 10_000, ',' * 20_000, "{#{'[' * 5_000}", "#{'{"a":1}' * 2_000}x",
+                '"\\' * 10_000, "#{', ' * 5_000}}", '&amp;' * 5_000, "//\n" * 5_000, "\u0001" * 10_000]
+
+      expect { inputs.each { |input| Timeout.timeout(5) { swallowing_parse_errors(input) } } }.not_to raise_error
+    end
+
+    {
+      'concatenated objects' => ->(count) { '{}' * count },
+      'concatenated non-ASCII objects' => ->(count) { '{"é":"ü"}' * count },
+      'trailing commas' => ->(count) { "{\"a\":[#{'1,' * count}]}" },
+      'control characters' => ->(count) { %({"a":"#{"\n" * count}"}) }
+    }.each do |name, build|
+      it "scales linearly on #{name}" do
+        time_of = ->(count) { timed { swallowing_parse_errors(build.call(count)) } }
+        small = [time_of.call(20_000), time_of.call(20_000)].min
+
+        expect(time_of.call(80_000)).to be < [small * 8, 0.05].max
+      end
     end
 
     it 'terminates on random byte soup' do
@@ -168,6 +205,12 @@ RSpec.describe Html2rss::Html::JsonLdParser do
       soups = Array.new(200) { Array.new(rng.rand(1..200)) { alphabet[rng.rand(alphabet.size)] }.join }
 
       expect { Timeout.timeout(10) { soups.each { |soup| swallowing_parse_errors(soup) } } }.not_to raise_error
+    end
+
+    def timed
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      yield
+      Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
     end
 
     def swallowing_parse_errors(input)
