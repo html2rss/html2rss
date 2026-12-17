@@ -111,10 +111,10 @@ module Html2rss
           JSON.generate(decoded_bytes(pair.scan(/\h\h/).map(&:hex)))[1..-2]
         end
 
-        # UTF-8 when the bytes form valid UTF-8, else each byte as a Latin-1 character.
+        # UTF-8 when the bytes form valid UTF-8, else each byte as a Latin-1 character (JSON.generate transcodes it).
         def decoded_bytes(bytes)
           utf8 = bytes.pack('C*').force_encoding(Encoding::UTF_8)
-          utf8.valid_encoding? ? utf8 : bytes.pack('C*').force_encoding(Encoding::ISO_8859_1).encode(Encoding::UTF_8)
+          utf8.valid_encoding? ? utf8 : bytes.pack('C*').force_encoding(Encoding::ISO_8859_1)
         end
 
         def strip_framing(text)
