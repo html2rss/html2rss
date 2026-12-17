@@ -48,7 +48,8 @@ module Html2rss
           # @param node [Html::SST::Node]
           # @return [Boolean] whether a sighted reader does not see +node+ ({Html::Visibility.concealed?})
           def concealed?(node)
-            Html::Visibility.concealed?(class_names(node), style: style(node), hidden: !attribute(node, 'hidden').nil?)
+            Html::Visibility.concealed?(class_names(node), style: style(node), hidden: !attribute(node, 'hidden').nil?,
+                                                           leaf: node.children.empty?)
           end
 
           ##
@@ -166,9 +167,7 @@ module Html2rss
           def descendants(node) = node.descendants
           def style(node) = node.attrs.style
 
-          def visible_text(node, exclude)
-            node.visible_text(exclude:)&.then { Html::Visibility.strip_tag_characters(_1) }
-          end
+          def visible_text(node, exclude) = node.visible_text(exclude:)
 
           # The direct text right before and right after +node+.
           def texts_beside(node)

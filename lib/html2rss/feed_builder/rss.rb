@@ -24,12 +24,18 @@ module Html2rss
       # Characters outside the XML 1.0 +Char+ production (control characters, U+FFFE, U+FFFF). One of them makes
       # a strict feed reader reject the whole feed, so every text written into the maker passes {.xml_text}.
       XML_ILLEGAL = /[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/
-      private_constant :XML_ILLEGAL
+      # Unicode tag characters (U+E0000 to U+E007F) are legal XML and invisible: they carry hidden instructions
+      # ("ASCII smuggling"). Group 1 keeps the emoji tag sequences of the England, Scotland and Wales flags, which
+      # are real content; a black flag followed by any other tags is stripped.
+      TAG_CHARACTERS = /(\u{1F3F4}(?:\u{E0067}\u{E0062}(?:\u{E0065}\u{E006E}\u{E0067}|\u{E0073}\u{E0063}\u{E0074}|
+        \u{E0077}\u{E006C}\u{E0073})\u{E007F}))|[\u{E0000}-\u{E007F}]/x
+      private_constant :XML_ILLEGAL, :TAG_CHARACTERS
 
       class << self
         # @param value [Object] a value about to be written into the maker
-        # @return [Object] +value+ without XML-illegal characters when it is a String; anything else unchanged
-        def xml_text(value) = value.is_a?(String) ? value.gsub(XML_ILLEGAL, '') : value
+        # @return [Object] +value+ without XML-illegal characters and Unicode tag characters when it is a String;
+        #   anything else unchanged
+        def xml_text(value) = value.is_a?(String) ? value.gsub(XML_ILLEGAL, '').gsub(TAG_CHARACTERS, '\\1') : value
 
         # @param article [Html2rss::Article] source article
         # @param item_maker [RSS::Maker::RSS20::ItemsBase::ItemBase] RSS item builder

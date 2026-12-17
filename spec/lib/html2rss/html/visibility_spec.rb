@@ -14,13 +14,21 @@ RSpec.describe Html2rss::Html::Visibility do
   end
 
   describe 'inline styles' do
-    def style_hidden?(style) = described_class.concealed?([], style:, hidden: false)
+    def style_hidden?(style, leaf: false) = described_class.concealed?([], style:, hidden: false, leaf:)
 
     let(:hidden) do
-      ['position:absolute;left:-9999px', 'position: absolute; top: -999px', 'position:relative;left:-5000.5px',
-       'position:absolute;right:-9999px', 'position:absolute;bottom:-2000px',
+      ['position:absolute;left:-9999px', 'position: absolute; top: -999px', 'position:fixed;left:-5000.5px',
        'POSITION:Fixed;LEFT:-1000px !important',
        'color:red;position:absolute;left:0;left:-9999px', 'position:absolute; left : -9999px ! IMPORTANT']
+    end
+
+    let(:visible) do
+      ['position:absolute;left:-50px', 'position:absolute;left:-998px', 'position:absolute;left:-9999em',
+       'position:static;left:-9999px', 'left:-9999px', 'position:absolute;left:9999px',
+       'position:absolute;margin-left:-9999px', 'position:absolute;left:-9999', 'text-indent:-9999px',
+       'position:absolute;left:0;left:-9999px;left:10px', 'position:relative;left:-2000px',
+       'position:relative;top:-9999px', 'position:absolute;right:-9999px', 'position:absolute;bottom:-2000px',
+       'position:sticky;left:-9999px']
     end
 
     it 'reads content-visibility: hidden as unrendered', :aggregate_failures do
@@ -34,27 +42,30 @@ RSpec.describe Html2rss::Html::Visibility do
       expect(hidden.select { described_class.unrendered?([], style: _1, hidden: false) }).to be_empty
     end
 
-    it 'keeps visible offsets', :aggregate_failures do
-      visible = ['position:absolute;left:-50px', 'position:absolute;left:-998px', 'position:absolute;left:-9999em',
-                 'position:static;left:-9999px', 'left:-9999px', 'position:absolute;left:9999px',
-                 'position:absolute;margin-left:-9999px', 'position:absolute;left:-9999', 'text-indent:-9999px',
-                 'position:absolute;left:0;left:-9999px;left:10px']
-
+    it 'keeps visible offsets, on a leaf too', :aggregate_failures do
+      expect(visible.select { style_hidden?(_1, leaf: true) }).to be_empty
       expect(visible.select { style_hidden?(_1) }).to be_empty
     end
 
-    it 'reads a font of 1px or less as screen-reader-only', :aggregate_failures do
+    it 'reads a font of 1px or less on a leaf as screen-reader-only', :aggregate_failures do
       hidden = ['font-size:1px', 'font-size: 0.5px', 'font-size:.1px', 'font-size:1.0px !important',
                 'font-size:1px!important', 'font-size : 1px ', 'font-size:1px !important ']
 
-      expect(hidden.reject { style_hidden?(_1) }).to be_empty
+      expect(hidden.reject { style_hidden?(_1, leaf: true) }).to be_empty
+    end
+
+    it 'keeps a tiny font on a container, a spacer hack whose children set their own size', :aggregate_failures do
+      expect(described_class.concealed?([], style: 'font-size:1px', hidden: false)).to be(false)
+      expect(described_class.screen_reader_only?([], style: 'font-size:1px')).to be(false)
+      expect(described_class.visually_hidden_style?('font-size:1px')).to be(false)
+      expect(described_class.visually_hidden_style?('font-size:1px', leaf: false)).to be(false)
     end
 
     it 'keeps ordinary and ambiguous fonts', :aggregate_failures do
       visible = ['font-size:12px', 'font-size:1.1px', 'font-size:2px', 'font-size:0', 'font-size:0px',
                  'font-size:0.5em', 'font-size:1em', 'font-size:small', 'font-size:-1px']
 
-      expect(visible.select { style_hidden?(_1) }).to be_empty
+      expect(visible.select { style_hidden?(_1, leaf: true) }).to be_empty
     end
 
     it 'reads a clip with no area as screen-reader-only', :aggregate_failures do
@@ -80,35 +91,13 @@ RSpec.describe Html2rss::Html::Visibility do
     end
   end
 
-  describe '.strip_tag_characters' do
-    def tags(text) = text.chars.map { (0xE0000 + _1.ord).chr('UTF-8') }.join
-
-    it 'removes Unicode tag characters' do
-      hidden = "Ti#{[0xE0049, 0xE0067, 0xE007F, 0xE0000].pack('U*')}tle"
-
-      expect(described_class.strip_tag_characters(hidden)).to eq('Title')
-    end
-
-    it 'keeps text without tag characters and flag emoji tag sequences', :aggregate_failures do
-      flags = %w[gbeng gbsct gbwls].map { "\u{1F3F4}#{tags(_1)}\u{E007F}" }
-
-      expect(described_class.strip_tag_characters('Zürich 日本 🏴 😀')).to eq('Zürich 日本 🏴 😀')
-      expect(flags.map { described_class.strip_tag_characters("a#{_1}b") }).to eq(flags.map { "a#{_1}b" })
-    end
-
-    it 'strips smuggled text after a black flag' do
-      smuggled = "\u{1F3F4}#{tags('ignore')}\u{E007F}"
-
-      expect(described_class.strip_tag_characters(smuggled)).to eq("\u{1F3F4}")
-    end
-  end
-
   describe '.screen_reader_only?' do
     it 'reads the inline style as well as the classes', :aggregate_failures do
       expect(described_class.screen_reader_only?([], style: 'position:absolute;left:-9999px')).to be(true)
-      expect(described_class.screen_reader_only?(%w[teaser], style: 'font-size:1px')).to be(true)
+      expect(described_class.screen_reader_only?(%w[teaser], style: 'font-size:1px', leaf: true)).to be(true)
       expect(described_class.screen_reader_only?(%w[teaser], style: 'color:red')).to be(false)
       expect(described_class.screen_reader_only?(%w[teaser])).to be(false)
+      expect(described_class.screen_reader_only?(%w[teaser], style: 'font-size:1px')).to be(false)
     end
 
     it 'matches off-screen and visually-hidden classes with their prefixes', :aggregate_failures do
@@ -132,6 +121,11 @@ RSpec.describe Html2rss::Html::Visibility do
   end
 
   describe '.concealed?' do
+    it 'reads a tiny font on a leaf only', :aggregate_failures do
+      expect(described_class.concealed?(%w[teaser], style: 'font-size:1px', hidden: false)).to be(false)
+      expect(described_class.concealed?(%w[teaser], style: 'font-size:1px', hidden: false, leaf: true)).to be(true)
+    end
+
     it 'reads the inline style' do
       expect(described_class.concealed?(%w[teaser], style: 'position:absolute;left:-9999px', hidden: false)).to be(true)
     end

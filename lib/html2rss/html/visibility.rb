@@ -9,7 +9,7 @@ module Html2rss
     #   utility class ({HIDDEN_CLASSES}). Neither seen nor spoken.
     # - screen-reader-only: an off-screen or visually-hidden class ({SCREEN_READER_CLASS}: +sr-only+,
     #   +visually-hidden+, +h-offscreen+, +_screen-reader-only+, +screen-reader-text+, ...) or the same
-    #   technique inline ({.visually_hidden_style?}: positioned far off screen, a font of 1px or less, a clip
+    #   technique inline ({.visually_hidden_style?}: positioned far off screen, a font of 1px or less on a leaf, a clip
     #   with no area). Spoken, not seen.
     #
     # Titles keep what is seen, so screen-reader-only text leaves a title when other words remain
@@ -38,21 +38,20 @@ module Html2rss
       # An off-screen position, as in the classic +position: absolute; left: -9999px+ (the threshold of
       # dom_smoothie +strict_visibility+, MIT). Static elements ignore offsets, so they never match.
       OFFSCREEN_LIMIT_PX = -999
-      OFFSET_PROPERTIES = %w[left top right bottom].freeze
-      POSITIONED = Set['absolute', 'fixed', 'relative'].freeze
-      # A clip applies to absolutely positioned elements only.
+      # +right+ and +bottom+ offsets push into scrollable area, so only +left+ and +top+ count.
+      OFFSET_PROPERTIES = %w[left top].freeze
+      # Offsets and clips apply to out-of-flow elements. A relative element only shifts in place (a carousel slide at
+      # +left: -2000px+ is scrolled, not hidden).
       CLIPPED_POSITIONS = Set['absolute', 'fixed'].freeze
       # Text this small is read by nobody (dom_smoothie +strict_visibility+: a font of 1px or less).
       TINY_FONT_PX = 1
       # +clip-path: inset(50%)+ and +inset(100%)+ leave no area at all.
       EMPTY_CLIP_PATH = /\Ainset\(\s*(?:50|100)%\s*\)\z/
+      # Properties the inline rules read; a style naming none of them is not parsed.
+      STYLE_PROPERTIES = /left|top|font-size|clip/i
       LENGTH = /\A(?:(-?(?:\d+\.?\d*|\.\d+))px|0+)\z/
-      # Unicode tag characters carry invisible ASCII ("ASCII smuggling"). The emoji tag sequences of the England,
-      # Scotland and Wales flags are real content and stay.
-      TAG_CHARACTERS = /(\u{1F3F4}(?:\u{E0067}\u{E0062}(?:\u{E0065}\u{E006E}\u{E0067}|\u{E0073}\u{E0063}\u{E0074}|
-        \u{E0077}\u{E006C}\u{E0073})\u{E007F}))|[\u{E0000}-\u{E007F}]/x
-      private_constant :OFFSCREEN_LIMIT_PX, :OFFSET_PROPERTIES, :POSITIONED, :CLIPPED_POSITIONS, :TINY_FONT_PX,
-                       :EMPTY_CLIP_PATH, :LENGTH, :TAG_CHARACTERS
+      private_constant :OFFSCREEN_LIMIT_PX, :OFFSET_PROPERTIES, :CLIPPED_POSITIONS, :TINY_FONT_PX,
+                       :EMPTY_CLIP_PATH, :LENGTH, :STYLE_PROPERTIES
 
       class << self
         ##
@@ -67,40 +66,39 @@ module Html2rss
         ##
         # @param class_names [Array<String>] class tokens
         # @param style [String, nil] inline style
+        # @param leaf [Boolean] whether the element has no element children (see {.visually_hidden_style?})
         # @return [Boolean] whether a class or the inline style keeps the element off screen for screen readers only
-        def screen_reader_only?(class_names, style: nil)
-          class_names.any? { _1.match?(SCREEN_READER_CLASS) } || visually_hidden_style?(style)
+        def screen_reader_only?(class_names, style: nil, leaf: false)
+          class_names.any? { _1.match?(SCREEN_READER_CLASS) } || visually_hidden_style?(style, leaf:)
         end
 
         ##
         # @param style [String, nil] inline style
-        # @return [Boolean] whether the style positions the element far off screen, sets a font of 1px or less, or
-        #   clips it to nothing; +font-size: 0+ and a clip on a static element do not count
-        def visually_hidden_style?(style)
-          return false unless style
+        # @param leaf [Boolean] whether the element has no element children: a container with a tiny font is a
+        #   spacer hack whose children set their own size, so the font rule reads leaves only
+        # @return [Boolean] whether the style positions an absolute or fixed element far off screen, sets a font of
+        #   1px or less on a leaf, or clips it to nothing; +font-size: 0+ and a clip on a static element do not count
+        def visually_hidden_style?(style, leaf: false)
+          return false unless style&.match?(STYLE_PROPERTIES)
 
           rules = declarations(style)
-          offscreen?(rules) || tiny_font?(rules) || empty_clip?(rules)
+          offscreen?(rules) || (leaf && tiny_font?(rules)) || empty_clip?(rules)
         end
-
-        ##
-        # @param text [String]
-        # @return [String] +text+ without Unicode tag characters (U+E0000 to U+E007F), the invisible carrier of
-        #   hidden instructions; a flag emoji tag sequence (England, Scotland, Wales) is kept
-        def strip_tag_characters(text) = text.gsub(TAG_CHARACTERS, '\\1')
 
         ##
         # @param class_names [Array<String>] class tokens
         # @param style [String, nil] inline style
         # @param hidden [Boolean] whether the element carries a +hidden+ attribute
+        # @param leaf [Boolean] whether the element has no element children (see {.visually_hidden_style?})
         # @return [Boolean] whether a sighted reader does not see the element
-        def concealed?(class_names, style:, hidden:)
-          unrendered?(class_names, style:, hidden:) || screen_reader_only?(class_names, style:)
+        def concealed?(class_names, style:, hidden:, leaf: false)
+          unrendered?(class_names, style:, hidden:) || screen_reader_only?(class_names, style:, leaf:)
         end
 
         private
 
-        # Last declaration of a property wins, as in CSS; +!important+ is dropped.
+        # Last declaration of a property wins, as in CSS. +!important+ is accepted as written (stripped, the value
+        # applies) and an invalid value is read as is: it matches no length, so no rule fires on it.
         def declarations(style)
           style.split(';').each_with_object({}) do |rule, rules|
             name, _, value = rule.partition(':')
@@ -109,7 +107,7 @@ module Html2rss
         end
 
         def offscreen?(rules)
-          POSITIONED.include?(rules['position']) &&
+          CLIPPED_POSITIONS.include?(rules['position']) &&
             OFFSET_PROPERTIES.any? { (length = pixels(rules[_1])) && length <= OFFSCREEN_LIMIT_PX }
         end
 
