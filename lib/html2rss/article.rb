@@ -85,8 +85,12 @@ module Html2rss
     def with_categories(value) = self.class.new(**@to_h, categories: value)
 
     # @param new_url [String, Html2rss::Url] replacement article URL
+    # @param follow_id [Boolean] move an id derived from the old URL (its path or the whole URL) to +new_url+;
+    #   opt-in, because it changes the guid ({FeedPipeline} item-URL cleanup is the one caller that asks)
     # @return [Article] a copy of this article carrying +new_url+
-    def with_url(new_url) = self.class.new(**@to_h, url: new_url)
+    def with_url(new_url, follow_id: false)
+      self.class.new(**@to_h, url: new_url, id: follow_id ? id_for(new_url) : id)
+    end
 
     # Folds a later copy of the same article into this one: every field this copy carries wins
     # (title, date, guid, description, scraper), and the other copy fills only the fields it lacks.
@@ -259,6 +263,18 @@ module Html2rss
       value.map do |entry|
         entry.is_a?(Hash) ? entry.transform_values { freeze_option(_1) }.freeze : freeze_option(entry)
       end.freeze
+    end
+
+    # An id extraction derived from the old URL (its path, or the whole URL) follows the new URL; any other
+    # id (a DOM id, a feed id) stays. An unchanged path or URL keeps its id, so its guid does not move.
+    def id_for(new_url)
+      return id unless url && (target = Url.resolve_web(new_url))
+
+      case id
+      when url.path then target.path
+      when @to_h[:url].to_s then target.to_s
+      else id
+      end
     end
 
     def dedup_from_url

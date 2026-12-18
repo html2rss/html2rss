@@ -380,6 +380,30 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
       end
     end
 
+    context 'when a structured item whose id is its raw URL is rewritten to the anchor URL' do
+      subject(:result) { described_class.call(articles, vocabulary:, url:, corroboration:) }
+
+      let(:corroboration) { instance_double(Html2rss::AutoSource::Corroboration, verdict: :keep) }
+      let(:structured) { Html2rss::AutoSource::Scraper::JsonDocument }
+      let(:raw) { 'http://example.com/story?utm_source=feed' }
+      let(:articles) do
+        [Html2rss::Article.new(id: raw, title: 'Story title for structured', scraper: structured, url: raw)]
+      end
+
+      before do
+        allow(corroboration).to receive(:canonical_url)
+          .and_return(Html2rss::Url.from_absolute('https://example.com/story'))
+      end
+
+      it 'keeps the id, so the guid changes only with the URL as before', :aggregate_failures do
+        item = result.articles.first
+
+        expect(item.url.to_s).to eq('https://example.com/story')
+        expect(item.id).to eq(raw)
+        expect(item.guid).to eq(Html2rss::Article.new(id: raw, url: 'https://example.com/story').guid)
+      end
+    end
+
     # rubocop:disable-next RSpec/MultipleMemoizedHelpers -- real page links + article factory
     context 'when the page places stories with a placement param' do
       subject(:result) { described_class.call(articles, vocabulary:, url:, page_links: -> { page_links }) }
