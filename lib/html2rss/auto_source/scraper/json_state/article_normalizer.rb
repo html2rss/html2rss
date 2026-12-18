@@ -22,8 +22,8 @@ module Html2rss
           # Preferred keys when extracting image-like values from state payloads.
           IMAGE_KEYS = %i[image imageUrl thumbnailUrl thumbnail src featuredImage coverImage heroImage icon].freeze
           # Preferred keys when extracting publication timestamps from state payloads.
-          PUBLISHED_AT_KEYS = %i[published_at publishedAt datePublished date publicationDate pubDate updatedAt
-                                 updated_at createdAt created_at].freeze
+          PUBLISHED_AT_KEYS = %i[published_at publishedAt datePublished firstPublished firstUpdated date
+                                 publicationDate pubDate updatedAt updated_at createdAt created_at lastUpdated].freeze
           # Preferred keys when extracting category-like values from state payloads.
           CATEGORY_KEYS = %i[categories tags section sections topic topics channel].freeze
           # Preferred keys when extracting identifier-like values from state payloads.
@@ -151,8 +151,15 @@ module Html2rss
             # @param sources [Hash, Array<Hash>] entry or field sources from {article_sources}
             # @return [String, nil] publication timestamp string or unix timestamp digits
             def published_at(sources)
-              value = ValueFinder.fetch(sources, PUBLISHED_AT_KEYS)
-              string(value) || string(suffix_date_value(sources))
+              string(ValueFinder.fetch(sources, PUBLISHED_AT_KEYS)) || string(suffix_date_value(sources)) ||
+                string(ValueFinder.fetch(metadata(sources), PUBLISHED_AT_KEYS))
+            end
+
+            # @param sources [Hash, Array<Hash>] entry or field sources from {article_sources}
+            # @return [Array<Hash>] the +metadata+ objects of the sources, where CMS state keeps its timestamps;
+            #   searched last, after the top-level keys and date-suffixed keys
+            def metadata(sources)
+              [sources].flatten.filter_map { |source| source[:metadata] if source.is_a?(Hash) }
             end
 
             # @param sources [Hash, Array<Hash>, nil] entry or field sources, searched in order

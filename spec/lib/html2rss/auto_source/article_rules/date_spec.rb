@@ -17,6 +17,22 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
       .to eq(['Intro line.', 'Other line.'])
   end
 
+  describe 'non-English month names' do
+    {
+      '30. Oktober 2026' => '2026-10-30', '15 de septiembre de 2026' => '2026-09-15',
+      '3 września 2026' => '2026-09-03', 'października 3, 2026' => '2026-10-03'
+    }.each do |text, day|
+      it "reads #{text}", :aggregate_failures do
+        expect(described_class.date_shaped?(text)).to be true
+        expect(described_class.earliest([], leftover_lines: [text]).to_date.iso8601).to eq day
+      end
+    end
+
+    it 'reads an unknown month word as no date' do
+      expect(described_class.earliest(['30. Foobar 2026'], leftover_lines: ['30. Foobar 2026'])).to be_nil
+    end
+  end
+
   describe '.without_dates properties' do
     it 'keeps an ordered subset of the lines', :property do
       forall(TextGenerators.line_soup) do |lines|
@@ -219,6 +235,33 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
   end
 
   describe '.earliest' do
+    it 'reads data strings only when no datetime string parses', :aggregate_failures do
+      expect(described_class.earliest(['2026-11-12T14:30:00Z'], data_strings: ['2026-11-01']).to_s)
+        .to eq('2026-11-12T14:30:00+00:00')
+      expect(described_class.earliest(['soon'], data_strings: %w[2026-11-03 2026-11-01 junk]))
+        .to eq(DateTime.new(2026, 11, 1))
+    end
+
+    it 'keeps a parseable datetime over a data date, with or without data', :aggregate_failures do
+      expect(described_class.earliest(['2026-11-12T10:00:00Z'], data_strings: ['2026-10-01T00:00:00Z']).to_s)
+        .to eq('2026-11-12T10:00:00+00:00')
+      expect(described_class.earliest(['2026-11-12T10:00:00Z']).to_s).to eq('2026-11-12T10:00:00+00:00')
+      expect(described_class.earliest([])).to be_nil
+    end
+
+    it 'gives nil for the data values of a non-ISO data-date alone', :aggregate_failures do
+      %w[1234567890 20260101].each do |value|
+        expect(described_class.earliest([], data_strings: described_class.data_values({ 'data-date' => value })))
+          .to be_nil
+      end
+    end
+
+    it 'reads a naive data string in the channel time zone and drops an unparseable one', :aggregate_failures do
+      expect(described_class.earliest([], data_strings: %w[2026-11-01 junk], time_zone: 'Europe/Berlin').to_s)
+        .to eq('2026-11-01T00:00:00+01:00')
+      expect(described_class.earliest([], data_strings: ['junk'])).to be_nil
+    end
+
     it 'returns the earliest parseable datetime' do
       values = ['2026-03-28T12:00:00Z', 'not-a-date', '2026-01-01T00:00:00Z']
       expect(described_class.earliest(values)).to eq(DateTime.parse('2026-01-01T00:00:00Z'))
@@ -321,6 +364,27 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
     it 'keeps the calendar day from a pipe clock line' do
       expect(described_class.date_core('August 06 , 2026 | 13:00 PM Europe/Amsterdam'))
         .to match(/August 06\s*,?\s*2026/)
+    end
+  end
+
+  describe '.data_values' do
+    it 'returns the machine date attributes', :aggregate_failures do
+      raw = { 'data-published-at' => 'c', 'data-date-published' => 'a', 'data-id' => '1' }
+      expect(described_class.data_values(raw)).to eq(%w[a c])
+    end
+
+    it 'takes the generic data-date only as an ISO 8601 timestamp', :aggregate_failures do
+      expect(described_class.data_values({ 'data-date' => ' 2026-01-01T10:00:00Z ' }))
+        .to eq([' 2026-01-01T10:00:00Z '])
+      expect(described_class.data_values({ 'data-date' => '2026-01-01' })).to eq(['2026-01-01'])
+      expect(described_class.data_values({ 'data-date' => '1234567890' })).to eq([])
+      expect(described_class.data_values({ 'data-date' => '20260101' })).to eq([])
+    end
+
+    it 'returns nothing without matching attributes', :aggregate_failures do
+      expect(described_class.data_values(nil)).to eq([])
+      expect(described_class.data_values({})).to eq([])
+      expect(described_class.data_values({ 'data-date-modified' => '2026-01-01' })).to eq([])
     end
   end
 end
