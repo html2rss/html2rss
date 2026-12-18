@@ -32,7 +32,6 @@ module Html2rss
         KANA_SHARE = 10
         HANGUL = /[\uAC00-\uD7A3]/
         HANGUL_SHARE = 5
-        KATAKANA_SHARE = 10
         # Labels tried after the declared and meta labels.
         GUESSES = %w[utf-8 windows-1252 shift_jis euc-jp gbk big5].freeze
         UNGUESSABLE = %w[ISO-2022-JP UTF-16BE UTF-16LE].freeze
@@ -42,7 +41,7 @@ module Html2rss
         SANDWICH = /[A-Za-z][\p{Han}\p{Hiragana}\p{Katakana}]{1,2}(?=[A-Za-z])/
         NON_ASCII_RUN = /[^\x00-\x7F]{2,}/
         private_constant :MIN_REPLACEMENTS, :MIN_CHARS, :SOUND, :DECENT, :SHARE, :LEGACY_SHARE, :PROBE_BYTES, :CUT,
-                         :CJK, :JAPANESE, :KANA, :HAN, :KANA_SHARE, :HANGUL, :HANGUL_SHARE, :KATAKANA_SHARE,
+                         :CJK, :JAPANESE, :KANA, :HAN, :KANA_SHARE, :HANGUL, :HANGUL_SHARE,
                          :GUESSES, :UNGUESSABLE, :MESS, :SANDWICH, :NON_ASCII_RUN
 
         # @param text [String] a lenient decode
@@ -78,7 +77,7 @@ module Html2rss
         def self.best_label(bytes, label, &)
           sample = bytes.byteslice(0, PROBE_BYTES).b
           passing = accepted(bytes, sample, label, &)
-          korean = passing.any? { cjk_japanese?(_1.first) } && korean?(probe(yield('euc-kr', sample), bytes))
+          korean = passing.any? { euc_jp?(_1.first) } && korean?(probe(yield('euc-kr', sample), bytes))
           choose(passing, korean:)&.first || label
         end
 
@@ -110,37 +109,32 @@ module Html2rss
           best && cjk?(best) ? choose_cjk(passing.select { cjk?(_1) }, korean:) : best
         end
 
+        # EUC-JP still counts as a plausible reading when the bytes also read as Korean, so it keeps GBK and Big5
+        # ambiguous; it just cannot win.
         # @param pairs [Array<Array(String, String)>] accepted CJK [label, text] pairs
         # @param korean [Boolean] whether the same bytes also read as Korean
-        # @return [Array(String, String), nil] the kana-heavy Japanese pair with the least mess, else the only pair;
-        #   a Japanese pair needs katakana when the bytes also read as Korean
+        # @return [Array(String, String), nil] the kana-heavy Japanese pair with the least mess, else the only pair
         def self.choose_cjk(pairs, korean:)
-          japanese = pairs.select { |label, text| japanese?(label, text, korean) }
-          least_messy(japanese) || (pairs.first if pairs.one? && !(korean && cjk_japanese?(pairs.first.first)))
-        end
-
-        def self.japanese?(label, text, korean)
-          cjk_japanese?(label) && kana?(text) && (!korean || katakana?(text))
+          eligible = pairs.reject { korean && euc_jp?(_1.first) }
+          japanese = eligible.select { |label, text| cjk_japanese?(label) && kana?(text) }
+          least_messy(japanese) || (eligible.first if pairs.one?)
         end
 
         def self.cjk?(pair) = CJK.include?(Labels[pair.first])
 
         def self.cjk_japanese?(label) = JAPANESE.include?(Labels[label])
 
-        # Row A4 is hiragana in EUC-JP and jamo in EUC-KR, so Korean chat text reads as clean Japanese. Row A5 is
-        # katakana only in Japanese; when the same bytes also read as Korean, kana alone is not evidence.
+        def self.euc_jp?(label) = Labels[label] == 'EUC-JP'
+
+        # EUC-JP and EUC-KR share their byte structure (row A4 is hiragana or jamo, row A5 katakana or Greek and
+        # Roman numerals), so no kana test tells them apart. When the bytes also read as Korean, EUC-JP is never
+        # guessed. Shift_JIS has a different layout and stays a candidate.
         # @param text [String] the probe decoded as EUC-KR
         # @return [Boolean] whether it is clean and at least one in HANGUL_SHARE non-ASCII characters is a syllable
         def self.korean?(text)
           non_ascii = text.scan(/[^\x00-\x7F]/).size
           syllables = text.scan(HANGUL).size
           mess(text, 'euc-kr') * DECENT <= text.size && syllables.positive? && syllables * HANGUL_SHARE >= non_ascii
-        end
-
-        # @return [Boolean] whether at least one kana in KATAKANA_SHARE is katakana
-        def self.katakana?(text)
-          katakana = text.scan(/\p{Katakana}/).size
-          katakana.positive? && katakana * KATAKANA_SHARE >= text.scan(KANA).size
         end
 
         # @return [Array(String, String), nil] the pair with the least mess
@@ -171,7 +165,7 @@ module Html2rss
           text.scan(MESS).size + text.scan(SANDWICH).size + runs
         end
         private_class_method :candidates, :mess, :choose, :kana?, :least_messy, :probe, :choose_cjk, :cjk?,
-                             :cjk_japanese?, :japanese?, :accepted, :korean?, :katakana?
+                             :cjk_japanese?, :euc_jp?, :accepted, :korean?
       end
     end
   end

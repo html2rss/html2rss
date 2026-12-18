@@ -117,8 +117,10 @@ RSpec.describe Html2rss::RequestService::Charset do
       expect(described_class.decode(page.encode('Shift_JIS').b)).to eq(page)
     end
 
-    it 'decodes an undeclared EUC-JP page as EUC-JP, not as half-width katakana' do
-      expect(described_class.decode(page.encode('EUC-JP').b)).to eq(page)
+    it 'never reads an undeclared EUC-JP page as half-width katakana, abstaining is fine' do
+      bytes = page.encode('EUC-JP').b
+
+      expect([page, bytes.dup.force_encoding(Encoding::UTF_8).scrub]).to include(described_class.decode(bytes))
     end
 
     it 'decodes an undeclared latin-1 page as windows-1252' do
@@ -357,6 +359,8 @@ RSpec.describe Html2rss::RequestService::Charset do
 
     {
       'casual' => "\u314B\u314B\u314B \uC624\uB298 \uC9C4\uC9DC \uC6C3\uACBC\uB2E4 \u314E\u314E \u3160\u3160 ",
+      'physics (Greek letters)' => "\uBB3C\uB9AC\uD559 \u03B1 \u03B2 \u03B3 \u0394 \u03A9 \uC5D0\uB108\uC9C0 ",
+      'outline (Roman numerals)' => "\u2160. \u2161. \u2162. \uAC1C\uC694 \uBAA9\uCC28 \u314B\u314B ",
       'formal' => "\uD55C\uAD6D\uC5B4 \uBB38\uC11C\uB294 \uACF5\uC2DD\uC801\uC778 \uBB38\uCCB4\uB85C. "
     }.each do |kind, unit|
       it "does not read undeclared #{kind} EUC-KR Korean as Japanese" do
@@ -367,10 +371,18 @@ RSpec.describe Html2rss::RequestService::Charset do
       end
     end
 
-    it 'still reads undeclared EUC-JP Japanese with katakana as Japanese' do
+    it 'never reads undeclared EUC-JP Japanese as Korean or other text, abstaining is fine' do
       text = "<p>#{"\u30C6\u30B9\u30C8\u3067\u3059\u3002\u65E5\u672C\u8A9E\u306E\u30DA\u30FC\u30B8 " * 60}</p>"
+      bytes = text.encode('EUC-JP').b
 
-      expect(described_class.decode(text.encode('EUC-JP').b)).to eq(text)
+      expect([text, bytes.dup.force_encoding(Encoding::UTF_8).scrub]).to include(described_class.decode(bytes))
+    end
+
+    it 'keeps a declared EUC-JP page with bad bytes as Japanese, since a declared label is never guessed' do
+      bytes = page.encode('EUC-JP').b
+      (1..8).each { |index| bytes[index * 100] = "\xFF".b }
+
+      expect(described_class.decode(bytes, 'euc-jp')).to include(japanese[0, 27])
     end
 
     it 'rejects a candidate that is clean on the probe but messy on the rest of the body', :aggregate_failures do
@@ -393,24 +405,13 @@ RSpec.describe Html2rss::RequestService::Charset do
       expect(recovery.send(:korean?, "#{"\uAC00" * 98}\uFFFD")).to be(false)
     end
 
-    it 'calls kana katakana from one in ten', :aggregate_failures do
-      expect(recovery.send(:katakana?, "\u30A2#{"\u3042" * 9}")).to be(true)
-      expect(recovery.send(:katakana?, "\u30A2#{"\u3042" * 10}")).to be(false)
-      expect(recovery.send(:katakana?, "\u3042" * 10)).to be(false)
-    end
+    it 'never guesses EUC-JP when the bytes also read as Korean, and keeps Shift_JIS', :aggregate_failures do
+      kana = "\u3042\u30A2\u65E5"
 
-    it 'abstains for kana-only Japanese when the bytes also read as Korean', :aggregate_failures do
-      hiragana = "\u3042\u65E5"
-
-      expect(recovery.send(:choose, [%w[euc-jp x], %w[gbk a]], korean: true)).to be_nil
-      expect(recovery.send(:choose, [['euc-jp', hiragana]], korean: true)).to be_nil
-      expect(recovery.send(:choose, [['euc-jp', hiragana], %w[gbk a]], korean: false)).to eq(['euc-jp', hiragana])
-    end
-
-    it 'keeps a Japanese candidate with katakana even when the bytes also read as Korean' do
-      katakana = "\u3042\u30A2\u65E5"
-
-      expect(recovery.send(:choose, [['euc-jp', katakana], %w[gbk a]], korean: true)).to eq(['euc-jp', katakana])
+      expect(recovery.send(:choose, [['euc-jp', kana], %w[gbk a]], korean: true)).to be_nil
+      expect(recovery.send(:choose, [['euc-jp', kana]], korean: true)).to be_nil
+      expect(recovery.send(:choose, [['euc-jp', kana], ['shift_jis', kana]], korean: true)).to eq(['shift_jis', kana])
+      expect(recovery.send(:choose, [['euc-jp', kana], %w[gbk a]], korean: false)).to eq(['euc-jp', kana])
     end
 
     it 'decodes the probe as EUC-KR only when a Japanese candidate was accepted' do
@@ -436,12 +437,14 @@ RSpec.describe Html2rss::RequestService::Charset do
       expect(recovery.best_label('<p>'.b, 'utf-8', &decode)).to eq('euc-jp')
     end
 
-    it 'abstains for a lone kana-only Japanese candidate on Hangul-rich bytes' do
-      expect(pick_with_korean("\u3042\u65E5" * 150)).to eq('utf-8')
+    it 'abstains for EUC-JP on Hangul-rich bytes even with katakana' do
+      expect(pick_with_korean("\u3042\u30A2\u65E5" * 100)).to eq('utf-8')
     end
 
-    it 'takes a lone Japanese candidate with katakana on Hangul-rich bytes' do
-      expect(pick_with_korean("\u3042\u30A2\u65E5" * 100)).to eq('euc-jp')
+    it 'takes Shift_JIS whenever it is the clean Japanese reading' do
+      decode = proc { |label, _| { 'shift_jis' => "\u3042\u65E5" * 150 }.fetch(label, "a#{"\uFFFD" * 10}") }
+
+      expect(recovery.best_label('<p>'.b, 'utf-8', &decode)).to eq('shift_jis')
     end
 
     def pick_with_korean(japanese)
@@ -462,11 +465,6 @@ RSpec.describe Html2rss::RequestService::Charset do
 
     it 'takes a lone non-Japanese CJK candidate even when the bytes read as Korean' do
       expect(recovery.send(:choose, [['big5', 'a' * 30]], korean: true)).to eq(['big5', 'a' * 30])
-    end
-
-    it 'measures katakana against kana, not against all characters', :aggregate_failures do
-      expect(recovery.send(:katakana?, "\u30A2#{"\u3042" * 9}#{'x' * 100}")).to be(true)
-      expect(recovery.send(:katakana?, 'abc')).to be(false)
     end
 
     it 'measures Hangul syllables against non-ASCII characters, not against all characters' do
