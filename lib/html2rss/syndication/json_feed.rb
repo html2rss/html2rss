@@ -19,8 +19,8 @@ module Html2rss
       # A document is a JSON Feed when its +version+ starts with this.
       VERSION_PREFIX = 'https://jsonfeed.org/version/'
 
-      # Raised for a JSON document that is no JSON Feed.
-      class UnsupportedDocument < Html2rss::Error; end
+      # Raised for a JSON document that is no JSON Feed; {Parser} rescues it, so it never reaches a caller.
+      class UnsupportedDocument < StandardError; end
 
       class << self
         ##
