@@ -733,8 +733,8 @@ RSpec.describe Html2rss::AutoSource::ArticleExtractor do
   end
 
   describe 'published_at from item-level data attributes' do
-    def published_for(attrs, wrapper_attrs: '', inner: '')
-      html = %(<div #{wrapper_attrs}><article><h3><a href="/news/story">Tram depot reopens</a></h3>) +
+    def published_for(attrs, wrapper_attrs: '', inner: '', link_inner: '')
+      html = %(<div #{wrapper_attrs}><article><h3><a href="/news/story">Tram depot reopens</a>#{link_inner}</h3>) +
              %(<span #{attrs}>x</span>#{inner}</article></div>)
       described_class.call(segment_for(html), base_url: 'https://example.com', time_zone: 'UTC',
                                               link_resolver: page_resolver)&.published_at
@@ -774,7 +774,7 @@ RSpec.describe Html2rss::AutoSource::ArticleExtractor do
 
     it 'ranks a data date with the text dates when no datetime attribute parses' do
       expect(published_for('data-date-published="2026-11-01T10:00:00Z"',
-                           inner: '<span class="date">12 November 2026</span>').to_s)
+                           link_inner: ' <span class="date">12 November 2026</span>').to_s)
         .to eq('2026-11-01T10:00:00+00:00')
     end
 

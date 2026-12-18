@@ -219,6 +219,33 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
   end
 
   describe '.earliest' do
+    it 'reads data strings only when no datetime string parses', :aggregate_failures do
+      expect(described_class.earliest(['2026-11-12T14:30:00Z'], data_strings: ['2026-11-01']).to_s)
+        .to eq('2026-11-12T14:30:00+00:00')
+      expect(described_class.earliest(['soon'], data_strings: %w[2026-11-03 2026-11-01 junk]))
+        .to eq(DateTime.new(2026, 11, 1))
+    end
+
+    it 'keeps a parseable datetime over a data date, with or without data', :aggregate_failures do
+      expect(described_class.earliest(['2026-11-12T10:00:00Z'], data_strings: ['2026-10-01T00:00:00Z']).to_s)
+        .to eq('2026-11-12T10:00:00+00:00')
+      expect(described_class.earliest(['2026-11-12T10:00:00Z']).to_s).to eq('2026-11-12T10:00:00+00:00')
+      expect(described_class.earliest([])).to be_nil
+    end
+
+    it 'gives nil for the data values of a non-ISO data-date alone', :aggregate_failures do
+      %w[1234567890 20260101].each do |value|
+        expect(described_class.earliest([], data_strings: described_class.data_values({ 'data-date' => value })))
+          .to be_nil
+      end
+    end
+
+    it 'reads a naive data string in the channel time zone and drops an unparseable one', :aggregate_failures do
+      expect(described_class.earliest([], data_strings: %w[2026-11-01 junk], time_zone: 'Europe/Berlin').to_s)
+        .to eq('2026-11-01T00:00:00+01:00')
+      expect(described_class.earliest([], data_strings: ['junk'])).to be_nil
+    end
+
     it 'returns the earliest parseable datetime' do
       values = ['2026-03-28T12:00:00Z', 'not-a-date', '2026-01-01T00:00:00Z']
       expect(described_class.earliest(values)).to eq(DateTime.parse('2026-01-01T00:00:00Z'))
@@ -331,7 +358,8 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
     end
 
     it 'takes the generic data-date only as an ISO 8601 timestamp', :aggregate_failures do
-      expect(described_class.data_values({ 'data-date' => ' 2026-01-01T10:00:00Z ' })).to eq([' 2026-01-01T10:00:00Z '])
+      expect(described_class.data_values({ 'data-date' => ' 2026-01-01T10:00:00Z ' }))
+        .to eq([' 2026-01-01T10:00:00Z '])
       expect(described_class.data_values({ 'data-date' => '2026-01-01' })).to eq(['2026-01-01'])
       expect(described_class.data_values({ 'data-date' => '1234567890' })).to eq([])
       expect(described_class.data_values({ 'data-date' => '20260101' })).to eq([])
@@ -341,21 +369,6 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
       expect(described_class.data_values(nil)).to eq([])
       expect(described_class.data_values({})).to eq([])
       expect(described_class.data_values({ 'data-date-modified' => '2026-01-01' })).to eq([])
-    end
-  end
-
-  describe '.earliest data_strings' do
-    it 'reads them only when no datetime string parses', :aggregate_failures do
-      expect(described_class.earliest(['2026-11-12T14:30:00Z'], data_strings: ['2026-11-01']).to_s)
-        .to eq('2026-11-12T14:30:00+00:00')
-      expect(described_class.earliest(['soon'],
-                                      data_strings: %w[2026-11-01 2026-11-03])).to eq(DateTime.new(2026, 11, 1))
-    end
-
-    it 'reads a naive data string in the channel time zone and drops an unparseable one', :aggregate_failures do
-      expect(described_class.earliest([], data_strings: %w[2026-11-01 junk], time_zone: 'Europe/Berlin').to_s)
-        .to eq('2026-11-01T00:00:00+01:00')
-      expect(described_class.earliest([], data_strings: ['junk'])).to be_nil
     end
   end
 end
