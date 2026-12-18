@@ -111,7 +111,8 @@ RSpec.describe Html2rss::Syndication::JsonFeed do
 
     it 'reads the size of an attachment and nothing it lacks', :aggregate_failures do
       article = parse_item({ id: 'z', url: 'https://example.com/z',
-                             attachments: [{ url: 'https://example.com/f.bin', size_in_bytes: '2048', duration_in_seconds: '90' }] })
+                             attachments: [{ url: 'https://example.com/f.bin', size_in_bytes: '2048',
+                                             duration_in_seconds: '90' }] })
                 .articles.first
 
       files = article[:enclosures].map { |file| file.merge(url: file[:url].to_s) }

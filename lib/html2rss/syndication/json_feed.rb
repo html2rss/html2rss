@@ -19,9 +19,6 @@ module Html2rss
       # A document is a JSON Feed when its +version+ starts with this.
       VERSION_PREFIX = 'https://jsonfeed.org/version/'
 
-      # Raised for a JSON document that is no JSON Feed; {Parser} rescues it, so it never reaches a caller.
-      class UnsupportedDocument < StandardError; end
-
       class << self
         ##
         # @param body [String]
@@ -39,7 +36,7 @@ module Html2rss
         #   +author+, +categories+)
         # @yieldreturn [Hash, nil] the article hash, nil to skip the item
         # @return [Feed] the items the block accepts and the channel facts
-        # @raise [JSON::ParserError, UnsupportedDocument] see {.document}
+        # @raise [JSON::ParserError, RequestService::UnsupportedResponseContentType] see {.document}
         def parse(body, base_url:)
           document = document(body)
           articles = items(document).filter_map do |item|
@@ -56,12 +53,12 @@ module Html2rss
         # @param body [String]
         # @return [Hash{String => Object}] the feed document
         # @raise [JSON::ParserError] on invalid JSON
-        # @raise [UnsupportedDocument] when the JSON is no JSON Feed object
+        # @raise [RequestService::UnsupportedResponseContentType] when the JSON is no JSON Feed object
         def document(body)
           document = JSON.parse(body)
           return document if document['version'].to_s.start_with?(VERSION_PREFIX)
 
-          raise UnsupportedDocument, 'JSON document is not a JSON Feed'
+          raise RequestService::UnsupportedResponseContentType, 'JSON document is not a JSON Feed'
         end
 
         ##

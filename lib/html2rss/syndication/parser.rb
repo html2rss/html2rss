@@ -38,7 +38,7 @@ module Html2rss
 
           feed = RSS::Parser.parse(body.to_s, false)
           Feed.new(articles: articles_from(feed, body, base_url:), channel: ChannelFacts.from(feed))
-        rescue RSS::Error, JSON::ParserError, JsonFeed::UnsupportedDocument => error
+        rescue RSS::Error, JSON::ParserError, RequestService::UnsupportedResponseContentType => error
           Log.event(
             :warn, 'syndication.parse_failed',
             error_class: error.class.name,
