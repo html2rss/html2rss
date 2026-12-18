@@ -9,7 +9,7 @@ module Html2rss
       # Uses string scans instead of Regexp: CodeQL rb/polynomial-redos flags the
       # prior patterns on uncontrolled HTML attributes, and length guards alone
       # do not clear the query.
-      module Image
+      module Image # rubocop:disable Metrics/ModuleLength -- every image-source rule stays on one owner
         # Skip absurdly large attributes before scanning.
         MAX_ATTR_CHARS = 4_096
         # Optional quoting around a CSS `url(...)` value.
@@ -24,9 +24,18 @@ module Html2rss
         # Nodes whose +srcset+ is an image source.
         SRCSET_NODES = Set[:img, :source, :picture].freeze
         # Attributes holding a lazy-loaded image URL, tried in this order before +src+.
-        LAZY_SRC_ATTRIBUTES = %w[data-src data-lazy-src data-original].freeze
+        # The names are owned by {Html::NoscriptImage}, which replaces them with the noscript twin's source.
+        LAZY_SRC_ATTRIBUTES = Html::NoscriptImage::LAZY_SRC_ATTRIBUTES
+        # Path extensions an attribute value may end in to count as a lazy image URL when no named attribute
+        # holds one (Mozilla Readability's +_fixLazyImages+, Apache-2.0); narrower than a +src+ on purpose.
+        LAZY_IMAGE_EXTENSIONS = %w[jpg jpeg png webp gif avif].freeze
         # Attribute holding a lazy-loaded srcset, tried after {LAZY_SRC_ATTRIBUTES}.
-        LAZY_SRCSET_ATTRIBUTE = 'data-srcset'
+        LAZY_SRCSET_ATTRIBUTE = Html::NoscriptImage::LAZY_SRCSET_ATTRIBUTE
+        # Prefix of the attributes {any_attribute_image} reads; every other name (+title+, +id+, +aria-*+, +href+,
+        # +on*+) is no lazy image source.
+        LAZY_ATTRIBUTE_PREFIX = 'data-'
+        # Name parts (lowercase) of tracking attributes {any_attribute_image} skips.
+        TRACKING_NAME_PARTS = %w[track pixel beacon analytics].freeze
         # File name stems (lowercase) of blank placeholders and tracking beacons; a stem containing +1x1+ or a
         # +-+/+_+/+.+ separated +spacer+ or +beacon+ token is one too.
         PLACEHOLDER_STEMS = %w[blank pixel spacer beacon transparent clear].freeze
@@ -84,9 +93,16 @@ module Html2rss
           # these and the segmenter reads them to tell a card's own image from a neighbour's.
           #
           # @param node [Html::SST::Node]
-          # @return [String, nil] the node's +img+ source ({lazy_src}) when fetchable and the image's declared size
-          #   is plausible ({plausible_size?})
-          def src_of(node) = (lazy_src(node.attrs.raw, node.attrs.src) if node.image? && plausible_size?(node))
+          # @return [String, nil] the node's +img+ source ({lazy_src}) when fetchable and its declared size is
+          #   plausible ({plausible_size?}); for a lazy source a single-pixel size is no judgment, as it describes
+          #   the placeholder, but the aspect-ratio bound still applies
+          def src_of(node)
+            return unless node.image?
+
+            src = node.attrs.src
+            url = lazy_src(node.attrs.raw, src)
+            url if plausible_size?(node, single_pixel: url == src)
+          end
 
           ##
           # The one owner of lazy-image attribute precedence. Following Mozilla Readability's lazy-image rules
@@ -95,7 +111,12 @@ module Html2rss
           # file) is never usable, so it loses to any real URL. The lazy attributes outrank a real +src+, as in
           # Readability, which copies them over it; kept so the same pages yield the same image.
           #
-          # @param attributes [#[]] reads attribute values by name (an SST raw hash, a Nokogiri node)
+          # Only when +src+ is missing or a placeholder, any other attribute naming an image ({any_attribute_image})
+          # is the last resort; a real +src+ is never replaced by it. Readability's +lazy+ class would make it
+          # look past a real +src+ too; that is not ported, so the class adds nothing.
+          #
+          # @param attributes [#[], #each] reads attribute values by name and yields name and value pairs (an SST
+          #   raw hash, a Nokogiri node)
           # @param src [String, nil] the +src+ attribute
           # @return [String, nil]
           def lazy_src(attributes, src)
@@ -103,7 +124,27 @@ module Html2rss
               url = attributes[name].to_s.strip
               return url if remote_src?(url)
             end
-            best_from_srcsets(attributes[LAZY_SRCSET_ATTRIBUTE]) || (src.to_s.strip if remote_src?(src))
+            best_from_srcsets(attributes[LAZY_SRCSET_ATTRIBUTE]) ||
+              (remote_src?(src) ? src.strip : any_attribute_image(attributes))
+          end
+
+          ##
+          # The first attribute, in document order, whose value is an image URL or a srcset of them, after
+          # Readability's +_fixLazyImages+, narrowed to +data-*+ attributes ({LAZY_ATTRIBUTE_PREFIX}) that are
+          # not tracking ({TRACKING_NAME_PARTS}). A value counts when it is one http(s) or relative URL token with
+          # a +/+ whose path ends in {LAZY_IMAGE_EXTENSIONS}, or a srcset with a descriptor of such URLs; a longer
+          # value than {MAX_ATTR_CHARS} is skipped. One pass, no regexp.
+          #
+          # @param attributes [#each] yields name and value pairs
+          # @return [String, nil]
+          def any_attribute_image(attributes)
+            attributes.each do |name, value|
+              next unless lazy_attribute?(name)
+
+              url = attribute_image(value.to_s.strip)
+              return url if url
+            end
+            nil
           end
 
           # @param node [Html::SST::Node]
@@ -127,13 +168,14 @@ module Html2rss
           # banner) is no content image. An undeclared or non-numeric dimension is not judged.
           #
           # @param node [Html::SST::Node]
+          # @param single_pixel [Boolean] whether a single-pixel size rules the image out; +false+ for a lazy
+          #   source, whose placeholder is often 1x1
           # @return [Boolean]
-          def plausible_size?(node)
-            width = dimension(node.attrs.raw['width'])
-            height = dimension(node.attrs.raw['height'])
-            return true unless width&.positive? && height&.positive?
+          def plausible_size?(node, single_pixel: true)
+            width, height = declared_size(node)
+            return true unless width
 
-            (width > 1 || height > 1) && ASPECT_RATIOS.cover?(width.fdiv(height))
+            !(single_pixel && width <= 1 && height <= 1) && ASPECT_RATIOS.cover?(width.fdiv(height))
           end
 
           ##
@@ -148,9 +190,47 @@ module Html2rss
 
           private
 
+          # A single image URL token, else the best candidate of a srcset that states descriptors.
+          def attribute_image(value)
+            return if value.length > MAX_ATTR_CHARS
+
+            return value if value.count("\t\n\f\r ").zero? && lazy_image_url?(value)
+
+            candidates = Html::Srcset.parse(value)
+            return unless candidates.any? { !_1.descriptor.empty? } && candidates.all? { lazy_image_url?(_1.url) }
+
+            Html::Srcset.best(candidates).url
+          end
+
+          def lazy_attribute?(name)
+            name = name.downcase
+            name.start_with?(LAZY_ATTRIBUTE_PREFIX) && TRACKING_NAME_PARTS.none? { name.include?(_1) }
+          end
+
+          # A fetchable http(s) or relative URL with a +/+ whose path ends in one of {LAZY_IMAGE_EXTENSIONS}.
+          def lazy_image_url?(url)
+            path = url[/\A[^?#]*/]
+            url.include?('/') && web_or_relative?(url) && remote_src?(url) &&
+              LAZY_IMAGE_EXTENSIONS.include?(File.extname(path).delete_prefix('.').downcase)
+          end
+
+          # Whether +url+ has no scheme other than +http+ or +https+ (a colon before any slash is a scheme).
+          def web_or_relative?(url)
+            colon = url.index(':')
+            slash = url.index('/')
+            colon.nil? || (slash && slash < colon) || url.downcase.start_with?('http://', 'https://')
+          end
+
           def srcset_image(root)
             nodes = root.find_all { |n| SRCSET_NODES.include?(n.name) && (n.name != :img || plausible_size?(n)) }
             best_from_srcsets(nodes.map { |n| n.attrs.srcset })
+          end
+
+          # @return [Array<Integer>, nil] width and height when the node declares both as positive numbers
+          def declared_size(node)
+            width = dimension(node.attrs.raw['width'])
+            height = dimension(node.attrs.raw['height'])
+            [width, height] if width&.positive? && height&.positive?
           end
 
           def fetchable_candidates(srcset) = Html::Srcset.parse(srcset).select { remote_src?(_1.url) }

@@ -35,6 +35,33 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
         expect(plain.attrs.raw).to eq({ 'data-x' => '1', 'width' => '5' })
       end
 
+      it 'keeps the image when its noscript twin has no source or srcset', :aggregate_failures do
+        image = images('<img src="/real.jpg" width="7"><noscript><img data-x="1" width="3"></noscript>').first
+
+        expect([image.attrs.src, image.attrs.raw]).to eq(['/real.jpg', { 'width' => '7' }])
+      end
+
+      it 'keeps the image when its noscript twin has a blank src' do
+        image = images('<img src="/real.jpg"><noscript><img src=""></noscript>').first
+
+        expect(image.attrs.src).to eq('/real.jpg')
+      end
+
+      it 'drops the lazy attributes the twin replaces from raw', :aggregate_failures do
+        image = images('<img src="/spacer.gif" data-src="/ph.jpg" data-srcset="/p.jpg 2x" data-x="1">' \
+                       '<noscript><img src="/r.jpg"></noscript>').first
+        kept = images('<img src="/spacer.gif" data-src="/ph.jpg"><noscript><img data-x="1"></noscript>').first
+
+        expect(image.attrs.raw).to eq({ 'data-srcset' => '/p.jpg 2x', 'data-x' => '1' })
+        expect(kept.attrs.raw).to eq({ 'data-src' => '/ph.jpg' })
+      end
+
+      it 'keeps its own srcset when the twin has only a src' do
+        image = images('<img srcset="/o.jpg 2x"><noscript><img src="/r.jpg"></noscript>').first
+
+        expect([image.attrs.src, image.attrs.srcset]).to eq(['/r.jpg', '/o.jpg 2x'])
+      end
+
       it 'adopts a noscript image for an img without attributes and leaves other nodes plain', :aggregate_failures do
         bare = images('<img><noscript><img src="/b.jpg"></noscript>').first
         div = described_class.call('<html><body><article><div></div></article></body></html>', vocabulary: all_scope)
@@ -125,18 +152,6 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
 
     # Mutant picks specs by method name: these groups run the unwrapping examples for each private method.
     # rubocop:disable RSpec/RepeatedExampleGroupBody
-    describe '#noscript_image' do
-      it_behaves_like 'noscript image unwrapping'
-    end
-
-    describe '#sole_wrapped?' do
-      it_behaves_like 'noscript image unwrapping'
-    end
-
-    describe '#single_image' do
-      it_behaves_like 'noscript image unwrapping'
-    end
-
     describe '#swap_size' do
       it_behaves_like 'noscript image unwrapping'
     end

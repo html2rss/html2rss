@@ -333,6 +333,184 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
     end
   end
 
+  describe '.plausible_size?', :aggregate_failures do
+    def plausible?(size, **)
+      described_class.plausible_size?(document_for(
+        "<html><body><article><img src=\"/a.jpg\" #{size}></article></body></html>"
+      ).root.find(&:image?), **)
+    end
+
+    it 'judges only a size that declares both dimensions as positive numbers' do
+      ['', 'width="1"', 'height="1"', 'width="0" height="0"', 'width="auto" height="auto"',
+       'width="50%" height="1"'].each { |size| expect(plausible?(size)).to be(true), size.inspect }
+    end
+
+    it 'rejects a single pixel unless told it describes a placeholder' do
+      expect(plausible?('width="1" height="1"')).to be(false)
+      expect(plausible?('width="1" height="1"', single_pixel: false)).to be(true)
+      expect(plausible?('width="2" height="1"')).to be(true)
+      expect(plausible?('width="1" height="2"')).to be(true)
+    end
+
+    it 'bounds the aspect ratio at 0.1 and 10, however the pixel check is set', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+      [true, false].each do |flag|
+        expect(plausible?('width="100" height="10"', single_pixel: flag)).to be(true)
+        expect(plausible?('width="10" height="100"', single_pixel: flag)).to be(true)
+        expect(plausible?('width="101" height="10"', single_pixel: flag)).to be(false)
+        expect(plausible?('width="10" height="101"', single_pixel: flag)).to be(false)
+      end
+    end
+  end
+
+  describe '.src_of', :aggregate_failures do
+    def nodes(html) = document_for("<html><body><article>#{html}</article></body></html>").root
+    def src(html) = described_class.src_of(nodes(html).find(&:image?))
+
+    it 'gives a real src, unless its declared size is implausible' do
+      expect(src('<img src="/a.jpg">')).to eq('/a.jpg')
+      expect(src('<img src="/a.jpg" width="1" height="1">')).to be_nil
+      expect(src('<img src=" /a.jpg " width="1" height="1">')).to be_nil
+    end
+
+    it 'gives a lazy source whatever size the placeholder declares' do
+      expect(src('<img src="/spacer.gif" width="1" height="1" data-src="/b.jpg">')).to eq('/b.jpg')
+      expect(src('<img width="1" height="1" data-x="/c.jpg">')).to eq('/c.jpg')
+    end
+
+    it 'still applies the aspect-ratio bound to a lazy source, with a spacer src or a real one' do
+      expect(src('<img src="/spacer.gif" width="1000" height="4" data-src="/divider.png">')).to be_nil
+      expect(src('<img src="/a.jpg" width="1000" height="4" data-src="/divider.png">')).to be_nil
+      expect(src('<img src="/spacer.gif" width="1000" height="4" data-x="/divider.png">')).to be_nil
+      expect(src('<img src="/spacer.gif" width="1000" height="1" data-src="/divider.png">')).to be_nil
+      expect(src('<img src="/spacer.gif" width="400" height="300" data-src="/b.jpg">')).to eq('/b.jpg')
+    end
+
+    it 'gives nothing without a fetchable source, and for a node that is no image' do
+      expect(src('<img src="/spacer.gif" data-src="/doc.pdf">')).to be_nil
+      expect(src('<img>')).to be_nil
+      expect(described_class.src_of(nodes('<p>x</p>').find { _1.name == :p })).to be_nil
+    end
+  end
+
+  describe '.lazy_src any-attribute images (Readability _fixLazyImages)', :aggregate_failures do
+    def lazy(attrs, src = nil) = described_class.lazy_src(attrs, src)
+
+    it 'takes an image-extension attribute value when src is missing or a placeholder' do
+      expect(lazy({ 'data-foo' => ' /a.PNG?w=3 ' })).to eq('/a.PNG?w=3')
+      expect(lazy({ 'data-foo' => '/a.avif' }, '/img/spacer.gif')).to eq('/a.avif')
+      expect(lazy({ 'data-foo' => '/a.gif' },
+                  'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==')).to eq('/a.gif')
+      %w[jpg jpeg png webp gif avif].each { |ext| expect(lazy({ 'data-x' => "/p.#{ext}" })).to eq("/p.#{ext}") }
+    end
+
+    it 'takes the best candidate of a srcset-shaped value' do
+      expect(lazy({ 'data-sources' => '/s.jpg 320w, /l.jpg 800w' })).to eq('/l.jpg')
+    end
+
+    it 'never replaces a real src, and a lazy class changes nothing' do
+      expect(lazy({ 'data-foo' => '/a.png', 'class' => 'lazy lazyload' }, '/real.jpg')).to eq('/real.jpg')
+      expect(lazy({ 'class' => 'lazy' })).to be_nil
+      expect(lazy({ 'class' => 'lazy' }, '/img/spacer.gif')).to be_nil
+    end
+
+    it 'reads only data-* attributes' do
+      %w[title id aria-label href on-load class alt longdesc].each do |name|
+        expect(lazy({ name => '/a.png' })).to be_nil, name
+      end
+      expect(lazy({ 'DATA-Foo' => '/a.png' })).to eq('/a.png')
+    end
+
+    it 'skips tracking attribute names' do
+      %w[data-track-src data-pixel data-beacon-url data-analytics data-Tracking-img].each do |name|
+        expect(lazy({ name => '/a.png' })).to be_nil, name
+      end
+    end
+
+    it 'takes only http(s) or relative values with a slash' do # rubocop:disable RSpec/ExampleLength
+      %w[https://x.test/a.png HTTP://x.test/a.png //x.test/a.png /a.png a/b.png ./a.png ../a.png /d:x/a.png
+         d/a:b.png].each do |value|
+        expect(lazy({ 'data-foo' => value })).to eq(value), value
+      end
+      %w[IMG_001.jpg a.png ftp://x.test/a.png mailto:a@x.test/a.png blob:https://x.test/a.png file:///a.png
+         javascript:/a.png ?x/a.jpg #/a.jpg a:b/c.png].each do |value|
+        expect(lazy({ 'data-foo' => value })).to be_nil,
+                                                 value
+      end
+    end
+
+    it 'applies the same rules to each srcset candidate' do
+      expect(lazy({ 'data-foo' => '/a.png 1x, ftp://x.test/b.png 2x' })).to be_nil
+      expect(lazy({ 'data-foo' => '/a.png 1x, b.png 2x' })).to be_nil
+    end
+
+    it 'ignores values that are no image URL', :aggregate_failures do
+      [
+        '/report.pdf', '/page.html', '/a', '/a.jpgx', 'see a.jpg here', '/a.jpg /b.png', '/a.jpg, /b.png',
+        '/a.jpg 1x, /b.html 2x',
+        '#a.jpg', 'data:image/png;base64,AAAA.png', '/img/1x1.png', '/img/blank.gif', '/a.svg', '/a.bmp', ''
+      ].each { |value| expect(lazy({ 'data-foo' => value })).to be_nil, value }
+    end
+
+    it 'skips attributes without a value' do
+      expect(lazy({ 'data-foo' => nil, 'data-bar' => '/a.png' })).to eq('/a.png')
+    end
+
+    it 'never reads src, srcset or alt as a lazy attribute' do
+      expect(lazy({ 'alt' => 'performance.jpg', 'srcset' => '/a.jpg 2x' }, '/b.jpg')).to eq('/b.jpg')
+      expect(lazy({ 'alt' => 'performance.jpg', 'srcset' => '/a.jpg 2x' })).to be_nil
+    end
+
+    it 'prefers named lazy attributes over an unnamed one' do
+      expect(lazy({ 'data-foo' => '/a.png', 'data-src' => '/n.jpg' })).to eq('/n.jpg')
+    end
+
+    it 'reads a Nokogiri node and finds the first match in document order' do
+      img = Nokogiri::HTML5.fragment('<img src="spacer.gif" data-b="/b.png" data-c="/c.png">').at('img')
+      expect(lazy(img, img['src'])).to eq('/b.png')
+    end
+
+    it 'skips values over the attribute size limit' do
+      expect(lazy({ 'data-x' => "/#{'a' * 5_000}.jpg" })).to be_nil
+    end
+
+    it 'scans hostile values in linear time' do # rubocop:disable RSpec/ExampleLength
+      cpu = -> { Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) }
+      time_of = lambda { |value|
+        started = cpu.call
+        20.times { lazy({ 'data-foo' => value }) }
+        cpu.call - started
+      }
+      [->(n) { "/a.jpg#{' ' * n}1x" }, ->(n) { ('/a.jpg 1x, ' * n)[0, n] }, ->(n) { "/#{'.' * n}jpg" }].each do |gen|
+        small = time_of.call(gen.call(300))
+        large = time_of.call(gen.call(3_000))
+        expect(large).to be < [small * 20, 0.25].max
+      end
+    end
+
+    describe 'Readability test pages (trimmed, Apache-2.0)' do
+      def images(name)
+        file = File.join(__dir__, '../../../../fixtures/auto_source/readability_lazy_images', "#{name}.html")
+        Nokogiri::HTML5(File.read(file)).css('img')
+      end
+
+      it 'lazy-image-3: reads data-src and never alt' do # rubocop:disable RSpec/ExampleLength
+        expect(images('lazy-image-3').map { lazy(_1, _1['src']) }).to eq(
+          %w[0579d17015b145a88dd93992c6447d7d~tplv-k3u1fbpfcp-watermark.jpg
+             0579d17015b145a88dd93992c6447d7d~tplv-k3u1fbpfcp-watermark.png].map do |file|
+               "https://p3-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/#{file}"
+             end
+        )
+      end
+
+      it 'lazy-image-2: a base64 placeholder yields the widest data-srcset, then the unnamed srcset attribute' do
+        expect(images('lazy-image-2').map { lazy(_1, _1['src']) }.map { File.basename(_1) }).to eq(
+          %w[gpf2pi3edjf1zumpctbg.jpg m282rxfjd2sdgpvusqco.jpg]
+        )
+        expect(lazy(images('lazy-image-2').last, images('lazy-image-2').last['src'])).to include('w_800')
+      end
+    end
+  end
+
   describe 'density candidates' do
     it 'picks the highest pixel density when no candidate has a width', :aggregate_failures do
       expect(described_class.best_from_srcsets(['/a.jpg, /b.jpg 2x, /c.jpg 1.5x'])).to eq('/b.jpg')
@@ -415,6 +593,30 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
   describe '.from_card with lazy images' do
     def card(html)
       document_for("<html><body><article>#{html}</article></body></html>").root.find { _1.name == :article }
+    end
+
+    it 'makes no image carrier of a placeholder with only a title, alt or href', :aggregate_failures do
+      html = '<img src="/spacer.gif" title="x/y.jpg" alt="y/z.png" href="/h.jpg">'
+      node = card(html).find(&:image?)
+      expect(described_class.carrier?(node)).to be(false)
+      expect(described_class.from_card(card(html))).to be_nil
+      expect(described_class.from_card(card('<img src="/spacer.gif" data-big="/a.jpg">'))).to eq('/a.jpg')
+    end
+
+    it 'does not let a placeholder size reject a lazy source, but still rejects a real src', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+      expect(described_class.from_card(card('<img src="/spacer.gif" width="1" height="1" data-lazy="/img/a.jpg">')))
+        .to eq('/img/a.jpg')
+      expect(described_class.from_card(card('<img src="/spacer.gif" width="1" height="1" data-src="/b.jpg">')))
+        .to eq('/b.jpg')
+      expect(described_class.from_card(card('<img width="1" height="1" data-srcset="/c.jpg 2x">'))).to eq('/c.jpg')
+      expect(described_class.from_card(card('<img src="/real.jpg" width="1" height="1">'))).to be_nil
+      expect(described_class.from_card(card('<img src="/real.jpg" width="1" height="1" data-x="1">'))).to be_nil
+    end
+
+    it 'reads a noscript twin source for a 1x1 placeholder and its replaced lazy attribute no more',
+       :aggregate_failures do
+      html = '<img src="/spacer.gif" width="1" height="1" data-src="/ph.jpg"><noscript><img src="/r.jpg"></noscript>'
+      expect(described_class.from_card(card(html))).to eq('/r.jpg')
     end
 
     it 'finds a lazy image and a density srcset', :aggregate_failures do
