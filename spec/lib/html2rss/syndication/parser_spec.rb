@@ -818,7 +818,7 @@ RSpec.describe Html2rss::Syndication::Parser do
     it 'parses items and channel facts', :aggregate_failures do
       feed = described_class.parse(json_body)
 
-      expect(feed.articles).to eq([{ id: '1', title: 'One', description: 'Hi', categories: ['t'],
+      expect(feed.articles).to eq([{ id: '1', author: 'Ada', title: 'One', description: 'Hi', categories: ['t'],
                                      url: Html2rss::Url.from_absolute('https://example.com/1'),
                                      image: Html2rss::Url.from_absolute('https://example.com/i.jpg') }])
       expect(feed.channel.author).to eq('Ada')
