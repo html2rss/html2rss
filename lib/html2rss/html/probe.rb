@@ -54,22 +54,12 @@ module Html2rss
         end
 
         ##
-        # @param type [String, Symbol, #to_s, nil] MIME type attribute value
-        # @return [String] media type without parameters, folded
-        def mime_base(type)
-          raw = type.to_s
-          return fold(raw) unless raw.include?(';') || raw.match?(/\A\s|\s\z/)
-
-          fold(raw.split(';', 2).first.to_s.strip)
-        end
-
-        ##
         # @param actual [String, Symbol, #to_s, nil] observed MIME type
         # @param expected [Array<String>] canonical MIME types to match
-        # @return [Boolean]
+        # @return [Boolean] whether the essence of +actual+ ({MimeType}) is one of +expected+
         def mime_match?(actual, *expected)
-          base = mime_base(actual)
-          expected.any? { |candidate| base == candidate || base == mime_base(candidate) }
+          essence = MimeType.essence(actual)
+          !essence.nil? && expected.any? { |candidate| essence == MimeType.essence(candidate) }
         end
 
         ##
@@ -79,8 +69,8 @@ module Html2rss
         def scripts(doc, *mime_types)
           return doc.css('script') if mime_types.empty?
 
-          allowed = mime_types.to_set { |mime| mime_base(mime) }
-          doc.css('script').select { |script| allowed.include?(mime_base(script['type'])) }
+          allowed = mime_types.to_set { |mime| MimeType.essence(mime) }
+          doc.css('script').select { |script| allowed.include?(MimeType.essence(script['type'])) }
         end
 
         ##

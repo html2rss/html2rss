@@ -14,8 +14,6 @@ module Html2rss
     class CompressedBody
       # Gzip stream magic (RFC 1952).
       GZIP_MAGIC = [0x1F, 0x8B].pack('C*').freeze
-      # HTML prefix for unlabeled brotli trial decode. Same object as {Response::HTML_BODY_SNIFF}.
-      HTML_BODY_SNIFF = Response::HTML_BODY_SNIFF
       # Inflated bytes produced per step, so the limit is checked well before a bomb fills memory.
       CHUNK_BYTES = 64 * 1024
 
@@ -59,7 +57,7 @@ module Html2rss
         return unless octet_stream?
 
         inflated = try_brotli(@raw)
-        inflated if inflated&.match?(HTML_BODY_SNIFF)
+        inflated if inflated && MimeType::Sniffer.html?(inflated)
       end
 
       # A declared encoding that fails to inflate is a corrupt body: it never reaches the parser as raw bytes.

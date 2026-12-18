@@ -13,7 +13,7 @@ Native RSS/Atom/RDF discovery and parse for auto-source promotion and direct fee
 | Item media files and image (enclosure, Media RSS, iTunes) → item | `Syndication::ItemMedia` (called by `Parser`; http(s) only via `Url.resolve_web`; sizes, durations and player pages via `Article::Enclosure`) |
 | Channel facts (author, `itunes:category`, `itunes:explicit`) → `Feed#channel` | `Syndication::ChannelFacts` (called by `Parser` on the same parse; precedence over page meta is `Channel`'s) |
 | Which feed links a page advertises (`link rel=alternate` anywhere, `<a href>` feed shapes, meta refresh; no path guessing) | `Syndication::AlternateLinks` (read by `Discovery`, `RequestService::FeedAdvertisement`, `NativeFeed`, `Curation::PageProbe`) |
-| Response Content-Type / body feed sniff                          | `RequestService::Response#feed_response?` (sole sniff owner; Discovery only adds HTTP status gate) |
+| Response Content-Type / body feed sniff                          | `RequestService::Response#feed_response?` over `MimeType` / `MimeType::Sniffer` (sole owner; Discovery only adds HTTP status gate) |
 
 ## Non-goals
 

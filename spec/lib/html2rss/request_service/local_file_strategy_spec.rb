@@ -45,11 +45,12 @@ RSpec.describe Html2rss::RequestService::LocalFileStrategy do
       )
     end
 
-    it 'reads the file content and returns a Response object', :aggregate_failures do
+    it 'reads the file content and returns a Response object', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
       response = execute
       expect(response.body).to eq('<html><body><h1>Hello World</h1></body></html>')
       expect(response.status).to eq(200)
-      expect(response.headers['content-type']).to include('text/html')
+      expect(response.headers).not_to have_key('content-type')
+      expect(response).to be_html_response
       expect(response.url.to_s).to eq('https://example.com/')
     end
 
@@ -61,7 +62,7 @@ RSpec.describe Html2rss::RequestService::LocalFileStrategy do
     end
 
     it 'lets a meta declaration decide the encoding, as a browser opening the file would' do
-      File.binwrite(file_path, "<meta charset=windows-1252><h1>Caff\xE8</h1>".b)
+      File.binwrite(file_path, "<!DOCTYPE html><meta charset=windows-1252><h1>Caff\xE8</h1>".b)
 
       expect(execute.parsed_body.at_css('h1').text).to eq('Caffè')
     end

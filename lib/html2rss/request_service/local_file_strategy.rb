@@ -27,10 +27,10 @@ module Html2rss
         raise InvalidOption, 'Local file path is required for local_file strategy' unless file_path
 
         body = File.read(file_path, encoding: Encoding::UTF_8)
-        # No charset: like a browser opening a file, the BOM or a <meta> declaration decides (see Charset).
+        # No Content-Type and no charset: like a browser opening a file, the body decides its type (MimeType::Sniffer),
+        # and the BOM or a <meta> declaration decides its charset (see Charset).
         Response.new(
           body:,
-          headers: { 'content-type' => 'text/html' },
           url: ctx.url,
           status: 200
         )

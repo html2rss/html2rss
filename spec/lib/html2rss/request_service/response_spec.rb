@@ -81,9 +81,11 @@ RSpec.describe Html2rss::RequestService::Response do
     [
       { content_type: 'application/octet-stream', label: 'octet-stream' },
       { content_type: '', label: 'empty' },
-      { content_type: 'text/plain', label: 'wrong' }
+      { content_type: 'text/plain', label: 'generic' },
+      { content_type: 'unknown/unknown', label: 'unknown' },
+      { content_type: 'not a mime type', label: 'unparsable' }
     ].each do |example|
-      context "when Content-Type is #{example[:label]} but the body looks like HTML" do
+      context "when Content-Type is #{example[:label]} and the body looks like HTML" do
         let(:body) { "<!DOCTYPE html><html><body><div>#{example[:label]}</div></body></html>" }
         let(:headers) { example[:content_type].empty? ? {} : { 'content-type' => example[:content_type] } }
 
@@ -122,8 +124,8 @@ RSpec.describe Html2rss::RequestService::Response do
       {
         ['{"version": "https://jsonfeed.org/version/1.1", "items": []}', 'application/feed+json'] => true,
         ['{"version": "https://jsonfeed.org/version/1.0", "items": []}', 'application/json; charset=utf-8'] => true,
-        ['  {"version":"https:\\/\\/jsonfeed.org\\/version\\/1.1"}', 'text/plain'] => true,
-        ['{"version": "https://jsonfeed.org/version/1.1"}', nil] => true,
+        ['  {"version":"https:\\/\\/jsonfeed.org\\/version\\/1.1"}', 'text/plain'] => false,
+        ['{"version": "https://jsonfeed.org/version/1.1"}', nil] => false,
         ['{"version": "https://jsonfeed.org/version/1.1"}', 'text/html'] => false,
         ['{"title": "plain json", "items": []}', 'application/json'] => false,
         ['{"version": "https://jsonfeed.org/version/1.1"}', 'TEXT/HTML; charset=utf-8'] => false,
@@ -221,16 +223,18 @@ RSpec.describe Html2rss::RequestService::Response do
         expect do
           parsed_body
         end.to raise_error(Html2rss::RequestService::UnsupportedResponseContentType,
-                           'Unsupported content type: text/plain')
+                           %r{Content-Type "text/plain"})
       end
     end
 
     [
       { content_type: 'application/octet-stream', label: 'octet-stream' },
       { content_type: '', label: 'empty' },
-      { content_type: 'text/plain', label: 'wrong' }
+      { content_type: 'text/plain', label: 'generic' },
+      { content_type: 'unknown/unknown', label: 'unknown' },
+      { content_type: 'not a mime type', label: 'unparsable' }
     ].each do |example|
-      context "when Content-Type is #{example[:label]} but the body looks like HTML" do
+      context "when Content-Type is #{example[:label]} and the body looks like HTML" do
         let(:body) { "<!DOCTYPE html><html><body><div>#{example[:label]}</div></body></html>" }
         let(:headers) { example[:content_type].empty? ? {} : { 'content-type' => example[:content_type] } }
 
@@ -247,8 +251,32 @@ RSpec.describe Html2rss::RequestService::Response do
       it 'raises UnsupportedResponseContentType' do
         expect { parsed_body }
           .to raise_error(Html2rss::RequestService::UnsupportedResponseContentType,
-                          'Unsupported content type: application/octet-stream')
+                          %r{Content-Type "application/octet-stream"})
       end
+    end
+
+    [
+      { content_type: 'application/xml', label: 'application/xml' },
+      { content_type: 'text/xml', label: 'text/xml' },
+      { content_type: 'application/rss+xml', label: 'a feed type' }
+    ].each do |example|
+      context "when HTML is mislabeled as #{example[:label]}" do
+        let(:body) { '<!DOCTYPE html><html><body><p>page</p></body></html>' }
+        let(:headers) { { 'content-type' => example[:content_type] } }
+
+        it 'trusts the header and raises UnsupportedResponseContentType', :aggregate_failures do
+          expect(build_response.call(body, example[:content_type]).html_response?).to be(false)
+          expect { parsed_body }.to raise_error(Html2rss::RequestService::UnsupportedResponseContentType,
+                                                /expected HTML, JSON or a feed/)
+        end
+      end
+    end
+
+    context 'when a feed is served as application/xml' do
+      let(:body) { '<?xml version="1.0"?><rss version="2.0"><channel/></rss>' }
+      let(:headers) { { 'content-type' => 'application/xml' } }
+
+      it { expect(build_response.call(body, 'application/xml').feed_response?).to be(true) }
     end
 
     [
@@ -475,8 +503,8 @@ RSpec.describe Html2rss::RequestService::Response do
 
   describe '#feed_content_type?' do
     {
-      'application/rss+xml' => true, 'application/atom+xml' => true, 'application/rss' => true,
-      'application/atom' => true, 'application/rdf+xml' => true,
+      'application/rss+xml' => true, 'application/atom+xml' => true, 'application/rss' => false,
+      'application/atom' => false, 'application/rdf+xml' => true,
       'APPLICATION/RSS+XML; charset=utf-8' => true, 'text/xml' => false,
       'application/xml' => false, 'text/html; x=rss' => false, 'application/json; x=rss' => false, '' => false
     }.each do |type, expected|
@@ -489,10 +517,11 @@ RSpec.describe Html2rss::RequestService::Response do
   describe '#feed_looking_body?' do
     {
       '<rss version="2.0">' => true, '<feed xmlns="x">' => true, '<feed version="1">' => true,
-      '<RSS>' => true, '<?xml version="1.0"?><rdf:RDF xmlns:rdf="x">' => true, '<RDF:RDF>' => true,
-      "#{' ' * 790}<rss" => true, "#{' ' * 800}<rss" => false,
-      '<feed>' => false, 'plain text' => false, '<!DOCTYPE html><rss>' => false, "<html>\n<feed xmlns" => false,
-      "#{' ' * 796}<rss" => true, "#{' ' * 797}<rss" => false
+      '<RSS>' => false, '<?xml version="1.0"?><!-- c --><rss>' => true,
+      '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/">' => true,
+      '<rdf:RDF xmlns:rdf="x">' => false, '<feed>' => true, 'plain text' => false,
+      '<!DOCTYPE html><rss>' => false, "<html>\n<feed xmlns" => false,
+      "#{' ' * 1437}<rss" => true, "#{' ' * 1442}<rss" => false
     }.each do |body, expected|
       it "makes feed_response? #{expected} for unlabeled body #{body[0, 30].inspect}" do
         expect(build_response.call(body, nil).feed_response?).to be(expected)
@@ -518,7 +547,7 @@ RSpec.describe Html2rss::RequestService::Response do
     end
 
     it 'does not raise on an unlabeled body with invalid UTF-8', :aggregate_failures do
-      response = build_response.call("\xFF<rss>".dup.force_encoding('UTF-8'), nil)
+      response = build_response.call("<rss>\xFF".dup.force_encoding('UTF-8'), nil)
 
       expect(response.feed_response?).to be(true)
       expect(response.html_response?).to be(false)
@@ -528,7 +557,8 @@ RSpec.describe Html2rss::RequestService::Response do
   describe '#html_looking_body?' do
     {
       '<!DOCTYPE html><p>' => true, "  \n<!doctype HTML>" => true, '<html lang="en">' => true, '<HTML>' => true,
-      '<!DOCTYPE svg>' => false, 'x <html>' => false, '<div>' => false, '' => false
+      '<!DOCTYPE svg>' => false, 'x <html>' => false, '<div>' => true, '<meta charset=utf-8>' => false,
+      '<htmlx>' => false, '' => false
     }.each do |body, expected|
       it "makes html_response? #{expected} for unlabeled body #{body.inspect}" do
         expect(build_response.call(body, nil).html_response?).to be(expected)
@@ -553,7 +583,7 @@ RSpec.describe Html2rss::RequestService::Response do
   describe '#feed_response?' do # rubocop:disable RSpec/RepeatedExampleGroupDescription
     it 'never sniffs feed markers out of json or html bodies', :aggregate_failures do
       expect(build_response.call('<rss>', 'application/json').feed_response?).to be(false)
-      expect(build_response.call('<!DOCTYPE html><rss>', nil).feed_response?).to be(false)
+      expect(build_response.call('<html><rss>', nil).feed_response?).to be(false)
       expect(build_response.call('<rss>', nil).feed_response?).to be(true)
     end
 
@@ -623,12 +653,21 @@ RSpec.describe Html2rss::RequestService::Response do
     let(:url) { Html2rss::Url.from_absolute('https://example.com') }
 
     describe '#decoded_html_body' do
-      it 'decodes a quoted charset parameter with spaces around the equals sign' do
+      it 'decodes a double-quoted charset parameter' do
         response = described_class.new(
-          body: "<p>Caff\xE8</p>".b, headers: { 'Content-Type' => "text/html; charset = 'iso-8859-1'" }, url:
+          body: "<p>Caff\xE8</p>".b, headers: { 'Content-Type' => 'text/html; charset="iso-8859-1"' }, url:
         )
 
         expect(response.parsed_body.at_css('p').text).to eq('Caffè')
+      end
+
+      it 'ignores a charset parameter the MIME type standard drops', :aggregate_failures do
+        ["charset = 'iso-8859-1'", "charset='iso-8859-1'", 'charset =iso-8859-1'].each do |parameter|
+          response = described_class.new(body: "<p>Caff\xE8</p>".b,
+                                         headers: { 'Content-Type' => "text/html; #{parameter}" }, url:)
+
+          expect(response.parsed_body.at_css('p').text).not_to eq('Caffè')
+        end
       end
 
       it 'prefers the header charset over the meta charset' do
@@ -753,7 +792,7 @@ RSpec.describe Html2rss::RequestService::Response do
 
         expect { response.parsed_body }
           .to raise_error(Html2rss::RequestService::UnsupportedResponseContentType,
-                          'Unsupported content type: image/png')
+                          %r{Content-Type "image/png"})
       end
     end
   end
