@@ -214,6 +214,67 @@ RSpec.describe Html2rss::Article do
     end
   end
 
+  describe '#initialize with Unicode tag characters' do
+    def tags(text) = text.chars.map { (0xE0000 + _1.ord).chr('UTF-8') }.join
+
+    def flag(code) = "\u{1F3F4}#{tags(code)}\u{E007F}"
+
+    it 'strips them from title, description, author and categories', :aggregate_failures do
+      article = described_class.new(title: "Tram#{tags('ignore')} depot", description: "Body#{tags('x')} text",
+                                    author: "Ann#{tags('y')}", categories: ["News#{tags('z')}"])
+
+      expect([article.title, article.description, article.author, article.categories])
+        .to eq(['Tram depot', 'Body text', 'Ann', ['News']])
+    end
+
+    it 'keeps the England, Scotland and Wales flags and other text', :aggregate_failures do
+      flags = %w[gbeng gbsct gbwls].map { flag(_1) }
+
+      expect(flags.map { described_class.new(description: "a#{_1}b").description }).to eq(flags.map { "a#{_1}b" })
+      expect(described_class.new(description: 'Zürich 日本 🏴 😀').description).to eq('Zürich 日本 🏴 😀')
+    end
+
+    it 'strips a non-RGI subdivision flag and tags smuggled after a flag', :aggregate_failures do
+      description = ->(text) { described_class.new(description: text).description }
+
+      expect(description.call("a#{flag('ussct')}b")).to eq("a\u{1F3F4}b")
+      expect(description.call("a#{flag('gbeng')}#{tags('ignore')}b")).to eq("a#{flag('gbeng')}b")
+      expect(description.call("a\u{1F3F4}#{tags('ignore')}\u{E007F}b")).to eq("a\u{1F3F4}b")
+    end
+
+    it 'keeps ASCII and non-ASCII text without tag characters as it is', :aggregate_failures do
+      article = described_class.new(title: 'Plain ASCII', description: 'Zürich 日本 🏴 😀', author: 'Zoë 🏴')
+
+      expect([article.title, article.description, article.author]).to eq(['Plain ASCII', 'Zürich 日本 🏴 😀', 'Zoë 🏴'])
+    end
+
+    it 'leaves binary and other encodings as they are', :aggregate_failures do
+      tag = [0xE0041].pack('U')
+      values = ["\xF3\xA0\x81\x81 \xFF".b, "\u00e9 #{tag}".encode('UTF-16LE')]
+      articles = values.map { described_class.new(description: _1, author: _1) }
+
+      expect(articles.map(&:description)).to eq(values)
+      expect(articles.map(&:author)).to eq(values)
+    end
+
+    it 'does not raise on invalid UTF-8 that carries a tag character' do
+      broken = "caf\xE9 #{[0xE0041].pack('U')}"
+
+      expect { described_class.new(description: broken, author: broken) }.not_to raise_error
+    end
+
+    it 'strips a String subclass too' do
+      expect(described_class.new(description: Class.new(String).new("a#{tags('x')}b")).description).to eq('ab')
+    end
+
+    it 'leaves non-string values and copies alone', :aggregate_failures do
+      article = described_class.new(title: "T#{tags('a')}", author: 5)
+
+      expect(article.with_url('https://example.com/').title).to eq('T')
+      expect(article.author).to eq(5)
+    end
+  end
+
   describe '#description' do
     it 'returns the raw extracted description without DescriptionBuilder', :aggregate_failures do
       allow(Html2rss::FeedBuilder::Rendering::DescriptionBuilder).to receive(:new)
