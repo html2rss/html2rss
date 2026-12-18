@@ -254,13 +254,13 @@ RSpec.describe Html2rss::RequestService::Charset do
       expect(recovery.accept?("#{'a' * 98}\uFFFD", 'utf-8', declared, 'utf-8')).to be(false)
     end
 
-    it 'calls a decode Japanese from one kana in ten CJK characters, not fewer or none', :aggregate_failures do
-      kana = "\u3042"
-      han = "\u65E5"
+    it 'calls a decode Japanese from one kana in ten CJK characters', :aggregate_failures do
+      expect(recovery.send(:kana?, "\u3042#{"\u65E5" * 9}")).to be(true)
+      expect(recovery.send(:kana?, "\u3042#{"\u65E5" * 10}")).to be(false)
+    end
 
-      expect(recovery.send(:kana?, kana + (han * 9))).to be(true)
-      expect(recovery.send(:kana?, kana + (han * 10))).to be(false)
-      expect(recovery.send(:kana?, han * 20)).to be(false)
+    it 'does not call a decode Japanese without kana', :aggregate_failures do
+      expect(recovery.send(:kana?, "\u65E5" * 20)).to be(false)
       expect(recovery.send(:kana?, 'abc')).to be(false)
     end
 
@@ -292,6 +292,19 @@ RSpec.describe Html2rss::RequestService::Charset do
 
       expect(recovery.send(:mess, text, 'windows-1252')).to eq(3)
       expect(recovery.send(:mess, text, 'utf-8')).to eq(0)
+    end
+
+    it 'counts CJK between ASCII letters and half-width katakana as mess', :aggregate_failures do
+      expect(recovery.send(:mess, "a\u65E5b", 'utf-8')).to eq(1)
+      expect(recovery.send(:mess, "\uFF71 \u65E5", 'utf-8')).to eq(1)
+    end
+
+    it 'rejects a windows-1252 candidate whose non-ASCII runs outweigh the declared mess' do
+      declared = "#{'a' * 300}#{"\uFFFD" * 10}"
+      latin = "\u00E3\u0081" * 200
+
+      expect(recovery.best_label('<p>'.b, 'utf-8') { |label, _| label == 'windows-1252' ? latin : declared })
+        .to eq('utf-8')
     end
 
     it 'ranks accepted candidates by their mess including windows-1252 runs' do
@@ -332,7 +345,7 @@ RSpec.describe Html2rss::RequestService::Charset do
       %w[hz-gb-2312 windows-1258].each do |meta|
         bytes = "<meta charset=#{meta}>#{"\xFFa" * 300}".b
 
-        expect(described_class.decode(bytes)).to be_valid_encoding
+        expect(described_class.decode(bytes, 'utf-8')).to be_valid_encoding
       end
     end
 
