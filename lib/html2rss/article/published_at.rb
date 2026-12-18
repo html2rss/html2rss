@@ -40,7 +40,7 @@ module Html2rss
       # A word between day and year ("30. Oktober 2026") or between month-first day and year ("Oktober 30, 2026"):
       # a date that names its month in words. When +Date._parse+ finds no month there, the word was unknown and the
       # day it skipped became a seconds field.
-      WORD_MONTH = /\d\.?\s+\p{L}{3,}\.?,?\s+\d{4}|\p{L}{3,}\.?\s+\d{1,2},?\s+\d{4}/
+      WORD_MONTH = /\d\.?\s+\p{L}{3,}\.?,?\s+\d{4}|(?<!\p{L})\p{L}{3,}\.?\s+\d{1,2},?\s+\d{4}/
       # Unix epoch seconds (10 digits) or milliseconds (13 digits).
       EPOCH = /\A\d{10}(?:\d{3})?\z/
       # Machine timestamp: +YYYY-MM-DD+ with optional time, fraction and offset.
@@ -93,7 +93,7 @@ module Html2rss
         def segment(string)
           return string if string.match?(ISO_TIMESTAMP)
 
-          cut = MonthNames.translate(string[0, MAX_SEGMENT_CHARS])
+          cut = MonthNames.localize(string[0, MAX_SEGMENT_CHARS])
           digits = cut.match?(MONTH_NAME) ? NAMED_DIGITS : DIGITS
           cut if digits.cover?(cut.count('0-9')) && !cut.match?(DISCARD)
         end
@@ -112,8 +112,8 @@ module Html2rss
         # @return [DateTime, nil] the parsed date, a day-first two-digit-year date ({DAY_FIRST_SHORT_YEAR}), or a
         #   month-first date (+05/13/2024+) whose month read above 12 is the day; offsets are kept, naive values
         #   come back as UTC
-        def read(segment)
-          return unless segment && components(segment)
+        def read(segment, parts = segment && components(segment))
+          return unless parts
 
           DateTime.parse(day_first(segment) || segment)
         rescue ::Date::Error
@@ -121,7 +121,7 @@ module Html2rss
         end
 
         ##
-        # @param string [String] date text whose month words are English ({MonthNames.translate})
+        # @param string [String] date text whose month words are English ({MonthNames.localize})
         # @return [Hash, nil] the +Date._parse+ components, or nil when the text names its month in a word that
         #   +Date._parse+ did not read as a month: it would take the day for seconds and date the text to today
         def components(string)
@@ -152,16 +152,18 @@ module Html2rss
         private
 
         def zoned(segment, time_zone)
-          parsed = read(segment)
-          parsed && naive?(segment) ? localize(parsed, time_zone) : parsed
+          return unless segment
+
+          parts = components(segment) or return
+          parsed = read(segment, parts)
+          parsed && naive?(parts) ? localize(parsed, time_zone) : parsed
         end
 
         # Naive unless the parser resolved a real offset: unknown words ("Uhr", "ET") leave it nil, and a
         # single-letter military zone other than Z ("h") is a stray letter, not a zone.
-        def naive?(string)
-          parsed = DateTime._parse(string)
-          zone = parsed[:zone]
-          parsed[:offset].nil? || (zone.length == 1 && !zone.casecmp?('z'))
+        def naive?(parts)
+          zone = parts[:zone]
+          parts[:offset].nil? || (zone.length == 1 && !zone.casecmp?('z'))
         end
 
         # A local time that occurs twice (DST fall-back) reads as standard time (+dst+ false).

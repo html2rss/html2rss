@@ -35,6 +35,32 @@ RSpec.describe Html2rss::Article::PublishedAt::MonthNames do
     end
   end
 
+  describe '.localize' do
+    it 'keeps a text that already holds a month and a day', :aggregate_failures do
+      expect(described_class.localize('2026-10-30 Mai')).to eq '2026-10-30 Mai'
+      expect(described_class.localize('Oct 30 Set 2026')).to eq 'Oct 30 Set 2026'
+    end
+
+    ['2026-10-30 Mai', 'Oct 30 Set 2026'].each do |text|
+      it "parses #{text} as October 30" do
+        expect(Html2rss::Article::PublishedAt.parse(text, guessed: false).iso8601).to eq '2026-10-30T00:00:00+00:00'
+      end
+    end
+
+    it 'translates when the month word stands without a day', :aggregate_failures do
+      expect(described_class.localize('15 de mar de 2026')).to eq '15 mar 2026'
+      expect(Html2rss::Article::PublishedAt.parse('Mai Tai 2026',
+                                                  guessed: false).iso8601).to eq '2026-05-01T00:00:00+00:00'
+    end
+
+    it 'reads Jänner and 1er', :aggregate_failures do
+      expect(Html2rss::Article::PublishedAt.parse('Jänner 5, 2026',
+                                                  guessed: false).iso8601).to eq '2026-01-05T00:00:00+00:00'
+      expect(Html2rss::Article::PublishedAt.parse('1er février 2026',
+                                                  guessed: false).iso8601).to eq '2026-02-01T00:00:00+00:00'
+    end
+  end
+
   describe '.translate' do
     {
       '15 Okt. 2026' => '15 October 2026',

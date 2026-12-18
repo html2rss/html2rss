@@ -35,6 +35,10 @@ RSpec.describe Html2rss::Article::PublishedAt do
   end
 
   describe '.components' do
+    it 'stays linear on a long run of letters' do
+      expect { Timeout.timeout(1) { described_class::WORD_MONTH.match?("#{'a' * 100_000} 2026") } }.not_to raise_error
+    end
+
     it 'rejects a word between day and year that is no month', :aggregate_failures do
       expect(described_class.components('30. Foobar 2026')).to be_nil
       expect(described_class.components('Foobar 30, 2026')).to be_nil

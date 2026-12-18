@@ -13,7 +13,7 @@ module Html2rss
       module MonthNames
         # English month name => spellings of the other languages, downcased.
         TABLE = {
-          'January' => %w[januar janvier enero gennaio januari janeiro januarie stycznia styczeń
+          'January' => %w[januar jänner janvier enero gennaio januari janeiro januarie stycznia styczeń
                           janv. ene. gen. jän. sty.],
           'February' => %w[februar février fevrier febrero febbraio februari fevereiro lutego luty févr. fevr.
                            fév. lut.],
@@ -46,6 +46,10 @@ module Html2rss
         WORD = /\p{L}+\.?/
         # A day, a word and a year: "3 set 2026".
         BARE_DAY_WORD_YEAR = /(?<=\d |\d\. )\p{L}+(?= \d{4}(?!\d))/
+        # Month numbers; +Date._parse+ can read the digits of an unknown month word's text as a bogus month (20).
+        MONTHS = (1..12)
+        # The French ordinal first day: "1er janvier".
+        FRENCH_FIRST = /(?<!\d)1er(?!\p{L})/
         # Spanish and Portuguese "de" between a day and a month ("15 de octubre").
         DE_BEFORE_WORD = /(?<=\d) de (?=\p{L})/
         # The same "de" between a month and a year ("octubre de 2026").
@@ -53,12 +57,23 @@ module Html2rss
 
         class << self
           ##
+          # {.translate} unless +Date._parse+ already finds a valid month and a day in the text: "2026-10-30 Mai" is
+          # October 30, whatever the word beside it.
+          # @param string [String] date text
+          # @return [String] +string+ with its foreign month words in English
+          def localize(string)
+            parts = DateTime._parse(string)
+            parts[:mday] && MONTHS.cover?(parts[:mon]) ? string : translate(string)
+          end
+
+          ##
           # @param string [String] date text in any supported language
           # @return [String] +string+ with each foreign month word replaced by its English name and the
-          #   "de" joining day, month and year dropped; the same string when no month word is foreign
+          #   "de" joining day, month and year and the "er" of "1er" dropped
           def translate(string)
             string.gsub(WORD) { |word| lookup(word) || word }
                   .gsub(BARE_DAY_WORD_YEAR) { |word| LOOKUP["#{word.downcase}."] || word }
+                  .gsub(FRENCH_FIRST, '1')
                   .gsub(DE_BEFORE_WORD, ' ')
                   .gsub(DE_BEFORE_YEAR, ' ')
           end
