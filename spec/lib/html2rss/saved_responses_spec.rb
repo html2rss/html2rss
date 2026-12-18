@@ -72,4 +72,26 @@ RSpec.describe SavedResponses do
       expect(article_urls(request_session: described_class.new(empty))).to eq(article_urls)
     end
   end
+
+  describe 'JSON Feed alternate' do # rubocop:disable RSpec/MultipleMemoizedHelpers -- shares the outer lets
+    let(:json_dir) { File.expand_path('../../fixtures/auto_source/saved_responses_json', __dir__) }
+    let(:json_session) { described_class.new(json_dir) }
+
+    it 'serves the native feed tier from a saved JSON Feed advertised as a feed+json alternate', :aggregate_failures do
+      articles = AutoSourceCorpus.auto_source(path: File.join(json_dir, 'page.html'), url: page_url,
+                                              request_session: json_session).articles
+
+      expect(articles.map { _1.url.to_s }).to include('https://example.com/news/json-first',
+                                                      'https://example.com/news/json-second')
+    end
+
+    it 'counts the saved JSON Feed as a feed and other JSON as no feed', :aggregate_failures do
+      feed = json_session.follow_up(url: 'https://example.com/news/feed.json', relation: :auto_source,
+                                    origin_url: page_url)
+      other = AutoSourceCorpus.response(path: File.join(json_dir, 'notfeed.json'), url: 'https://example.com/n.json')
+
+      expect(feed).to have_attributes(feed_response?: true, json_response?: true)
+      expect(other).to have_attributes(feed_response?: false, json_response?: true)
+    end
+  end
 end

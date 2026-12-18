@@ -119,6 +119,28 @@ RSpec.describe Html2rss::RequestService::Response do
 
   describe '#feed_response?' do # rubocop:disable RSpec/RepeatedExampleGroupDescription
     context 'when Content-Type advertises RSS' do
+      {
+        ['{"version": "https://jsonfeed.org/version/1.1", "items": []}', 'application/feed+json'] => true,
+        ['{"version": "https://jsonfeed.org/version/1.0", "items": []}', 'application/json; charset=utf-8'] => true,
+        ['  {"version":"https:\\/\\/jsonfeed.org\\/version\\/1.1"}', 'text/plain'] => true,
+        ['{"version": "https://jsonfeed.org/version/1.1"}', nil] => true,
+        ['{"version": "https://jsonfeed.org/version/1.1"}', 'text/html'] => false,
+        ['{"title": "plain json", "items": []}', 'application/json'] => false,
+        ['{"version": "https://jsonfeed.org/version/1.1"}', 'TEXT/HTML; charset=utf-8'] => false,
+        ["{\"version\": \"https://jsonfeed.org/version/1.1\", \"title\": \"caf\xE9\"}".dup.force_encoding('UTF-8'),
+         'application/json'] => true,
+        ["{\"title\": \"#{'x' * 1100}\", \"version\": \"https://jsonfeed.org/version/1.1\"}",
+         'application/json'] => false,
+        ["{\"items\": [{\"note\": \"#{'x' * 1100}\", \"v\": \"https://jsonfeed.org/version/1\"}]}", nil] => false,
+        ["{\"title\": \"#{'x' * 200}\", \"version\": \"https://jsonfeed.org/version/1.1\"}",
+         'application/json'] => true,
+        ['[{"version": "https://jsonfeed.org/version/1.1"}]', 'application/json'] => false
+      }.each do |(body, type), expected|
+        it "makes feed_response? #{expected} for JSON body #{body[0, 24].inspect} as #{type.inspect}" do
+          expect(build_response.call(body, type).feed_response?).to be(expected)
+        end
+      end
+
       let(:body) { '<?xml version="1.0"?><rss version="2.0"></rss>' }
       let(:headers) { { 'content-type' => 'application/rss+xml' } }
 
@@ -475,6 +497,16 @@ RSpec.describe Html2rss::RequestService::Response do
       it "makes feed_response? #{expected} for unlabeled body #{body[0, 30].inspect}" do
         expect(build_response.call(body, nil).feed_response?).to be(expected)
       end
+    end
+
+    it 'reads the JSON Feed marker only within the first 1024 bytes', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+      marker = 'https://jsonfeed.org/version/'
+      head = '{"v":"'
+      at_edge = "#{head}#{'x' * (1024 - head.size - marker.size)}#{marker}1.1\"}"
+      past_edge = "#{head}#{'x' * (1025 - head.size - marker.size)}#{marker}1.1\"}"
+
+      expect(build_response.call(at_edge, 'application/json').feed_response?).to be(true)
+      expect(build_response.call(past_edge, 'application/json').feed_response?).to be(false)
     end
 
     it 'does not sniff a feed body when the response is JSON' do

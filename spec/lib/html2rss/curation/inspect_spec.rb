@@ -96,7 +96,7 @@ RSpec.describe Html2rss::Curation::Inspect do
       HTML
     end
 
-    it 'maps FeedLink alternate feeds and does not guess /feed paths', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+    it 'maps alternate feeds and does not guess /feed paths', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
       report = described_class.call(url: 'https://example.com/blog', strategy: :auto)
       result = report.to_wire_h
 

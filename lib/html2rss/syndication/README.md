@@ -6,13 +6,13 @@ Native RSS/Atom/RDF discovery and parse for auto-source promotion and direct fee
 
 | Concern                                                          | Owner                                                                                              |
 | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Head `rel=alternate` (audio-hinted first on a podcast page, after the path guesses elsewhere) + common path probes + status-gated feedish | `Syndication::Discovery`                                      |
+| `rel=alternate` (audio-hinted first on a podcast page, after the path guesses elsewhere) + common path probes + status-gated feedish | `Syndication::Discovery`                                      |
 | Native feed of a fetched page for Recon, Capture and Test        | `Syndication::Discovery.native_feed_url` (one entry point: the page response they already hold, at the URL a redirect landed on) |
 | Cross-origin permission for a page's advertised feed             | `RequestService::Policy` (proof: `RequestService::FeedAdvertisement`)                              |
 | RSS 2.0 / RSS 1.0 (RDF) / Atom → `Syndication::Feed` (article hashes + channel facts); item URL: an http(s) link, else an http(s) guid, else the first audio/video file | `Syndication::Parser` |
 | Item media files and image (enclosure, Media RSS, iTunes) → item | `Syndication::ItemMedia` (called by `Parser`; http(s) only via `Url.resolve_web`; sizes, durations and player pages via `Article::Enclosure`) |
 | Channel facts (author, `itunes:category`, `itunes:explicit`) → `Feed#channel` | `Syndication::ChannelFacts` (called by `Parser` on the same parse; precedence over page meta is `Channel`'s) |
-| Strict head-only link parse (no path guessing)                   | `Html::FeedLink`                                                                                   |
+| Which feed links a page advertises (`link rel=alternate` anywhere, `<a href>` feed shapes, meta refresh; no path guessing) | `Syndication::AlternateLinks` (read by `Discovery`, `RequestService::FeedAdvertisement`, `NativeFeed`, `Curation::PageProbe`) |
 | Response Content-Type / body feed sniff                          | `RequestService::Response#feed_response?` (sole sniff owner; Discovery only adds HTTP status gate) |
 
 ## Non-goals

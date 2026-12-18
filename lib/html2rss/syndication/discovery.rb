@@ -3,11 +3,13 @@
 module Html2rss
   module Syndication
     ##
-    # Finds an RSS/Atom URL for a page via head alternates and same-origin path guesses.
+    # Finds an RSS/Atom/JSON Feed URL for a page via its alternates, feed-shaped links and same-origin
+    # path guesses.
     #
     # Ports configs +probe_rss+ path/alternate logic onto {RequestSession#follow_up}.
-    # Head alternates keep document order within two groups: those whose title or URL
-    # hints audio ({AUDIO_HINT}) and the rest. On a page that shows podcast signals
+    # Alternates are the +<link rel="alternate">+ elements anywhere in the page that {AlternateLinks} reads as
+    # feeds (comment feeds and REST endpoints are skipped). They keep document order within two groups: those
+    # whose title or URL hints audio ({AUDIO_HINT}) and the rest. On a page that shows podcast signals
     # ({PODCAST_PAGE_HINT} in its URL host, path or +<title>+, an +og:type+ matching {MEDIA_OG_TYPE},
     # or a {PODCAST_SCHEMA_TYPE} in its JSON-LD) the order is audio-hinted alternates, other
     # alternates, path guesses. On any other page it is other alternates, path guesses, then the
@@ -15,9 +17,15 @@ module Html2rss
     # a media feed. This is the one ordering owner: {.best_feed_url}, {.candidate_urls} and the
     # feed-resolution feed slot all read it. Alternates are fetched as +:advertised_feed+ with the
     # page's {RequestService::FeedAdvertisement}, so a feed the page advertises on another host
-    # is followed (see {RequestService::Policy}). Path guesses stay same-origin.
+    # is followed (see {RequestService::Policy}); an alternate the page does not advertise, and every other
+    # candidate, stays same-origin.
+    #
+    # Same-origin +<a href>+ links shaped like a feed URL ({AlternateLinks.anchor_urls}) are page evidence
+    # weaker than an alternate and stronger than a guess, so they sit between the alternates and the path
+    # guesses. Only when every candidate was probed and none was a feed, a +<meta http-equiv=refresh>+ target
+    # is fetched once (one request, no further hop) and taken when it is a feed itself.
     module Discovery # rubocop:disable Metrics/ModuleLength -- discovery ordering + probe stay on one owner
-      # Common feed path suffixes probed after head +rel=alternate+ hints.
+      # Common feed path suffixes probed after +rel=alternate+ hints.
       DEFAULT_PATHS = CandidateCatalog::FEED_PATHS
       # Word-ish podcast hint in a page's URL host, path or +<title>+ (plural allowed, case-insensitive). The
       # words are {Vocabulary}'s +podcast_word+ (words read with a letter boundary: Latin and Cyrillic) and
@@ -58,7 +66,7 @@ module Html2rss
 
         ##
         # The native feed of a page already fetched: the one entry point for the curation gates
-        # (Recon, Capture, Test), so each reads the page's head alternates (cross-origin only
+        # (Recon, Capture, Test), so each reads the page's alternates (cross-origin only
         # through its {RequestService::FeedAdvertisement}) before same-origin path guesses. The page
         # is the response's own URL, where a redirect landed, so relative alternates and the origin of
         # the follow-ups are the fetched page's, never the entry URL's.
@@ -91,9 +99,9 @@ module Html2rss
           candidates = candidates(page, advertisement, doc:, html:, extra_paths:)
           Log.debug("Syndication::Discovery: host=#{page.host} candidate_count=#{candidates.size}")
 
-          first_feedish_response(
+          (first_feedish_response(
             candidates, request_session:, origin_url: page, advertisement:, max_probes:
-          ).tap do |response|
+          ) || refreshed_feed_response(candidates, doc:, page:, request_session:, max_probes:)).tap do |response|
             next unless response
 
             Log.event(
@@ -105,7 +113,7 @@ module Html2rss
         end
 
         ##
-        # Ordered candidate feed URLs (head alternates, then path guesses; on a page without podcast
+        # Ordered candidate feed URLs (alternates, then path guesses; on a page without podcast
         # signals the audio-hinted alternates come after the guesses).
         #
         # @param page_url [String, Html2rss::Url]
@@ -152,8 +160,17 @@ module Html2rss
           end.first
         end
 
+        # The one hop of last resort: only when every candidate was probed and a probe is left under the cap.
+        def refreshed_feed_response(candidates, doc:, page:, request_session:, max_probes:)
+          return if max_probes && candidates.size >= max_probes
+          return unless (target = absolute_url(page, AlternateLinks.refresh_href(doc)))
+
+          response = probe(target, request_session:, origin_url: page, advertisement: nil)
+          response if feedish?(response)
+        end
+
         def probe(url, request_session:, origin_url:, advertisement:)
-          if advertisement.advertises?(url)
+          if advertisement&.advertises?(url)
             request_session.follow_up(url:, relation: :advertised_feed, origin_url:, advertisement:)
           else
             request_session.follow_up(url:, relation: :auto_source, origin_url:)
@@ -165,7 +182,7 @@ module Html2rss
 
         def candidates(page, advertisement, doc:, html:, extra_paths:)
           leading, trailing = alternate_feed_urls(page, advertisement, doc:, html:)
-          (leading + path_guess_urls(page, extra_paths:) + trailing).uniq
+          (leading + AlternateLinks.anchor_urls(doc, page) + path_guess_urls(page, extra_paths:) + trailing).uniq
         end
 
         # An HTML page without a parsed document still gets an (empty) advertisement.
@@ -173,16 +190,20 @@ module Html2rss
           parsed_body.is_a?(Nokogiri::HTML::Document) ? parsed_body : Nokogiri::HTML::Document.new
         end
 
+        # Same-origin-only candidates from raw +html+ nobody parsed (so nothing it says is an advertisement).
+        def raw_alternate_urls(page, html)
+          AlternateLinks.loose_hrefs(Nokogiri::HTML(html.to_s)).filter_map { |href| absolute_url(page, href) }
+        end
+
         # @return [Array(Array, Array)] alternates ranked before the path guesses, and those after them
         def alternate_feed_urls(page, advertisement, doc:, html:)
           feeds = advertisement.feeds
-          return [AlternateLinks.hrefs(html.to_s).filter_map { |href| absolute_url(page, href) }, []] if feeds.empty?
+          return [raw_alternate_urls(page, html), []] if feeds.empty?
 
           audio, other = feeds.keys.partition { |url| AUDIO_HINT.match?("#{feeds.fetch(url)} #{url}") }
           podcast_page?(doc, page) ? [audio + other, []] : [other, audio]
         end
 
-        # The page itself looks like a podcast page: cheap signals only (no request, no JSON parse).
         def podcast_page?(doc, page)
           PODCAST_PAGE_HINT.match?("#{page.host}#{page.path}") || PODCAST_PAGE_HINT.match?(doc.title) ||
             MEDIA_OG_TYPE.match?(doc.at_css('meta[property="og:type"]')&.[]('content')) ||
@@ -194,11 +215,8 @@ module Html2rss
           paths.filter_map { |path| absolute_url(page, path) }
         end
 
-        def absolute_url(base, path)
-          Html2rss::Url.from_relative(path, base)
-        rescue Html2rss::InvalidUrl
-          nil
-        end
+        # @return [Html2rss::Url, nil] +path+ against +base+; nil for a blank, unparsable or non-web reference
+        def absolute_url(base, path) = Url.resolve_web(path, base)
       end
     end
   end
