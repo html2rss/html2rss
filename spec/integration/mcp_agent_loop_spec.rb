@@ -143,6 +143,9 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
       'a config that fails at test' => {
         test: outcome.test(test_result(failure_kind: Html2rss::Curation::Test::FailureKind[:min_items]))
       },
+      'a config that passes test but drops most matches for lack of a URL' => {
+        test: outcome.test(test_result(success: true, quality_report: mostly_dropped_report))
+      },
       'a config that renders nothing' => {
         apply: outcome.apply(rss: '<rss/>', item_count: 0)
       }
@@ -193,14 +196,21 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
   let(:default_only_scrape) { empty_scrape.call(true, :default) }
 
   let(:terminal) { %i[done stop read_runtime] }
-  # Follows next_step through the table. +validate+ after a failed outcome means "fix the input and call again":
-  # the caller changes the arguments, so it ends the walk like a terminal step.
+  # Follows next_step through the table. +validate+ after a failed outcome, or after a passing test whose matches
+  # mostly lost their URL, means "revise the config and call again": the caller changes the arguments (under the
+  # revision cap), so it ends the walk like a terminal step.
+  let(:revision?) do
+    lambda do |current|
+      weak_pass = Html2rss::MCP::Outcome::Playbook::REASONS.fetch(:mostly_dropped_without_url)
+      !current.ok || current.guidance.include?(weak_pass)
+    end
+  end
   let(:walk) do
     lambda do |start, table|
       current = start
       5.times do
         step = current.next_step.name
-        return step if terminal.include?(step) || (step == :validate && !current.ok)
+        return step if terminal.include?(step) || (step == :validate && revision?.call(current))
 
         current = table.fetch(step)
       end
@@ -246,6 +256,11 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
                    botasaurus_configured: true, admission_drops: { 'credit' => 1 },
                    entry_resolution: { applied: true, reason: :winner })
   end
+  let(:mostly_dropped_report) do
+    Html2rss::Curation::Test::QualityReport.new(warnings: [:dropped_without_url],
+                                                metrics: { item_count: 2, dropped_without_url: 3 },
+                                                native_feed: nil, defer_reason: nil)
+  end
   let(:warned_report) do
     Html2rss::Curation::Test::QualityReport.new(warnings: [:duplicate_urls], metrics: {}, native_feed: nil,
                                                 defer_reason: nil)
@@ -288,13 +303,13 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
   end
 
   # Feeds-directory errors carry their own fix, so the revision cap does not apply to them.
-  it 'ends every failed outcome that routes to validate with the revision cap', :aggregate_failures do
-    cap = 'After two failed revisions, capture again or report the failure.'
-    revisions = tool_outcomes.map(&:last).reject(&:ok).select { _1.next_step.name == :validate }
+  it 'ends every outcome that routes to validate with the revision cap', :aggregate_failures do
+    cap = Html2rss::MCP::Outcome::Playbook::REVISION_CAP
+    revisions = tool_outcomes.map(&:last).select { _1.next_step.name == :validate }
     revisions.reject! { _1.payload[:class].to_s.start_with?('Html2rss::FeedsDirectory') }
 
-    expect(revisions).not_to be_empty
-    revisions.each { |failure| expect(failure.guidance).to include(cap) }
+    expect(revisions.select(&:ok)).not_to be_empty, 'a passing test that routes to validate is part of the cycle'
+    expect(revisions.reject { _1.guidance.include?(cap) }).to be_empty
   end
 
   it 'names payload.registry_id and `id` when the captured URL has a query string', :aggregate_failures do

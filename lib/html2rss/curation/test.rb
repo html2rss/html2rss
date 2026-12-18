@@ -33,7 +33,7 @@ module Html2rss
         def to_s = name.to_s
       end
 
-      QualityReport = Data.define(:warnings, :metrics, :native_feed, :defer_reason)
+      QualityReport = Data.define(:warnings, :metrics, :native_feed, :defer_reason, :suggestions)
 
       ##
       # Ship-quality audit summary for a configuration test (warn-only).
@@ -53,13 +53,25 @@ module Html2rss
         end
 
         ##
+        # @param warnings [Array<Symbol>]
+        # @param metrics [Hash{Symbol => Object}]
+        # @param native_feed [String, nil]
+        # @param defer_reason [Symbol, nil]
+        # @param suggestions [Hash{Symbol => Array<Hash>}] page-evidenced fixes from {SelectorSuggestions}
+        def initialize(warnings:, metrics:, native_feed:, defer_reason:, suggestions: {})
+          super
+        end
+
+        ##
         # A copy carrying more warnings (each once, in order) and metrics.
         #
         # @param added_warnings [Array<Symbol>]
         # @param added_metrics [Hash{Symbol => Object}] merged over the current metrics
+        # @param added_suggestions [Hash{Symbol => Array<Hash>}] merged over the current suggestions
         # @return [QualityReport]
-        def amend(added_warnings, added_metrics)
-          with(warnings: (warnings + added_warnings).uniq.freeze, metrics: metrics.merge(added_metrics))
+        def amend(added_warnings, added_metrics, added_suggestions: {})
+          with(warnings: (warnings + added_warnings).uniq.freeze, metrics: metrics.merge(added_metrics),
+               suggestions: suggestions.merge(added_suggestions))
         end
 
         ##
@@ -71,17 +83,23 @@ module Html2rss
         def dropped_without_url? = metrics.key?(:dropped_without_url)
 
         ##
+        # @return [Boolean] whether more selector matches were dropped for having no URL than items rendered
+        def mostly_dropped_without_url?
+          dropped_without_url? && metrics.fetch(:dropped_without_url) > metrics.fetch(:item_count)
+        end
+
+        ##
         # @return [Boolean] whether exclusions dropped items and none is left (+excluded_items+ exists only when > 0)
         def emptied_by_exclusion? = metrics.key?(:excluded_items) && metrics.fetch(:item_count).zero?
 
         ##
         # Wire shape: +warnings+ stay codes; +suggestions+ maps a warning code to candidate fixes, each
-        # +{ patch:, summary: }+ with a config fragment that clears it ({EnhanceAudit.suggestions}); the key is present
-        # only when some warning has a fix.
+        # +{ patch:, summary: }+ with a config fragment that clears it ({EnhanceAudit.suggestions} from the metrics,
+        # {SelectorSuggestions} from the page); the key is present only when some warning has a fix.
         #
         # @return [Hash{Symbol => Object}]
         def to_h
-          fixes = EnhanceAudit.suggestions(warnings, metrics[:enhance_gains])
+          fixes = EnhanceAudit.suggestions(warnings, metrics[:enhance_gains]).merge(suggestions)
           {
             warnings: warnings.map(&:to_s),
             metrics:,

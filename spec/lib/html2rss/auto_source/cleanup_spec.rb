@@ -809,6 +809,20 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
     end
   end
 
+  describe '.title_reject_reason' do
+    let(:vocabulary) { Html2rss::Vocabulary[:all] }
+
+    it 'names the junk reason first, then a title below the word minimum, else nil', :aggregate_failures do
+      expect(described_class.title_reject_reason('Created from Template ID 4242', vocabulary:)).to eq(:template)
+      expect(described_class.title_reject_reason('Year 2026', vocabulary:)).to eq(:low_word_count)
+      expect(described_class.title_reject_reason('A Perfectly Normal Headline', vocabulary:)).to be_nil
+    end
+
+    it 'rejects a missing title as low word count' do
+      expect(described_class.title_reject_reason(nil, vocabulary:)).to eq(:low_word_count)
+    end
+  end
+
   describe '.call excluded destination boundaries' do
     let(:base) { Html2rss::Url.from_absolute('https://example.com/') }
     let(:paths) do

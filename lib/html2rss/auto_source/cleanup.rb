@@ -126,6 +126,19 @@ module Html2rss
             (:cta if classifier.read_more?(normalized))
         end
 
+        # The one admission verdict on a title: a junk reason, else +:low_word_count+ below {MIN_WORDS}. The page
+        # scrapers' admission ({#reject_low_quality_titles!}), the feed audit and capture's selector comparison all
+        # read it.
+        #
+        # @param title [String, nil] candidate title text
+        # @param vocabulary [Vocabulary::Scope] the page language's scope, for the read-more labels
+        # @param classifier [LinkDestination::TextClassifier] the page's label reader
+        # @return [Symbol, nil] +nil+ when the title is acceptable
+        def title_reject_reason(title, vocabulary:, classifier: LinkDestination::TextClassifier.for(vocabulary))
+          junk_reason(title, vocabulary:, classifier:) ||
+            (:low_word_count unless WordCount.at_least?(title, MIN_WORDS))
+        end
+
         private
 
         # The page's one article key ({PageLinks#identity}, which ignores the page's placement params);
@@ -322,7 +335,7 @@ module Html2rss
         if title.nil?
           'blank_title' if Scraper::PAGE_SCRAPERS.include?(article.scraper)
         else
-          junk_reason(title)&.to_s || ('low_word_count' unless WordCount.at_least?(title, MIN_WORDS))
+          self.class.title_reject_reason(title, vocabulary:, classifier:)&.to_s
         end
       end
 

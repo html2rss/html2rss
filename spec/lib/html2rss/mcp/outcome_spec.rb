@@ -236,6 +236,15 @@ RSpec.describe Html2rss::MCP::Outcome do
     end
   end
 
+  describe 'the auto_source draft clause' do
+    it 'appears in the server instructions and the capture prompt', :aggregate_failures do
+      clause = described_class::Playbook::AUTO_SOURCE_DRAFT_CLAUSE
+
+      expect(described_class::Playbook.instructions).to include(clause)
+      expect(described_class::Playbook.capture_feed_config_prompt('https://example.com')).to include(clause)
+    end
+  end
+
   describe '.capture' do
     let(:base) do
       { config: {}, yaml: "channel:\n  url: https://example.com\n", articles_count: 3, has_selectors: true,
@@ -273,6 +282,19 @@ RSpec.describe Html2rss::MCP::Outcome do
 
       expect(outcome).to have_attributes(next_step: have_attributes(name: :stop),
                                          guidance: include(described_class::Playbook::REASONS.fetch(:capture_unusable)))
+    end
+
+    it 'points at test for an auto_source draft with no selectors', :aggregate_failures do
+      outcome = capture.call(has_selectors: false, config: { auto_source: {} })
+
+      expect(outcome.next_step.name).to eq(:test)
+      expect(outcome.guidance).not_to include(described_class::Playbook::REASONS.fetch(:capture_scrape_only))
+    end
+
+    it 'still points at scrape when a selectorless draft also carries selectors config', :aggregate_failures do
+      outcome = capture.call(has_selectors: false, config: { auto_source: {}, selectors: {} })
+
+      expect(outcome.next_step.name).to eq(:scrape)
     end
 
     it 'points at scrape when articles exist but selectors are missing', :aggregate_failures do
@@ -509,6 +531,28 @@ RSpec.describe Html2rss::MCP::Outcome do
       expect(outcome.payload[:quality_report]).to include(warnings: %w[thin_titles dup_urls])
     end
 
+    context 'when a passing test dropped more matches than it kept' do
+      let(:report) do
+        Html2rss::Curation::Test::QualityReport.new(
+          warnings: [:dropped_without_url], metrics: { item_count: 2, dropped_without_url: 3 },
+          native_feed: nil, defer_reason: nil
+        )
+      end
+
+      it 'routes to validate, not apply', :aggregate_failures do
+        outcome = described_class.test(test_result(success: true, quality_report: report))
+
+        expect(outcome.next_step.name).to eq(:validate)
+        expect(outcome.guidance).to include(described_class::Playbook::REASONS.fetch(:mostly_dropped_without_url))
+      end
+
+      it 'still applies when drops equal the kept items' do
+        even = report.amend([], { dropped_without_url: 2 })
+
+        expect(described_class.test(test_result(success: true, quality_report: even)).next_step.name).to eq(:apply)
+      end
+    end
+
     it 'points a min_items failure at the url selector when items lack a URL' do # rubocop:disable RSpec/ExampleLength
       report = Html2rss::Curation::Test::QualityReport.new(
         warnings: [:dropped_without_url], metrics: { dropped_without_url: 2 }, native_feed: nil, defer_reason: nil
@@ -603,7 +647,7 @@ RSpec.describe Html2rss::MCP::Outcome do
       expect(described_class.test(test_result(success: true)).next_step.name).to eq(:apply)
     end
 
-    it 'points at validate on schema failure' do # rubocop:disable RSpec/ExampleLength
+    it 'points at validate on schema failure', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
       result = test_result(
         failure_kind: Html2rss::Curation::Test::FailureKind[:schema],
         validation_issues: [
@@ -611,7 +655,18 @@ RSpec.describe Html2rss::MCP::Outcome do
         ],
         error_message: 'Configuration schema validation failed'
       )
-      expect(described_class.test(result).next_step.name).to eq(:validate)
+      outcome = described_class.test(result)
+      expect(outcome.next_step.name).to eq(:validate)
+      expect(outcome.guidance).not_to include(described_class::Playbook::REASONS.fetch(:test_failed))
+    end
+
+    it 'treats a NoItemsError subclass as an extraction failure to revise', :aggregate_failures do
+      subclass = Class.new(Html2rss::NoItemsError)
+      error = subclass.new(attempts: [{ strategy: :default, items_count: 0 }])
+      outcome = described_class.test(test_result(error:))
+
+      expect(outcome.next_step.name).to eq(:validate)
+      expect(outcome.guidance).to include(described_class::Playbook::REASONS.fetch(:test_failed))
     end
 
     %i[execution min_items quality].each do |kind|
