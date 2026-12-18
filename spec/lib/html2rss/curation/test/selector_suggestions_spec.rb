@@ -99,7 +99,7 @@ RSpec.describe Html2rss::Curation::Test::SelectorSuggestions do
       expect(Html2rss::Selectors).to have_received(:new).exactly(3).times
     end
 
-    it 'rejects a title candidate that changes the items read' do
+    it 'rejects a title candidate that changes the items read' do # rubocop:disable RSpec/ExampleLength -- one stubbed engine
       allow(Html2rss::Selectors).to receive(:new).and_wrap_original do |original, *args, **kwargs|
         engine = original.call(*args, **kwargs)
         next engine if kwargs.dig(:selectors, :title, :selector) == '.tag'
