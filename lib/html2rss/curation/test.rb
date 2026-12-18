@@ -53,6 +53,10 @@ module Html2rss
         end
 
         ##
+        # @param warnings [Array<Symbol>]
+        # @param metrics [Hash{Symbol => Object}]
+        # @param native_feed [String, nil]
+        # @param defer_reason [Symbol, nil]
         # @param suggestions [Hash{Symbol => Array<Hash>}] page-evidenced fixes from {SelectorSuggestions}
         def initialize(warnings:, metrics:, native_feed:, defer_reason:, suggestions: {})
           super
