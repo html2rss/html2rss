@@ -94,6 +94,12 @@ module Html2rss
           headline_drops(node).map { @nodes.text(_1).to_s }
         end
 
+        ##
+        # @param node [Html::SST::Node]
+        # @return [Array<Html::SST::Node>] descendants of +node+ a sighted reader does not see
+        #   ({Html::Visibility.concealed?}); description text leaves them out even when they hold the only words
+        def concealed_within(node) = @nodes.elements(node).select { @nodes.concealed?(_1) }
+
         private
 
         # --- Headline ------------------------------------------------------------------------------------

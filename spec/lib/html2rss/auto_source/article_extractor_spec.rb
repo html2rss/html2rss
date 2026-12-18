@@ -29,6 +29,43 @@ RSpec.describe Html2rss::AutoSource::ArticleExtractor do
 
     it_behaves_like 'article extractor leftover hygiene'
 
+    describe 'text a sighted reader does not see' do
+      let(:body) { 'Plenty of useful words describing the story in detail.' }
+      let(:card) do
+        lambda do |extra, title: 'Story Title'|
+          leftover_fields.call(%(<article><h2><a href="/news/story">#{title}</a></h2><p>#{body}</p>#{extra}</article>))
+        end
+      end
+
+      [
+        '<span style="display:none">Hidden unrendered words</span>',
+        '<span hidden>Hidden attribute words</span>',
+        '<span class="sr-only">Opens in new window</span>',
+        '<span style="position:absolute;left:-9999px">Off screen words</span>',
+        '<p><span class="visually-hidden">Advertisement</span></p>'
+      ].each do |extra|
+        it "drops #{extra}" do
+          expect(card.call(extra)[:description]).to eq(body)
+        end
+      end
+
+      it 'keeps aria-hidden text, which is seen' do
+        expect(card.call('<span aria-hidden="true">Seen decoration words</span>')[:description])
+          .to include('Seen decoration words')
+      end
+
+      it 'drops a concealed paragraph inside the anchor' do
+        html = %(<article><a href="/news/story"><h2>Story Title</h2><p>#{body}</p>
+                 <p class="sr-only">Screen reader only paragraph</p></a></article>)
+        expect(leftover_fields.call(html)[:description].to_s).not_to include('Screen reader')
+      end
+
+      it 'keeps a concealed title word when it holds the only words' do
+        html = '<article><h2><a href="/news/story"><span class="sr-only">Story Title</span></a></h2></article>'
+        expect(leftover_fields.call(html)[:title]).to eq('Story Title')
+      end
+    end
+
     context 'with text a card rule already used' do
       let(:body) { '<p>Real description here that is long enough to matter for readers.</p>' }
       let(:head) { '<h3><a href="/news/story">Tram depot reopens</a></h3>' }
