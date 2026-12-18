@@ -193,6 +193,33 @@ RSpec.describe Html2rss::RequestService::Charset do
       expect(recovery).to have_received(:best_label)
     end
 
+    it 'keeps a UTF-8 page with a few stray bytes as UTF-8, not as windows-1252', :aggregate_failures do
+      bytes = "#{page}\xFF\xFE\xFD\xFC".b
+
+      expect(described_class.decode(bytes, 'utf-8')).to eq("#{page}\uFFFD\uFFFD\uFFFD\uFFFD")
+      expect(recovery).to have_received(:best_label)
+    end
+
+    it 'scrubs a large UTF-16 or ISO-2022 labelled body that fails its strict decode', :aggregate_failures do
+      bytes = "#{"<p>caf\xC3\xA8 \xFF</p>".b * 40}x".b
+      expected = "#{"<p>caf\u00E8 \uFFFD</p>" * 40}x"
+
+      expect(described_class.decode(bytes, 'utf-16le')).to eq(expected)
+      expect(described_class.decode(bytes, 'iso-2022-jp')).to eq(expected)
+    end
+
+    [[255, false], [256, true]].each do |size, checked|
+      it "re-checks a UTF-8 decode of #{size} characters with stray bytes: #{checked}" do
+        described_class.decode("#{'a' * (size - 3)}\xFF\xFF\xFF".b, 'utf-8')
+
+        expect(recovery).to have_received(:best_label).exactly(checked ? 1 : 0).times
+      end
+    end
+
+    it 'keeps a legacy decode with exactly one U+FFFD in twenty characters' do
+      expect(described_class.decode("\xD6\xD0#{'a' * 18}\xFF".b, 'gbk')).to eq("\u4E2D#{'a' * 18}\uFFFD")
+    end
+
     it 'does not pick an exotic charset for random binary' do
       bytes = Random.new(7).bytes(4000)
 
