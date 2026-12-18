@@ -49,6 +49,9 @@ module Html2rss
           transport_failed: 'The run failed outside extraction (payload.error_kind), so the config is not ' \
                             'necessarily wrong: inspect the URL, then test again.',
           test_failed: 'The config does not extract as written: revise it, then validate and test again.',
+          mostly_dropped_without_url: 'The test passed, but more selector matches were dropped for having no URL ' \
+                                      'than items were kept: narrow selectors.items or fix selectors.url, or ' \
+                                      'capture again for a draft that reads the page, then validate and test.',
           apply_empty: 'The config renders zero items, so nothing can be shipped: revise the selectors ' \
                        '(title or description must match), validate, and test before applying again.'
         }.freeze
@@ -88,6 +91,10 @@ module Html2rss
         # Appended to {GUIDANCE}+[:stop]+ on error envelopes, whose payload always has these fields.
         ERROR_STOP_GUIDANCE = 'Report payload.class and payload.message.'
 
+        # The one statement of the selectorless capture draft, shared by the server instructions and the prompt.
+        AUTO_SOURCE_DRAFT_CLAUSE = 'Capture may instead return an auto_source draft with no selectors: ' \
+                                   'test and apply it as is.'
+
         # Appended to the guidance of a zero-item outcome whose payload carries +dom_outline+.
         OUTLINE_GUIDANCE = 'Zero items: payload.dom_outline lists the repeated containers on the page ' \
                            '(selector, count, sample, href); derive the items selector from it ' \
@@ -107,7 +114,7 @@ module Html2rss
                  - Empty scrape is still success (articles-now). Follow next_step / guidance.
                  - Compare payload.scrape_url to the requested URL; when payload.entry_resolution is present the items come from that page.
               2. Need a reusable feed YAML? → capture → test → apply
-                 - capture returns YAML inside payload.yaml. Draft only: it carries registry.id (pass id to override; the default drops a URL query string, see payload.registry_id). If destination is html2rss-configs, capture with directory: true for directory.title, directory.topics and directory.summary, then set explicit channel title/url. Captured YAML has only an items selector, so keep enhance true; enhance false needs explicit title/url selectors.
+                 - capture returns YAML inside payload.yaml. Draft only: it carries registry.id (pass id to override; the default drops a URL query string, see payload.registry_id). If destination is html2rss-configs, capture with directory: true for directory.title, directory.topics and directory.summary, then set explicit channel title/url. Captured YAML has only an items selector, so keep enhance true; enhance false needs explicit title/url selectors.#{AUTO_SOURCE_DRAFT_CLAUSE}
                  - test runs schema + live extraction (min items). apply is the ship gate (isError on zero items). Confirm payload.item_count and payload.quality_report warnings (including enhance_gains when selectors.items.enhance is true). quality_report.suggestions maps a warning code to fixes ({ patch, summary }): deep-merge patch into the config and test again. Use compare_enhance on test for enhance on/off diagnostics.
                  - validate alone is for schema-only checks; on success next_step is test.
               3. Weak scrape/capture or recon (final URL, status, https→http, rel=alternate feeds)? → inspect (or batch_inspect). Read likely_js_shell vs blocked_surface when articles_count is 0. When alternates warrant it, inspect next_step is recon.
@@ -141,7 +148,7 @@ module Html2rss
           def capture_feed_config_prompt(url)
             <<~MSG.strip
               Build a reusable html2rss feed config for #{url}:
-              1) capture — YAML is payload.yaml. Check payload.articles_count, payload.has_selectors, and payload.suggested_channel_url. enhance defaults to true: the YAML has only an items selector, and enhance fills title and url. When payload.native_feed is set, follow next_step (done — use the native feed).
+              1) capture — YAML is payload.yaml. Check payload.articles_count, payload.has_selectors, and payload.suggested_channel_url. enhance defaults to true: the YAML has only an items selector, and enhance fills title and url. #{AUTO_SOURCE_DRAFT_CLAUSE} When payload.native_feed is set, follow next_step (done — use the native feed).
               2) Follow next_step. If weak or you need recon, inspect then recon when alternates warrant it. Auto already hops to Botasaurus; do not retry capture with botasaurus unless default was blocked.
               3) test with yaml (or config hash) — schema + live extraction. On :schema, :min_items or :quality failure, revise the config, validate, then test again; after two failed revisions, capture again. On an :execution failure follow next_step (a failed fetch is not a config fault). Read payload.quality_report.enhance_gains when enhance is on, and apply a payload.quality_report.suggestions patch to clear its warning; optional compare_enhance compares enhance off vs on without changing shipped RSS.
               4) apply — isError if zero items. Confirm payload.item_count and payload.quality_report (including enhance_gains and suggestions) before shipping.
