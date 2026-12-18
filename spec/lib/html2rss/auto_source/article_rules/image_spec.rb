@@ -348,6 +348,14 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
       expect(src('<img width="1" height="1" data-x="/c.jpg">')).to eq('/c.jpg')
     end
 
+    it 'still applies the aspect-ratio bound to a lazy source, with a spacer src or a real one' do
+      expect(src('<img src="/spacer.gif" width="1000" height="4" data-src="/divider.png">')).to be_nil
+      expect(src('<img src="/a.jpg" width="1000" height="4" data-src="/divider.png">')).to be_nil
+      expect(src('<img src="/spacer.gif" width="1000" height="4" data-x="/divider.png">')).to be_nil
+      expect(src('<img src="/spacer.gif" width="1000" height="1" data-src="/divider.png">')).to be_nil
+      expect(src('<img src="/spacer.gif" width="400" height="300" data-src="/b.jpg">')).to eq('/b.jpg')
+    end
+
     it 'gives nothing without a fetchable source, and for a node that is no image' do
       expect(src('<img src="/spacer.gif" data-src="/doc.pdf">')).to be_nil
       expect(src('<img>')).to be_nil

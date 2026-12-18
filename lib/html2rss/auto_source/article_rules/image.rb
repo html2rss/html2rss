@@ -24,6 +24,7 @@ module Html2rss
         # Nodes whose +srcset+ is an image source.
         SRCSET_NODES = Set[:img, :source, :picture].freeze
         # Attributes holding a lazy-loaded image URL, tried in this order before +src+.
+        # The names are owned by {Html::NoscriptImage}, which replaces them with the noscript twin's source.
         LAZY_SRC_ATTRIBUTES = Html::NoscriptImage::LAZY_SRC_ATTRIBUTES
         # Path extensions an attribute value may end in to count as a lazy image URL when no named attribute
         # holds one (Mozilla Readability's +_fixLazyImages+, Apache-2.0); narrower than a +src+ on purpose.
@@ -92,14 +93,15 @@ module Html2rss
           # these and the segmenter reads them to tell a card's own image from a neighbour's.
           #
           # @param node [Html::SST::Node]
-          # @return [String, nil] the node's +img+ source ({lazy_src}) when fetchable; a real +src+ also needs a
-          #   plausible declared size ({plausible_size?}), a lazy source does not: the size describes the placeholder
+          # @return [String, nil] the node's +img+ source ({lazy_src}) when fetchable and its declared size is
+          #   plausible ({plausible_size?}); for a lazy source a single-pixel size is no judgment, as it describes
+          #   the placeholder, but the aspect-ratio bound still applies
           def src_of(node)
             return unless node.image?
 
             src = node.attrs.src
             url = lazy_src(node.attrs.raw, src)
-            url if url && (url != src.to_s.strip || plausible_size?(node))
+            url if plausible_size?(node, single_pixel: url == src)
           end
 
           ##
@@ -166,13 +168,16 @@ module Html2rss
           # banner) is no content image. An undeclared or non-numeric dimension is not judged.
           #
           # @param node [Html::SST::Node]
+          # @param single_pixel [Boolean] whether a single-pixel size rules the image out; +false+ for a lazy
+          #   source, whose placeholder is often 1x1
           # @return [Boolean]
-          def plausible_size?(node)
+          def plausible_size?(node, single_pixel: true)
             width = dimension(node.attrs.raw['width'])
             height = dimension(node.attrs.raw['height'])
             return true unless width&.positive? && height&.positive?
+            return false if single_pixel && width <= 1 && height <= 1
 
-            (width > 1 || height > 1) && ASPECT_RATIOS.cover?(width.fdiv(height))
+            ASPECT_RATIOS.cover?(width.fdiv(height))
           end
 
           ##
