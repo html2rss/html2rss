@@ -427,6 +427,11 @@ RSpec.describe Html2rss::AutoSource::Scraper::JsonState::ArticleNormalizer do
         .to eq('2026-01-02')
     end
 
+    it 'prefers firstUpdated over lastUpdated inside the metadata object' do
+      sources = { title: 'x', metadata: { lastUpdated: 1_763_000_000_000, firstUpdated: 1_762_000_000_000 } }
+      expect(described_class.published_at(sources)).to eq('1762000000000')
+    end
+
     it 'prefers firstPublished over lastUpdated' do
       expect(described_class.published_at({ lastUpdated: '2026-02-02', firstPublished: '2026-01-01' }))
         .to eq('2026-01-01')
