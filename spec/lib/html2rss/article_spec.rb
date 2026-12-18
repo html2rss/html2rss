@@ -180,30 +180,33 @@ RSpec.describe Html2rss::Article do
 
   describe '#with_url id and guid' do
     let(:wrapped) { 'https://www.google.com/url?q=https%3A%2F%2Fexample.com%2Fa' }
+    let(:target) { 'https://example.com/a' }
+
+    def follow(id, url: wrapped) = described_class.new(url:, id:, title: 'T').with_url(target, follow_id: true)
 
     it 'moves an id derived from the old path or URL to the new URL', :aggregate_failures do
-      by_path = described_class.new(url: wrapped, id: '/url', title: 'T').with_url('https://example.com/a')
-      by_url = described_class.new(url: wrapped, id: wrapped, title: 'T').with_url('https://example.com/a')
-
-      expect(by_path.id).to eq('/a')
-      expect(by_url.id).to eq('https://example.com/a')
-      expect(by_path.guid).to eq(described_class.new(url: 'https://example.com/a', id: '/a').guid)
+      expect(follow('/url').id).to eq('/a')
+      expect(follow(wrapped).id).to eq(target)
+      expect(follow('/url').guid).to eq(described_class.new(url: target, id: '/a').guid)
     end
 
     it 'moves a whole-URL id when the article URL is a Url object' do
       old = Html2rss::Url.from_absolute(wrapped)
-      moved = described_class.new(url: old, id: old.to_s, title: 'T').with_url('https://example.com/a')
 
-      expect(moved.id).to eq('https://example.com/a')
+      expect(follow(old.to_s, url: old).id).to eq(target)
     end
 
-    it 'keeps other ids, and the guid when the URL path does not change', :aggregate_failures do
-      dom = described_class.new(url: wrapped, id: 'card-1', title: 'T').with_url('https://example.com/a')
-      same = described_class.new(url: 'https://example.com/a?x=1', id: '/a', title: 'T')
+    it 'keeps the id and guid when a caller does not opt in', :aggregate_failures do
+      moved = described_class.new(url: wrapped, id: wrapped, title: 'T').with_url(target)
 
-      expect(dom.id).to eq('card-1')
-      expect(same.with_url('https://example.com/a').id).to eq('/a')
-      expect(described_class.new(id: '/a', title: 'T').with_url('https://example.com/a').id).to eq('/a')
+      expect(moved.id).to eq(wrapped)
+      expect(moved.guid).to eq(described_class.new(url: target, id: wrapped, title: 'T').guid)
+    end
+
+    it 'keeps other ids, and the id when the path does not change', :aggregate_failures do
+      expect(follow('card-1').id).to eq('card-1')
+      expect(follow('/a', url: 'https://example.com/a?x=1').id).to eq('/a')
+      expect(described_class.new(id: '/a', title: 'T').with_url(target, follow_id: true).id).to eq('/a')
     end
   end
 

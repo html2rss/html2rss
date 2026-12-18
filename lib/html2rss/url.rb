@@ -29,15 +29,12 @@ module Html2rss
     # Closed set of query params that carry campaign or referrer data, never page identity.
     # Prefix families (+utm_*+, +at_*+ AT Internet, +itm_*+, +mtm_*+ Matomo, +hsa_*+ HubSpot Ads, +vero_*+) and exact
     # click-id, mailer and campaign keys, after courlan's tracker filters but anchored: bare +source+, +uid+, +cid+
-    # stay. +pk_+, +ga_+, +fb_+, +gs_+, +oly_+ and +stm_+ carry real ids too (+pk_id+, +fb_comment_id+), so only
+    # stay. +pk_+, +fb_+ and +oly_+ carry real ids too (+pk_id+, +fb_comment_id+), so only
     # their known tracking keys are listed.
     TRACKING_PARAM = /\A(?:(?:utm|at|itm|mtm|hsa|vero)_.*|
       pk_(?:campaign|kwd|keyword|source|medium|content|cid)|
-      ga_(?:source|medium|term|content|campaign|place)|
       fb_(?:action_ids|action_types|source|ref)|
-      gs_(?:lcp|lcrp|lp|l|ssp)|
       oly_(?:enc_id|anon_id)|
-      stm_(?:source|medium|campaign|content|term)|
       fbclid|gclid|dclid|gbraid|wbraid|msclkid|twclid|yclid|ysclid|igshid|mc_cid|mc_eid|mkt_tok|
       _hsenc|_hsmi|__hstc|__hssc|__hsfp|xtor|ref|ref_src)\z/ix
 

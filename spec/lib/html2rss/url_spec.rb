@@ -711,14 +711,15 @@ RSpec.describe Html2rss::Url do
 
     it 'collapses a tracker-only query to the bare URL', :aggregate_failures do
       keys = %w[dclid gbraid wbraid twclid yclid ysclid igshid mkt_tok _hsenc _hsmi __hstc __hssc __hsfp xtor
-                GA_Source gs_lcp itm_x mtm_x oly_enc_id PK_campaign hsa_x stm_medium vero_x fb_action_ids UTM_Medium]
+                itm_x mtm_x oly_enc_id PK_campaign hsa_x vero_x fb_action_ids UTM_Medium]
       bare = keys.map { described_class.from_absolute("https://example.com/a?#{_1}=1").without_tracking_params.to_s }
 
       expect(bare.uniq).to eq(['https://example.com/a'])
     end
 
     it 'keeps unanchored lookalikes and bare source, uid, cid', :aggregate_failures do
-      %w[source uid cid xgclid gclid_x ga fb id_hsenc pk_id fb_comment_id ga_id gs_x oly_x stm_x].each do |key|
+      %w[source uid cid xgclid gclid_x ga fb id_hsenc pk_id fb_comment_id ga_id gs_lcp stm_medium ga_source
+         oly_x].each do |key|
         url = described_class.from_absolute("https://example.com/a?#{key}=1")
 
         expect(url.without_tracking_params).to equal(url)

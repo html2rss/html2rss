@@ -156,7 +156,7 @@ module Html2rss
       articles.map do |article|
         url = article.url
         clean = url&.without_tracking_params
-        clean.equal?(url) ? article : article.with_url(clean)
+        clean.equal?(url) ? article : article.with_url(clean, follow_id: true)
       end
     end
 
