@@ -120,7 +120,7 @@ RSpec.describe Html2rss::MCP::Server do
         )
       end
 
-      %w[scrape inspect recon capture apply batch_scrape batch_inspect batch_recon].each do |tool|
+      %w[scrape inspect recon capture batch_scrape batch_inspect batch_recon].each do |tool|
         it "answers a #{tool} call without its required argument with the validate envelope", :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- tools/call envelope contract
           result = call_tool.call(tool, {})
           envelope = JSON.parse(result.dig(:result, :content, 0, :text), symbolize_names: true)
@@ -131,6 +131,29 @@ RSpec.describe Html2rss::MCP::Server do
           expect(envelope[:payload]).to include(class: 'Html2rss::MCP::Contract::InvalidArgumentsError',
                                                 message: start_with('Missing required arguments'))
         end
+      end
+
+      {
+        'no arguments' => {},
+        'both config and yaml' => { config: { channel: {} }, yaml: 'channel: {}' }
+      }.each do |label, arguments|
+        it "answers an apply call with #{label} with the validate envelope", :aggregate_failures do
+          result = call_tool.call('apply', arguments)
+          envelope = JSON.parse(result.dig(:result, :content, 0, :text), symbolize_names: true)
+
+          expect(result.dig(:result, :isError)).to be(true)
+          expect(envelope).to include(ok: false, next_step: 'validate')
+          expect(envelope[:payload]).to include(class: 'Html2rss::MCP::Contract::InvalidArgumentsError')
+        end
+      end
+
+      it 'answers an apply call with neither url nor channel.url with the validate envelope', :aggregate_failures do
+        result = call_tool.call('apply', { config: { channel: { title: 'No URL' } } })
+        envelope = JSON.parse(result.dig(:result, :content, 0, :text), symbolize_names: true)
+
+        expect(result.dig(:result, :isError)).to be(true)
+        expect(envelope).to include(ok: false, next_step: 'validate')
+        expect(envelope[:payload][:message]).to include('channel.url')
       end
 
       it 'answers an argument that breaks the input schema with the validate envelope', :aggregate_failures do
