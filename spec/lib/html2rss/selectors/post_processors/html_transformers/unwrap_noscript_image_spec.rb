@@ -74,6 +74,16 @@ RSpec.describe Html2rss::Selectors::PostProcessors::HtmlTransformers::UnwrapNosc
         .to eq('src' => '/spacer.gif', 'srcset' => '/r.jpg 3x')
     end
 
+    it 'treats a whitespace-only twin srcset as absent' do
+      expect(swapped('<img src="/spacer.gif" srcset="/spacer.gif 1x"><noscript><img src="/r.jpg" srcset="  "></noscript>'))
+        .to eq('src' => '/r.jpg')
+    end
+
+    it 'keeps the srcset of the twin as is' do
+      expect(swapped('<img src="/spacer.gif"><noscript><img srcset="/spacer.gif 1x"></noscript>'))
+        .to eq('src' => '/spacer.gif', 'srcset' => '/spacer.gif 1x')
+    end
+
     it 'keeps a fetchable srcset of the image beside a twin with only a src' do
       expect(swapped('<img src="/spacer.gif" srcset="/o.jpg 2x"><noscript><img src="/r.jpg"></noscript>'))
         .to eq('src' => '/r.jpg', 'srcset' => '/o.jpg 2x')
