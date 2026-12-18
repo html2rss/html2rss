@@ -80,9 +80,9 @@ RSpec.describe Html2rss::Syndication::JsonFeed do
       article = parse_item(
         {
           id: 'x', url: 'https://example.com/x', content_html: '  ', content_text: 'Text', summary: 'Sum',
-          date_published: ' ', date_modified: '2024-03-01T00:00:00Z', authors: ['str', { name: 'Zed' }],
+          date_published: ' ', date_modified: '2024-03-01T00:00:00Z', authors: ['my name', { name: 'Zed' }],
           author: 'str', tags: ['a', 1, nil, 'b'], image: ' ', banner_image: 'https://example.com/b.jpg',
-          attachments: ['str', { mime_type: 'audio/mpeg' },
+          attachments: ['an url', { mime_type: 'audio/mpeg' }, { url: '/rel.mp3' },
                         { url: 'https://example.com/a.mp3', mime_type: ' ' },
                         { url: 'https://example.com/a.mp3', mime_type: 'audio/ogg' }]
         }
@@ -91,7 +91,9 @@ RSpec.describe Html2rss::Syndication::JsonFeed do
       expect(article).to include(description: 'Text', author: 'Zed', categories: %w[a b],
                                  published_at: Time.utc(2024, 3, 1))
       expect(article[:image].to_s).to eq('https://example.com/b.jpg')
-      expect(article[:enclosures].map { [_1[:url].to_s, _1[:type]] }).to eq([['https://example.com/a.mp3', nil]])
+      expect(article[:enclosures].map { [_1[:url].to_s, _1[:type]] }).to eq(
+        [['https://example.com/rel.mp3', nil], ['https://example.com/a.mp3', nil]]
+      )
     end
 
     it 'falls back to the 1.0 author, the id, and has no media or channel author when none are given',
@@ -102,6 +104,11 @@ RSpec.describe Html2rss::Syndication::JsonFeed do
       expect(article).to include(id: 'https://example.com/y', author: 'Solo')
       expect(article.keys).not_to include(:enclosures, :image, :description)
       expect(feed.channel.author).to be_nil
+    end
+
+    it 'has no articles without an items member' do
+      body = '{"version": "https://jsonfeed.org/version/1.1"}'
+      expect(Html2rss::Syndication::Parser.parse(body).articles).to eq([])
     end
 
     it 'ignores a non-array items member' do
@@ -137,6 +144,7 @@ RSpec.describe Html2rss::Syndication::JsonFeed do
   describe '.looks_like?' do
     it 'needs a JSON object naming a version', :aggregate_failures do
       expect(described_class).to be_looks_like(with_authors)
+      expect(described_class).to be_looks_like("\n  #{with_authors}")
       expect(described_class).not_to be_looks_like('<rss>https://jsonfeed.org/version/1</rss>')
       expect(described_class).not_to be_looks_like('{"a": 1}')
     end

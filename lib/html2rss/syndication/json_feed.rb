@@ -59,7 +59,7 @@ module Html2rss
         # @raise [UnsupportedDocument] when the JSON is no JSON Feed object
         def document(body)
           document = JSON.parse(body)
-          return document if document.is_a?(Hash) && document['version'].to_s.start_with?(VERSION_PREFIX)
+          return document if document['version'].to_s.start_with?(VERSION_PREFIX)
 
           raise UnsupportedDocument, 'JSON document is not a JSON Feed'
         end
@@ -100,9 +100,9 @@ module Html2rss
         # @return [Time, nil]
         def published_at(item)
           %w[date_published date_modified].each do |key|
-            return Time.iso8601(item[key].to_s) if item[key].to_s.match?(/\S/)
+            return Time.iso8601(item[key].to_s)
           rescue ArgumentError
-            next
+            next # blank or unparsable: try the next date
           end
           nil
         end

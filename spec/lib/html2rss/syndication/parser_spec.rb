@@ -810,6 +810,39 @@ RSpec.describe Html2rss::Syndication::Parser do
     end
   end
 
+  describe 'JSON Feed' do
+    let(:body) do
+      '{"version": "https://jsonfeed.org/version/1.1", "authors": [{"name": "Ada"}], "items": ' \
+        '[{"id": "1", "url": "https://example.com/1", "title": "One", "content_text": "Hi", "tags": ["t"]}]}'
+    end
+
+    it 'parses items and channel facts', :aggregate_failures do
+      feed = described_class.parse(body)
+
+      expect(feed.articles).to eq([{ id: '1', title: 'One', description: 'Hi', categories: ['t'],
+                                     url: Html2rss::Url.from_absolute('https://example.com/1') }])
+      expect(feed.channel.author).to eq('Ada')
+    end
+
+    it 'reads a response by content type and rejects other JSON', :aggregate_failures do
+      response = Html2rss::RequestService::Response.new(
+        body:, headers: { 'content-type' => 'application/feed+json' }, url: Html2rss::Url.from_absolute('https://example.com/f.json')
+      )
+      other = Html2rss::RequestService::Response.new(
+        body: '{"a": 1}', headers: { 'content-type' => 'application/json' }, url: Html2rss::Url.from_absolute('https://example.com/f.json')
+      )
+
+      expect(described_class.parse_response(response).articles.size).to eq(1)
+      expect { described_class.parse_response(other) }.to raise_error(Html2rss::RequestService::UnsupportedResponseContentType)
+    end
+
+    it 'returns no feed for invalid JSON' do
+      allow(Html2rss::Log).to receive(:event)
+
+      expect(described_class.parse('{"version": ')).to eq(Html2rss::Syndication::Feed::NONE)
+    end
+  end
+
   describe '.parse_response' do
     it 'parses a syndication Response' do
       response = Html2rss::RequestService::Response.new(
