@@ -74,7 +74,6 @@ module Html2rss
         # @param sample [String] the head of the body, binary
         # @param label [String] the declared label
         # @return [Array<String>] the declared label first, then the meta label and guesses, one per encoding
-        # @param [Object] label
         def self.candidates(sample, label)
           others = [MetaPrescan.call(sample), *GUESSES].select { |candidate| guessable?(Labels[candidate]) }
           [label, *others].uniq { |candidate| Labels[candidate] }
