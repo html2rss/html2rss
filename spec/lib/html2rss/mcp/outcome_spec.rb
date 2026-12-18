@@ -275,6 +275,19 @@ RSpec.describe Html2rss::MCP::Outcome do
                                          guidance: include(described_class::Playbook::REASONS.fetch(:capture_unusable)))
     end
 
+    it 'points at test for an auto_source draft with no selectors', :aggregate_failures do
+      outcome = capture.call(has_selectors: false, config: { auto_source: {} })
+
+      expect(outcome.next_step.name).to eq(:test)
+      expect(outcome.guidance).not_to include(described_class::Playbook::REASONS.fetch(:capture_scrape_only))
+    end
+
+    it 'still points at scrape when a selectorless draft also carries selectors config', :aggregate_failures do
+      outcome = capture.call(has_selectors: false, config: { auto_source: {}, selectors: {} })
+
+      expect(outcome.next_step.name).to eq(:scrape)
+    end
+
     it 'points at scrape when articles exist but selectors are missing', :aggregate_failures do
       outcome = capture.call(has_selectors: false)
 
@@ -507,6 +520,28 @@ RSpec.describe Html2rss::MCP::Outcome do
         "#{described_class::NextStep[:apply].guidance} Review payload.quality_report warnings: thin_titles, dup_urls."
       )
       expect(outcome.payload[:quality_report]).to include(warnings: %w[thin_titles dup_urls])
+    end
+
+    context 'when a passing test dropped more matches than it kept' do
+      let(:report) do
+        Html2rss::Curation::Test::QualityReport.new(
+          warnings: [:dropped_without_url], metrics: { item_count: 2, dropped_without_url: 3 },
+          native_feed: nil, defer_reason: nil
+        )
+      end
+
+      it 'routes to validate, not apply', :aggregate_failures do
+        outcome = described_class.test(test_result(success: true, quality_report: report))
+
+        expect(outcome.next_step.name).to eq(:validate)
+        expect(outcome.guidance).to include(described_class::Playbook::REASONS.fetch(:mostly_dropped_without_url))
+      end
+
+      it 'still applies when drops equal the kept items' do
+        even = report.amend([], { dropped_without_url: 2 })
+
+        expect(described_class.test(test_result(success: true, quality_report: even)).next_step.name).to eq(:apply)
+      end
     end
 
     it 'points a min_items failure at the url selector when items lack a URL' do # rubocop:disable RSpec/ExampleLength

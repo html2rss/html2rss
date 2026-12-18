@@ -63,6 +63,14 @@ RSpec.describe Html2rss::Curation::Test::QualityReport do
     end
   end
 
+  describe '#mostly_dropped_without_url?' do
+    it 'is true only when drops outnumber the rendered items', :aggregate_failures do
+      expect(quality_report_with(item_count: 2, dropped_without_url: 3).mostly_dropped_without_url?).to be(true)
+      expect(quality_report_with(item_count: 2, dropped_without_url: 2).mostly_dropped_without_url?).to be(false)
+      expect(quality_report_with(item_count: 2).mostly_dropped_without_url?).to be(false)
+    end
+  end
+
   describe '#emptied_by_exclusion?' do
     it 'is true only when exclusions dropped items and none is left', :aggregate_failures do
       expect(quality_report_with(item_count: 0, excluded_items: 2).emptied_by_exclusion?).to be(true)

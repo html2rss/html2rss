@@ -71,6 +71,12 @@ module Html2rss
         def dropped_without_url? = metrics.key?(:dropped_without_url)
 
         ##
+        # @return [Boolean] whether more selector matches were dropped for having no URL than items rendered
+        def mostly_dropped_without_url?
+          dropped_without_url? && metrics.fetch(:dropped_without_url) > metrics.fetch(:item_count)
+        end
+
+        ##
         # @return [Boolean] whether exclusions dropped items and none is left (+excluded_items+ exists only when > 0)
         def emptied_by_exclusion? = metrics.key?(:excluded_items) && metrics.fetch(:item_count).zero?
 

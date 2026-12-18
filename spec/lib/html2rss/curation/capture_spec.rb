@@ -1068,6 +1068,7 @@ RSpec.describe Html2rss::Curation::Capture do
         expect(result.config).to include(auto_source: {})
         expect(result.config).not_to have_key(:selectors)
         expect(result).to have_attributes(has_selectors: false, segment_strategy: :auto_source)
+        expect(Html2rss::MCP::Outcome.capture(result:, requested_strategy: 'auto').next_step.name).to eq(:test)
       end
     end
 
