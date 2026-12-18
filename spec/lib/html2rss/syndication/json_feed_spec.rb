@@ -58,7 +58,8 @@ RSpec.describe Html2rss::Syndication::JsonFeed do
     it 'logs and returns no feed for a wrong version', :aggregate_failures do
       body = '{"version": "https://example.com/v1", "items": [{"id": "1", "url": "https://example.com/1"}]}'
       expect(Html2rss::Syndication::Parser.parse(body)).to eq(Html2rss::Syndication::Feed::NONE)
-      expect(Html2rss::Log).to have_received(:event).with(:warn, 'syndication.parse_failed', anything)
+      expect(Html2rss::Log).to have_received(:event).with(:warn, 'syndication.parse_failed',
+                                                          hash_including(message: /not a JSON Feed/))
     end
 
     it 'drops an unparsable date and non-object items', :aggregate_failures do
@@ -108,12 +109,13 @@ RSpec.describe Html2rss::Syndication::JsonFeed do
       expect(feed.channel.author).to be_nil
     end
 
-    it 'keeps an attachment with only a url as just that url', :aggregate_failures do
+    it 'reads the size of an attachment and nothing it lacks', :aggregate_failures do
       article = parse_item({ id: 'z', url: 'https://example.com/z',
-                             attachments: [{ url: 'https://example.com/f.bin' }] })
+                             attachments: [{ url: 'https://example.com/f.bin', size_in_bytes: '2048' }] })
                 .articles.first
 
-      expect(article[:enclosures].map { _1.merge(url: _1[:url].to_s) }).to eq([{ url: 'https://example.com/f.bin' }])
+      files = article[:enclosures].map { |file| file.merge(url: file[:url].to_s) }
+      expect(files).to eq([{ url: 'https://example.com/f.bin', bytes_length: 2048 }])
     end
 
     it 'returns no feed for a version that is not a string' do

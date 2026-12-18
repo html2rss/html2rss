@@ -8,7 +8,8 @@ RSpec.describe Html2rss::Syndication::Parser do
   describe '.parse' do
     let(:json_body) do
       '{"version": "https://jsonfeed.org/version/1.1", "authors": [{"name": "Ada"}], "items": ' \
-        '[{"id": "1", "url": "https://example.com/1", "title": "One", "content_text": "Hi", "tags": ["t"]}]}'
+        '[{"id": "1", "url": "https://example.com/1", "title": "One", "content_text": "Hi", "tags": ["t"], ' \
+        '"image": "https://example.com/i.jpg"}]}'
     end
 
     it 'parses RSS 2.0 items into article hashes', :aggregate_failures do
@@ -818,7 +819,8 @@ RSpec.describe Html2rss::Syndication::Parser do
       feed = described_class.parse(json_body)
 
       expect(feed.articles).to eq([{ id: '1', title: 'One', description: 'Hi', categories: ['t'],
-                                     url: Html2rss::Url.from_absolute('https://example.com/1') }])
+                                     url: Html2rss::Url.from_absolute('https://example.com/1'),
+                                     image: Html2rss::Url.from_absolute('https://example.com/i.jpg') }])
       expect(feed.channel.author).to eq('Ada')
     end
 
@@ -829,17 +831,20 @@ RSpec.describe Html2rss::Syndication::Parser do
       expect(feed.articles.first[:url].to_s).to eq('https://example.com/p/1')
     end
 
-    it 'returns no feed for invalid JSON' do
+    it 'returns no feed for invalid JSON', :aggregate_failures do
       allow(Html2rss::Log).to receive(:event)
 
       expect(described_class.parse('{"version": ')).to eq(Html2rss::Syndication::Feed::NONE)
+      expect(Html2rss::Log).to have_received(:event)
+        .with(:warn, 'syndication.parse_failed', hash_including(error_class: 'JSON::ParserError'))
     end
   end
 
   describe '.parse_response' do
     let(:json_body) do
       '{"version": "https://jsonfeed.org/version/1.1", "authors": [{"name": "Ada"}], "items": ' \
-        '[{"id": "1", "url": "https://example.com/1", "title": "One", "content_text": "Hi", "tags": ["t"]}]}'
+        '[{"id": "1", "url": "https://example.com/1", "title": "One", "content_text": "Hi", "tags": ["t"], ' \
+        '"image": "https://example.com/i.jpg"}]}'
     end
 
     it 'parses a syndication Response' do
