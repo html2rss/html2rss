@@ -186,10 +186,12 @@ module Html2rss
       # @option options [String, nil] :items_selector optional selector hint
       # @option options [Integer, nil] :limit max articles to keep
       # @option options [String, nil] :local_file_path optional local HTML file path
-      # @option options [Integer, nil] :max_redirects optional redirect limit override
-      # @option options [Integer, nil] :max_requests optional request budget override
-      # @option options [Integer, nil] :total_timeout_seconds optional wall-clock bound for the request chain
+      # @option options [Integer, nil] :max_redirects optional redirect limit override, emitted into the draft +request+
+      # @option options [Integer, nil] :max_requests optional request budget override, emitted into the draft +request+
+      # @option options [Integer, nil] :total_timeout_seconds optional wall-clock bound for the request chain, emitted
+      #   into the draft +request+
       # @option options [Hash, nil] :request config +request+ hash (e.g. botasaurus); runtime only, never emitted
+      #   (its limit keys excepted)
       # @option options [Array<String>, nil] :topics see {Options}
       # @option options [String, nil] :title see {Options}
       # @option options [String, nil] :summary see {Options}
@@ -224,7 +226,7 @@ module Html2rss
           selectors: selectors.empty? ? nil : selectors,
           auto_source: (auto_source_overrides if segment_strategy == :auto_source),
           **strategy_stamp(outcome),
-          **local_file_request_overlay
+          **request_overlay
         }.compact
 
         CaptureResult.new(
@@ -310,10 +312,13 @@ module Html2rss
         end
       end
 
-      def local_file_request_overlay
-        return {} unless @request.local_file_path
-
-        { strategy: :local_file, request: { local_file_path: @request.local_file_path } }
+      # The draft's +request+ section: the limits the caller set explicitly (the saved feed needs them to fetch
+      # what this capture fetched) plus the local file path. The rest of the runtime +request+ hash stays out.
+      def request_overlay
+        local = @request.local_file_path
+        request = (raw_config[:request] || {}).slice(*Config::RequestControls::REQUEST_KEYS)
+        request[:local_file_path] = local if local
+        { strategy: (:local_file if local), request: (request unless request.empty?) }.compact
       end
 
       # The saved feed reads the pages the capture derived its selectors from (rel_next, the pager default).
