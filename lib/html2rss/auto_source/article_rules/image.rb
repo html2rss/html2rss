@@ -194,7 +194,7 @@ module Html2rss
           end
 
           def lazy_attribute?(name)
-            name = name.to_s.downcase
+            name = name.downcase
             name.start_with?(LAZY_ATTRIBUTE_PREFIX) && TRACKING_NAME_PARTS.none? { name.include?(_1) }
           end
 
