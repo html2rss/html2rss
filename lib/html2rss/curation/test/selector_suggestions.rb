@@ -33,7 +33,8 @@ module Html2rss
         private_constant :Probe
 
         ##
-        # The page and settings every candidate is extracted with: extraction with +patch+ deep-merged into the selectors, as a client applies it.
+        # The page and settings every candidate is extracted with, the patch deep-merged into the selectors as a
+        # client applies it.
         class Probe
           # @param patch [Hash{Symbol => Object}] a config fragment; only its +selectors+ matter
           # @return [Run]
