@@ -4,7 +4,8 @@ RSpec.describe Html2rss::AutoSource::ArticleExtractor::TitlePieces do
   context 'with SST nodes' do
     let(:pieces_for) do
       lambda do |html|
-        doc = Html2rss::Html::SST::Normalizer.call("<html><body>#{html}</body></html>", vocabulary: all_scope)
+        doc = hold_document(Html2rss::Html::SST::Normalizer.call("<html><body>#{html}</body></html>",
+                                                                 vocabulary: all_scope))
         root = doc.root.find { _1.name == :article }
         anchor = root.find(&:link?)
         source = root.find(&:heading?) || anchor

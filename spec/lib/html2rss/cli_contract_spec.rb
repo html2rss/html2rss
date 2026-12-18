@@ -103,7 +103,7 @@ RSpec.describe Html2rss::CLI do
                     description: 'Keep the config in a local feeds directory for your own instance, not ' \
                                  'html2rss-configs (needs HTML2RSS_FEEDS_DIR)' },
             id: { type: :string, default: nil, enum: nil, aliases: [],
-                  description: 'Feed id with --save (default: URL host and path)' },
+                  description: "Feed id with --save (default: #{Html2rss::FeedsDirectory::FeedId::DEFAULT_RULE})" },
             force: { type: :boolean, default: false, enum: nil, aliases: [],
                      description: 'Replace an existing feed id with --save' }
           }
