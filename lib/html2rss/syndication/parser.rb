@@ -5,7 +5,8 @@ require 'rss'
 module Html2rss
   module Syndication
     ##
-    # Parses RSS 2.0, RSS 1.0 (RDF), and Atom documents into a {Feed}: AutoSource article hashes, with
+    # Parses RSS 2.0, RSS 1.0 (RDF), Atom and JSON Feed ({JsonFeed}) documents into a {Feed}: AutoSource
+    # article hashes, with
     # the media files and image each item declares ({ItemMedia}), and what the feed states about its
     # channel ({ChannelFacts}), read from the same parse.
     #
@@ -21,7 +22,7 @@ module Html2rss
         # @return [Feed]
         # @raise [RequestService::UnsupportedResponseContentType] when the response is not a syndication feed
         def parse_response(response)
-          unless response.feed_response?
+          unless response.feed_response? || JsonFeed.looks_like?(response.body)
             raise RequestService::UnsupportedResponseContentType, 'response is not a syndication feed'
           end
 
@@ -29,13 +30,15 @@ module Html2rss
         end
 
         ##
-        # @param body [String] raw RSS/RDF/Atom document
+        # @param body [String] raw RSS/RDF/Atom/JSON Feed document (a body starting with +{+ is read as JSON)
         # @param base_url [String, Html2rss::Url, nil] fallback base for relative item links
         # @return [Feed] no articles and no channel facts when the document fails to parse
         def parse(body, base_url: nil)
+          return parse_json_feed(body, base_url:) if body.to_s.lstrip.start_with?('{')
+
           feed = RSS::Parser.parse(body.to_s, false)
           Feed.new(articles: articles_from(feed, body, base_url:), channel: ChannelFacts.from(feed))
-        rescue RSS::Error => error
+        rescue RSS::Error, JSON::ParserError, ArgumentError => error
           Log.event(
             :warn, 'syndication.parse_failed',
             error_class: error.class.name,
@@ -45,6 +48,10 @@ module Html2rss
         end
 
         private
+
+        def parse_json_feed(body, base_url:)
+          JsonFeed.parse(body, base_url:) { |link, media, **facts| article(link, media, **facts) }
+        end
 
         def articles_from(feed, body, base_url:)
           items = items_from(feed)
