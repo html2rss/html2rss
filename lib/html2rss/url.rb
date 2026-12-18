@@ -27,8 +27,20 @@ module Html2rss
     include Comparable
 
     # Closed set of query params that carry campaign or referrer data, never page identity.
-    # +at_*+ is the AT Internet family (+at_medium+, +at_campaign+, +at_source+, ...), prefix-matched like +utm_*+.
-    TRACKING_PARAM = /\A(?:utm_.*|at_.*|fbclid|gclid|msclkid|mc_cid|mc_eid|ref|ref_src)\z/i
+    # Prefix families (+utm_*+, +at_*+ AT Internet, +ga_*+, +pk_*+ Matomo, +hsa_*+ HubSpot Ads, ...) and exact
+    # click-id and mailer keys, after courlan's tracker filters but anchored: bare +source+, +uid+, +cid+ stay.
+    TRACKING_PARAM = /\A(?:(?:utm|at|ga|gs|itm|mtm|oly|pk|hsa|stm|vero|fb)_.*|
+      fbclid|gclid|dclid|gbraid|wbraid|msclkid|twclid|yclid|ysclid|igshid|mc_cid|mc_eid|mkt_tok|
+      _hsenc|_hsmi|__hstc|__hssc|__hsfp|xtor|ref|ref_src)\z/ix
+
+    # Redirector wrappers that carry the real target in a query param: Google +/url?q=|url=+ and
+    # Facebook +/l.php?u=+. Each rule is [registrable-domain pattern, path, target param names].
+    REDIRECTORS = [[/\Agoogle\.[a-z.]+\z/i, '/url', %w[q url]], [/\Afacebook\.com\z/i, '/l.php', %w[u]]].freeze
+    private_constant :REDIRECTORS
+
+    # Wrapped redirectors (a Google link to a Facebook link to the page) unwrap at most this deep.
+    MAX_UNWRAPS = 5
+    private_constant :MAX_UNWRAPS
 
     # PublicSuffix's own default reads its bundled list with Encoding.default_external,
     # which is US-ASCII when MCP hosts or cron spawn Ruby without a locale.
@@ -371,12 +383,13 @@ module Html2rss
     ##
     # Returns a copy of the URL with {TRACKING_PARAM} query params removed; the remaining
     # params keep their order. A fragment shaped +name=value+ with a tracking name (+#ref=rss+) goes too;
-    # a plain anchor (+#section+) stays.
+    # a plain anchor (+#section+) stays. A Google or Facebook redirector link is first replaced by its
+    # absolute http(s) target (up to {MAX_UNWRAPS} levels); a wrapper without one stays as it is.
     #
-    # @return [Url] this URL when it carries no tracking param or fragment; otherwise a new URL
+    # @return [Url] this URL when it carries no tracking param, fragment or redirector; otherwise a new URL
     def without_tracking_params
-      url = without_query_params { tracking_param?(_1) }
-      tracking_fragment? ? url.without_fragment : url
+      url = unwrapped.without_query_params { tracking_param?(_1) }
+      url.tracking_fragment? ? url.without_fragment : url
     end
 
     ##
@@ -514,6 +527,29 @@ module Html2rss
 
     protected
 
+    # @return [Url, nil] the absolute http(s) URL a Google or Facebook redirector link points to, else nil
+    def redirect_target
+      return unless web? && query
+
+      _, _, names = REDIRECTORS.find { |domain, path, _| domain.match?(self.domain.to_s) && self.path == path }
+      return unless names
+
+      values = query_values
+      self.class.resolve_web(names.filter_map { values[_1] }.first)
+    end
+
+    # +#name=value+ fragment whose name is a tracker.
+    def tracking_fragment? = fragment.to_s.include?('=') && tracking_param?(fragment)
+
+    # A copy without the query pairs the block selects; self when it selects none.
+    def without_query_params(&)
+      return self if query_params.none?(&)
+
+      uri = @uri.dup
+      uri.query = query_params.reject(&).join('&')
+      self.class.from_absolute(uri)
+    end
+
     # Same-document key: scheme, authority, slash-stripped path, and query (fragment omitted).
     # Two URLs share it exactly when {#same_document?} holds.
     #
@@ -527,19 +563,15 @@ module Html2rss
     # @return [Array<String>] raw +key=value+ query pairs, in source order
     def query_params = query ? query.split('&') : NO_PARAMS
 
-    def tracking_fragment? = fragment.to_s.include?('=') && tracking_param?(fragment)
-
     def tracking_param?(pair) = TRACKING_PARAM.match?(param_name(pair))
 
     def param_name(pair) = pair.partition('=').first
 
-    # A copy without the query pairs the block selects; self when it selects none.
-    def without_query_params(&)
-      return self if query_params.none?(&)
-
-      uri = @uri.dup
-      uri.query = query_params.reject(&).join('&')
-      self.class.from_absolute(uri)
+    # The redirector's target, repeatedly, at most {MAX_UNWRAPS} times; self when none applies.
+    def unwrapped
+      url = self
+      MAX_UNWRAPS.times { url = url.redirect_target || break }
+      url
     end
 
     ##

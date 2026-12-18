@@ -75,4 +75,29 @@ RSpec.describe Html2rss::FeedPipeline, '#extract' do
       expect(urls).to contain_exactly('https://example.com/a?id=1', 'https://example.com/b?id=2#section')
     end
   end
+
+  context 'when an item link carries a newly listed tracker or a redirector wrapper' do
+    let(:enrich) { nil }
+    let(:listing) do
+      '<html><body><article><a href="/a?_hsenc=p2&id=1">Tracked</a></article>' \
+        '<article><a href="/a?id=1">Clean</a></article></body></html>'
+    end
+
+    it 'gives the item the clean URL and the guid of the clean URL', :aggregate_failures do
+      articles = described_class.new(config).to_outcome_and_result.first.articles
+      tracked = articles.first
+
+      expect(tracked.url.to_s).to eq('https://example.com/a?id=1')
+      expect(tracked.guid).to eq(articles.last.guid)
+    end
+
+    it 'unwraps a redirector link to its target' do
+      html = '<html><body><article><a href="https://www.google.com/url?q=https%3A%2F%2Fexample.com%2Fp%3Fgclid%3D1">' \
+             'Wrapped</a></article></body></html>'
+      stub_html('https://example.com/news', html)
+
+      expect(described_class.new(config).to_outcome_and_result.first.articles.map { _1.url.to_s })
+        .to eq(['https://example.com/p'])
+    end
+  end
 end
