@@ -38,8 +38,9 @@ module Html2rss
         # CJK between ASCII letters ("Dobru歬a") is what Latin text decoded as a CJK encoding looks like.
         SANDWICH = /[A-Za-z][\p{Han}\p{Hiragana}\p{Katakana}]{1,2}(?=[A-Za-z])/
         NON_ASCII_RUN = /[^\x00-\x7F]{2,}/
-        private_constant :MIN_REPLACEMENTS, :MIN_CHARS, :SOUND, :DECENT, :SHARE, :LEGACY_SHARE, :PROBE_BYTES, :CUT, :CJK, :JAPANESE, :KANA, :HAN, :KANA_SHARE, :GUESSES,
-                         :UNGUESSABLE, :MESS, :SANDWICH, :NON_ASCII_RUN
+        private_constant :MIN_REPLACEMENTS, :MIN_CHARS, :SOUND, :DECENT, :SHARE, :LEGACY_SHARE, :PROBE_BYTES, :CUT,
+                         :CJK, :JAPANESE, :KANA, :HAN, :KANA_SHARE, :GUESSES, :UNGUESSABLE, :MESS, :SANDWICH,
+                         :NON_ASCII_RUN
 
         # @param text [String] a lenient decode
         # @param legacy [Boolean] whether the declared encoding is a legacy one, see {SHARE}
@@ -73,8 +74,7 @@ module Html2rss
         # @return [String] the chosen label; the declared label when nothing is decisive
         def self.best_label(bytes, label)
           sample = bytes.byteslice(0, PROBE_BYTES).b
-          cut = bytes.bytesize > PROBE_BYTES ? -CUT : nil
-          decoded = candidates(sample, label).map { |candidate| [candidate, yield(candidate, sample)[0...cut]] }
+          decoded = candidates(sample, label).map { |candidate| [candidate, probe(yield(candidate, sample), bytes)] }
           declared = decoded.shift.last
           passing = decoded.select { |candidate, text| accept?(text, candidate, declared, label) }
           choose(passing)&.first || label
@@ -96,13 +96,26 @@ module Html2rss
         # @return [Array(String, String), nil] the least messy; among CJK ones only a single one or a kana-heavy
         #   Japanese one
         def self.choose(passing)
-          best = passing.min_by { |label, text| mess(text, label) }
-          return best unless best && CJK.include?(Labels[best.first])
-
-          cjk = passing.select { |label, _| CJK.include?(Labels[label]) }
-          japanese = cjk.select { |label, text| JAPANESE.include?(Labels[label]) && kana?(text) }
-          japanese.min_by { |label, text| mess(text, label) } || (cjk.first if cjk.one?)
+          best = least_messy(passing)
+          best && cjk?(best) ? choose_cjk(passing.select { cjk?(_1) }) : best
         end
+
+        # @param pairs [Array<Array(String, String)>] accepted CJK [label, text] pairs
+        # @return [Array(String, String), nil] the kana-heavy Japanese pair with the least mess, else the only pair
+        def self.choose_cjk(pairs)
+          japanese = pairs.select { |label, text| JAPANESE.include?(Labels[label]) && kana?(text) }
+          least_messy(japanese) || (pairs.first if pairs.one?)
+        end
+
+        def self.cjk?(pair) = CJK.include?(Labels[pair.first])
+
+        # @return [Array(String, String), nil] the pair with the least mess
+        def self.least_messy(pairs) = pairs.min_by { |label, text| mess(text, label) }
+
+        # @param text [String] the probe decoded
+        # @param bytes [String] the whole body
+        # @return [String] the text, without its last CUT characters when the probe was cut from a longer body
+        def self.probe(text, bytes) = bytes.bytesize > PROBE_BYTES ? text[0...-CUT] : text
 
         # @return [Boolean] whether at least one in KANA_SHARE CJK characters is kana
         def self.kana?(text)
@@ -123,7 +136,7 @@ module Html2rss
           runs = Labels[label] == 'windows-1252' ? text.scan(NON_ASCII_RUN).sum(&:size) : 0
           text.scan(MESS).size + text.scan(SANDWICH).size + runs
         end
-        private_class_method :candidates, :mess, :choose, :kana?
+        private_class_method :candidates, :mess, :choose, :kana?, :least_messy, :probe, :choose_cjk, :cjk?
       end
     end
   end
