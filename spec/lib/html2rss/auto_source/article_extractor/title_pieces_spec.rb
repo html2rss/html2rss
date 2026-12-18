@@ -73,6 +73,14 @@ RSpec.describe Html2rss::AutoSource::ArticleExtractor::TitlePieces do
       expect([bare.kicker, bare.kicker, bare.kicker_text]).to eq([nil, nil, nil])
     end
 
+    it 'lists the descendants a sighted reader does not see, not those only spoken away' do
+      pieces, root, = pieces_for.call(
+        '<article><h2><a href="/x">T</a></h2><i hidden>a</i><b class="sr-only">b</b><u aria-hidden="true">c</u>' \
+        '<s style="position:absolute;left:-9999px">d</s><em>e</em></article>'
+      )
+      expect(pieces.concealed_within(root).map(&:name)).to eq(%i[i b s])
+    end
+
     it 'drops a Han type marker piece from the kicker unless the page is Chinese' do
       _, root, = pieces_for.call('<article><b class="kicker"><i>独自</i> Transit</b><h2>T</h2></article>')
       heading = root.find(&:heading?)
