@@ -5,6 +5,9 @@ module Html2rss
     ##
     # Owns what a feeds directory feed id is: the derived default (usable shape is {Config::Validator.registry_id?}).
     module FeedId
+      # How {FeedsDirectory#save} picks a feed id when none is given; the CLI, Ruby API and MCP quote it.
+      DEFAULT_RULE = "the config's registry.id, else channel.url host and path (query dropped)"
+
       module_function
 
       ##
