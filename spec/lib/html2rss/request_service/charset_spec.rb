@@ -92,6 +92,85 @@ RSpec.describe Html2rss::RequestService::Charset do
     end
   end
 
+  describe '.decode recovery' do
+    let(:recovery) { described_class::Recovery }
+    let(:japanese) { "\u65E5\u672C\u8A9E\u306E\u30C6\u30B9\u30C8\u3067\u3059\u3002" * 60 }
+    let(:page) { "<html><body><p>#{japanese}</p></body></html>" }
+    let(:spanish) { "<p>#{'Firma en el Libro: se\u00F1or Garc\u00EDa, canci\u00F3n y ma\u00F1ana. ' * 20}</p>" }
+    let(:czech) do
+      "<meta charset=\"windows-1250\"><p>#{'P\u0159\u00EDli\u0161 \u017Elu\u0165ou\u010Dk\u00FD. ' * 30}</p>"
+    end
+
+    before { allow(recovery).to receive(:best_label).and_call_original }
+
+    it 'keeps the Japanese text of a labelled EUC-JP page that has a few invalid bytes', :aggregate_failures do
+      bytes = page.encode('EUC-JP').b
+      [40, 200, 400].each { |index| bytes[index] = "\xFF".b }
+      decoded = described_class.decode(bytes, 'euc-jp')
+
+      expect(decoded).to include(japanese[0, 27])
+      expect(decoded.count("\uFFFD")).to be <= 6
+    end
+
+    it 'decodes an undeclared Shift_JIS page as Shift_JIS' do
+      expect(described_class.decode(page.encode('Shift_JIS').b)).to eq(page)
+    end
+
+    it 'decodes an undeclared EUC-JP page as EUC-JP, not as half-width katakana' do
+      expect(described_class.decode(page.encode('EUC-JP').b)).to eq(page)
+    end
+
+    it 'decodes an undeclared latin-1 page as windows-1252' do
+      expect(described_class.decode(spanish.encode('ISO-8859-1').b)).to eq(spanish)
+    end
+
+    it 'decodes cp1250 bytes under a UTF-8 header and a windows-1250 meta as windows-1250' do
+      expect(described_class.decode(czech.encode('Windows-1250').b, 'utf-8')).to eq(czech)
+    end
+
+    it 'keeps a valid UTF-8 page without a second attempt', :aggregate_failures do
+      expect(described_class.decode(page.b, 'utf-8')).to eq(page)
+      expect(recovery).not_to have_received(:best_label)
+    end
+
+    it 'keeps healthy legacy pages unchanged without a second attempt', :aggregate_failures do
+      { 'euc-jp' => page, 'shift_jis' => page, 'windows-1252' => spanish }.each do |label, text|
+        expect(described_class.decode(text.encode(label).b, label)).to eq(text)
+      end
+      expect(recovery).not_to have_received(:best_label)
+    end
+
+    it 'keeps a UTF-8 body under a legacy label that fails its strict decode' do
+      expect(described_class.decode("<p>#{japanese}</p>".b, 'euc-jp')).to eq("<p>#{japanese}</p>")
+    end
+
+    it 'does not pick an exotic charset for random binary' do
+      bytes = Random.new(7).bytes(4000)
+
+      expect(described_class.decode(bytes)).to eq(bytes.dup.force_encoding(Encoding::UTF_8).scrub)
+    end
+
+    it 'never chooses an ISO-2022 candidate for a body with an escape sequence', :aggregate_failures do
+      bytes = "\e$B#{'F|K\\8l' * 200}\e(B".b
+
+      expect(described_class.decode(bytes)).to be_valid_encoding
+      expect(recovery.send(:candidates, bytes, 'utf-8')).to eq(%w[utf-8 windows-1252 shift_jis euc-jp gbk big5])
+    end
+
+    it 'scores at most the head of a large body' do
+      expect(sample_sizes(page.encode('Shift_JIS').b * 100)).to eq([64 * 1024])
+    end
+
+    def sample_sizes(bytes)
+      sizes = []
+      recovery.best_label(bytes, 'utf-8') do |_label, sample|
+        sizes << sample.bytesize
+        ''
+      end
+      sizes.uniq
+    end
+  end
+
   describe Html2rss::RequestService::Charset::Windows1258 do
     it 'maps all 256 bytes, ASCII below 0x80 and the WHATWG index above' do
       expect(described_class::TABLE.size).to eq(256)

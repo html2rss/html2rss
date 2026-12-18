@@ -18,3 +18,8 @@ extruct (https://github.com/scrapinghub/extruct)
 
 WHATWG HTML Standard, "parse a srcset attribute" (https://html.spec.whatwg.org/multipage/images.html)
   Implemented in lib/html2rss/html/srcset.rb.
+
+charset_normalizer (https://github.com/jawah/charset_normalizer)
+  Licensed under the MIT License.
+  Mess heuristic idea (replacement characters, control characters and implausible runs count against a decode),
+  reimplemented for the charset re-check in lib/html2rss/request_service/charset.rb.
