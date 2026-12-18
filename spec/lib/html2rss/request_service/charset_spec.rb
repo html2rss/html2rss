@@ -355,6 +355,32 @@ RSpec.describe Html2rss::RequestService::Charset do
       expect(recovery).to have_received(:best_label)
     end
 
+    {
+      'casual' => "\u314B\u314B\u314B \uC624\uB298 \uC9C4\uC9DC \uC6C3\uACBC\uB2E4 \u314E\u314E \u3160\u3160 ",
+      'formal' => "\uD55C\uAD6D\uC5B4 \uBB38\uC11C\uB294 \uACF5\uC2DD\uC801\uC778 \uBB38\uCCB4\uB85C. "
+    }.each do |kind, unit|
+      it "does not read undeclared #{kind} EUC-KR Korean as Japanese" do
+        text = "<p>#{unit * 40}</p>"
+        bytes = text.encode('EUC-KR').b
+
+        expect([text, bytes.dup.force_encoding(Encoding::UTF_8).scrub]).to include(described_class.decode(bytes))
+      end
+    end
+
+    it 'still reads undeclared EUC-JP Japanese with katakana as Japanese' do
+      text = "<p>#{"\u30C6\u30B9\u30C8\u3067\u3059\u3002\u65E5\u672C\u8A9E\u306E\u30DA\u30FC\u30B8 " * 60}</p>"
+
+      expect(described_class.decode(text.encode('EUC-JP').b)).to eq(text)
+    end
+
+    it 'rejects a candidate that is clean on the probe but messy on the rest of the body', :aggregate_failures do
+      head = "caf\xE9 ".b * 13_000
+      bytes = head + page.b
+
+      expect(bytes.bytesize).to be > 64 * 1024
+      expect(described_class.decode(bytes, 'utf-8')).to eq(("caf\uFFFD " * 13_000) + page)
+    end
+
     it 'does not pick an exotic charset for random binary' do
       bytes = Random.new(7).bytes(4000)
 
