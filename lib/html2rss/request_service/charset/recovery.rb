@@ -29,7 +29,7 @@ module Html2rss
         KANA = /[\p{Hiragana}\p{Katakana}]/
         HAN = /\p{Han}/
         # A candidate is Japanese when at least one CJK character in this many is kana.
-        KANA_SHARE = 5
+        KANA_SHARE = 10
         # Labels tried after the declared and meta labels.
         GUESSES = %w[utf-8 windows-1252 shift_jis euc-jp gbk big5].freeze
         UNGUESSABLE = %w[ISO-2022-JP UTF-16BE UTF-16LE].freeze

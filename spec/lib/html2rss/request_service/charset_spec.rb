@@ -254,6 +254,38 @@ RSpec.describe Html2rss::RequestService::Charset do
       expect(recovery.accept?("#{'a' * 98}\uFFFD", 'utf-8', declared, 'utf-8')).to be(false)
     end
 
+    it 'calls a decode Japanese from one kana in ten CJK characters, not fewer or none', :aggregate_failures do
+      kana = "\u3042"
+      han = "\u65E5"
+
+      expect(recovery.send(:kana?, kana + (han * 9))).to be(true)
+      expect(recovery.send(:kana?, kana + (han * 10))).to be(false)
+      expect(recovery.send(:kana?, han * 20)).to be(false)
+    end
+
+    it 'takes the only accepted CJK candidate and abstains between several', :aggregate_failures do
+      plain = 'a' * 30
+
+      expect(recovery.send(:choose, [['big5', plain]])).to eq(['big5', plain])
+      expect(recovery.send(:choose, [['big5', plain], ['gbk', plain]])).to be_nil
+      expect(recovery.send(:choose, [])).to be_nil
+    end
+
+    it 'prefers a kana-heavy Japanese candidate over GBK, and a non-CJK candidate with less mess',
+       :aggregate_failures do
+      kana = "\u3042\u65E5"
+
+      expect(recovery.send(:choose, [['gbk', 'a' * 30], ['shift_jis', kana]])).to eq(['shift_jis', kana])
+      expect(recovery.send(:choose, [['gbk', "a\uFFFD"], ['windows-1252', 'a' * 30]])).to eq(['windows-1252', 'a' * 30])
+    end
+
+    it 'cuts the last four characters of a probe only when the body is longer than the probe', :aggregate_failures do
+      limit = 64 * 1024
+
+      expect(recovery.send(:probe, 'abcdefgh', 'x' * limit)).to eq('abcdefgh')
+      expect(recovery.send(:probe, 'abcdefgh', 'x' * (limit + 1))).to eq('abcd')
+    end
+
     it 'does not pick an exotic charset for random binary' do
       bytes = Random.new(7).bytes(4000)
 
