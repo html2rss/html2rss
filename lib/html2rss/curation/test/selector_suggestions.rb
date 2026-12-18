@@ -29,12 +29,11 @@ module Html2rss
         Run = Data.define(:articles, :drops)
         private_constant :Run
 
-        # The page and settings every candidate is extracted with.
         Probe = Data.define(:response, :selectors, :time_zone, :vocabulary)
         private_constant :Probe
 
         ##
-        # Extraction with +patch+ deep-merged into the selectors, as a client applies it.
+        # The page and settings every candidate is extracted with: extraction with +patch+ deep-merged into the selectors, as a client applies it.
         class Probe
           # @param patch [Hash{Symbol => Object}] a config fragment; only its +selectors+ matter
           # @return [Run]
@@ -48,7 +47,7 @@ module Html2rss
 
         ##
         # @param warnings [Array<Symbol>] the report's warning codes
-        # @param selectors [Hash{Symbol => Object}, nil] the config's selectors
+        # @param selectors [Hash{Symbol => Object}, nil] +nil+ for an auto-source-only config, which has none to patch
         # @param response [Html2rss::RequestService::Response] the page the feed was built from
         # @param time_zone [String]
         # @param vocabulary [Vocabulary::Scope]
