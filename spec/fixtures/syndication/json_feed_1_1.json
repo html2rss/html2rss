@@ -1,0 +1,31 @@
+{
+  "version": "https://jsonfeed.org/version/1.1",
+  "title": "Example Feed",
+  "home_page_url": "https://example.com/",
+  "feed_url": "https://example.com/feed.json",
+  "language": "en",
+  "authors": [{ "name": "Feed Author" }],
+  "items": [
+    {
+      "id": "post-1",
+      "url": "https://example.com/posts/1",
+      "title": "First",
+      "content_html": "<p>Hello</p>",
+      "content_text": "Hello",
+      "date_published": "2024-01-01T12:00:00Z",
+      "authors": [{ "name": "Ada" }, { "name": "Bob" }],
+      "tags": ["News", "Tech"],
+      "image": "/img/1.jpg",
+      "attachments": [
+        { "url": "https://example.com/a.mp3", "mime_type": "audio/mpeg", "size_in_bytes": 1234, "duration_in_seconds": 90 }
+      ]
+    },
+    {
+      "id": "post-2",
+      "external_url": "https://other.example.com/2",
+      "content_text": "Linked",
+      "date_modified": "2024-02-01T00:00:00+01:00",
+      "banner_image": "https://example.com/banner.jpg"
+    }
+  ]
+}

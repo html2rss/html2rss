@@ -1,0 +1,9 @@
+{
+  "version": "https://jsonfeed.org/version/1",
+  "title": "Old Feed",
+  "author": { "name": "Feed Author" },
+  "items": [
+    { "id": "1", "url": "https://example.com/old/1", "title": "Old", "summary": "Sum", "author": { "name": "Ada" } },
+    { "id": "2", "title": "No link" }
+  ]
+}

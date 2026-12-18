@@ -1,0 +1,105 @@
+# frozen_string_literal: true
+
+# rubocop:disable RSpec/ExampleLength
+require 'spec_helper'
+
+RSpec.describe Html2rss::Syndication::JsonFeed do
+  let(:fixtures) { File.expand_path('../../../fixtures/syndication', __dir__) }
+  let(:with_authors) { File.read(File.join(fixtures, 'json_feed_1_1.json')) }
+  let(:with_author) { File.read(File.join(fixtures, 'json_feed_1_0.json')) }
+  let(:base) { 'https://example.com/feed.json' }
+
+  describe 'Parser.parse of JSON Feed 1.1' do
+    subject(:feed) { Html2rss::Syndication::Parser.parse(with_authors, base_url: base) }
+
+    it 'maps the first item', :aggregate_failures do
+      first = feed.articles.first
+      expect(first).to include(id: 'post-1', title: 'First', description: '<p>Hello</p>', author: 'Ada',
+                               categories: %w[News Tech], published_at: Time.utc(2024, 1, 1, 12))
+      expect([first[:url], first[:image]].map(&:to_s)).to eq(%w[https://example.com/posts/1 https://example.com/img/1.jpg])
+      expect(first[:enclosures].map { _1.merge(url: _1[:url].to_s) }).to eq(
+        [{ url: 'https://example.com/a.mp3', type: 'audio/mpeg', bytes_length: 1234, duration: 90 }]
+      )
+    end
+
+    it 'uses external_url, content_text, date_modified and banner_image when alone', :aggregate_failures do
+      second = feed.articles.last
+      expect(second[:url].to_s).to eq('https://other.example.com/2')
+      expect(second).to include(description: 'Linked', published_at: Time.iso8601('2024-02-01T00:00:00+01:00'))
+      expect(second[:image].to_s).to eq('https://example.com/banner.jpg')
+    end
+
+    it 'reads the channel author' do
+      expect(feed.channel.author).to eq('Feed Author')
+    end
+  end
+
+  describe 'Parser.parse of JSON Feed 1.0' do
+    subject(:feed) { Html2rss::Syndication::Parser.parse(with_author, base_url: base) }
+
+    it 'reads author, summary and skips an item without a link', :aggregate_failures do
+      expect(feed.articles.size).to eq(1)
+      expect(feed.articles.first).to include(author: 'Ada', description: 'Sum', id: '1')
+      expect(feed.channel.author).to eq('Feed Author')
+    end
+  end
+
+  describe 'failures' do
+    before { allow(Html2rss::Log).to receive(:event) }
+
+    it 'logs and returns no feed for invalid JSON', :aggregate_failures do
+      expect(Html2rss::Syndication::Parser.parse('{"version": "https://jsonfeed.org/version/1.1", ')).to eq(
+        Html2rss::Syndication::Feed::NONE
+      )
+      expect(Html2rss::Log).to have_received(:event).with(:warn, 'syndication.parse_failed',
+                                                          hash_including(error_class: 'JSON::ParserError'))
+    end
+
+    it 'logs and returns no feed for a wrong version', :aggregate_failures do
+      body = '{"version": "https://example.com/v1", "items": [{"id": "1", "url": "https://example.com/1"}]}'
+      expect(Html2rss::Syndication::Parser.parse(body)).to eq(Html2rss::Syndication::Feed::NONE)
+      expect(Html2rss::Log).to have_received(:event).with(:warn, 'syndication.parse_failed', anything)
+    end
+
+    it 'drops an unparsable date and non-object items', :aggregate_failures do
+      body = JSON.generate(version: 'https://jsonfeed.org/version/1.1',
+                           items: ['x', { id: '1', url: 'https://example.com/1', date_published: 'yesterday' }])
+      articles = Html2rss::Syndication::Parser.parse(body).articles
+      expect(articles.size).to eq(1)
+      expect(articles.first).not_to have_key(:published_at)
+    end
+  end
+
+  describe 'Parser.parse_response' do
+    def response(body, content_type) = feed_response(body:, content_type:, url: base)
+
+    it 'reads a JSON Feed by content type', :aggregate_failures do
+      feed = Html2rss::Syndication::Parser.parse_response(response(with_authors, 'application/feed+json'))
+      expect(feed.articles.size).to eq(2)
+    end
+
+    it 'reads a JSON Feed served as plain JSON or text by body shape' do
+      expect(Html2rss::Syndication::Parser.parse_response(response(with_author, 'text/plain')).articles.size).to eq(1)
+    end
+
+    it 'still rejects other JSON' do
+      expect { Html2rss::Syndication::Parser.parse_response(response('{"a": 1}', 'application/json')) }
+        .to raise_error(Html2rss::RequestService::UnsupportedResponseContentType)
+    end
+
+    it 'builds Article objects from a JSON Feed response', :aggregate_failures do
+      feed = Html2rss::Syndication::Parser.parse_response(response(with_authors, 'application/json'))
+      articles = feed.articles.map { |hash| Html2rss::Article.new(**hash) }
+      expect(articles.map(&:title)).to eq(['First', nil])
+    end
+  end
+
+  describe '.looks_like?' do
+    it 'needs a JSON object naming a version', :aggregate_failures do
+      expect(described_class).to be_looks_like(with_authors)
+      expect(described_class).not_to be_looks_like('<rss>https://jsonfeed.org/version/1</rss>')
+      expect(described_class).not_to be_looks_like('{"a": 1}')
+    end
+  end
+end
+# rubocop:enable RSpec/ExampleLength
