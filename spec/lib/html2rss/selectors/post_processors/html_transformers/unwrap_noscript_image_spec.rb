@@ -75,7 +75,7 @@ RSpec.describe Html2rss::Selectors::PostProcessors::HtmlTransformers::UnwrapNosc
     end
 
     it 'treats a whitespace-only twin srcset as absent' do
-      expect(swapped('<img src="/s.gif" srcset="/s.gif 1x"><noscript><img src="/r.jpg" srcset="  "></noscript>'))
+      expect(swapped('<img srcset="/spacer.gif 1x"><noscript><img src="/r.jpg" srcset="  "></noscript>'))
         .to eq('src' => '/r.jpg')
     end
 
