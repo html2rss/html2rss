@@ -88,10 +88,11 @@ RSpec.describe Html2rss::AutoSource::ArticleExtractor::TitlePieces do
       expect(pieces.concealed_within(root).map(&:name)).to eq(%i[div])
     end
 
-    it 'lists concealed elements in linear time' do
+    it 'lists concealed elements in linear time' do # rubocop:disable RSpec/ExampleLength
       cpu = -> { Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) }
       time_of = lambda do |rows|
-        pieces, root, = pieces_for.call(%(<article><h2><a href="/x">T</a></h2>#{'<b class="sr-only">r</b>' * rows}</article>))
+        rows_html = '<b class="sr-only">r</b>' * rows
+        pieces, root, = pieces_for.call(%(<article><h2><a href="/x">T</a></h2>#{rows_html}</article>))
         started = cpu.call
         pieces.concealed_within(root)
         cpu.call - started

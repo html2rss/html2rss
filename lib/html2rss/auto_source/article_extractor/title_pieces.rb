@@ -100,8 +100,9 @@ module Html2rss
         #   ({Html::Visibility.concealed?}); a concealed element inside another is left out, its parent covers it
         def concealed_within(node)
           concealed = @nodes.elements(node).select { @nodes.concealed?(_1) }
-          # Document order: a descendant of a kept element follows it, so one look at the last kept one is enough.
-          concealed.each_with_object([]) { |el, kept| kept << el unless kept.last && @nodes.inside?(el, kept.last) }
+          # Document order: a descendant of a kept element follows it, so one look at the last kept one is enough
+          # (nothing is inside +nil+).
+          concealed.each_with_object([]) { |el, kept| kept << el unless @nodes.inside?(el, kept.last) }
         end
 
         private
