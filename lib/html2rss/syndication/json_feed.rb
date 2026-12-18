@@ -93,7 +93,7 @@ module Html2rss
         ##
         # @return [String, nil] the item text, markup first
         def text(item)
-          %w[content_html content_text summary].filter_map { |key| item[key] if item[key].to_s.match?(/\S/) }.first
+          %w[content_html content_text summary].map { item[_1].to_s }.find { _1.match?(/\S/) }
         end
 
         ##

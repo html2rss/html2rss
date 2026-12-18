@@ -836,6 +836,21 @@ RSpec.describe Html2rss::Syndication::Parser do
       expect { described_class.parse_response(other) }.to raise_error(Html2rss::RequestService::UnsupportedResponseContentType)
     end
 
+    it 'resolves relative item links against the base URL, whatever leads the body', :aggregate_failures do
+      relative = %({"version": "https://jsonfeed.org/version/1", "items": [{"id": "1", "url": "/p/1"}]})
+      feed = described_class.parse("\n #{relative}", base_url: 'https://example.com/feed.json')
+
+      expect(feed.articles.first[:url].to_s).to eq('https://example.com/p/1')
+    end
+
+    it 'reads a response served as text by its body', :aggregate_failures do
+      response = Html2rss::RequestService::Response.new(
+        body:, headers: { 'content-type' => 'text/plain' }, url: Html2rss::Url.from_absolute('https://example.com/f')
+      )
+
+      expect(described_class.parse_response(response).articles.size).to eq(1)
+    end
+
     it 'returns no feed for invalid JSON' do
       allow(Html2rss::Log).to receive(:event)
 

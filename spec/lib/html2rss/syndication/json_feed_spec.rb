@@ -80,7 +80,7 @@ RSpec.describe Html2rss::Syndication::JsonFeed do
       article = parse_item(
         {
           id: 'x', url: 'https://example.com/x', content_html: '  ', content_text: 'Text', summary: 'Sum',
-          date_published: ' ', date_modified: '2024-03-01T00:00:00Z', authors: ['my name', { name: 'Zed' }],
+          date_published: ' ', date_modified: '2024-03-01T00:00:00Z', authors: ['my name', {}, { name: 'Zed' }],
           author: 'str', tags: ['a', 1, nil, 'b'], image: ' ', banner_image: 'https://example.com/b.jpg',
           attachments: ['an url', { mime_type: 'audio/mpeg' }, { url: '/rel.mp3' },
                         { url: 'https://example.com/a.mp3', mime_type: ' ' },
@@ -104,6 +104,21 @@ RSpec.describe Html2rss::Syndication::JsonFeed do
       expect(article).to include(id: 'https://example.com/y', author: 'Solo')
       expect(article.keys).not_to include(:enclosures, :image, :description)
       expect(feed.channel.author).to be_nil
+    end
+
+    it 'keeps an attachment with only a url as just that url', :aggregate_failures do
+      article = parse_item({ id: 'z', url: 'https://example.com/z',
+                             attachments: [{ url: 'https://example.com/f.bin' }] })
+                .articles.first
+
+      expect(article[:enclosures].map { _1.merge(url: _1[:url].to_s) }).to eq([{ url: 'https://example.com/f.bin' }])
+    end
+
+    it 'returns no feed for a version that is not a string' do
+      allow(Html2rss::Log).to receive(:event)
+      body = '{"version": 1, "items": [{"id": "1", "url": "https://example.com/1"}]}'
+
+      expect(Html2rss::Syndication::Parser.parse(body)).to eq(Html2rss::Syndication::Feed::NONE)
     end
 
     it 'has no articles without an items member' do
