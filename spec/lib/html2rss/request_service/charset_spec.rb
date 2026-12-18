@@ -185,6 +185,13 @@ RSpec.describe Html2rss::RequestService::Charset do
       expect(described_class.decode(text.encode('Windows-1250').b, 'utf-8')).to eq(text)
     end
 
+    it 'recovers an undeclared latin-1 page whose accents are rare', :aggregate_failures do
+      text = "<p>#{'Firma en el libro de visitas, gracias por todo. ' * 120}se\u00F1or Garc\u00EDa canci\u00F3n</p>"
+
+      expect(described_class.decode(text.encode('ISO-8859-1').b)).to eq(text)
+      expect(recovery).to have_received(:best_label)
+    end
+
     it 'does not pick an exotic charset for random binary' do
       bytes = Random.new(7).bytes(4000)
 
