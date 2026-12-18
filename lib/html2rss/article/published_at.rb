@@ -109,6 +109,7 @@ module Html2rss
 
         ##
         # @param segment [String, nil] gated text ({.segment})
+        # @param parts [Hash, nil] the +segment+'s {.components}, when the caller has them
         # @return [DateTime, nil] the parsed date, a day-first two-digit-year date ({DAY_FIRST_SHORT_YEAR}), or a
         #   month-first date (+05/13/2024+) whose month read above 12 is the day; offsets are kept, naive values
         #   come back as UTC
