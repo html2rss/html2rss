@@ -62,6 +62,17 @@ RSpec.describe Html2rss::Article::PublishedAt::MonthNames do
     end
   end
 
+  describe '.reading' do
+    it 'returns an English text with its components', :aggregate_failures do
+      expect(described_class.reading('30. Oktober 2026')).to eq ['30. October 2026', { year: 2026, mon: 10, mday: 30 }]
+      expect(described_class.reading('2026-10-30 Mai').first).to eq '2026-10-30 Mai'
+    end
+
+    it 'returns no components for an unknown month word' do
+      expect(described_class.reading('30. Foobar 2026')).to eq ['30. Foobar 2026', {}]
+    end
+  end
+
   describe '.translate' do
     {
       '15 Okt. 2026' => '15 October 2026',

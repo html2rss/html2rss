@@ -42,6 +42,17 @@ module Html2rss
         # bare only between a day and a four-digit year ({BARE_DAY_WORD_YEAR}).
         DOT_ONLY = %w[set out sie des ago gen lis lip sty gru lut].freeze
 
+        # Any word {.translate} may rewrite or drop, as a cheap test before it allocates: text without one (English,
+        # numbers, "2 days ago") is returned as is.
+        # Words {.translate} may rewrite or drop: every {LOOKUP} spelling without its dot, plus "de" and "1er".
+        CANDIDATE_WORDS = ((LOOKUP.keys.map { _1.delete_suffix('.') } + %w[de 1er]).uniq - DOT_ONLY).freeze
+        # A cheap test before {.translate} allocates: text without a candidate word, a dotted or day-and-year
+        # {DOT_ONLY} abbreviation (English, numbers, "2 days ago") is returned as is.
+        CANDIDATE = /
+          (?<!\p{L})(?:#{Regexp.union(CANDIDATE_WORDS).source})(?!\p{L})
+          |(?<!\p{L})(?:#{Regexp.union(DOT_ONLY).source})\.
+          |(?<=\d\ |\d\.\ )(?:#{Regexp.union(DOT_ONLY).source})(?=\ \d{4})
+        /xi
         # A word with its optional trailing dot, bounded by non-letters on both sides.
         WORD = /\p{L}+\.?/
         # A day, a word and a year: "3 set 2026".
@@ -59,15 +70,34 @@ module Html2rss
 
         class << self
           ##
-          # {.translate} unless +Date._parse+ already finds a valid month and a day in the text: "2026-10-30 Mai" is
-          # October 30, whatever the word beside it.
+          # {.translate} unless the text is {.dated?}.
           # @param string [String] date text
           # @return [String] +string+ with its foreign month words in English
           def localize(string)
-            return string if string.match?(NUMERIC_DATE)
+            string.match?(CANDIDATE) && !dated?(string, DateTime._parse(string)) ? translate(string) : string
+          end
 
+          ##
+          # Whether the text holds a month and a day already, so a word beside it is no month: a numeric date
+          # ("10/30/2026") or a valid month and a day in the +Date._parse+ result: "2026-10-30 Mai" is October 30.
+          # @param string [String] date text
+          # @param parts [Hash] +Date._parse+ of +string+
+          # @return [Boolean]
+          def dated?(string, parts)
+            string.match?(NUMERIC_DATE) || (parts[:mday] && MONTHS.cover?(parts[:mon])) || false
+          end
+
+          ##
+          # One parse for a caller that wants the localized text and its components.
+          # @param string [String] date text
+          # @return [Array(String, Hash)] the text with its month words in English, and its components (empty when
+          #   {PublishedAt.components} rejects them)
+          def reading(string)
             parts = DateTime._parse(string)
-            parts[:mday] && MONTHS.cover?(parts[:mon]) ? string : translate(string)
+            return [string, parts] if dated?(string, parts)
+
+            text = translate(string)
+            [text, PublishedAt.components(text) || {}]
           end
 
           ##
@@ -75,6 +105,8 @@ module Html2rss
           # @return [String] +string+ with each foreign month word replaced by its English name and the
           #   "de" joining day, month and year and the "er" of "1er" dropped
           def translate(string)
+            return string unless string.match?(CANDIDATE)
+
             string.gsub(WORD) { |word| lookup(word) || word }
                   .gsub(BARE_DAY_WORD_YEAR) { |word| LOOKUP["#{word.downcase}."] || word }
                   .gsub(FRENCH_FIRST, '1')
