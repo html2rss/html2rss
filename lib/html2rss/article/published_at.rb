@@ -37,8 +37,6 @@ module Html2rss
         \A (?<day>\d{1,2}) (?<sep>[./]) (?<month>\d{1,2}) \k<sep> (?<year>\d{2})
         (?<time>[ ]\d{1,2}:\d{2}(?::\d{2})?)? \z
       }x
-      # Fields that name the date by themselves, so Ruby needs no reference day to complete them.
-      SELF_DATED = %i[year cwyear].freeze
       # Unix epoch seconds (10 digits) or milliseconds (13 digits).
       EPOCH = /\A\d{10}(?:\d{3})?\z/
       # Machine timestamp: +YYYY-MM-DD+ with optional time, fraction and offset.
@@ -118,7 +116,7 @@ module Html2rss
           return unless segment
 
           text = day_first(segment) || segment
-          complete(DateTime._parse(text), text, today || -> { utc_today })
+          PartialDate.complete(DateTime._parse(text), text, today || -> { utc_today })
         rescue ::Date::Error
           month_first(DateTime._parse(segment))
         end
@@ -150,28 +148,6 @@ module Html2rss
         def zoned(segment, time_zone, now)
           parsed = read(segment) { timezone_for(time_zone).to_local(now).to_date }
           parsed && naive?(segment) ? localize(parsed, time_zone) : parsed
-        end
-
-        # Ruby completes a partial date from the system date; the same completion is read here from +today+.
-        def complete(fields, text, today)
-          return DateTime.parse(text) if fields.keys.intersect?(SELF_DATED)
-          return unless (day = reference_day(fields, today.call))
-
-          hour, min, sec = fields.values_at(:hour, :min, :sec).map(&:to_i)
-          DateTime.new(day.year, day.month, day.day, hour, min, sec + fields.fetch(:sec_fraction, 0),
-                       Rational(fields[:offset].to_i, 86_400))
-        end
-
-        # A day of the year, a month and day, or a day alone takes what it lacks from the year and month of
-        # +today+; a time alone is +today+; a month alone is its first day.
-        def reference_day(fields, today)
-          if fields.key?(:yday)
-            ::Date.ordinal(today.year, fields.fetch(:yday))
-          elsif fields.key?(:mon) || fields.key?(:mday)
-            ::Date.new(today.year, fields.fetch(:mon, today.month), fields.fetch(:mday, 1))
-          elsif fields.key?(:hour)
-            today
-          end
         end
 
         # Naive unless the parser resolved a real offset: unknown words ("Uhr", "ET") leave it nil, and a

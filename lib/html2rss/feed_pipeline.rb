@@ -292,9 +292,10 @@ module Html2rss
     # only: the feed, WordPress and sitemap tiers read site-wide sources that page 1 already read.
     def read_auto_source_pages(response, config, request_session, clock)
       vocabulary = Vocabulary[Channel.language_for(response, config.channel)]
+      shared = { clock:, session: request_session, vocabulary: }
       sources = []
       auto_source_pages(response, config.auto_source, request_session).each do |page|
-        source = page_outcome(page, config, request_session, vocabulary, clock, first: sources.empty?)
+        source = page_outcome(page, config, sources.empty?, shared)
         break if sources.any? && source.articles.empty?
 
         sources << source
@@ -307,9 +308,9 @@ module Html2rss
       sources.sum { |source| source.articles.size } >= auto_source.fetch(:limit)
     end
 
-    def page_outcome(page, config, request_session, vocabulary, clock, first:)
+    def page_outcome(page, config, first, shared)
       auto_source = first ? config.auto_source : follow_up_options(config.auto_source)
-      self.class.drive(response: page, auto_source:, clock:, session: request_session, vocabulary:)
+      self.class.drive(response: page, auto_source:, **shared)
     end
 
     # The one pager walks the rel=next chain.
