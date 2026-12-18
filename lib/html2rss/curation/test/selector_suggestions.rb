@@ -4,8 +4,9 @@ module Html2rss
   module Curation
     module Test
       ##
-      # Selector fixes for the warnings that point at one selector: +dropped_without_url+, +short_titles+ and
-      # +low_word_count+ (a title below {AutoSource::Cleanup::MIN_WORDS}). A candidate becomes a suggestion only when
+      # Selector fixes for the warnings that point at one selector: +dropped_without_url+ and +duplicate_urls+ (url),
+      # +short_titles+, +low_word_count+ (a title below {AutoSource::Cleanup::MIN_WORDS}) and +run_together_titles+
+      # (title). A candidate becomes a suggestion only when
       # re-extracting the response already fetched with the patch applied clears the warning's own metric, judged by
       # the audit's rules ({Quality.title_metrics}), so a warning without a working candidate gets no suggestion.
       # Patches use only +selectors+, a key clients already sign. Sibling of {EnhanceAudit.suggestions}.
@@ -14,8 +15,21 @@ module Html2rss
         URL_PATCH = { selectors: { url: { selector: 'a[href]', extractor: 'href' }.freeze }.freeze }.freeze
         private_constant :URL_PATCH
 
-        URL_SUMMARY = 'Read each item URL from its first link: the current url selector misses items that carry one.'
-        private_constant :URL_SUMMARY
+        # Headline probe: the link inside each item's heading, to confirm the first link is the headline's.
+        HEADLINE_URL_PATCH = {
+          selectors: { url: { selector: %w[h1 h2 h3 h4 h5 h6].map { |tag| "#{tag} a[href]" }.join(', '),
+                              extractor: 'href' }.freeze }.freeze
+        }.freeze
+        private_constant :HEADLINE_URL_PATCH
+
+        # Warning code => what the url candidate fixes. One extraction serves both.
+        URL_SUMMARIES = {
+          dropped_without_url: 'Read each item URL from its first link: the current url selector misses items that ' \
+                               'carry one.',
+          duplicate_urls: 'Read each item URL from its first link: the current url selector reads one URL for ' \
+                          'every item.'
+        }.freeze
+        private_constant :URL_SUMMARIES
 
         # Title candidates, best first: headings only. A link or a class pattern such as +title+ also matches
         # category links and subtitles, which no guard here can tell from a headline.
@@ -23,7 +37,10 @@ module Html2rss
         private_constant :TITLE_SELECTORS
 
         # Warning code => the title metric its fix must bring to zero.
-        TITLE_METRICS = { short_titles: :short_title_count, low_word_count: :low_word_count }.freeze
+        TITLE_METRICS = {
+          short_titles: :short_title_count, low_word_count: :low_word_count,
+          run_together_titles: :run_together_title_count
+        }.freeze
         private_constant :TITLE_METRICS
 
         # One extraction of the page: the articles the selectors yield and their drop tallies.
@@ -55,25 +72,39 @@ module Html2rss
         # @param vocabulary [Vocabulary::Scope]
         # @return [Hash{Symbol => Array<Hash>}] warning code => candidate fixes, each +{ patch:, summary: }+
         def self.call(warnings:, selectors:, response:, time_zone:, vocabulary:)
-          codes = warnings & [:dropped_without_url, *TITLE_METRICS.keys]
+          codes = warnings & [*URL_SUMMARIES.keys, *TITLE_METRICS.keys]
           return {} if codes.empty? || selectors.nil?
 
           probe = Probe.new(response:, selectors:, time_zone:, vocabulary:)
           baseline = probe.run
-          url = (url_fix(probe, baseline) if codes.include?(:dropped_without_url))
-          fixes = title_fixes(codes & TITLE_METRICS.keys, probe, baseline)
-          url ? { dropped_without_url: [url] }.merge(fixes) : fixes
+          url_fixes(codes & URL_SUMMARIES.keys, probe, baseline).merge(title_fixes(codes & TITLE_METRICS.keys, probe,
+                                                                                   baseline))
         end
 
-        # The url patch, when every item the config already read keeps its URL and the missing ones are all read.
-        def self.url_fix(probe, baseline)
+        # The url patch is extracted once for every url warning that fired, then judged for each.
+        def self.url_fixes(codes, probe, baseline)
+          return {} if codes.empty?
+
           run = probe.run(URL_PATCH)
-          return if run.drops.key?(Selectors::MISSING_URL_REASON)
-          return unless unique_urls(run) > unique_urls(baseline) && (pairs(baseline) - pairs(run)).empty?
+          return {} unless unique_urls(run) > unique_urls(baseline)
 
-          { patch: URL_PATCH, summary: URL_SUMMARY }
+          codes.select { |code| url_clears?(code, run, baseline, probe) }
+               .to_h { |code| [code, [{ patch: URL_PATCH, summary: URL_SUMMARIES.fetch(code) }]] }
         end
-        private_class_method :url_fix
+        private_class_method :url_fixes
+
+        # +dropped_without_url+: every item the config already read keeps its URL and the missing ones are all read.
+        # +duplicate_urls+: the one URL read for every item is what the patch replaces, so the baseline gives no
+        # evidence; instead the first link and the link inside the item's heading must agree on every item, so a
+        # category, author or hub link ahead of the headline never passes.
+        def self.url_clears?(code, run, baseline, probe)
+          if code == :duplicate_urls
+            unique_urls(run) >= 2 && urls(probe.run(HEADLINE_URL_PATCH)) == urls(run)
+          else
+            !run.drops.key?(Selectors::MISSING_URL_REASON) && (pairs(baseline) - pairs(run)).empty?
+          end
+        end
+        private_class_method :url_clears?
 
         # Each heading candidate is extracted once and judged for every warning still open whose baseline metric is
         # positive; the first candidate that clears a warning is its fix.
@@ -127,7 +158,10 @@ module Html2rss
         def self.titles(run) = run.articles.map { |article| article.title.to_s }
         private_class_method :titles
 
-        def self.unique_urls(run) = run.articles.map(&:url).uniq.size
+        def self.urls(run) = run.articles.map(&:url)
+        private_class_method :urls
+
+        def self.unique_urls(run) = urls(run).uniq.size
         private_class_method :unique_urls
       end
     end

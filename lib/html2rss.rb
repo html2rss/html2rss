@@ -108,7 +108,7 @@ module Html2rss
   #
   # @param raw_config [Hash{Symbol => Object}] feed configuration
   # @param save [Boolean] keep a non-empty feed in the local feeds directory (+HTML2RSS_FEEDS_DIR+)
-  # @param id [String, nil] feed id; defaults to the URL host and path
+  # @param id [String, nil] feed id; defaults to {FeedsDirectory::FeedId::DEFAULT_RULE}
   # @param force [Boolean] replace an existing feeds directory feed with the same id
   # @return [Html2rss::Curation::Apply::Result] responds to +to_rss+, +to_json_feed+, +status+, +empty?+, +saved+
   def self.apply(raw_config, save: false, id: nil, force: false)

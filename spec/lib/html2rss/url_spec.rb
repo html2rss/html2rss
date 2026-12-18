@@ -709,6 +709,94 @@ RSpec.describe Html2rss::Url do
         .to eq(%w[https://example.com/a?id=1 https://example.com/a https://example.com/a])
     end
 
+    it 'collapses a tracker-only query to the bare URL', :aggregate_failures do
+      keys = %w[dclid gbraid wbraid twclid yclid ysclid igshid mkt_tok _hsenc _hsmi __hstc __hssc __hsfp xtor
+                itm_x mtm_x oly_enc_id PK_campaign hsa_x vero_x fb_action_ids UTM_Medium]
+      bare = keys.map { described_class.from_absolute("https://example.com/a?#{_1}=1").without_tracking_params.to_s }
+
+      expect(bare.uniq).to eq(['https://example.com/a'])
+    end
+
+    it 'keeps unanchored lookalikes and bare source, uid, cid', :aggregate_failures do
+      %w[source uid cid xgclid gclid_x ga fb id_hsenc pk_id fb_comment_id ga_id gs_lcp stm_medium ga_source
+         oly_x].each do |key|
+        url = described_class.from_absolute("https://example.com/a?#{key}=1")
+
+        expect(url.without_tracking_params).to equal(url)
+      end
+    end
+
+    it 'removes a tracking name=value fragment of a newly listed key' do
+      expect(described_class.from_absolute('https://example.com/a?id=1#utm_source=x').without_tracking_params.to_s)
+        .to eq('https://example.com/a?id=1')
+    end
+
+    it 'unwraps Google and Facebook redirector links before stripping trackers', :aggregate_failures do
+      target = 'https%3A%2F%2Fexample.org%2Fp%3Fid%3D1%26utm_source%3Dx'
+      %W[https://www.google.com/url?q=#{target}&sa=t https://google.co.uk/url?sa=t&url=#{target}
+         https://l.facebook.com/l.php?u=#{target}&h=AT0].each do |wrapped|
+        expect(described_class.from_absolute(wrapped).without_tracking_params.to_s).to eq('https://example.org/p?id=1')
+      end
+    end
+
+    it 'prefers q over url and keeps a double-encoded target wrapped', :aggregate_failures do
+      both = 'https://www.google.com/url?url=https%3A%2F%2Fa.example%2F&q=https%3A%2F%2Fb.example%2F'
+      double = described_class.from_absolute('https://www.google.com/url?q=https%253A%252F%252Fb.example%252Fp')
+
+      expect(described_class.from_absolute(both).without_tracking_params.to_s).to eq('https://b.example/')
+      expect(double.without_tracking_params).to equal(double)
+    end
+
+    it 'unwraps nested redirectors', :aggregate_failures do
+      inner = 'https%3A%2F%2Fexample.org%2Fp'
+      fb = "https%3A%2F%2Fl.facebook.com%2Fl.php%3Fu%3D#{inner}"
+      url = described_class.from_absolute("https://www.google.com/url?q=#{fb}")
+
+      expect(url.without_tracking_params.to_s).to eq('https://example.org/p')
+    end
+
+    it 'stops after the unwrap cap', :aggregate_failures do
+      wrapped = 'https://example.org/p'
+      7.times { wrapped = "https://www.google.com/url?q=#{Addressable::URI.encode_component(wrapped, '\\w')}" }
+      once = described_class.from_absolute(wrapped).without_tracking_params
+
+      expect(once.to_s.scan('google.com').size).to eq(2)
+      expect(once.without_tracking_params.to_s).to eq('https://example.org/p')
+    end
+
+    it 'keeps a redirector link whose target is not an absolute http(s) URL', :aggregate_failures do
+      urls = %w[https://www.google.com/url?q=cats https://www.google.com/url?q=/relative
+                https://www.google.com/url?q=javascript:alert(1) https://www.google.com/url?sa=t
+                https://www.google.com/url?q=ftp%3A%2F%2Fexample.org%2Fa https://l.facebook.com/l.php?u=%2Fa]
+
+      parsed = urls.map { described_class.from_absolute(_1) }
+
+      expect(parsed.map(&:without_tracking_params)).to eq(parsed)
+    end
+
+    it 'leaves look-alike hosts and other paths alone', :aggregate_failures do
+      t = 'https%3A%2F%2Fexample.org%2Fp'
+      urls = %W[https://notgoogle.com/url?q=#{t} https://google.com/search?q=#{t} https://example.com/l.php?u=#{t}]
+
+      parsed = urls.map { described_class.from_absolute(_1) }
+
+      expect(parsed.map(&:without_tracking_params)).to eq(parsed)
+    end
+
+    it 'is idempotent', :aggregate_failures do
+      %w[https://www.google.com/url?q=https%3A%2F%2Fexample.org%2Fp%3F_hsenc%3D1%26id%3D2%23utm_x%3D1
+         https://example.com/a?id=1&gclid=2#xtor=1].each do |s|
+        once = described_class.from_absolute(s).without_tracking_params
+
+        expect(once.without_tracking_params).to eq(once)
+      end
+    end
+
+    it 'folds one trailing host dot' do
+      expect(described_class.from_absolute('https://Example.com./a?fbclid=1').without_tracking_params.to_s)
+        .to eq('https://example.com/a')
+    end
+
     it 'keeps fragments that are anchors or carry a non-tracking name', :aggregate_failures do
       %w[#section #page=2 #xat_medium=1 #=ref].each do |fragment|
         url = described_class.from_absolute("https://example.com/a#{fragment}")

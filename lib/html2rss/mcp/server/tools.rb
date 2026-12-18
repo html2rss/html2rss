@@ -162,7 +162,7 @@ module Html2rss
                          'Use after test succeeds. save: true keeps the config of a non-empty feed in the ' \
                          'local feeds directory for your own instance, not for html2rss-configs contributions ' \
                          '(needs HTML2RSS_FEEDS_DIR on the MCP process); payload.saved names it. ' \
-                         'id defaults to URL host and path; force replaces an existing id.',
+                         "id defaults to #{FeedsDirectory::FeedId::DEFAULT_RULE}; force replaces an existing id.",
             input_schema: Contract::APPLY_INPUT_SCHEMA,
             annotations: Contract::ANNOTATIONS_WRITE,
             call: lambda { |url: nil, config: nil, yaml: nil, **options|

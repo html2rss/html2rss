@@ -195,7 +195,7 @@ module Html2rss
     method_option :save, type: :boolean, default: false,
                          desc: 'Keep the config in a local feeds directory for your own instance, not ' \
                                'html2rss-configs (needs HTML2RSS_FEEDS_DIR)'
-    method_option :id, type: :string, desc: 'Feed id with --save (default: URL host and path)'
+    method_option :id, type: :string, desc: "Feed id with --save (default: #{FeedsDirectory::FeedId::DEFAULT_RULE})"
     method_option :force, type: :boolean, default: false, desc: 'Replace an existing feed id with --save'
     # @param source [String, nil] YAML file path or '-'
     # @param feed_name [String, nil] optional named feed

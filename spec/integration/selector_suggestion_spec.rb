@@ -31,6 +31,16 @@ RSpec.describe 'Selector warning suggestions' do # rubocop:disable RSpec/Describ
       fixture: 'short_titles.html', code: :low_word_count, patch_key: :title,
       selectors: { items: { selector: 'div.entry', enhance: false }, title: { selector: 'a.more' },
                    url: { selector: 'a.more', extractor: 'href' } }
+    },
+    'duplicate urls' => {
+      fixture: 'duplicate_urls.html', code: :duplicate_urls, patch_key: :url,
+      selectors: { items: { selector: 'div.entry', enhance: false }, title: { selector: 'h2' }, id: { selector: 'h2' },
+                   url: { selector: 'a.cat', extractor: 'href' } }
+    },
+    'run together titles' => {
+      fixture: 'run_together.html', code: :run_together_titles, patch_key: :title,
+      selectors: { items: { selector: 'div.entry', enhance: false }, title: { selector: '.tag' },
+                   url: { selector: 'a.more', extractor: 'href' } }
     }
   }.each do |name, setup|
     context "with #{name}" do
@@ -58,6 +68,21 @@ RSpec.describe 'Selector warning suggestions' do # rubocop:disable RSpec/Describ
       fixture: 'no_links.html', code: :dropped_without_url,
       selectors: { items: { selector: 'div.entry', enhance: false }, title: { selector: 'h2' },
                    url: { selector: '.missing', extractor: 'href' } }
+    },
+    'no distinct link inside the items' => {
+      fixture: 'duplicate_urls_no_fix.html', code: :duplicate_urls,
+      selectors: { items: { selector: 'div.entry', enhance: false }, title: { selector: 'h2' }, id: { selector: 'h2' },
+                   url: { selector: 'a.cat', extractor: 'href' } }
+    },
+    'category links ahead of a shared hub link' => {
+      fixture: 'duplicate_urls_hub.html', code: :duplicate_urls,
+      selectors: { items: { selector: 'div.entry', enhance: false }, title: { selector: 'h2' }, id: { selector: 'h2' },
+                   url: { selector: 'a.cat', extractor: 'href' } }
+    },
+    'no heading inside run together items' => {
+      fixture: 'run_together_no_fix.html', code: :run_together_titles,
+      selectors: { items: { selector: 'div.entry', enhance: false }, title: { selector: '.tag' },
+                   url: { selector: 'a.more', extractor: 'href' } }
     },
     'no better title inside the items' => {
       fixture: 'short_titles_no_fix.html', code: :short_titles,

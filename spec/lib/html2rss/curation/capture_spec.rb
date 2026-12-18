@@ -546,7 +546,8 @@ RSpec.describe Html2rss::Curation::Capture do
           directory: { topics: %w[jobs tech], title: 'Custom Title', summary: 'S' * 160 },
           channel: { url:, title: 'Custom Title', time_zone: 'UTC' },
           selectors: { items: { selector: '.card', enhance: false } },
-          strategy: :browserless
+          strategy: :browserless,
+          request: { max_redirects: 7, max_requests: 4 }
         )
         expect(result).to have_attributes(
           articles_count: 0, channel_title: 'Custom Title', has_selectors: true, segment_strategy: :hint,
@@ -765,6 +766,42 @@ RSpec.describe Html2rss::Curation::Capture do
         it 'is nil' do
           expect(described_class.new('not a url').build.suggested_channel_url).to be_nil
         end
+      end
+    end
+
+    context 'with request limits' do
+      before { stub_outcome(html_response('<html></html>'), articles: []) }
+
+      it 'emits explicit limits into the draft request, nothing else of the request hash', :aggregate_failures do
+        result = described_class.new(url, max_redirects: 8, max_requests: 4,
+                                          request: { botasaurus: { caller: 'x' } }).build
+
+        expect(result.config[:request]).to eq(max_redirects: 8, max_requests: 4)
+        expect(result.yaml).to include('max_redirects: 8')
+      end
+
+      it 'does not emit defaults' do
+        expect(described_class.new(url).build.config).not_to have_key(:request)
+      end
+
+      it 'keeps a request-hash local_file_path out of the draft' do
+        config = described_class.new(url, request: { local_file_path: '/tmp/x.html' }).build.config
+
+        expect(config).not_to have_key(:request)
+      end
+
+      it 'keeps limits next to the local file path' do
+        config = described_class.new(url, local_file_path: '/tmp/page.html', max_requests: 3).build.config
+
+        expect(config[:request]).to eq(max_requests: 3, local_file_path: '/tmp/page.html')
+      end
+
+      it 'makes the limits reach the request a test of the draft runs', :aggregate_failures do
+        draft = described_class.new(url, max_redirects: 8, max_requests: 4).build.config
+        config = Html2rss::Config.from_hash(draft)
+
+        expect(config).to have_attributes(max_redirects: 8, max_requests: 4)
+        expect(config.explicit_max_requests?).to be(true)
       end
     end
 
@@ -1373,6 +1410,13 @@ RSpec.describe Html2rss::Curation::Capture do
 
         expect(result.config[:auto_source]).to eq(limit: 7, max_pages: 2)
         expect(result.yaml).to include('max_pages: 2')
+      end
+
+      it 'carries explicit request limits into the auto_source draft', :aggregate_failures do
+        stub_outcome(response, articles: calendar_articles + story_articles, pages_read: 1)
+        config = described_class.new(url, max_redirects: 8, max_requests: 4).build.config
+
+        expect(config).to include(auto_source: {}, request: { max_redirects: 8, max_requests: 4 })
       end
 
       it 'never evaluates the selectors when auto-source has nothing usable' do

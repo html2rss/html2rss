@@ -86,7 +86,7 @@ module Html2rss
           **CONFIG_XOR_PROPERTIES,
           save: { type: 'boolean', default: false,
                   description: 'Keep the config in the local feeds directory (needs HTML2RSS_FEEDS_DIR)' },
-          id: FEED_ID_PROPERTY.merge(description: 'Feed id when saving (default: URL host and path)'),
+          id: FEED_ID_PROPERTY.merge(description: "Feed id when saving (default: #{FeedsDirectory::FeedId::DEFAULT_RULE})"),
           force: { type: 'boolean', default: false, description: 'Replace an existing saved feed with this id' }
         }.freeze,
         oneOf: XOR_ONE_OF
