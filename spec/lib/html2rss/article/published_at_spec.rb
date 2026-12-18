@@ -98,6 +98,11 @@ RSpec.describe Html2rss::Article::PublishedAt do
   end
 
   describe '.read' do
+    it 'is no date for an unknown month word or no segment', :aggregate_failures do
+      expect(described_class.read('30. Foobar 2026')).to be_nil
+      expect(described_class.read(nil)).to be_nil
+    end
+
     it 'swaps a month above 12 with the day, keeping the time and offset', :aggregate_failures do
       expect(described_class.read('05/13/2024 10:30:15 +1400')).to eq(DateTime.new(2024, 5, 13, 10, 30, 15, '+14:00'))
       expect(described_class.read('05/13/2024 10:30:15 -0530')).to eq(DateTime.new(2024, 5, 13, 10, 30, 15, '-05:30'))

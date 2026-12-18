@@ -154,7 +154,7 @@ module Html2rss
         def zoned(segment, time_zone)
           return unless segment
 
-          parts = components(segment) or return
+          parts = components(segment)
           parsed = read(segment, parts)
           parsed && naive?(parts) ? localize(parsed, time_zone) : parsed
         end
