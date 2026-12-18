@@ -421,6 +421,49 @@ RSpec.describe Html2rss::RequestService::Charset do
       expect(labels).not_to include('euc-kr')
     end
 
+    it 'passes the declared legacy label to the re-check' do
+      bytes = page.encode('EUC-JP').b
+      (1..8).each { |index| bytes[index * 100] = "\xFF".b }
+      described_class.decode(bytes, 'euc-jp')
+
+      expect(recovery).to have_received(:best_label).with(anything, 'euc-jp')
+    end
+
+    it 'does not flag Korean when the probe read as EUC-KR is not Hangul, so kana-only Japanese wins' do
+      japanese = "\u3042\u65E5" * 150
+      decode = proc { |label, _| { 'euc-jp' => japanese, 'euc-kr' => 'abc' }.fetch(label, "a#{"\uFFFD" * 10}") }
+
+      expect(recovery.best_label('<p>'.b, 'utf-8', &decode)).to eq('euc-jp')
+    end
+
+    it 'abstains for a lone kana-only Japanese candidate on Hangul-rich bytes' do
+      expect(pick_with_korean("\u3042\u65E5" * 150)).to eq('utf-8')
+    end
+
+    it 'takes a lone Japanese candidate with katakana on Hangul-rich bytes' do
+      expect(pick_with_korean("\u3042\u30A2\u65E5" * 100)).to eq('euc-jp')
+    end
+
+    def pick_with_korean(japanese)
+      decode = proc { |label, _|
+        { 'euc-jp' => japanese, 'euc-kr' => "\uAC00" * 300 }.fetch(label, "a#{"\uFFFD" * 10}")
+      }
+      recovery.best_label('<p>'.b, 'utf-8', &decode)
+    end
+
+    it 'takes a lone non-Japanese CJK candidate even when the bytes read as Korean' do
+      expect(recovery.send(:choose, [['big5', 'a' * 30]], korean: true)).to eq(['big5', 'a' * 30])
+    end
+
+    it 'measures katakana against kana, not against all characters', :aggregate_failures do
+      expect(recovery.send(:katakana?, "\u30A2#{"\u3042" * 9}#{'x' * 100}")).to be(true)
+      expect(recovery.send(:katakana?, 'abc')).to be(false)
+    end
+
+    it 'measures Hangul syllables against non-ASCII characters, not against all characters' do
+      expect(recovery.send(:korean?, "\uAC00#{"\u3131" * 4}#{'a' * 100}")).to be(true)
+    end
+
     it 'does not pick an exotic charset for random binary' do
       bytes = Random.new(7).bytes(4000)
 
