@@ -220,6 +220,40 @@ RSpec.describe Html2rss::RequestService::Charset do
       expect(described_class.decode("\xD6\xD0#{'a' * 18}\xFF".b, 'gbk')).to eq("\u4E2D#{'a' * 18}\uFFFD")
     end
 
+    it 'decides on the whole body: a head that suits windows-1252 does not turn a UTF-8 tail into mojibake' do
+      bytes = ("\xE9".b * 20) + ('a' * 66_000).b + page.b
+      expected = ("\uFFFD" * 20) + ('a' * 66_000) + page
+
+      expect(described_class.decode(bytes, 'utf-8')).to eq(expected)
+    end
+
+    {
+      'Big5' => "\u7E41\u9AD4\u4E2D\u6587\u7DB2\u9801\u5167\u5BB9\u8207\u65B0\u805E\u5831\u5C0E",
+      'GBK' => "\u7B80\u4F53\u4E2D\u6587\u7F51\u9875\u5185\u5BB9\u4E0E\u65B0\u95FB\u62A5\u9053",
+      'EUC-KR' => "\uD55C\uAD6D\uC5B4\uC6F9\uD398\uC774\uC9C0\uC640\uB274\uC2A4\uBCF4\uB3C4"
+    }.each do |name, unit|
+      it "never reads undeclared #{name} text as another CJK charset's text" do
+        text = "<p>#{unit * 40}</p>"
+        bytes = text.encode(name).b
+
+        expect([text, bytes.dup.force_encoding(Encoding::UTF_8).scrub]).to include(described_class.decode(bytes))
+      end
+    end
+
+    it 'accepts a candidate with exactly half the declared mess and rejects one with more', :aggregate_failures do
+      declared = "#{'a' * 400}#{"\uFFFD" * 4}"
+
+      expect(recovery.accept?("#{'a' * 400}\uFFFD\uFFFD", 'utf-8', declared, 'utf-8')).to be(true)
+      expect(recovery.accept?("#{'a' * 400}\uFFFD\uFFFD\uFFFD", 'utf-8', declared, 'utf-8')).to be(false)
+    end
+
+    it 'accepts at most one mess per DECENT characters', :aggregate_failures do
+      declared = "\uFFFD" * 10
+
+      expect(recovery.accept?("#{'a' * 99}\uFFFD", 'utf-8', declared, 'utf-8')).to be(true)
+      expect(recovery.accept?("#{'a' * 98}\uFFFD", 'utf-8', declared, 'utf-8')).to be(false)
+    end
+
     it 'does not pick an exotic charset for random binary' do
       bytes = Random.new(7).bytes(4000)
 

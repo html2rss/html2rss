@@ -101,12 +101,15 @@ module Html2rss
 
       ##
       # Decodes a body no strict decode accepted: per character with U+FFFD, then {Recovery} when that leaves
-      # visible mess; a decode that is still mostly U+FFFD falls back to UTF-8 scrubbed.
+      # visible mess (a candidate must also beat the declared decode on the whole body); a decode that is still mostly U+FFFD falls back to UTF-8 scrubbed.
       # @return [String] the body decoded to UTF-8
       def self.recover(bytes, label)
         declared = lenient(bytes, label)
         best = Recovery.suspect?(declared, legacy: Recovery.legacy?(Labels[label])) ? best_label(bytes, label) : label
-        return lenient(bytes, best) unless best == label
+        unless best == label
+          candidate = lenient(bytes, best)
+          return candidate if Recovery.accept?(candidate, best, declared, label)
+        end
 
         Recovery.sound?(declared) ? declared : bytes.force_encoding(Encoding::UTF_8).scrub
       end
