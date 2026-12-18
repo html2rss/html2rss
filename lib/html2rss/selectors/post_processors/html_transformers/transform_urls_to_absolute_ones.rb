@@ -46,12 +46,12 @@ module Html2rss
           # An +img+'s +src+ is its lazy-image source when it has one: a placeholder +src+ gives way to +data-src+.
           def lazy_src(node) = IMAGE_RULES.lazy_src(node, node['src']) || node['src']
 
-          # Resolves every +srcset+ candidate URL, keeping descriptors; a candidate that cannot resolve or whose
+          # Resolves every +srcset+ candidate URL, keeping descriptors; a candidate that is not http(s) or whose
           # descriptors are invalid is dropped alone.
           def absolutize_srcset(node)
             srcset = node['srcset'] || return
             candidates = Html::Srcset.parse(srcset).filter_map do |candidate|
-              resolved = Url.resolve_web(candidate.url, @base_url, web_only: false)
+              resolved = Url.resolve_web(candidate.url, @base_url)
               [resolved, candidate.descriptor].reject { _1.to_s.empty? }.join(' ') if resolved
             end
             candidates.empty? ? node.remove_attribute('srcset') : node['srcset'] = candidates.join(', ')
