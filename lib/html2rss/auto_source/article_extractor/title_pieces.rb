@@ -94,6 +94,17 @@ module Html2rss
           headline_drops(node).map { @nodes.text(_1).to_s }
         end
 
+        ##
+        # @param node [Html::SST::Node]
+        # @return [Array<Html::SST::Node>] the outermost descendants of +node+ a sighted reader does not see
+        #   ({Html::Visibility.concealed?}); a concealed element inside another is left out, its parent covers it
+        def concealed_within(node)
+          concealed = @nodes.elements(node).select { @nodes.concealed?(_1) }
+          # Document order: a descendant of a kept element follows it, so one look at the last kept one is enough
+          # (nothing is inside +nil+).
+          concealed.each_with_object([]) { |el, kept| kept << el unless @nodes.inside?(el, kept.last) }
+        end
+
         private
 
         # --- Headline ------------------------------------------------------------------------------------
@@ -145,7 +156,7 @@ module Html2rss
 
         # Concealed elements leave unless they hold the only words (the name of an otherwise empty link).
         def drop_concealed!(node, dropped)
-          concealed = @nodes.elements(node).select { @nodes.concealed?(_1) }
+          concealed = concealed_within(node)
           @nodes.text(node, dropped + concealed).to_s.match?(WORD) ? dropped.concat(concealed) : dropped
         end
 
