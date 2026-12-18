@@ -88,6 +88,19 @@ RSpec.describe Html2rss::AutoSource::ArticleExtractor::TitlePieces do
       expect(pieces.concealed_within(root).map(&:name)).to eq(%i[div])
     end
 
+    it 'lists concealed elements in linear time' do
+      cpu = -> { Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) }
+      time_of = lambda do |rows|
+        pieces, root, = pieces_for.call(%(<article><h2><a href="/x">T</a></h2>#{'<b class="sr-only">r</b>' * rows}</article>))
+        started = cpu.call
+        pieces.concealed_within(root)
+        cpu.call - started
+      end
+      small = time_of.call(1000)
+      # CPU time at 4n stays under 8x the time at n, with a floor against timer noise and load.
+      expect(time_of.call(4000)).to be < [small * 8, 0.25].max
+    end
+
     it 'drops a Han type marker piece from the kicker unless the page is Chinese' do
       _, root, = pieces_for.call('<article><b class="kicker"><i>独自</i> Transit</b><h2>T</h2></article>')
       heading = root.find(&:heading?)
