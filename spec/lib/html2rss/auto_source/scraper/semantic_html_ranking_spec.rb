@@ -851,7 +851,8 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
 
   describe 'repeated-card group ranking' do
     subject(:urls) do
-      page = Nokogiri::HTML5.parse(File.read('spec/fixtures/auto_source/corpus/nested_card_grid_ranking.html'))
+      fixture = 'spec/fixtures/auto_source/corpus/nested_card_grid_ranking.html'
+      page = Nokogiri::HTML5.parse(File.read(fixture, encoding: Encoding::UTF_8))
       described_class.new(page, url: 'https://example.com').each.map { |article| article.url.to_s }
     end
 

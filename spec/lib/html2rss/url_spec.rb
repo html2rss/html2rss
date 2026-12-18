@@ -47,7 +47,7 @@ RSpec.describe Html2rss::Url do
 
     let(:fixture_refs) do
       Dir['spec/fixtures/**/*.html'].flat_map do |file|
-        Nokogiri::HTML5(File.read(file)).css('a[href], img[src]').filter_map { _1['href'] || _1['src'] }
+        Nokogiri::HTML5(File.read(file, encoding: Encoding::UTF_8)).css('a[href], img[src]').filter_map { _1['href'] || _1['src'] }
       end.uniq
     end
     let(:bases) { ['https://example.com/dir/page', 'http://Example.com:80/x/'] }
