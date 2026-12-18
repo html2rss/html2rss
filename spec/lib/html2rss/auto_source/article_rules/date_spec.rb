@@ -323,4 +323,18 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
         .to match(/August 06\s*,?\s*2026/)
     end
   end
+
+  describe '.data_values' do
+    it 'returns the machine date attributes in DATA_ATTRS order', :aggregate_failures do
+      raw = { 'data-published-at' => 'c', 'data-date' => 'b', 'data-date-published' => 'a', 'data-id' => '1' }
+      expect(described_class.data_values(raw)).to eq(%w[a b c])
+      expect(described_class.data_values({ 'data-date' => 'b' })).to eq(['b'])
+    end
+
+    it 'returns nothing without matching attributes', :aggregate_failures do
+      expect(described_class.data_values(nil)).to eq([])
+      expect(described_class.data_values({})).to eq([])
+      expect(described_class.data_values({ 'data-date-modified' => '2026-01-01' })).to eq([])
+    end
+  end
 end
