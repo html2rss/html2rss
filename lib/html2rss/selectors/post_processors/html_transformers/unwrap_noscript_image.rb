@@ -10,12 +10,11 @@ module Html2rss
         # Apache-2.0) and drops every +noscript+, so the image shows once. A +noscript+ is never description
         # content; its fallback markup would otherwise duplicate the image it stands in for.
         class UnwrapNoscriptImage
-          # Attributes of the placeholder that name its image or size; the noscript image's replace them.
-          PLACEHOLDER_ATTRIBUTES = [*AutoSource::ArticleRules::Image::LAZY_SRC_ATTRIBUTES,
-                                    AutoSource::ArticleRules::Image::LAZY_SRCSET_ATTRIBUTE,
-                                    'src', 'srcset', 'width', 'height'].freeze
-          # Attributes carried from the noscript image.
-          CARRIED_ATTRIBUTES = %w[src srcset width height].freeze
+          # Lazy attribute of the placeholder => the twin attribute that replaces it.
+          REPLACED_LAZY_ATTRIBUTES = {
+            **AutoSource::ArticleRules::Image::LAZY_SRC_ATTRIBUTES.to_h { [_1, 'src'] },
+            AutoSource::ArticleRules::Image::LAZY_SRCSET_ATTRIBUTE => 'srcset'
+          }.freeze
 
           # @param node_name [String] node name currently being transformed
           # @param node [Nokogiri::XML::Node] node currently being transformed
@@ -38,11 +37,14 @@ module Html2rss
             noscript.unlink
           end
 
+          # Carries what the twin has ({Html::NoscriptImage.carried}); a lazy attribute goes only when the twin
+          # supplies its replacement.
           def swap(placeholder, twin)
-            return unless twin
-
-            PLACEHOLDER_ATTRIBUTES.each { placeholder.remove_attribute(_1) }
-            CARRIED_ATTRIBUTES.each { |name| placeholder[name] = twin[name] if twin[name] }
+            carried = Html::NoscriptImage.carried(placeholder, twin) || return
+            REPLACED_LAZY_ATTRIBUTES.each { |lazy, name| placeholder.remove_attribute(lazy) if twin[name] }
+            Html::NoscriptImage::ATTRIBUTES.each do |name|
+              carried[name] ? placeholder[name] = carried[name] : placeholder.remove_attribute(name)
+            end
           end
         end
       end

@@ -10,7 +10,7 @@ RSpec.describe Html2rss::Selectors::PostProcessors::HtmlTransformers::UnwrapNosc
                              '<noscript><img src="/r.jpg" srcset="/r2.jpg 2x" width="60"></noscript></p>')
   end
 
-  it 'gives the placeholder the noscript image source, srcset and size, keeping its other attributes' do
+  it 'gives the placeholder the noscript image source, srcset and width, dropping the placeholder size' do
     transformer.call(node_name: 'img', node: fragment.at('img'))
     expect(fragment.at('img').attributes.transform_values(&:value))
       .to eq('alt' => 'a', 'src' => '/r.jpg', 'srcset' => '/r2.jpg 2x', 'width' => '60')
@@ -32,5 +32,28 @@ RSpec.describe Html2rss::Selectors::PostProcessors::HtmlTransformers::UnwrapNosc
     transformer.call(node_name: 'img', node: lone.at('img'))
     transformer.call(node_name: 'p', node: lone.at('p'))
     expect(lone.to_html).to eq('<img src="/a.jpg" data-src="/b.jpg"><p>x</p>')
+  end
+
+  def swapped(html)
+    fragment = Nokogiri::HTML5.fragment(html)
+    transformer.call(node_name: 'img', node: fragment.at('img'))
+    fragment.at('img').attributes.transform_values(&:value)
+  end
+
+  it 'keeps a real image whose twin has no source or srcset' do
+    expect(swapped('<img src="/real.jpg" data-src="/l.jpg" width="9"><noscript><img data-x="1" width="5"></noscript>'))
+      .to eq('src' => '/real.jpg', 'data-src' => '/l.jpg', 'width' => '9')
+  end
+
+  it 'keeps its own src and lazy src when the twin only has a srcset' do
+    expect(swapped('<img src="/real.jpg" data-src="/l.jpg" data-srcset="/l2.jpg 2x"><noscript>' \
+                   '<img srcset="/r.jpg 2x"></noscript>'))
+      .to eq('src' => '/real.jpg', 'data-src' => '/l.jpg', 'srcset' => '/r.jpg 2x')
+  end
+
+  it 'keeps its own srcset and lazy srcset when the twin only has a src' do
+    expect(swapped('<img srcset="/o.jpg 2x" data-src="/l.jpg" data-srcset="/l2.jpg 2x"><noscript>' \
+                   '<img src="/r.jpg"></noscript>'))
+      .to eq('srcset' => '/o.jpg 2x', 'data-srcset' => '/l2.jpg 2x', 'src' => '/r.jpg')
   end
 end

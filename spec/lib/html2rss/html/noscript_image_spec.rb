@@ -37,6 +37,29 @@ RSpec.describe Html2rss::Html::NoscriptImage do
     end
   end
 
+  describe '.carried', :aggregate_failures do
+    def carried(html)
+      img = Nokogiri::HTML5.fragment(html).at('img')
+      described_class.carried(img, described_class.of(img))
+    end
+
+    it 'takes what the twin has, falls back to its own src and srcset, never to its size' do
+      expect(carried('<img src="/o.jpg" srcset="/o2.jpg 2x" width="1" height="2"><noscript>' \
+                     '<img src="/r.jpg" width="9"></noscript>'))
+        .to eq('src' => '/r.jpg', 'srcset' => '/o2.jpg 2x', 'width' => '9')
+    end
+
+    it 'leaves out an attribute neither has' do
+      expect(carried('<img><noscript><img srcset="/r.jpg 2x"></noscript>')).to eq('srcset' => '/r.jpg 2x')
+    end
+
+    it 'is nil without a twin or for a twin with neither src nor srcset' do
+      expect(carried('<img src="/o.jpg">')).to be_nil
+      expect(carried('<img src="/o.jpg"><noscript><img width="5" data-x="1"></noscript>')).to be_nil
+      expect(described_class.carried(Nokogiri::HTML5.fragment('<img>').at('img'), nil)).to be_nil
+    end
+  end
+
   describe '.sole_wrapped?', :aggregate_failures do
     def wrapped?(html, doc: false)
       root = doc ? Nokogiri::HTML5(html) : Nokogiri::HTML5.fragment(html)

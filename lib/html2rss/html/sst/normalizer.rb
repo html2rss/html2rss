@@ -226,21 +226,21 @@ module Html2rss
 
         def extract_attrs(nk_node) # rubocop:disable Metrics/MethodLength, Metrics/AbcSize
           attr_nodes = nk_node.attribute_nodes
-          twin = Html::NoscriptImage.of(nk_node)
-          return Attrs.empty if attr_nodes.empty? && !twin
+          carried = Html::NoscriptImage.carried(nk_node, Html::NoscriptImage.of(nk_node))
+          return Attrs.empty if attr_nodes.empty? && !carried
 
-          image = twin || nk_node
+          image = carried || nk_node
           Attrs.build(
             href: nk_node['href'],
-            src: image['src'] || nk_node['src'],
+            src: image['src'],
             id: nk_node['id'],
             class_names: class_tokens(nk_node['class']),
             datetime: nk_node['datetime'],
             itemprop: nk_node['itemprop'],
             style: nk_node['style'],
-            srcset: image['srcset'] || nk_node['srcset'],
+            srcset: image['srcset'],
             type: nk_node['type'],
-            raw: raw_attrs(attr_nodes, twin)
+            raw: raw_attrs(attr_nodes, carried)
           )
         end
 
@@ -255,7 +255,7 @@ module Html2rss
         end
 
         # @return [Hash{String => String}, nil] kept attributes, +nil+ when none
-        def raw_attrs(attr_nodes, twin = nil)
+        def raw_attrs(attr_nodes, carried = nil)
           raw = nil
           attr_nodes.each do |attr|
             name = attr.name
@@ -263,14 +263,13 @@ module Html2rss
 
             (raw ||= {})[name] = attr.value if name.match?(RAW_ATTR_KEEP)
           end
-          twin ? swap_size(raw, twin) : raw
+          carried ? swap_size(raw, carried) : raw
         end
 
-        # The noscript image's declared size replaces the placeholder's (often 1x1).
-        def swap_size(raw, twin)
-          raw = (raw || {}).except('width', 'height')
-          %w[width height].each { |name| raw[name] = twin[name] if twin[name] }
-          raw
+        # The noscript image's declared size replaces the placeholder's (often 1x1); without one the
+        # placeholder's is dropped ({Html::NoscriptImage.carried}).
+        def swap_size(raw, carried)
+          (raw || {}).except('width', 'height').merge(carried.slice('width', 'height'))
         end
 
         # Walks child nodes once, keeping direct text in the slot of the preceding kept child

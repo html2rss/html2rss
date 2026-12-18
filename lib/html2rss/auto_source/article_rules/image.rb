@@ -30,8 +30,11 @@ module Html2rss
         LAZY_IMAGE_EXTENSIONS = %w[jpg jpeg png webp gif avif].freeze
         # Attribute holding a lazy-loaded srcset, tried after {LAZY_SRC_ATTRIBUTES}.
         LAZY_SRCSET_ATTRIBUTE = 'data-srcset'
-        # Attributes {any_attribute_image} never reads: the real ones and the image's text.
-        NOT_LAZY_ATTRIBUTES = %w[src srcset alt].freeze
+        # Prefix of the attributes {any_attribute_image} reads; every other name (+title+, +id+, +aria-*+, +href+,
+        # +on*+) is no lazy image source.
+        LAZY_ATTRIBUTE_PREFIX = 'data-'
+        # Name parts (lowercase) of tracking attributes {any_attribute_image} skips.
+        TRACKING_NAME_PARTS = %w[track pixel beacon analytics].freeze
         # File name stems (lowercase) of blank placeholders and tracking beacons; a stem containing +1x1+ or a
         # +-+/+_+/+.+ separated +spacer+ or +beacon+ token is one too.
         PLACEHOLDER_STEMS = %w[blank pixel spacer beacon transparent clear].freeze
@@ -119,15 +122,16 @@ module Html2rss
 
           ##
           # The first attribute, in document order, whose value is an image URL or a srcset of them, after
-          # Readability's +_fixLazyImages+. A value counts when it is one URL token whose path ends in
-          # {LAZY_IMAGE_EXTENSIONS}, or a srcset with a descriptor whose best candidate does. +src+, +srcset+ and
-          # +alt+ are never read; a longer value than {MAX_ATTR_CHARS} is skipped. One pass, no regexp.
+          # Readability's +_fixLazyImages+, narrowed to +data-*+ attributes ({LAZY_ATTRIBUTE_PREFIX}) that are
+          # not tracking ({TRACKING_NAME_PARTS}). A value counts when it is one http(s) or relative URL token with
+          # a +/+ whose path ends in {LAZY_IMAGE_EXTENSIONS}, or a srcset with a descriptor of such URLs; a longer
+          # value than {MAX_ATTR_CHARS} is skipped. One pass, no regexp.
           #
           # @param attributes [#each] yields name and value pairs
           # @return [String, nil]
           def any_attribute_image(attributes)
             attributes.each do |name, value|
-              next if NOT_LAZY_ATTRIBUTES.include?(name)
+              next unless lazy_attribute?(name)
 
               url = attribute_image(value.to_s.strip)
               return url if url
@@ -189,10 +193,23 @@ module Html2rss
             Html::Srcset.best(candidates).url
           end
 
-          # A fetchable URL whose path ends in one of {LAZY_IMAGE_EXTENSIONS}.
+          def lazy_attribute?(name)
+            name = name.to_s.downcase
+            name.start_with?(LAZY_ATTRIBUTE_PREFIX) && TRACKING_NAME_PARTS.none? { name.include?(_1) }
+          end
+
+          # A fetchable http(s) or relative URL with a +/+ whose path ends in one of {LAZY_IMAGE_EXTENSIONS}.
           def lazy_image_url?(url)
             path = url[/\A[^?#]*/]
-            LAZY_IMAGE_EXTENSIONS.include?(File.extname(path).delete_prefix('.').downcase) && remote_src?(url)
+            url.include?('/') && web_or_relative?(url) && remote_src?(url) &&
+              LAZY_IMAGE_EXTENSIONS.include?(File.extname(path).delete_prefix('.').downcase)
+          end
+
+          # Whether +url+ has no scheme other than +http+ or +https+ (a colon before any slash is a scheme).
+          def web_or_relative?(url)
+            colon = url.index(':')
+            slash = url.index('/')
+            colon.nil? || (slash && slash < colon) || url.downcase.start_with?('http://', 'https://')
           end
 
           def srcset_image(root)

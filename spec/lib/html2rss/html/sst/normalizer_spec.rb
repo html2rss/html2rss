@@ -35,6 +35,18 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
         expect(plain.attrs.raw).to eq({ 'data-x' => '1', 'width' => '5' })
       end
 
+      it 'keeps the image when its noscript twin has no source or srcset', :aggregate_failures do
+        image = images('<img src="/real.jpg" width="7"><noscript><img data-x="1" width="3"></noscript>').first
+
+        expect([image.attrs.src, image.attrs.raw]).to eq(['/real.jpg', { 'width' => '7' }])
+      end
+
+      it 'keeps its own srcset when the twin has only a src' do
+        image = images('<img srcset="/o.jpg 2x"><noscript><img src="/r.jpg"></noscript>').first
+
+        expect([image.attrs.src, image.attrs.srcset]).to eq(['/r.jpg', '/o.jpg 2x'])
+      end
+
       it 'adopts a noscript image for an img without attributes and leaves other nodes plain', :aggregate_failures do
         bare = images('<img><noscript><img src="/b.jpg"></noscript>').first
         div = described_class.call('<html><body><article><div></div></article></body></html>', vocabulary: all_scope)

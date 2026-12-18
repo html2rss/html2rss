@@ -341,7 +341,7 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
       expect(lazy({ 'data-foo' => '/a.avif' }, '/img/spacer.gif')).to eq('/a.avif')
       expect(lazy({ 'data-foo' => '/a.gif' },
                   'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==')).to eq('/a.gif')
-      %w[jpg jpeg png webp gif avif].each { |ext| expect(lazy({ 'x' => "/p.#{ext}" })).to eq("/p.#{ext}") }
+      %w[jpg jpeg png webp gif avif].each { |ext| expect(lazy({ 'data-x' => "/p.#{ext}" })).to eq("/p.#{ext}") }
     end
 
     it 'takes the best candidate of a srcset-shaped value' do
@@ -352,6 +352,32 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
       expect(lazy({ 'data-foo' => '/a.png', 'class' => 'lazy lazyload' }, '/real.jpg')).to eq('/real.jpg')
       expect(lazy({ 'class' => 'lazy' })).to be_nil
       expect(lazy({ 'class' => 'lazy' }, '/img/spacer.gif')).to be_nil
+    end
+
+    it 'reads only data-* attributes' do
+      %w[title id aria-label href on-load class alt longdesc].each do |name|
+        expect(lazy({ name => '/a.png' })).to be_nil, name
+      end
+      expect(lazy({ 'DATA-Foo' => '/a.png' })).to eq('/a.png')
+    end
+
+    it 'skips tracking attribute names' do
+      %w[data-track-src data-pixel data-beacon-url data-analytics data-Tracking-img].each do |name|
+        expect(lazy({ name => '/a.png' })).to be_nil, name
+      end
+    end
+
+    it 'takes only http(s) or relative values with a slash' do
+      %w[https://x.test/a.png HTTP://x.test/a.png //x.test/a.png /a.png a/b.png ./a.png ../a.png].each do |value|
+        expect(lazy({ 'data-foo' => value })).to eq(value), value
+      end
+      %w[IMG_001.jpg a.png ftp://x.test/a.png mailto:a@x.test/a.png blob:https://x.test/a.png file:///a.png
+         javascript:/a.png].each { |value| expect(lazy({ 'data-foo' => value })).to be_nil, value }
+    end
+
+    it 'applies the same rules to each srcset candidate' do
+      expect(lazy({ 'data-foo' => '/a.png 1x, ftp://x.test/b.png 2x' })).to be_nil
+      expect(lazy({ 'data-foo' => '/a.png 1x, b.png 2x' })).to be_nil
     end
 
     it 'ignores values that are no image URL', :aggregate_failures do
@@ -381,7 +407,7 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
     end
 
     it 'skips values over the attribute size limit' do
-      expect(lazy({ 'x' => "/#{'a' * 5_000}.jpg" })).to be_nil
+      expect(lazy({ 'data-x' => "/#{'a' * 5_000}.jpg" })).to be_nil
     end
 
     it 'scans hostile values in linear time' do # rubocop:disable RSpec/ExampleLength
@@ -504,6 +530,14 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
   describe '.from_card with lazy images' do
     def card(html)
       document_for("<html><body><article>#{html}</article></body></html>").root.find { _1.name == :article }
+    end
+
+    it 'makes no image carrier of a placeholder with only a title, alt or href', :aggregate_failures do
+      html = '<img src="/spacer.gif" title="x/y.jpg" alt="y/z.png" href="/h.jpg">'
+      node = card(html).find(&:image?)
+      expect(described_class.carrier?(node)).to be(false)
+      expect(described_class.from_card(card(html))).to be_nil
+      expect(described_class.from_card(card('<img src="/spacer.gif" data-big="/a.jpg">'))).to eq('/a.jpg')
     end
 
     it 'finds a lazy image and a density srcset', :aggregate_failures do
