@@ -342,7 +342,7 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
 
     it 'judges only a size that declares both dimensions as positive numbers' do
       ['', 'width="1"', 'height="1"', 'width="0" height="0"', 'width="auto" height="auto"',
-       'width="50%" height="1"'].each { |size| expect(plausible?(size)).to be(true), size }
+       'width="50%" height="1"'].each { |size| expect(plausible?(size)).to be(true), size.inspect }
     end
 
     it 'rejects a single pixel unless told it describes a placeholder' do
