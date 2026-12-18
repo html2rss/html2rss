@@ -416,6 +416,40 @@ RSpec.describe Html2rss::AutoSource::Scraper::JsonState::ArticleNormalizer do
       expect(described_class.published_at({ publishedAt: '2026-01-02' })).to eq('2026-01-02')
     end
 
+    it 'reads lastUpdated epoch milliseconds' do
+      expect(described_class.published_at({ lastUpdated: 1_763_000_000_000 })).to eq('1763000000000')
+    end
+
+    it 'reads a timestamp nested in the metadata object', :aggregate_failures do
+      expect(described_class.published_at({ title: 'x', metadata: { lastUpdated: 1_763_000_000_000 } }))
+        .to eq('1763000000000')
+      expect(described_class.published_at([{ metadata: { lastUpdated: 1 } }, { publishedAt: '2026-01-02' }]))
+        .to eq('2026-01-02')
+    end
+
+    it 'searches metadata only after the top-level keys', :aggregate_failures do
+      expect(described_class.published_at({ publishedAt: '2026-01-02', metadata: { lastUpdated: '2026-03-03' } }))
+        .to eq('2026-01-02')
+      expect(described_class.published_at({ startsOn: '2026-01-02', metadata: { lastUpdated: '2026-03-03' } }))
+        .to eq('2026-01-02')
+      expect(described_class.published_at({ metadata: 'text' })).to be_nil
+    end
+
+    it 'ranks a creation date above lastUpdated' do
+      expect(described_class.published_at({ lastUpdated: '2026-03-03', createdAt: '2026-01-01' }))
+        .to eq('2026-01-01')
+    end
+
+    it 'prefers firstUpdated over lastUpdated inside the metadata object' do
+      sources = { title: 'x', metadata: { lastUpdated: 1_763_000_000_000, firstUpdated: 1_762_000_000_000 } }
+      expect(described_class.published_at(sources)).to eq('1762000000000')
+    end
+
+    it 'prefers firstPublished over lastUpdated' do
+      expect(described_class.published_at({ lastUpdated: '2026-02-02', firstPublished: '2026-01-01' }))
+        .to eq('2026-01-01')
+    end
+
     it 'prefers the published timestamp key over date-suffixed keys' do
       expect(described_class.published_at({ publishedAt: '2026-01-02', updatedOn: '2020' })).to eq('2026-01-02')
     end
