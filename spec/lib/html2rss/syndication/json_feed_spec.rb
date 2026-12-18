@@ -82,8 +82,9 @@ RSpec.describe Html2rss::Syndication::JsonFeed do
           id: 'x', url: 'https://example.com/x', content_html: '  ', content_text: 'Text', summary: 'Sum',
           date_published: ' ', date_modified: '2024-03-01T00:00:00Z', authors: ['my name', {}, { name: 'Zed' }],
           author: 'str', tags: ['a', 1, nil, 'b'], image: ' ', banner_image: 'https://example.com/b.jpg',
-          attachments: ['an url', { mime_type: 'audio/mpeg' }, { url: '/rel.mp3' },
+          attachments: ['an url', { mime_type: 'audio/mpeg' }, { url: '/rel.mp3', mime_type: ' ' },
                         { url: 'https://example.com/a.mp3', mime_type: ' ' },
+                        { url: 'https://example.com/lead.mp3', mime_type: ' audio/mpeg ' },
                         { url: 'https://example.com/a.mp3', mime_type: 'audio/ogg' }]
         }
       ).articles.first
@@ -92,7 +93,8 @@ RSpec.describe Html2rss::Syndication::JsonFeed do
                                  published_at: Time.utc(2024, 3, 1))
       expect(article[:image].to_s).to eq('https://example.com/b.jpg')
       expect(article[:enclosures].map { [_1[:url].to_s, _1[:type]] }).to eq(
-        [['https://example.com/rel.mp3', nil], ['https://example.com/a.mp3', nil]]
+        [['https://example.com/rel.mp3', nil], ['https://example.com/a.mp3', nil],
+         ['https://example.com/lead.mp3', 'audio/mpeg']]
       )
     end
 
@@ -119,6 +121,12 @@ RSpec.describe Html2rss::Syndication::JsonFeed do
       body = '{"version": 1, "items": [{"id": "1", "url": "https://example.com/1"}]}'
 
       expect(Html2rss::Syndication::Parser.parse(body)).to eq(Html2rss::Syndication::Feed::NONE)
+    end
+
+    it 'returns no feed for a document without a version' do
+      allow(Html2rss::Log).to receive(:event)
+
+      expect(Html2rss::Syndication::Parser.parse('{"items": []}')).to eq(Html2rss::Syndication::Feed::NONE)
     end
 
     it 'has no articles without an items member' do
