@@ -21,7 +21,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
 
     context 'with supported article microdata' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <article itemscope itemtype="https://schema.org/NewsArticle">
             <h1 itemprop="headline">Microdata headline</h1>
             <a itemprop="url" href="/stories/microdata-headline">Read more</a>
@@ -34,7 +34,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
 
     context 'with lowercase itemtype URL' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <article itemscope itemtype="https://schema.org/newsarticle">
             <h1 itemprop="headline">Lowercase type headline</h1>
             <a itemprop="url" href="/stories/lowercase-type">Read more</a>
@@ -47,7 +47,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
 
     context 'with supported items nested inside another item property' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <div itemscope itemtype="https://schema.org/ItemList">
             <article itemprop="itemListElement" itemscope itemtype="https://schema.org/NewsArticle">
               <h1 itemprop="headline">Nested article</h1>
@@ -62,7 +62,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
 
     context 'with unsupported microdata types' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <div itemscope itemtype="https://schema.org/Person">
             <span itemprop="name">Jane Doe</span>
           </div>
@@ -78,7 +78,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
 
     context 'with nested item ids, html ancestors, abstracts, and tags' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html itemscope itemprop="webPage">
           <body>
           <article itemscope itemtype="https://schema.org/NewsArticle">
@@ -105,7 +105,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
 
     context 'with title-only and description-only articles' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <article itemscope itemtype="https://schema.org/NewsArticle">
             <h1 itemprop="headline">Title only</h1>
             <a itemprop="url" href="/title-only">Open</a>
@@ -129,7 +129,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
 
     context 'with articles that have no url' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <article itemscope itemtype="https://schema.org/NewsArticle">
             <h1 itemprop="headline">Titled but unlinked</h1>
             <p itemprop="description">Described but unlinked</p>
@@ -142,7 +142,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
 
     context 'with competing title properties' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <article itemscope itemtype="https://schema.org/NewsArticle">
             <h1 itemprop="headline">Headline wins</h1><span itemprop="title">Title</span><span itemprop="name">Name</span>
             <a itemprop="url" href="/headline">Open</a>
@@ -165,7 +165,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
 
     context 'with competing published date properties' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <article itemscope itemtype="https://schema.org/NewsArticle">
             <span itemprop="datePublished">2024-01-01</span><span itemprop="dateCreated">2023-01-01</span>
             <span itemprop="dateModified">2022-01-01</span><span itemprop="uploadDate">2021-01-01</span>
@@ -198,7 +198,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
 
     context 'with competing image properties' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <article itemscope itemtype="https://schema.org/NewsArticle">
             <span itemprop="headline">Image wins</span>
             <img itemprop="image" src="/first.jpg"><img itemprop="image" src="/second.jpg">
@@ -220,7 +220,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
 
     context 'with url and identifier fallbacks' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <article itemscope itemtype="https://schema.org/NewsArticle">
             <span itemprop="headline">Blank url falls through</span>
             <span itemprop="url">   </span>
@@ -262,7 +262,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
 
     context 'with property value attributes and text' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <article itemscope itemtype="https://schema.org/NewsArticle">
             <span itemprop="headline" content="Attribute wins">Text loses</span>
             <span itemprop="description" content="   ">  Text   fallback  </span>
@@ -288,7 +288,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
 
     context 'with multi-name, repeated, and padded itemprop values' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <article itemscope itemtype="https://schema.org/NewsArticle">
             <span itemprop="headline name">Shared name</span>
             <span itemprop="  description  ">Padded itemprop</span>
@@ -309,7 +309,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
 
     context 'with repeated category properties' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <article itemscope itemtype="https://schema.org/NewsArticle">
             <span itemprop="headline">Many categories</span>
             <span itemprop="articleSection">S1</span><span itemprop="articleSection">S2</span>
@@ -329,7 +329,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
 
     context 'with nested keyword and about items' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <article itemscope itemtype="https://schema.org/NewsArticle">
             <span itemprop="headline">Nested keywords ignored</span>
             <div itemprop="keywords" itemscope itemtype="https://schema.org/Thing"><span itemprop="name">Hidden</span></div>
@@ -353,7 +353,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
 
     context 'with itemtype variants' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <article itemscope itemtype="https://schema.org/Thing https://schema.org/NewsArticle">
             <h1 itemprop="headline">Several types</h1><a itemprop="url" href="/several">Open</a>
           </article>
@@ -373,7 +373,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
 
     context 'with ancestors around top-level items' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <div itemscope itemtype="https://schema.org/Person">
             <article itemscope itemtype="https://schema.org/NewsArticle">
               <h1 itemprop="headline">Inside unscoped item</h1><a itemprop="url" href="/inside-item">Open</a>
@@ -413,7 +413,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
       end
 
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <article itemscope itemtype="https://schema.org/NewsArticle" itemid="https://example.com/stories/microdata-headline">
             <h1 itemprop="headline">Microdata headline</h1>
             <a itemprop="url" href="/stories/microdata-headline">Read more</a>
@@ -450,7 +450,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
       end
 
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <section itemscope itemtype="https://schema.org/Product" itemid="sku-123">
             <h2 itemprop="name">Microdata Product</h2>
             <a itemprop="url" href="/products/microdata-product">Open</a>
@@ -469,7 +469,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
 
     context 'with an opaque itemid and no explicit url' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <section itemscope itemtype="https://schema.org/Product" itemid="sku-123">
             <h2 itemprop="name">Microdata Product</h2>
             <meta itemprop="description" content="Useful product description.">
@@ -491,7 +491,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
       end
 
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <article itemscope itemtype="https://schema.org/Article" itemid="/stories/fallback-id">
             <h2 itemprop="headline">Fallback item id</h2>
             <p itemprop="description">Uses itemid as a relative URL fallback.</p>
@@ -506,7 +506,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
 
     context 'with nested supported microdata inside another item property' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <div itemscope itemtype="https://schema.org/ItemList">
             <article itemprop="itemListElement" itemscope itemtype="https://schema.org/Article">
               <h2 itemprop="headline">Nested article</h2>
@@ -523,7 +523,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
 
     context 'with a nested VideoObject' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <article itemscope itemtype="https://schema.org/NewsArticle">
             <h1 itemprop="headline">Story</h1>
             <a itemprop="url" href="/stories/s">Read</a>
@@ -543,7 +543,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
 
     context 'with nested audio and associatedMedia AudioObjects' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <article itemscope itemtype="https://schema.org/NewsArticle">
             <h1 itemprop="headline">Story</h1>
             <a itemprop="url" href="/stories/s">Read</a>
@@ -578,7 +578,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
     }.each do |name, (markup, expected)|
       context "with author markup: #{name}" do
         let(:parsed_body) do
-          Nokogiri::HTML(<<~HTML)
+          Nokogiri::HTML5(<<~HTML)
             <article itemscope itemtype="https://schema.org/NewsArticle">
               <h1 itemprop="headline">Story</h1>
               <a itemprop="url" href="/stories/s">Read</a>

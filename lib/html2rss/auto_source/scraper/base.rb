@@ -17,7 +17,7 @@ module Html2rss
       class Base
         include Enumerable
 
-        # @param parsed_body [Nokogiri::HTML::Document, Hash, Array, nil] parsed page or JSON document
+        # @param parsed_body [Nokogiri::HTML5::Document, Hash, Array, nil] parsed page or JSON document
         # @param url [String, Html2rss::Url] page URL used to resolve relative links
         def initialize(parsed_body, url:)
           @parsed_body = parsed_body

@@ -46,7 +46,7 @@ module Html2rss
 
       ##
       # Returns an array of scraper classes that claim to find articles in the parsed body.
-      # @param parsed_body [Nokogiri::HTML::Document] The parsed HTML document.
+      # @param parsed_body [Nokogiri::HTML5::Document] The parsed HTML document.
       # @param opts [Hash] The options hash.
       # @option opts [Hash] :native_feed scraper toggle and configuration
       # @option opts [Hash] :wordpress_api scraper toggle and configuration
@@ -93,7 +93,7 @@ module Html2rss
       end
 
       ##
-      # @param parsed_body [Nokogiri::HTML::Document]
+      # @param parsed_body [Nokogiri::HTML5::Document]
       # @param body [String, nil] raw response body (preferred for blocked-surface checks)
       # @return [NoItemsError]
       def self.no_scraper_found_for(parsed_body, body: nil)

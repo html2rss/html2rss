@@ -51,6 +51,15 @@ RSpec.describe Html2rss::Curation::Test::ItemSample do
       expect(described_class.plain_description("<p> \n lead</p>\n")).to eq('lead')
     end
 
+    it 'separates adjacent block elements that have no whitespace between them' do
+      expect(described_class.plain_description('Berlin +2<ul><li><a>Berlin</a></li><li>K\u00f6ln</li></ul>'))
+        .to eq('Berlin +2 Berlin K\u00f6ln')
+    end
+
+    it 'keeps inline elements joined to their word' do
+      expect(described_class.plain_description('<p>wor<b>ld</b></p>')).to eq('world')
+    end
+
     it 'returns an empty string for nil' do
       expect(described_class.plain_description(nil)).to eq('')
     end

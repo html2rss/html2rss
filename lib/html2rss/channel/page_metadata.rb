@@ -78,7 +78,7 @@ module Html2rss
       private
 
       def document
-        @document ||= @response.html_response? ? @response.parsed_body : Nokogiri::HTML::Document.new
+        @document ||= @response.html_response? ? @response.parsed_body : Nokogiri::HTML5::Document.new
       end
 
       def base_url = @response.base_url

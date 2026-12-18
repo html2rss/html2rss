@@ -3,7 +3,7 @@
 # Pins Microdata output field by field (id, title, description, author, url, image, published_at,
 # categories) so the property-to-field mapping can move without changing feeds.
 RSpec.describe Html2rss::AutoSource::Scraper::Microdata, '#each' do
-  subject(:articles) { described_class.new(Nokogiri::HTML(html), url: base_url).each.to_a }
+  subject(:articles) { described_class.new(Nokogiri::HTML5(html), url: base_url).each.to_a }
 
   let(:base_url) { Html2rss::Url.from_absolute('https://example.com/base/') }
   let(:article) { articles.first }

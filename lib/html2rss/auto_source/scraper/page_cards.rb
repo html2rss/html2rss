@@ -11,7 +11,7 @@ module Html2rss
         # Absolute base URL used when probe-time detection needs to normalize relative hrefs.
         DETECTION_BASE_URL = 'https://example.com'
 
-        # @param parsed_body [Nokogiri::HTML::Document, nil] parsed HTML document
+        # @param parsed_body [Nokogiri::HTML5::Document, nil] parsed HTML document
         # @return [Boolean] true when a probe instance finds ranked segments
         def self.articles?(parsed_body)
           return false unless parsed_body
@@ -19,7 +19,7 @@ module Html2rss
           new(parsed_body, url: DETECTION_BASE_URL).extractable?
         end
 
-        # @param parsed_body [Nokogiri::HTML::Document, nil] parsed HTML document
+        # @param parsed_body [Nokogiri::HTML5::Document, nil] parsed HTML document
         # @param url [String, Html2rss::Url] page URL used to resolve relative links
         # @param document [Html2rss::Html::SST::Document, nil] shared document built once per page
         # @param link_resolver [Scoring::LinkResolver, nil] shared link resolver

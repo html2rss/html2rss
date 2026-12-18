@@ -3,7 +3,7 @@
 # rubocop:disable RSpec/ExampleLength
 
 RSpec.describe Html2rss::Syndication::AlternateLinks do
-  def doc(html) = Nokogiri::HTML(html)
+  def doc(html) = Nokogiri::HTML5(html)
 
   describe '.from_document' do
     it 'reads feed alternates anywhere with their titles, as case-insensitive tokens', :aggregate_failures do
@@ -78,6 +78,10 @@ RSpec.describe Html2rss::Syndication::AlternateLinks do
     it 'ranks head alternates before body ones and caps the body ones at three after the skip rule',
        :aggregate_failures do
       links = described_class.from_document(doc(<<~HTML))
+        <head>
+          <link rel="alternate" type="application/rss+xml" href="/h0.xml">
+          <link rel="alternate" type="application/atom+xml" href="/h1.xml">
+        </head>
         <body>
           <link rel="alternate" type="application/rss+xml" href="/b0.xml">
           <link rel="alternate" type="application/rss+xml" href="/comments/b.xml">
@@ -85,10 +89,6 @@ RSpec.describe Html2rss::Syndication::AlternateLinks do
           <link rel="alternate" type="application/rss+xml" href="/b2.xml">
           <link rel="alternate" type="application/rss+xml" href="/b3.xml">
         </body>
-        <head>
-          <link rel="alternate" type="application/rss+xml" href="/h0.xml">
-          <link rel="alternate" type="application/atom+xml" href="/h1.xml">
-        </head>
       HTML
 
       expect(links.map(&:href)).to eq(%w[/h0.xml /h1.xml /b0.xml /b1.xml /b2.xml])

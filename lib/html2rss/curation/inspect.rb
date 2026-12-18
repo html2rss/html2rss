@@ -103,7 +103,7 @@ module Html2rss
       # @param parsed [Object] parsed response body
       # @return [Array<String>, Hash]
       def self.scraper_info(parsed)
-        return { error: 'Response is not HTML' } unless parsed.is_a?(Nokogiri::HTML::Document)
+        return { error: 'Response is not HTML' } unless parsed.is_a?(Nokogiri::HTML5::Document)
 
         begin
           Html2rss::AutoSource::Scraper.from(parsed).map(&:name)

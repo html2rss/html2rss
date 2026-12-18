@@ -27,7 +27,7 @@ module Html2rss
         end
 
         ##
-        # @param parsed_body [Nokogiri::HTML::Document, nil] parsed document
+        # @param parsed_body [Nokogiri::HTML5::Document, nil] parsed document
         # @return [Boolean] whether the page links to a sitemap or is a sitemap
         def self.articles?(parsed_body)
           return false unless parsed_body
@@ -37,7 +37,7 @@ module Html2rss
         end
 
         ##
-        # @param parsed_body [Nokogiri::HTML::Document] parsed HTML document
+        # @param parsed_body [Nokogiri::HTML5::Document] parsed HTML document
         # @param url [String, Html2rss::Url] canonical page URL
         # @param request_session [Html2rss::RequestSession, nil] shared request session for follow-up fetches
         # @param body [String, nil] raw response body for direct sitemap XML parsing

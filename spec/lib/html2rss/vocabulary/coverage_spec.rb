@@ -1745,7 +1745,7 @@ RSpec.describe Html2rss::Vocabulary do
   describe 'pager nouns' do
     let(:pager) do
       lambda do |label|
-        element = Nokogiri::HTML("<html><body><nav aria-label=\"#{label}\"></nav></body></html>").at('nav')
+        element = Nokogiri::HTML5("<html><body><nav aria-label=\"#{label}\"></nav></body></html>").at('nav')
         Html2rss::Html::SST::Tags.chrome_scope(element, :sectioned, all_scope) == :chrome
       end
     end

@@ -12,7 +12,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microformats2 do
   describe '.articles?' do
     context 'when h-entry class is present' do
       let(:parsed_body) do
-        Nokogiri::HTML('<html><body><div class="h-entry"><span class="p-name">Title</span></div></body></html>')
+        Nokogiri::HTML5('<html><body><div class="h-entry"><span class="p-name">Title</span></div></body></html>')
       end
 
       it { expect(described_class.articles?(parsed_body)).to be true }
@@ -20,7 +20,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microformats2 do
 
     context 'when h-entry is part of multi-class attribute' do
       let(:parsed_body) do
-        Nokogiri::HTML('<html><body><article class="post h-entry custom-card"></article></body></html>')
+        Nokogiri::HTML5('<html><body><article class="post h-entry custom-card"></article></body></html>')
       end
 
       it { expect(described_class.articles?(parsed_body)).to be true }
@@ -28,7 +28,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microformats2 do
 
     context 'when h-entry class is absent' do
       let(:parsed_body) do
-        Nokogiri::HTML('<html><body><div class="article">Title</div></body></html>')
+        Nokogiri::HTML5('<html><body><div class="article">Title</div></body></html>')
       end
 
       it { expect(described_class.articles?(parsed_body)).to be false }
@@ -50,13 +50,13 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microformats2 do
     subject(:scraper) { described_class.new(parsed_body, url:) }
 
     context 'when h-entry markup is present' do
-      let(:parsed_body) { Nokogiri::HTML('<html><body><div class="h-entry"></div></body></html>') }
+      let(:parsed_body) { Nokogiri::HTML5('<html><body><div class="h-entry"></div></body></html>') }
 
       it { expect(scraper.extractable?).to be true }
     end
 
     context 'when no h-entry markup is present' do
-      let(:parsed_body) { Nokogiri::HTML('<html><body><p>Plain</p></body></html>') }
+      let(:parsed_body) { Nokogiri::HTML5('<html><body><p>Plain</p></body></html>') }
 
       it { expect(scraper.extractable?).to be false }
     end
@@ -67,7 +67,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microformats2 do
 
     context 'when page has h-entry elements with full metadata' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html>
             <body>
               <article class="h-entry">
@@ -104,7 +104,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microformats2 do
 
     context 'when h-entry elements lack title and url' do
       let(:parsed_body) do
-        Nokogiri::HTML('<html><body><div class="h-entry"><span>No metadata</span></div></body></html>')
+        Nokogiri::HTML5('<html><body><div class="h-entry"><span>No metadata</span></div></body></html>')
       end
 
       it 'yields nothing' do
@@ -114,7 +114,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microformats2 do
 
     context 'when entry has only a title' do
       let(:parsed_body) do
-        Nokogiri::HTML('<html><body><div class="h-entry"><span class="p-name">Solo</span></div></body></html>')
+        Nokogiri::HTML5('<html><body><div class="h-entry"><span class="p-name">Solo</span></div></body></html>')
       end
 
       it 'falls back to the page URL and omits other attributes' do
@@ -124,7 +124,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microformats2 do
 
     context 'when entry has only a permalink' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><body><div class="h-entry"><a class="u-url" href="/posts/only">Link</a></div></body></html>
         HTML
       end
@@ -136,7 +136,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microformats2 do
 
     context 'when entry permalink is empty' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><body><div class="h-entry"><span class="p-name">T</span><a class="u-url" href="">x</a></div></body></html>
         HTML
       end
@@ -146,7 +146,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microformats2 do
 
     context 'when title and categories contain surrounding whitespace' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><body><div class="h-entry">
             <span class="p-name">   Padded Title   </span>
             <a class="p-category"> Ruby </a>
@@ -163,7 +163,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microformats2 do
 
     context 'when all categories are blank' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><body><div class="h-entry"><span class="p-name">T</span><span class="p-category"> </span></div></body></html>
         HTML
       end
@@ -173,7 +173,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microformats2 do
 
     context 'when title is blank and permalink is present' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><body><div class="h-entry"><span class="p-name">   </span><a class="u-url" href="/p/1">x</a></div></body></html>
         HTML
       end
@@ -183,7 +183,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microformats2 do
 
     context 'when e-content has surrounding whitespace' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><body><div class="h-entry"><span class="p-name">T</span>
             <div class="e-content">
               <p>Body</p>
@@ -197,7 +197,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microformats2 do
 
     context 'when entry has a p-summary but no e-content' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><body><div class="h-entry"><span class="p-name">T</span><p class="p-summary">Short summary</p></div></body></html>
         HTML
       end
@@ -207,7 +207,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microformats2 do
 
     context 'when e-content is blank' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><body><div class="h-entry"><span class="p-name">T</span><div class="e-content">   </div></div></body></html>
         HTML
       end
@@ -217,7 +217,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microformats2 do
 
     context 'when image is provided via u-photo href' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><body><div class="h-entry"><span class="p-name">T</span><a class="u-photo" href="/photos/p.jpg"></a></div></body></html>
         HTML
       end
@@ -240,7 +240,9 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microformats2 do
     }.each do |name, (markup, expected)|
       context "with #{name}" do
         let(:parsed_body) do
-          Nokogiri::HTML(%(<html><body><div class="h-entry"><span class="p-name">T</span>#{markup}</div></body></html>))
+          Nokogiri::HTML5(
+            %(<html><body><div class="h-entry"><span class="p-name">T</span>#{markup}</div></body></html>)
+          )
         end
 
         it 'never uses the author avatar as article image' do
@@ -251,7 +253,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microformats2 do
 
     context 'when image has an empty src' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><body><div class="h-entry"><span class="p-name">T</span><img class="u-featured" src=""></div></body></html>
         HTML
       end
@@ -261,7 +263,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microformats2 do
 
     context 'when author is a plain p-author element' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><body><div class="h-entry"><span class="p-name">T</span><span class="p-author">Bob Plain</span></div></body></html>
         HTML
       end
@@ -271,7 +273,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microformats2 do
 
     context 'when published date is only text content' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><body><div class="h-entry"><span class="p-name">T</span><time class="dt-published">  August 10, 2026  </time></div></body></html>
         HTML
       end
@@ -281,7 +283,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microformats2 do
 
     context 'when published datetime attribute has surrounding whitespace' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><body><div class="h-entry"><span class="p-name">T</span><time class="dt-published" datetime="  2026-08-11  ">Aug 11</time></div></body></html>
         HTML
       end
@@ -291,7 +293,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microformats2 do
 
     context 'when published date is blank' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><body><div class="h-entry"><span class="p-name">T</span><time class="dt-published" datetime=" ">  </time></div></body></html>
         HTML
       end
@@ -301,7 +303,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microformats2 do
 
     context 'when page has several h-entry elements' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><body>
             <div class="h-entry"><span class="p-name">First</span></div>
             <div class="h-entry"><span class="p-name">Second</span></div>
@@ -316,7 +318,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microformats2 do
 
     context 'when block is not given' do
       let(:parsed_body) do
-        Nokogiri::HTML('<html><body><div class="h-entry"><a class="u-url" href="/1">1</a></div></body></html>')
+        Nokogiri::HTML5('<html><body><div class="h-entry"><a class="u-url" href="/1">1</a></div></body></html>')
       end
 
       it 'returns an enumerator yielding the same articles', :aggregate_failures do

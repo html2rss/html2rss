@@ -129,7 +129,9 @@ RSpec.describe Html2rss::Curation::PageProbe do
       .with(anything, vocabulary: be(Html2rss::Vocabulary[:sv])).at_least(:once)
   end
 
-  it 'omits sst and segment stats when the body normalizes to no document', :aggregate_failures do
+  # An empty body still parses to the html, head and body elements of the HTML5 tree, so the probe reports an
+  # empty page instead of omitting the stats.
+  it 'reports an empty document with no segments for an empty body', :aggregate_failures do
     empty = Html2rss::RequestService::Response.new(
       body: '',
       url: Html2rss::Url.from_absolute('https://example.com/blog'),
@@ -138,8 +140,8 @@ RSpec.describe Html2rss::Curation::PageProbe do
     )
     result = described_class.call(response: empty, url: 'https://example.com/blog')
 
-    expect(result.sst).to be_nil
-    expect(result.segment_stats).to be_nil
+    expect(result.sst).to include(node_count: 3, segment_stats: { found: 0 })
+    expect(result.segment_stats).to eq(found: 0)
   end
 
   it 'reports found zero when the page has no list segments' do

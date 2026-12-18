@@ -22,11 +22,11 @@ module Html2rss
       FEED_BODY_MARKERS = ['<rss', '<feed xmlns', '<feed ', '<rdf:rdf'].freeze
       # Charset parameter of the Content-Type header.
       CHARSET_PARAMETER = /charset\s*=\s*["']?([\w.:-]+)/i
-      # The element that sets the document base URL: the first +<base>+ with an +href+ in tree order, unless the
-      # parser leaves it inert (inside +template+, +noscript+, +iframe+, +textarea+ or +title+) or it is not an
-      # HTML +base+ (inside +svg+).
-      BASE_ELEMENT = '//base[@href][not(ancestor::template or ancestor::noscript or ancestor::iframe or ' \
-                     'ancestor::textarea or ancestor::title or ancestor::svg)]'
+      # The element that sets the document base URL: the first +<base>+ with an +href+ in tree order. The HTML5
+      # tree already leaves a +base+ inside +iframe+, +textarea+ or +title+ as text and one inside +svg+ in the SVG
+      # namespace; Nokogiri keeps +template+ content as children and parses +noscript+ as markup, so those two
+      # stay inert here (as in a browser with scripting on).
+      BASE_ELEMENT = '//base[@href][not(ancestor::template or ancestor::noscript)]'
       private_constant :BASE_ELEMENT, :CHARSET_PARAMETER, :FEED_CT_MARKERS, :FEED_BODY_MARKERS
 
       ##
@@ -145,7 +145,7 @@ module Html2rss
       end
 
       ##
-      # @return [Nokogiri::HTML::Document, Hash] the parsed body of the response, frozen object
+      # @return [Nokogiri::HTML5::Document, Hash] the parsed body of the response, frozen object
       # @raise [UnsupportedResponseContentType] if the content type is not supported
       def parsed_body
         @parsed_body ||= if html_response?
@@ -168,7 +168,7 @@ module Html2rss
       def freeze_or(value, default) = value.nil? || value.empty? ? default : value.freeze
 
       def parse_html_document
-        Nokogiri::HTML(decoded_html_body).tap do |doc|
+        Nokogiri::HTML5(decoded_html_body).tap do |doc|
           doc.xpath('//comment()').each(&:remove)
         end.freeze
       end

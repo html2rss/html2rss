@@ -32,11 +32,11 @@ RSpec.describe Html2rss::AutoSource::Scraper::Html do
     HTML
   end
   let(:parsed_body) do
-    Nokogiri::HTML(html)
+    Nokogiri::HTML5(html)
   end
 
   let(:anchorless_html) do
-    Nokogiri::HTML.parse <<~HTML
+    Nokogiri::HTML5.parse <<~HTML
       <html><body>
         <article><h2>No Link One</h2><p>Description one.</p></article>
         <article><h2>No Link Two</h2><p>Description two.</p></article>
@@ -55,7 +55,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Html do
 
     context 'when the page uses only relative story links' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html>
             <body>
               <section class="cards">
@@ -77,7 +77,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Html do
     end
 
     context 'when parsed_body is empty' do
-      let(:parsed_body) { Nokogiri::HTML('') }
+      let(:parsed_body) { Nokogiri::HTML5('') }
 
       it { is_expected.to be(false) }
     end
@@ -171,7 +171,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Html do
     end
 
     context 'when parsed_body is empty' do
-      let(:parsed_body) { Nokogiri::HTML('') }
+      let(:parsed_body) { Nokogiri::HTML5('') }
 
       it 'does not yield articles' do
         expect(articles.to_a).to eq([])
@@ -335,7 +335,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Html do
 
   describe '#extractable?' do
     it 'is true for repeated linked cards', :aggregate_failures do
-      expect(described_class.new(Nokogiri::HTML.parse(html), url: 'http://example.com')).to be_extractable
+      expect(described_class.new(Nokogiri::HTML5.parse(html), url: 'http://example.com')).to be_extractable
     end
 
     it 'is false for anchorless cards' do
@@ -349,7 +349,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Html do
     end
 
     it 'resolves relative article links against the given url' do
-      articles = described_class.new(Nokogiri::HTML.parse(html), url: 'https://example.net/').to_a
+      articles = described_class.new(Nokogiri::HTML5.parse(html), url: 'https://example.net/').to_a
 
       expect(articles.map { _1.url.to_s }).to include('https://example.net/article1/')
     end
@@ -358,7 +358,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Html do
       cards = %w[one two].map do |slug|
         %(<article><h2><a href="/news/#{slug}">Dated story #{slug} headline</a></h2><span>12 July 2024</span></article>)
       end
-      dated = Nokogiri::HTML("<html><body>#{cards.join}</body></html>")
+      dated = Nokogiri::HTML5("<html><body>#{cards.join}</body></html>")
       zones = [nil, 'Europe/Berlin'].map do |zone|
         described_class.new(dated, url: 'https://example.com', time_zone: zone).to_a.first.published_at.zone
       end
@@ -369,7 +369,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Html do
 
   describe '#document' do
     it 'uses a provided SST document without a parsed body' do
-      document = Html2rss::Html::SST::Normalizer.call(Nokogiri::HTML.parse(html), vocabulary: all_scope)
+      document = Html2rss::Html::SST::Normalizer.call(Nokogiri::HTML5.parse(html), vocabulary: all_scope)
 
       articles = described_class.new(nil, url: 'http://example.com', document:).to_a
 
@@ -377,7 +377,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Html do
     end
 
     it 'normalizes the parsed body when no document is provided' do
-      articles = described_class.new(Nokogiri::HTML.parse(html), url: 'http://example.com').to_a
+      articles = described_class.new(Nokogiri::HTML5.parse(html), url: 'http://example.com').to_a
 
       expect(articles.map(&:title)).to include('Article 1 Headline')
     end
@@ -388,7 +388,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Html do
       resolver = Html2rss::AutoSource::Scoring::LinkResolver.new('http://example.com')
       allow(resolver).to receive(:destination_facts).and_call_original
 
-      described_class.new(Nokogiri::HTML.parse(html), url: 'http://example.com', link_resolver: resolver).to_a
+      described_class.new(Nokogiri::HTML5.parse(html), url: 'http://example.com', link_resolver: resolver).to_a
 
       expect(resolver).to have_received(:destination_facts).at_least(:once)
     end
@@ -396,7 +396,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Html do
 
   describe '#articles' do
     it 'stamps extracted articles with the html scraper class', :aggregate_failures do
-      articles = described_class.new(Nokogiri::HTML.parse(html), url: 'http://example.com').to_a
+      articles = described_class.new(Nokogiri::HTML5.parse(html), url: 'http://example.com').to_a
 
       expect(articles).not_to be_empty
       expect(articles.map(&:scraper).uniq).to eq([described_class])
@@ -405,8 +405,8 @@ RSpec.describe Html2rss::AutoSource::Scraper::Html do
 
   describe '#minimum_selector_frequency' do
     it 'drops selectors that occur less often than the configured floor' do
-      articles = described_class.new(Nokogiri::HTML.parse(html), url: 'http://example.com',
-                                                                 minimum_selector_frequency: 3).to_a
+      articles = described_class.new(Nokogiri::HTML5.parse(html), url: 'http://example.com',
+                                                                  minimum_selector_frequency: 3).to_a
 
       expect(articles).to be_empty
     end

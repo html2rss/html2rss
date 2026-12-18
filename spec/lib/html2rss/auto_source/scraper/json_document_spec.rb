@@ -5,7 +5,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::JsonDocument do
 
   describe '.articles?' do
     it 'is never detectable from HTML alone' do
-      expect(described_class.articles?(Nokogiri::HTML('<html></html>'))).to be(false)
+      expect(described_class.articles?(Nokogiri::HTML5('<html></html>'))).to be(false)
     end
   end
 
@@ -44,7 +44,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::JsonDocument do
     end
 
     it 'is false for a Nokogiri document' do
-      scraper = described_class.new(Nokogiri::HTML('<html></html>'), url: base_url)
+      scraper = described_class.new(Nokogiri::HTML5('<html></html>'), url: base_url)
 
       expect(scraper).not_to be_extractable
     end
@@ -261,7 +261,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::JsonDocument do
     end
 
     context 'with a Nokogiri document' do
-      let(:parsed_body) { Nokogiri::HTML('<html><body></body></html>') }
+      let(:parsed_body) { Nokogiri::HTML5('<html><body></body></html>') }
 
       it 'yields nothing' do
         expect(articles).to be_empty

@@ -18,7 +18,7 @@ RSpec.describe Html2rss::Selectors::ItemEnhancer do
       </body></html>
     HTML
   end
-  let(:parsed) { Nokogiri::HTML(html) }
+  let(:parsed) { Nokogiri::HTML5(html) }
 
   describe '#fields_for' do
     before do
@@ -34,7 +34,7 @@ RSpec.describe Html2rss::Selectors::ItemEnhancer do
     end
 
     it 'resolves a relative image against the base url' do
-      page = Nokogiri::HTML('<div class="card"><h3><a href="/s">T</a></h3><img src="/i.png"></div>')
+      page = Nokogiri::HTML5('<div class="card"><h3><a href="/s">T</a></h3><img src="/i.png"></div>')
 
       expect(enhancer_for.call(page).fields_for(page.at_css('.card'))[:image].to_s).to eq('https://example.com/i.png')
     end
@@ -60,7 +60,7 @@ RSpec.describe Html2rss::Selectors::ItemEnhancer do
     it 'never degrades a page past the node ceiling: an item the heuristic would drop is still read',
        :aggregate_failures do
       stub_const('Html2rss::Html::SST::Normalizer::MAX_NODES', 2)
-      page = Nokogiri::HTML('<main><p><span class="card"><a href="/s">Story</a></span></p></main>')
+      page = Nokogiri::HTML5('<main><p><span class="card"><a href="/s">Story</a></span></p></main>')
       fields = enhancer_for.call(page).fields_for(page.at_css('.card'))
 
       expect(fields[:title]).to eq('Story')
@@ -68,7 +68,7 @@ RSpec.describe Html2rss::Selectors::ItemEnhancer do
     end
 
     it 'reads the item in the page language', :aggregate_failures do
-      page = Nokogiri::HTML('<article><b class="kicker">独自</b><h2><a href="/s">港湾計画を発表した</a></h2></article>')
+      page = Nokogiri::HTML5('<article><b class="kicker">独自</b><h2><a href="/s">港湾計画を発表した</a></h2></article>')
       titles = %i[ja zh-Hans-CN].map do |language|
         enhancer_for.call(page, page.css('article'), vocabulary: Html2rss::Vocabulary[language]).fields_for(page.at_css('article'))[:title]
       end
@@ -77,7 +77,7 @@ RSpec.describe Html2rss::Selectors::ItemEnhancer do
     end
 
     it 'reads a naive leftover date in the channel time zone' do
-      page = Nokogiri::HTML('<body><article><h2><a href="/s">Story</a></h2><span>12 March 2024</span></article></body>')
+      page = Nokogiri::HTML5('<article><h2><a href="/s">Story</a></h2><span>12 March 2024</span></article>')
       enhancer = enhancer_for.call(page, page.css('article'), time_zone: 'Europe/Berlin')
       fields = enhancer.fields_for(page.at_css('article'))
 
@@ -85,7 +85,9 @@ RSpec.describe Html2rss::Selectors::ItemEnhancer do
     end
 
     it 'reads an item inside a noscript, which a browser without script shows' do
-      page = Nokogiri::HTML('<body><noscript><div class="card"><h3><a href="/n">Plain</a></h3></div></noscript></body>')
+      page = Nokogiri::HTML5(
+        '<body><noscript><div class="card"><h3><a href="/n">Plain</a></h3></div></noscript></body>'
+      )
 
       expect(enhancer_for.call(page).fields_for(page.at_css('.card'))[:title]).to eq('Plain')
     end
@@ -149,7 +151,7 @@ RSpec.describe Html2rss::Selectors::ItemEnhancer do
 
       it 'reads each item as the whole page would', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
         pages.each_value do |(selector, page)|
-          items = Nokogiri::HTML(page).css(selector)
+          items = Nokogiri::HTML5(page).css(selector)
           enhancer = enhancer_for.call(items.first.document, items)
           whole = Array.new(items.size) { item_fields_for(page, item: selector, nth: _1) }
 
@@ -158,8 +160,10 @@ RSpec.describe Html2rss::Selectors::ItemEnhancer do
       end
 
       it 'normalizes the lowest element holding the items and their parent cards, seeded with its scope' do # rubocop:disable RSpec/ExampleLength
-        page = Nokogiri::HTML('<html><body><header><p>Page</p></header><main><ul><li><h3><a href="/a">A</a></h3></li>' \
-                              '<li><h3><a href="/b">B</a></h3></li></ul></main><footer>Page end</footer></body></html>')
+        page = Nokogiri::HTML5(
+          '<html><body><header><p>Page</p></header><main><ul><li><h3><a href="/a">A</a></h3></li>' \
+          '<li><h3><a href="/b">B</a></h3></li></ul></main><footer>Page end</footer></body></html>'
+        )
         allow(Html2rss::Html::SST::Normalizer).to receive(:call).and_call_original
         enhancer_for.call(page, page.css('h3')).fields_for(page.at_css('h3'))
 
@@ -169,7 +173,7 @@ RSpec.describe Html2rss::Selectors::ItemEnhancer do
     end
 
     it 'holds the document of an item read apart, as it holds the page document', :aggregate_failures do
-      page = Nokogiri::HTML('<html><body><template><h3 class="card"><a href="/a">A</a></h3></template></body></html>')
+      page = Nokogiri::HTML5('<html><body><template><h3 class="card"><a href="/a">A</a></h3></template></body></html>')
       enhancer = enhancer_for.call(page)
 
       expect(enhancer.fields_for(page.at_css('.card'))[:title]).to eq('A')
@@ -177,8 +181,8 @@ RSpec.describe Html2rss::Selectors::ItemEnhancer do
     end
 
     it 'stops the walk at a parent that holds a noscript, which the items keep', :aggregate_failures do
-      page = Nokogiri::HTML('<html><body><ul><li><div><h3><a href="/a">A</a></h3></div><noscript>x</noscript></li>' \
-                            '</ul></body></html>')
+      page = Nokogiri::HTML5('<html><body><ul><li><div><h3><a href="/a">A</a></h3></div><noscript>x</noscript></li>' \
+                             '</ul></body></html>')
       allow(Html2rss::Html::SST::Normalizer).to receive(:call).and_call_original
       enhancer_for.call(page, page.css('h3')).fields_for(page.at_css('h3'))
 
@@ -186,7 +190,7 @@ RSpec.describe Html2rss::Selectors::ItemEnhancer do
     end
 
     it 'reads an item of no selected set by itself' do
-      page = Nokogiri::HTML('<div class="card"><a href="/a">A</a></div>')
+      page = Nokogiri::HTML5('<div class="card"><a href="/a">A</a></div>')
 
       expect(enhancer_for.call(page, page.css('.none')).fields_for(page.at_css('.card'))[:title]).to eq('A')
     end
@@ -204,7 +208,7 @@ RSpec.describe Html2rss::Selectors::ItemEnhancer do
       end
 
       it 'seeds the chrome scope its ancestors give it', :aggregate_failures do
-        page = Nokogiri::HTML('<template><nav><div class="card"><a href="/n">Nav card</a></div></nav></template>')
+        page = Nokogiri::HTML5('<template><nav><div class="card"><a href="/n">Nav card</a></div></nav></template>')
         allow(Html2rss::Html::SST::Normalizer).to receive(:call).and_call_original
 
         expect(enhancer_for.call(page).fields_for(page.at_css('.card'))[:title]).to eq('Nav card')

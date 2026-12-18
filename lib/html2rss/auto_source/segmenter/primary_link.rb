@@ -46,13 +46,10 @@ module Html2rss
           link if candidate_facts(link, container)
         end
 
-        # A card link holds the card's heading and no other link. A link holding other links is a
-        # parser-recovered unclosed anchor spanning a region; one without a heading wraps a fragment
-        # of a story (such as one live-blog entry), not a card.
+        # A card link holds the card's heading; one without a heading wraps a fragment of a story (such as one
+        # live-blog entry), not a card. (The HTML5 tree never nests a link in a link.)
         def card_link?(link)
-          (@card_links ||= {}.compare_by_identity).fetch(link) do
-            @card_links[link] = link.find(&:heading?) && link.find { |node| node.link? && !node.equal?(link) }.nil?
-          end
+          (@card_links ||= {}.compare_by_identity).fetch(link) { @card_links[link] = !link.find(&:heading?).nil? }
         end
 
         # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength, Metrics/PerceivedComplexity

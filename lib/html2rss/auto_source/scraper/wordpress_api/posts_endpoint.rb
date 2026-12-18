@@ -11,7 +11,7 @@ module Html2rss
           POSTS_PATH = 'wp/v2/posts'
 
           ##
-          # @param parsed_body [Nokogiri::HTML::Document] parsed HTML document
+          # @param parsed_body [Nokogiri::HTML5::Document] parsed HTML document
           # @param page_url [Html2rss::Url] canonical page URL
           # @param page_scope [Html2rss::AutoSource::Scraper::WordpressApi::PageScope] derived page scope
           # @param posts_query [Hash{String => String}] query params for the posts request
@@ -21,7 +21,7 @@ module Html2rss
           end
 
           ##
-          # @param parsed_body [Nokogiri::HTML::Document] parsed HTML document
+          # @param parsed_body [Nokogiri::HTML5::Document] parsed HTML document
           # @param page_url [Html2rss::Url] canonical page URL
           # @param page_scope [Html2rss::AutoSource::Scraper::WordpressApi::PageScope] derived page scope
           # @param posts_query [Hash{String => String}] query params for the posts request

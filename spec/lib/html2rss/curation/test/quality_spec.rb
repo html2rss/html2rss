@@ -412,7 +412,7 @@ RSpec.describe Html2rss::Curation::Test::Quality do
         )
         expect(Html2rss::Syndication::Discovery).to have_received(:best_feed_url).with(
           page_url: 'https://example.com/news', request_session: kind_of(Html2rss::RequestSession),
-          parsed_body: kind_of(Nokogiri::HTML::Document), html: '<html></html>'
+          parsed_body: kind_of(Nokogiri::HTML5::Document), html: '<html></html>'
         )
       end
 
@@ -486,7 +486,7 @@ RSpec.describe Html2rss::Curation::Test::Quality do
         expect(result).to have_attributes(native_feed: nil, defer_reason: nil)
         expect(Html2rss::Syndication::Discovery).to have_received(:best_feed_url).with(
           page_url: channel_url, request_session: kind_of(Html2rss::RequestSession),
-          parsed_body: kind_of(Nokogiri::HTML::Document), html: '<html></html>'
+          parsed_body: kind_of(Nokogiri::HTML5::Document), html: '<html></html>'
         )
       end
     end

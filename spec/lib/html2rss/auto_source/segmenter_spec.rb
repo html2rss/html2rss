@@ -363,22 +363,6 @@ RSpec.describe Html2rss::AutoSource::Segmenter do
       end
     end
 
-    context 'when an unclosed anchor spans a region holding other links' do
-      let(:document) { document_for(Nokogiri::HTML.parse(html)) }
-      let(:html) do
-        <<~HTML
-          <html><body><a class="teaser" href="/local/harbor-ferry-returns">
-            <article><h2>Video highlights</h2><p>Now playing</p></article>
-            <div><a href="/local/river-cleanup-record">River cleanup draws a record turnout</a></div>
-          </a></body></html>
-        HTML
-      end
-
-      it 'does not take the region anchor' do
-        expect(picked).to be_nil
-      end
-    end
-
     context 'when an anchor without a heading wraps one live-blog entry' do
       let(:html) do
         <<~HTML

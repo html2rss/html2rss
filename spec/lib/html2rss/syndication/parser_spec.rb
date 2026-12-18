@@ -64,7 +64,7 @@ RSpec.describe Html2rss::Syndication::Parser do
       XML
 
       article = Html2rss::Article.new(**described_class.parse(body).articles.first)
-      description = Nokogiri::HTML.fragment(Html2rss::FeedBuilder::ItemPresentation.description_for(article))
+      description = Nokogiri::HTML5.fragment(Html2rss::FeedBuilder::ItemPresentation.description_for(article))
 
       expect(article.enclosures.size).to eq(3)
       expect(description.css('img').map { _1['src'] }).to eq(['https://example.com/i/s.jpg'])
@@ -87,7 +87,7 @@ RSpec.describe Html2rss::Syndication::Parser do
       article = Html2rss::Article.new(**described_class.parse(body).articles.first)
       description = Html2rss::FeedBuilder::ItemPresentation.description_for(article)
 
-      expect(Nokogiri::HTML.fragment(description).css('img').size).to eq(1)
+      expect(Nokogiri::HTML5.fragment(description).css('img').size).to eq(1)
     end
 
     it 'unwraps a CDATA section leaked through escaped Atom content' do

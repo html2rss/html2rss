@@ -32,7 +32,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
   ].each do |example|
     context example.fetch(:description) do
       let(:url) { Html2rss::Url.from_absolute('https://example.com/blog') }
-      let(:parsed_body) { Nokogiri::HTML(example.fetch(:html)) }
+      let(:parsed_body) { Nokogiri::HTML5(example.fetch(:html)) }
 
       before { allow(Html2rss::Log).to receive(example.fetch(:log_level)) }
 
@@ -156,7 +156,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
   ].each do |example|
     it example.fetch(:description), :aggregate_failures do
       page_url = Html2rss::Url.from_absolute(example.fetch(:page_url, 'https://example.com/blog'))
-      described_class.new(Nokogiri::HTML(example.fetch(:html)), url: page_url, request_session:).each.to_a
+      described_class.new(Nokogiri::HTML5(example.fetch(:html)), url: page_url, request_session:).each.to_a
 
       if example.key?(:expected_query)
         expect(request_session).to have_received(:follow_up).with(

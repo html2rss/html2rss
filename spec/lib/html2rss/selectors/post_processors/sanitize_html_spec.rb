@@ -40,8 +40,8 @@ RSpec.describe Html2rss::Selectors::PostProcessors::SanitizeHtml do
     end
 
     it do
-      result = Nokogiri::HTML.fragment(subject).to_html.chomp.gsub(/\s+/, ' ')
-      expected_html = Nokogiri::HTML.fragment(sanitized_html).to_html.chomp.gsub(/\s+/, ' ')
+      result = Nokogiri::HTML5.fragment(subject).to_html.chomp.gsub(/\s+/, ' ')
+      expected_html = Nokogiri::HTML5.fragment(sanitized_html).to_html.chomp.gsub(/\s+/, ' ')
 
       expect(result).to eq(expected_html)
     end

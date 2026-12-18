@@ -27,7 +27,7 @@ module Html2rss
           GLOBAL_ASSIGNMENT_REGEXP = Regexp.union(GLOBAL_ASSIGNMENT_PATTERNS).freeze
 
           class << self
-            # @param parsed_body [Nokogiri::HTML::Document] parsed HTML document
+            # @param parsed_body [Nokogiri::HTML5::Document] parsed HTML document
             # @return [Array<Hash, Array>] parsed JSON documents discovered in scripts
             def json_documents(parsed_body)
               # Use identity-based cache to avoid double-parsing of the same document.
@@ -37,14 +37,14 @@ module Html2rss
                 script_documents(parsed_body) + assignment_documents(parsed_body)
             end
 
-            # @param parsed_body [Nokogiri::HTML::Document] parsed HTML document
+            # @param parsed_body [Nokogiri::HTML5::Document] parsed HTML document
             # @return [Array<Hash, Array>] JSON documents extracted from JSON script tags
             def script_documents(parsed_body)
               ::Html2rss::Html::Probe.scripts(parsed_body, ::Html2rss::Html::Probe::APPLICATION_JSON)
                                      .filter_map { parse_json(_1.text) }
             end
 
-            # @param parsed_body [Nokogiri::HTML::Document] parsed HTML document
+            # @param parsed_body [Nokogiri::HTML5::Document] parsed HTML document
             # @return [Array<Hash, Array>] JSON documents extracted from global assignments
             def assignment_documents(parsed_body)
               parsed_body.css('script').filter_map { parse_assignment(_1.text) }

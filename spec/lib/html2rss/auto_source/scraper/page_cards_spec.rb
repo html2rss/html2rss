@@ -8,7 +8,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::PageCards do
         cards = slugs.map do |slug|
           %(<article><h2><a href="/news/#{slug}">Story #{slug} out</a></h2><p>12 March 2024</p></article>)
         end
-        Nokogiri::HTML("<html><body><main>#{cards.join}</main></body></html>")
+        Nokogiri::HTML5("<html><body><main>#{cards.join}</main></body></html>")
       end
 
       it 'probes detection against the fixed detection URL', :aggregate_failures do
@@ -32,7 +32,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::PageCards do
         cards = slugs.map do |slug|
           %(<article><h2><a href="/news/#{slug}">Story #{slug} out now</a></h2><p>12 March 2024</p></article>)
         end
-        dated = Nokogiri::HTML("<html><body><main>#{cards.join}</main></body></html>")
+        dated = Nokogiri::HTML5("<html><body><main>#{cards.join}</main></body></html>")
         scraper = scraper_class.new(dated, url: 'https://example.org/', time_zone: 'Europe/Berlin')
 
         expect(scraper.to_a.first.published_at.zone).to eq('+01:00')

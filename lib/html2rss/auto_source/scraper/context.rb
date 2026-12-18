@@ -17,7 +17,7 @@ module Html2rss
                        captured_responses: [].freeze }.freeze
 
         ##
-        # @param parsed_body [Nokogiri::HTML::Document]
+        # @param parsed_body [Nokogiri::HTML5::Document]
         # @param opts [Hash]
         # @param url [Html2rss::Url, String]
         # @param page_state [Hash] any other field; the rest default to {PAGE_STATE}

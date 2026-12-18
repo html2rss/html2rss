@@ -2,7 +2,7 @@
 
 RSpec.describe Html2rss::AutoSource::Scraper::Schema do
   describe '#each with @id references' do
-    subject(:article) { described_class.new(Nokogiri::HTML(html), url: 'https://example.com').first }
+    subject(:article) { described_class.new(Nokogiri::HTML5(html), url: 'https://example.com').first }
 
     let(:graph) do
       {

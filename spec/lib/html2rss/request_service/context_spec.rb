@@ -103,7 +103,7 @@ RSpec.describe Html2rss::RequestService::Context do
       subject(:instance) { described_class.new(url:, budget:, relation: :advertised_feed, advertisement:) }
 
       let(:advertisement) do
-        Html2rss::RequestService::FeedAdvertisement.from_document(Nokogiri::HTML('<head></head>'), page_url: url)
+        Html2rss::RequestService::FeedAdvertisement.from_document(Nokogiri::HTML5('<head></head>'), page_url: url)
       end
 
       it 'keeps the advertisement' do
@@ -205,7 +205,7 @@ RSpec.describe Html2rss::RequestService::Context do
       end
 
       let(:advertisement) do
-        Html2rss::RequestService::FeedAdvertisement.from_document(Nokogiri::HTML('<head></head>'),
+        Html2rss::RequestService::FeedAdvertisement.from_document(Nokogiri::HTML5('<head></head>'),
                                                                   page_url: instance.url)
       end
 

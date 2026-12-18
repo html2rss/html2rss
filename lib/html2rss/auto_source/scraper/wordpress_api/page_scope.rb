@@ -25,7 +25,7 @@ module Html2rss
           PAGED_QUERY_KEY = 'paged'
 
           ##
-          # @param parsed_body [Nokogiri::HTML::Document] parsed HTML document
+          # @param parsed_body [Nokogiri::HTML5::Document] parsed HTML document
           # @param url [Html2rss::Url] canonical page URL
           # @return [PageScope] derived page scope
           def self.from(parsed_body:, url:)
@@ -46,7 +46,7 @@ module Html2rss
           # Resolves the page scope from page markup and canonical URL signals.
           class Resolver # rubocop:disable Metrics/ClassLength
             ##
-            # @param parsed_body [Nokogiri::HTML::Document] parsed HTML document
+            # @param parsed_body [Nokogiri::HTML5::Document] parsed HTML document
             # @param url [Html2rss::Url] canonical page URL
             def initialize(parsed_body:, url:)
               @parsed_body = parsed_body
