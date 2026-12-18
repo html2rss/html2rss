@@ -178,6 +178,28 @@ RSpec.describe Html2rss::Article do
     end
   end
 
+  describe '#with_url id and guid' do
+    let(:wrapped) { 'https://www.google.com/url?q=https%3A%2F%2Fexample.com%2Fa' }
+
+    it 'moves an id derived from the old path or URL to the new URL', :aggregate_failures do
+      by_path = described_class.new(url: wrapped, id: '/url', title: 'T').with_url('https://example.com/a')
+      by_url = described_class.new(url: wrapped, id: wrapped, title: 'T').with_url('https://example.com/a')
+
+      expect(by_path.id).to eq('/a')
+      expect(by_url.id).to eq('https://example.com/a')
+      expect(by_path.guid).to eq(described_class.new(url: 'https://example.com/a', id: '/a').guid)
+    end
+
+    it 'keeps other ids, and the guid when the URL path does not change', :aggregate_failures do
+      dom = described_class.new(url: wrapped, id: 'card-1', title: 'T').with_url('https://example.com/a')
+      same = described_class.new(url: 'https://example.com/a?x=1', id: '/a', title: 'T')
+
+      expect(dom.id).to eq('card-1')
+      expect(same.with_url('https://example.com/a').id).to eq('/a')
+      expect(described_class.new(id: '/a', title: 'T').with_url('https://example.com/a').id).to eq('/a')
+    end
+  end
+
   describe '#with_url' do
     let(:options) { { id: 'a', title: 'Sample instance', url: 'http://example.com/a?utm_term=t', scraper: Object } }
 

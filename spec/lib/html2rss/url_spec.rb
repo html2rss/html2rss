@@ -711,14 +711,14 @@ RSpec.describe Html2rss::Url do
 
     it 'collapses a tracker-only query to the bare URL', :aggregate_failures do
       keys = %w[dclid gbraid wbraid twclid yclid ysclid igshid mkt_tok _hsenc _hsmi __hstc __hssc __hsfp xtor
-                GA_x gs_x itm_x mtm_x oly_x pk_x hsa_x stm_x vero_x fb_x UTM_Medium]
+                GA_Source gs_lcp itm_x mtm_x oly_enc_id PK_campaign hsa_x stm_medium vero_x fb_action_ids UTM_Medium]
       bare = keys.map { described_class.from_absolute("https://example.com/a?#{_1}=1").without_tracking_params.to_s }
 
       expect(bare.uniq).to eq(['https://example.com/a'])
     end
 
     it 'keeps unanchored lookalikes and bare source, uid, cid', :aggregate_failures do
-      %w[source uid cid xgclid gclid_x ga fb id_hsenc].each do |key|
+      %w[source uid cid xgclid gclid_x ga fb id_hsenc pk_id fb_comment_id ga_id gs_x oly_x stm_x].each do |key|
         url = described_class.from_absolute("https://example.com/a?#{key}=1")
 
         expect(url.without_tracking_params).to equal(url)
@@ -736,6 +736,14 @@ RSpec.describe Html2rss::Url do
          https://l.facebook.com/l.php?u=#{target}&h=AT0].each do |wrapped|
         expect(described_class.from_absolute(wrapped).without_tracking_params.to_s).to eq('https://example.org/p?id=1')
       end
+    end
+
+    it 'prefers q over url and keeps a double-encoded target wrapped', :aggregate_failures do
+      both = 'https://www.google.com/url?url=https%3A%2F%2Fa.example%2F&q=https%3A%2F%2Fb.example%2F'
+      double = described_class.from_absolute('https://www.google.com/url?q=https%253A%252F%252Fb.example%252Fp')
+
+      expect(described_class.from_absolute(both).without_tracking_params.to_s).to eq('https://b.example/')
+      expect(double.without_tracking_params).to equal(double)
     end
 
     it 'unwraps nested redirectors', :aggregate_failures do

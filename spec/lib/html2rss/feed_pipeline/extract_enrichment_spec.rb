@@ -83,12 +83,12 @@ RSpec.describe Html2rss::FeedPipeline, '#extract' do
         '<article><a href="/a?id=1">Clean</a></article></body></html>'
     end
 
-    it 'gives the item the clean URL and the guid of the clean URL', :aggregate_failures do
+    it 'gives the item the clean URL and dedupes it with its clean twin', :aggregate_failures do
       articles = described_class.new(config).to_outcome_and_result.first.articles
       tracked = articles.first
 
+      expect(articles.size).to eq(1)
       expect(tracked.url.to_s).to eq('https://example.com/a?id=1')
-      expect(tracked.guid).to eq(articles.last.guid)
     end
 
     it 'unwraps a redirector link to its target' do
@@ -98,6 +98,22 @@ RSpec.describe Html2rss::FeedPipeline, '#extract' do
 
       expect(described_class.new(config).to_outcome_and_result.first.articles.map { _1.url.to_s })
         .to eq(['https://example.com/p'])
+    end
+  end
+
+  context 'when tracked, direct and redirector-wrapped links name one page' do
+    let(:enrich) { nil }
+    let(:listing) do
+      wrapped = 'https://www.google.com/url?q=https%3A%2F%2Fexample.com%2Fa%3Fid%3D1'
+      '<html><body><article><a href="/a?_hsenc=x&id=1">One</a></article>' \
+        '<article><a href="/a?id=1">Two</a></article>' \
+        "<article><a href=\"#{wrapped}\">Three</a></article></body></html>"
+    end
+
+    it 'yields one item with the clean URL', :aggregate_failures do
+      articles = described_class.new(config).to_outcome_and_result.first.articles
+
+      expect(articles.map { _1.url.to_s }).to eq(['https://example.com/a?id=1'])
     end
   end
 end

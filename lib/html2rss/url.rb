@@ -27,9 +27,17 @@ module Html2rss
     include Comparable
 
     # Closed set of query params that carry campaign or referrer data, never page identity.
-    # Prefix families (+utm_*+, +at_*+ AT Internet, +ga_*+, +pk_*+ Matomo, +hsa_*+ HubSpot Ads, ...) and exact
-    # click-id and mailer keys, after courlan's tracker filters but anchored: bare +source+, +uid+, +cid+ stay.
-    TRACKING_PARAM = /\A(?:(?:utm|at|ga|gs|itm|mtm|oly|pk|hsa|stm|vero|fb)_.*|
+    # Prefix families (+utm_*+, +at_*+ AT Internet, +itm_*+, +mtm_*+ Matomo, +hsa_*+ HubSpot Ads, +vero_*+) and exact
+    # click-id, mailer and campaign keys, after courlan's tracker filters but anchored: bare +source+, +uid+, +cid+
+    # stay. +pk_+, +ga_+, +fb_+, +gs_+, +oly_+ and +stm_+ carry real ids too (+pk_id+, +fb_comment_id+), so only
+    # their known tracking keys are listed.
+    TRACKING_PARAM = /\A(?:(?:utm|at|itm|mtm|hsa|vero)_.*|
+      pk_(?:campaign|kwd|keyword|source|medium|content|cid)|
+      ga_(?:source|medium|term|content|campaign|place)|
+      fb_(?:action_ids|action_types|source|ref)|
+      gs_(?:lcp|lcrp|lp|l|ssp)|
+      oly_(?:enc_id|anon_id)|
+      stm_(?:source|medium|campaign|content|term)|
       fbclid|gclid|dclid|gbraid|wbraid|msclkid|twclid|yclid|ysclid|igshid|mc_cid|mc_eid|mkt_tok|
       _hsenc|_hsmi|__hstc|__hssc|__hsfp|xtor|ref|ref_src)\z/ix
 
@@ -529,7 +537,7 @@ module Html2rss
 
     # @return [Url, nil] the absolute http(s) URL a Google or Facebook redirector link points to, else nil
     def redirect_target
-      _, _, names = REDIRECTORS.find { |site, route, _| site.match?(domain) && route == path }
+      _, _, names = REDIRECTORS.find { |site, route, _| route == path && site.match?(domain) }
       values = query_values
       self.class.resolve_web(names&.filter_map { values[_1] }&.first)
     end

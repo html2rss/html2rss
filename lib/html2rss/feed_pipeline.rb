@@ -132,7 +132,7 @@ module Html2rss
     # @return [Extraction] unique articles with their dedup and admission drops and feed channel facts
     def extract(config:, response:, request_session:)
       collected, admission_drops, feed_channel, pages_read = collect_articles(config:, response:, request_session:)
-      deduped = without_shared_categories(without_tracking(capped(Article::Deduplicator.new(collected).call, config)))
+      deduped = without_shared_categories(capped(Article::Deduplicator.new(without_tracking(collected)).call, config))
       enriched, enrichment = enrich(deduped, config:, request_session:)
       unique = with_url_dates(enriched, config.time_zone)
       Extraction.new(articles: unique, dedup_dropped: collected.size - deduped.size, admission_drops:, feed_channel:,
@@ -150,6 +150,7 @@ module Html2rss
     end
 
     # The one owner of tracking-suffix removal on item URLs, for every path (HTML, selectors, feeds).
+    # It runs before dedup and the cap, so a tracked, a direct and a wrapped copy of one link dedupe as one.
     # The guid hashes the url, so an item that carried a suffix gets a new guid once.
     def without_tracking(articles)
       articles.map do |article|
