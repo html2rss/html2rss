@@ -226,7 +226,7 @@ module Html2rss
 
         def extract_attrs(nk_node) # rubocop:disable Metrics/MethodLength, Metrics/AbcSize
           attr_nodes = nk_node.attribute_nodes
-          twin = AutoSource::ArticleRules::Image.noscript_image(nk_node)
+          twin = Html::NoscriptImage.of(nk_node)
           return Attrs.empty if attr_nodes.empty? && !twin
 
           image = twin || nk_node

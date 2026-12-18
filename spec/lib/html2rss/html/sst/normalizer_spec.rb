@@ -125,18 +125,6 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
 
     # Mutant picks specs by method name: these groups run the unwrapping examples for each private method.
     # rubocop:disable RSpec/RepeatedExampleGroupBody
-    describe '#noscript_image' do
-      it_behaves_like 'noscript image unwrapping'
-    end
-
-    describe '#sole_wrapped?' do
-      it_behaves_like 'noscript image unwrapping'
-    end
-
-    describe '#single_image' do
-      it_behaves_like 'noscript image unwrapping'
-    end
-
     describe '#swap_size' do
       it_behaves_like 'noscript image unwrapping'
     end

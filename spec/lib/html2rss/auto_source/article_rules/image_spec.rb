@@ -419,46 +419,6 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
         )
         expect(lazy(images('lazy-image-2').last, images('lazy-image-2').last['src'])).to include('w_800')
       end
-
-      it 'lazy-image-1: the noscript twin follows a placeholder, also through a sole wrapper' do
-        twins = images('lazy-image-1').select { _1['src'].nil? || _1['src'].include?('?q=20') }
-                                      .map { described_class.noscript_image(_1)['src'] }
-        expect(twins).to eq(%w[https://miro.medium.com/max/3788/1*5o3M5niyi911waUrKWVZ0Q.png
-                               https://miro.medium.com/max/1994/1*8uOdeOfnUzTaFIY1r7oAMg.png])
-      end
-    end
-  end
-
-  describe '.noscript_image', :aggregate_failures do
-    def twin(html) = described_class.noscript_image(Nokogiri::HTML5.fragment(html).at('img'))
-
-    it 'finds the one image in the noscript right after the placeholder' do
-      expect(twin('<img src="p.gif"><noscript><img src="/r.jpg"></noscript>')['src']).to eq('/r.jpg')
-    end
-
-    it 'finds it through single-image wrappers' do
-      expect(twin('<span><img src="p.gif"></span><noscript><div><img src="/r.jpg"></div></noscript>')['src'])
-        .to eq('/r.jpg')
-    end
-
-    it 'looks past a wrapper only when the placeholder is its sole, text-free content' do
-      noscript = '<noscript><img src="/r.jpg"></noscript>'
-      expect(twin("<div><img src=\"p.gif\"><span>x</span></div>#{noscript}")).to be_nil
-      expect(twin("<div>text<img src=\"p.gif\"></div>#{noscript}")).to be_nil
-      expect(twin("<div><span>x</span><img src=\"p.gif\"></div>#{noscript}")).to be_nil
-      expect(twin("<div><img src=\"p.gif\"></div>#{noscript}")['src']).to eq('/r.jpg')
-    end
-
-    it 'finds nothing for a noscript that is not directly after, or holds more than one image or text' do # rubocop:disable RSpec/ExampleLength
-      expect(twin('<img src="p.gif"><p>x</p><noscript><img src="/r.jpg"></noscript>')).to be_nil
-      expect(twin('<img src="p.gif"><noscript><img src="/r.jpg"><img src="/s.jpg"></noscript>')).to be_nil
-      expect(twin('<img src="p.gif"><noscript><img src="/r.jpg"> text</noscript>')).to be_nil
-      expect(twin('<img src="p.gif"><noscript><p>no image</p></noscript>')).to be_nil
-      expect(twin('<img src="p.gif">')).to be_nil
-      expect(described_class.noscript_image(nil)).to be_nil
-      expect(twin('<img src="p.gif"><div><img src="/r.jpg"></div>')).to be_nil
-      paragraph = Nokogiri::HTML5.fragment('<p>x</p><noscript><img src="/r.jpg"></noscript>').at('p')
-      expect(described_class.noscript_image(paragraph)).to be_nil
     end
   end
 

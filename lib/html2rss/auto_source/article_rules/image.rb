@@ -135,23 +135,6 @@ module Html2rss
             nil
           end
 
-          ##
-          # The real +img+ a lazy-loading placeholder +img+ falls back to, after Mozilla Readability's
-          # +_unwrapNoscriptImages+ (Apache-2.0): a +noscript+ that directly follows the placeholder (or the
-          # single-image wrapper around it) and holds nothing but one image. Nothing is requested. The one owner of
-          # the rule: the SST normalizer (cards) and the description sanitizer both read it.
-          #
-          # @param img [Nokogiri::XML::Node, nil]
-          # @return [Nokogiri::XML::Node, nil] the +img+ inside that +noscript+
-          def noscript_image(img)
-            return unless img&.name == 'img'
-
-            top = img
-            top = top.parent while sole_wrapped?(top)
-            noscript = top.next_element
-            single_image(noscript) if noscript&.name == 'noscript'
-          end
-
           # @param node [Html::SST::Node]
           # @return [String, nil] the +poster+ of a +video+ when fetchable
           def poster_of(node)
@@ -193,24 +176,6 @@ module Html2rss
           end
 
           private
-
-          # The sole image inside +element+ when it holds nothing else: elements with one element child and
-          # no text, down to an +img+ (Readability's +_isSingleImage+).
-          def single_image(element)
-            node = element
-            node = node.element_children.first while single_element_child?(node)
-            node if node.name == 'img'
-          end
-
-          # Whether +node+ is the only element in a text-free parent. Sibling checks come first and are O(1), so
-          # a parent of many images never counts its children per image.
-          def sole_wrapped?(node)
-            parent = node.parent
-            parent.is_a?(Nokogiri::XML::Element) && parent.name != 'body' && node.previous_element.nil? &&
-              node.next_element.nil? && parent.text.strip.empty?
-          end
-
-          def single_element_child?(element) = element.element_children.size == 1 && element.text.strip.empty?
 
           # A single image URL token, else the best candidate of a srcset that states descriptors.
           def attribute_image(value)

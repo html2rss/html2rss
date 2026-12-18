@@ -6,7 +6,7 @@ module Html2rss
       module HtmlTransformers
         ##
         # Transformer that gives a lazy-loading placeholder +img+ the real image of the +noscript+ that follows it
-        # ({AutoSource::ArticleRules::Image.noscript_image}, after Mozilla Readability's +_unwrapNoscriptImages+,
+        # ({Html::NoscriptImage.of}, after Mozilla Readability's +_unwrapNoscriptImages+,
         # Apache-2.0) and drops every +noscript+, so the image shows once. A +noscript+ is never description
         # content; its fallback markup would otherwise duplicate the image it stands in for.
         class UnwrapNoscriptImage
@@ -24,7 +24,7 @@ module Html2rss
           # @return [void]
           def call(node_name:, node:, **_env)
             case node_name
-            when 'img' then swap(node, AutoSource::ArticleRules::Image.noscript_image(node))
+            when 'img' then swap(node, Html::NoscriptImage.of(node))
             when 'noscript' then drop(node)
             end
           end
