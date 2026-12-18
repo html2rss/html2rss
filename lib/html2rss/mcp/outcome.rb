@@ -19,6 +19,12 @@ module Html2rss
       CAPTURE_PAGES_HINT = 'raise max_requests to reach more pages'
       private_constant :SCRAPE_PAGES_HINT, :CAPTURE_PAGES_HINT
 
+      # Attempt kinds that never fetched the page: the service was down or Botasaurus was not configured.
+      BOTASAURUS_NOT_RUN_KINDS = %w[scraper_unavailable environment].freeze
+      # Tools that take a config, so a failed one is repaired by validate; the others take a URL.
+      CONFIG_TOOLS = %w[validate test apply].freeze
+      private_constant :BOTASAURUS_NOT_RUN_KINDS, :CONFIG_TOOLS
+
       NextStep = Data.define(:name, :guidance)
 
       ##
@@ -131,7 +137,9 @@ module Html2rss
         ##
         # @param batch_result [Html2rss::Curation::Batch::BatchResult]
         # @return [Outcome]
-        def batch_scrape(batch_result) = batch(batch_result, NextStep[:scrape]) { |row, error| failed_row(row, error) }
+        def batch_scrape(batch_result)
+          batch(batch_result, NextStep[:scrape]) { |row, error| failed_row(row, error, tool: 'scrape') }
+        end
 
         ##
         # @param batch_result [Html2rss::Curation::Batch::BatchResult]
@@ -151,7 +159,7 @@ module Html2rss
         # @return [Outcome]
         def batch_recon(batch_result)
           batch(batch_result, NextStep[:recon]) do |row, error|
-            next failed_row(row, error) if error
+            next failed_row(row, error, tool: 'recon') if error
 
             row.merge(next_step: recon_next_step(Curation::Recon::Verdict[row.fetch(:verdict)]).name.to_s)
           end
@@ -166,7 +174,7 @@ module Html2rss
         # @return [Outcome]
         def apply(rss:, item_count:, empty: item_count.zero?, quality_report: nil, saved: nil)
           ok = !empty
-          next_step, reason = ok ? [NextStep[:done]] : [NextStep[:stop], :apply_empty]
+          next_step, reason = ok ? [NextStep[:done]] : [NextStep[:validate], :apply_empty]
           guidance = saved && ok ? Playbook::SAVED_GUIDANCE : Playbook.guidance(next_step, reason)
           payload = { rss:, item_count: }
           payload[:quality_report] = quality_report if quality_report
@@ -309,20 +317,46 @@ module Html2rss
           return [NextStep[:apply]] if test_result.success
           return [NextStep[:validate]] if test_result.failure_kind&.schema?
 
-          [NextStep[:stop], :test_failed]
+          error = test_result.error
+          return [NextStep[:validate], :test_failed] if error.nil? || error.is_a?(NoItemsError)
+
+          error_decision(error)
         end
 
+        # An error that is not a plain extraction failure routes as it would on its own (the same step as
+        # {.from_error}): a failed fetch is not a config fault.
+        def error_decision(error)
+          step = classified_error_step(error)
+          [step, error_reason(step, error)]
+        end
+
+        def error_reason(step, error)
+          case step.name
+          when :read_runtime then (:scraper_unavailable if scraper_unavailable?(error))
+          when :inspect then :transport_failed
+          when :validate then :test_failed
+          end
+        end
+
+        # An unreachable service has one fixed guidance; its error message adds nothing.
         def test_guidance(test_result, next_step, reason)
-          base = if test_result.success || test_result.error_message.nil?
-                   Playbook.guidance(next_step, reason)
-                 else
-                   "#{test_result.error_message} #{Playbook.guidance(next_step, reason)}"
-                 end
+          return Playbook::SCRAPER_UNAVAILABLE_GUIDANCE if reason == :scraper_unavailable
+
+          step = test_step_guidance(test_result, next_step, reason)
+          base = test_result.success || test_result.error_message.nil? ? step : "#{test_result.error_message} #{step}"
           report = test_result.quality_report
           return base if report.nil?
 
           warnings = " Review payload.quality_report warnings: #{report.warnings.join(', ')}." if report.warnings.any?
           "#{base}#{warnings}#{dropped_without_url_hint(report)}#{excluded_items_hint(report)}"
+        end
+
+        # A config error or exhausted budget raised during the run is repaired as it would be on the error path.
+        def test_step_guidance(test_result, next_step, reason)
+          error = test_result.error
+          return Playbook.guidance(next_step, reason) unless reason == :test_failed && input_error?(error)
+
+          validate_guidance(next_step, error, test_result.to_h, 'test')
         end
 
         def excluded_items_hint(report)
@@ -390,14 +424,29 @@ module Html2rss
 
           case next_step.name
           when :inspect then inspect_guidance(error)
-          when :stop then stop_guidance(next_step, payload)
-          else next_step.guidance
+          when :stop then stop_guidance(next_step)
+          when :read_runtime then runtime_guidance(error, next_step)
+          when :validate then validate_guidance(next_step, error, payload, tool)
           end
         end
 
-        def stop_guidance(next_step, payload)
+        def validate_guidance(next_step, error, payload, tool)
+          lead = if tool.nil? || CONFIG_TOOLS.include?(tool)
+                   "#{next_step.guidance} #{config_error_guidance(payload)}"
+                 else
+                   Playbook.input_error_guidance(tool)
+                 end
           retry_url = Playbook::ERROR_RETRY_URL_GUIDANCE if payload.key?(:retry_url)
-          [next_step.guidance, Playbook::ERROR_STOP_GUIDANCE, retry_url].compact.join(' ')
+          budget = Playbook::ERROR_BUDGET_GUIDANCE if error.is_a?(RequestService::RequestBudgetExceeded)
+          [lead, retry_url, budget].compact.join(' ')
+        end
+
+        def runtime_guidance(error, next_step)
+          scraper_unavailable?(error) ? Playbook::SCRAPER_UNAVAILABLE_GUIDANCE : next_step.guidance
+        end
+
+        def stop_guidance(next_step)
+          [next_step.guidance, Playbook::ERROR_STOP_GUIDANCE].join(' ')
         end
 
         # A timeout where every attempted strategy timed out: repeating the request is unlikely to help.
@@ -407,22 +456,28 @@ module Html2rss
           timed_out ? Playbook::ERROR_TIMEOUT_GUIDANCE : Playbook::ERROR_INSPECT_GUIDANCE
         end
 
-        # Terminal: an internal bug, a ConfigError (the caller must fix the input), or a deterministic request
-        # policy rejection that inspect would hit again.
+        # Terminal: an internal bug, an extraction nothing can read, or a deterministic request policy rejection that
+        # inspect would hit again. A ConfigError is repairable (validate) and an unreachable service is not terminal.
         def terminal_error?(error)
           return true unless error.is_a?(Error)
           return true if exhausted_extraction?(error)
 
-          error.is_a?(ConfigError) || FeedPipeline::AutoStrategy::NON_RETRYABLE_ERRORS.any? { |klass| error.is_a?(klass) }
+          FeedPipeline::AutoStrategy::NON_RETRYABLE_ERRORS.any? { |klass| error.is_a?(klass) }
         end
 
         # An empty extraction that no strategy can read, or one where Botasaurus already ran: inspect finds nothing new.
         def exhausted_extraction?(error)
           return false unless error.is_a?(NoItemsError)
 
-          UNREADABLE_SURFACES.include?(error.surface_category.to_s) ||
-            error.attempts.any? { |attempt| attempt[:strategy].to_s == 'botasaurus' }
+          UNREADABLE_SURFACES.include?(error.surface_category.to_s) || error.attempts.any? { botasaurus_ran?(_1) }
         end
+
+        # An unreachable or unconfigured service never fetched the page, so its attempt is not a Botasaurus run.
+        def botasaurus_ran?(attempt)
+          attempt[:strategy].to_s == 'botasaurus' && !BOTASAURUS_NOT_RUN_KINDS.include?(attempt[:error_kind].to_s)
+        end
+
+        def scraper_unavailable?(error) = error.is_a?(Error) && error.kind == :scraper_unavailable
 
         def next_step_for_error(error, tool)
           step = classified_error_step(error)
@@ -430,13 +485,26 @@ module Html2rss
         end
 
         def classified_error_step(error)
-          return NextStep[:read_runtime] if error.is_a?(Error) && error.kind == :environment
+          return NextStep[:read_runtime] if runtime_fix?(error)
+          return NextStep[:validate] if input_error?(error)
 
-          case error
-          when Contract::UnpublishedRequestError, Contract::InvalidArgumentsError,
-               ConfigArgument::ExclusiveInputError then NextStep[:validate]
-          else terminal_error?(error) ? NextStep[:stop] : NextStep[:inspect]
-          end
+          terminal_error?(error) ? NextStep[:stop] : NextStep[:inspect]
+        end
+
+        # A test names its message as +error_message+; an error envelope as +message+.
+        def config_error_guidance(payload)
+          return Playbook::ERROR_CONFIG_GUIDANCE if payload.key?(:message)
+
+          Playbook::ERROR_CONFIG_GUIDANCE.sub('payload.message', 'payload.error_message')
+        end
+
+        # The caller can repair it by changing the input: a config error, or a request budget its +max_requests+ raises.
+        def input_error?(error) = error.is_a?(ConfigError) || error.is_a?(RequestService::RequestBudgetExceeded)
+
+        # Only the operator can repair it: the environment, an unreachable service or a corrupt feeds manifest.
+        def runtime_fix?(error)
+          error.is_a?(Registry::InvalidManifest) || (error.is_a?(Error) && error.kind == :environment) ||
+            scraper_unavailable?(error)
         end
       end
     end

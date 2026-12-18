@@ -217,7 +217,14 @@ module Html2rss
           end
         end
 
+        # A selector is a Hash of options; any other value (the common slip is the bare CSS string) is one
+        # error at the selector's own path, since a Dry contract raises on a non-Hash input.
         def collect_contract_errors(contract_class, selector, selector_key, errors)
+          unless selector.is_a?(Hash)
+            msg = "must be a hash of selector options, e.g. `{ selector: 'a[href]' }`"
+            return errors << Error.new(path: [selector_key], text: msg)
+          end
+
           contract_class.new.call(selector).errors.each do |error|
             errors << Error.new(path: [selector_key, *error.path], text: error.text)
           end

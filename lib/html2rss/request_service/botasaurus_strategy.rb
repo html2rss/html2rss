@@ -196,7 +196,8 @@ module Html2rss
       end
 
       def translate_connection_error(error)
-        raise BotasaurusConnectionFailed, "Botasaurus connection failed: #{error.message}"
+        # The underlying message can carry the service host and port, so only its class is reported.
+        raise BotasaurusConnectionFailed, "Botasaurus service unreachable (#{error.class})"
       end
     end
   end

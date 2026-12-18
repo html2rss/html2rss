@@ -7,14 +7,17 @@ module Html2rss
       # Single source of truth for MCP agent instructions, next-step guidance,
       # and prompt bodies. {Server} delegates here — do not duplicate prose in
       # +server.rb+.
-      class Playbook
+      class Playbook # rubocop:disable Metrics/ClassLength -- guidance copy table stays co-located
+        # Closes every guidance that sends the agent to revise its input; advisory, the server keeps no count.
+        REVISION_CAP = 'After two failed revisions, capture again or report the failure.'
+
         # Default guidance copy; {Outcome::NextStep::ALL} is built from these keys.
         GUIDANCE = {
           done: 'Done. Read payload for the result.',
           inspect: 'Call inspect next. Read payload for diagnostics (final_url, status, ' \
                    'scheme_downgrade, alternate_feeds, likely_js_shell, redirect_summary).',
           recon: 'Call recon next. Read payload for verdict and native_feed preference.',
-          validate: 'Call validate with yaml or a config hash (XOR, not both).',
+          validate: "Call validate with yaml or a config hash (XOR, not both). #{REVISION_CAP}",
           apply: 'Call apply next. Confirm payload.item_count before shipping.',
           scrape: 'Call scrape for articles now. strategy auto already runs default (HTTPX) then Botasaurus ' \
                   'and promotes native RSS/Atom when present. Compare payload.scrape_url to the requested URL; ' \
@@ -24,7 +27,7 @@ module Html2rss
           capture: 'Call capture for a reusable YAML draft, then follow next_step.',
           read_runtime: 'Read html2rss://runtime. Compare mcp_contract_version and catalog_fingerprint ' \
                         'to your cached tools/list before retrying unknown tools.',
-          stop: 'Stop: no further tool call can change this result for this input. ' \
+          stop: 'Stop: no further tool call with the same input can change this result. ' \
                 'Do not call inspect for this URL.',
           test: 'Call test next (schema + live extraction). Confirm payload.item_count, ' \
                 'failure_kind, and payload.quality_report warnings before shipping.'
@@ -43,9 +46,11 @@ module Html2rss
           capture_unusable: 'Capture found no articles to build selectors from; this page needs ' \
                             'hand-written selectors or a different URL.',
           capture_scrape_only: 'Capture drafted no selectors, but auto-source reads the page: scrape it.',
-          test_failed: 'The config does not extract as written: revise it, or capture again from scratch.',
-          apply_empty: 'The config renders zero items; nothing can be shipped. Revise the selectors ' \
-                       '(title or description must match) before applying again.'
+          transport_failed: 'The run failed outside extraction (payload.error_kind), so the config is not ' \
+                            'necessarily wrong: inspect the URL, then test again.',
+          test_failed: 'The config does not extract as written: revise it, then validate and test again.',
+          apply_empty: 'The config renders zero items, so nothing can be shipped: revise the selectors ' \
+                       '(title or description must match), validate, and test before applying again.'
         }.freeze
 
         # Guidance of a successful apply that saved the feed.
@@ -62,7 +67,22 @@ module Html2rss
         ERROR_TIMEOUT_GUIDANCE = 'Every attempted strategy timed out, so a retry is unlikely to help. ' \
                                  "#{ERROR_DIAGNOSTICS_HINT}".freeze
 
-        # Appended to the stop guidance of a redirect downgraded from https to http.
+        # Appended to the validate guidance of a {ConfigError}: the message names the key path of the bad input.
+        ERROR_CONFIG_GUIDANCE = 'The input is invalid: payload.message names the offending key or value. ' \
+                                'Fix it and call the tool again.'
+
+        # Appended when the request budget ran out: +max_requests+ is a published input of capture.
+        ERROR_BUDGET_GUIDANCE = 'The request budget ran out: raise max_requests (capture) or lower max_pages, ' \
+                                'then call the tool again.'
+
+        # Guidance when the Botasaurus service could not be reached (kind +scraper_unavailable+), on an error envelope
+        # or a failed test. Names the variable, never its value.
+        SCRAPER_UNAVAILABLE_GUIDANCE = 'The Botasaurus service named by BOTASAURUS_SCRAPER_URL is unreachable, ' \
+                                       'so the page was not fetched and this says nothing about the site. ' \
+                                       'Start the service (or correct that variable in this process), ' \
+                                       'then retry the same call.'
+
+        # Appended to the validate guidance of a redirect downgraded from https to http.
         ERROR_RETRY_URL_GUIDANCE = 'Retry once with payload.retry_url, the https form of the redirect target.'
 
         # Appended to {GUIDANCE}+[:stop]+ on error envelopes, whose payload always has these fields.
@@ -123,7 +143,7 @@ module Html2rss
               Build a reusable html2rss feed config for #{url}:
               1) capture — YAML is payload.yaml. Check payload.articles_count, payload.has_selectors, and payload.suggested_channel_url. enhance defaults to true: the YAML has only an items selector, and enhance fills title and url. When payload.native_feed is set, follow next_step (done — use the native feed).
               2) Follow next_step. If weak or you need recon, inspect then recon when alternates warrant it. Auto already hops to Botasaurus; do not retry capture with botasaurus unless default was blocked.
-              3) test with yaml (or config hash) — schema + live extraction. On :schema failure, validate; on :execution/:min_items, recapture. Read payload.quality_report.enhance_gains when enhance is on, and apply a payload.quality_report.suggestions patch to clear its warning; optional compare_enhance compares enhance off vs on without changing shipped RSS.
+              3) test with yaml (or config hash) — schema + live extraction. On :schema, :min_items or :quality failure, revise the config, validate, then test again; after two failed revisions, capture again. On an :execution failure follow next_step (a failed fetch is not a config fault). Read payload.quality_report.enhance_gains when enhance is on, and apply a payload.quality_report.suggestions patch to clear its warning; optional compare_enhance compares enhance off vs on without changing shipped RSS.
               4) apply — isError if zero items. Confirm payload.item_count and payload.quality_report (including enhance_gains and suggestions) before shipping.
               If the destination is html2rss-configs, capture with directory: true for directory.topics and directory.summary, then set explicit channel title/url. Return YAML.
             MSG
@@ -137,6 +157,16 @@ module Html2rss
           # @return [String]
           def guidance(next_step, reason = nil)
             [next_step.guidance, (REASONS.fetch(reason) if reason)].compact.join(' ')
+          end
+
+          ##
+          # Validate-step guidance of a failed tool that takes no config (scrape, inspect, recon, capture):
+          # there is no config to validate, so it names the input and the tool to call again.
+          #
+          # @param tool [String]
+          # @return [String]
+          def input_error_guidance(tool)
+            "#{ERROR_CONFIG_GUIDANCE.sub('the tool', tool)} #{REVISION_CAP}"
           end
 
           ##
