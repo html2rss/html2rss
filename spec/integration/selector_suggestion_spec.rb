@@ -74,6 +74,11 @@ RSpec.describe 'Selector warning suggestions' do # rubocop:disable RSpec/Describ
       selectors: { items: { selector: 'div.entry', enhance: false }, title: { selector: 'h2' }, id: { selector: 'h2' },
                    url: { selector: 'a.cat', extractor: 'href' } }
     },
+    'category links ahead of a shared hub link' => {
+      fixture: 'duplicate_urls_hub.html', code: :duplicate_urls,
+      selectors: { items: { selector: 'div.entry', enhance: false }, title: { selector: 'h2' }, id: { selector: 'h2' },
+                   url: { selector: 'a.cat', extractor: 'href' } }
+    },
     'no heading inside run together items' => {
       fixture: 'run_together_no_fix.html', code: :run_together_titles,
       selectors: { items: { selector: 'div.entry', enhance: false }, title: { selector: '.tag' },

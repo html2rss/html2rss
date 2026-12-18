@@ -135,47 +135,35 @@ RSpec.describe Html2rss::Curation::Test::SelectorSuggestions do
       expect(suggest('duplicate_urls_no_fix.html', [:duplicate_urls], duplicate_url)).to eq({})
     end
 
-    context 'with a stubbed url candidate' do
-      let(:read) { Struct.new(:title, :url) }
-
-      def stub_candidate(articles)
-        allow(Html2rss::Selectors).to receive(:new).and_wrap_original do |original, *args, **kwargs|
-          engine = original.call(*args, **kwargs)
-          next engine unless kwargs.dig(:selectors, :url, :selector) == 'a[href]'
-
-          instance_double(Html2rss::Selectors, articles:, admission_drops: {})
-        end
-      end
-
-      def titled(*names) = names.each_with_index.map { |name, index| read.new(name, "https://example.com/#{index}") }
-
-      it 'proposes nothing for duplicate_urls when the candidate loses a baseline title' do
-        stub_candidate(titled('Other One', 'Other Two'))
-
-        expect(suggest('duplicate_urls.html', [:duplicate_urls], duplicate_url)).to eq({})
-      end
-
-      it 'accepts a duplicate_urls candidate that reads more than two distinct URLs' do
-        stub_candidate(titled('Complete Title About The First Story', 'Complete Title About The Second Story', 'Third'))
-
-        expect(suggest('duplicate_urls.html', [:duplicate_urls], duplicate_url).keys).to eq([:duplicate_urls])
-      end
-
-      it 'proposes nothing for duplicate_urls when the candidate reads a single URL for a config that read none' do
-        stub_candidate(titled('Only One'))
-        selectors = duplicate_url.merge(url: { selector: '.nothing', extractor: 'href' })
-
-        expect(suggest('duplicate_urls.html', [:duplicate_urls], selectors)).to eq({})
-      end
+    it 'proposes the first link for duplicate_urls when it reads more than two distinct URLs' do
+      expect(suggest('duplicate_urls_three.html', [:duplicate_urls], duplicate_url).keys).to eq([:duplicate_urls])
     end
 
-    it 'extracts the url candidate once when dropped_without_url and duplicate_urls both fire', :aggregate_failures do
+    it 'proposes nothing for duplicate_urls when category links precede a shared hub link' do
+      expect(suggest('duplicate_urls_hub.html', [:duplicate_urls], duplicate_url)).to eq({})
+    end
+
+    it 'proposes nothing for duplicate_urls when a candidate reads a single URL for a config that read none' do # rubocop:disable RSpec/ExampleLength -- one stubbed engine
+      read = Struct.new(:title, :url)
+      allow(Html2rss::Selectors).to receive(:new).and_wrap_original do |original, *args, **kwargs|
+        engine = original.call(*args, **kwargs)
+        next engine unless kwargs.dig(:selectors, :url, :selector).to_s.include?('a[href]')
+
+        instance_double(Html2rss::Selectors, articles: [read.new('Only One', 'https://example.com/0')],
+                                             admission_drops: {})
+      end
+      selectors = duplicate_url.merge(url: { selector: '.nothing', extractor: 'href' })
+
+      expect(suggest('duplicate_urls.html', [:duplicate_urls], selectors)).to eq({})
+    end
+
+    it 'extracts the url candidate once when both url warnings fire', :aggregate_failures do
       allow(Html2rss::Selectors).to receive(:new).and_call_original
 
-      fixes = suggest('missing_urls.html', %i[dropped_without_url duplicate_urls], missing_url)
+      fixes = suggest('duplicate_urls.html', %i[dropped_without_url duplicate_urls], duplicate_url)
 
-      expect(fixes.keys).to eq(%i[dropped_without_url duplicate_urls])
-      expect(Html2rss::Selectors).to have_received(:new).twice
+      expect(fixes.keys).to eq([:duplicate_urls])
+      expect(Html2rss::Selectors).to have_received(:new).exactly(3).times
     end
 
     it 'proposes the first heading that clears run_together_titles' do

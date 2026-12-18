@@ -15,6 +15,13 @@ module Html2rss
         URL_PATCH = { selectors: { url: { selector: 'a[href]', extractor: 'href' }.freeze }.freeze }.freeze
         private_constant :URL_PATCH
 
+        # Headline probe: the link inside each item's heading, to confirm the first link is the headline's.
+        HEADLINE_URL_PATCH = {
+          selectors: { url: { selector: %w[h1 h2 h3 h4 h5 h6].map { |tag| "#{tag} a[href]" }.join(', '),
+                              extractor: 'href' }.freeze }.freeze
+        }.freeze
+        private_constant :HEADLINE_URL_PATCH
+
         # Warning code => what the url candidate fixes. One extraction serves both.
         URL_SUMMARIES = {
           dropped_without_url: 'Read each item URL from its first link: the current url selector misses items that ' \
@@ -81,17 +88,18 @@ module Html2rss
           run = probe.run(URL_PATCH)
           return {} unless unique_urls(run) > unique_urls(baseline)
 
-          codes.select { |code| url_clears?(code, run, baseline) }
+          codes.select { |code| url_clears?(code, run, baseline, probe) }
                .to_h { |code| [code, [{ patch: URL_PATCH, summary: URL_SUMMARIES.fetch(code) }]] }
         end
         private_class_method :url_fixes
 
         # +dropped_without_url+: every item the config already read keeps its URL and the missing ones are all read.
-        # +duplicate_urls+: the one URL read for every item is what the patch replaces, so the items keep their
-        # titles instead and the URLs reach at least two.
-        def self.url_clears?(code, run, baseline)
+        # +duplicate_urls+: the one URL read for every item is what the patch replaces, so the baseline gives no
+        # evidence; instead the first link and the link inside the item's heading must agree on every item, so a
+        # category, author or hub link ahead of the headline never passes.
+        def self.url_clears?(code, run, baseline, probe)
           if code == :duplicate_urls
-            unique_urls(run) >= 2 && (titles(baseline) - titles(run)).empty?
+            unique_urls(run) >= 2 && urls(probe.run(HEADLINE_URL_PATCH)) == urls(run)
           else
             !run.drops.key?(Selectors::MISSING_URL_REASON) && (pairs(baseline) - pairs(run)).empty?
           end
@@ -150,7 +158,10 @@ module Html2rss
         def self.titles(run) = run.articles.map { |article| article.title.to_s }
         private_class_method :titles
 
-        def self.unique_urls(run) = run.articles.map(&:url).uniq.size
+        def self.urls(run) = run.articles.map(&:url)
+        private_class_method :urls
+
+        def self.unique_urls(run) = urls(run).uniq.size
         private_class_method :unique_urls
       end
     end
