@@ -236,6 +236,15 @@ RSpec.describe Html2rss::MCP::Outcome do
     end
   end
 
+  describe 'the auto_source draft clause' do
+    it 'appears in the server instructions and the capture prompt', :aggregate_failures do
+      clause = described_class::Playbook::AUTO_SOURCE_DRAFT_CLAUSE
+
+      expect(described_class::Playbook.instructions).to include(clause)
+      expect(described_class::Playbook.capture_feed_config_prompt('https://example.com')).to include(clause)
+    end
+  end
+
   describe '.capture' do
     let(:base) do
       { config: {}, yaml: "channel:\n  url: https://example.com\n", articles_count: 3, has_selectors: true,
@@ -638,7 +647,7 @@ RSpec.describe Html2rss::MCP::Outcome do
       expect(described_class.test(test_result(success: true)).next_step.name).to eq(:apply)
     end
 
-    it 'points at validate on schema failure' do # rubocop:disable RSpec/ExampleLength
+    it 'points at validate on schema failure', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
       result = test_result(
         failure_kind: Html2rss::Curation::Test::FailureKind[:schema],
         validation_issues: [
@@ -646,7 +655,18 @@ RSpec.describe Html2rss::MCP::Outcome do
         ],
         error_message: 'Configuration schema validation failed'
       )
-      expect(described_class.test(result).next_step.name).to eq(:validate)
+      outcome = described_class.test(result)
+      expect(outcome.next_step.name).to eq(:validate)
+      expect(outcome.guidance).not_to include(described_class::Playbook::REASONS.fetch(:test_failed))
+    end
+
+    it 'treats a NoItemsError subclass as an extraction failure to revise', :aggregate_failures do
+      subclass = Class.new(Html2rss::NoItemsError)
+      error = subclass.new(attempts: [{ strategy: :default, items_count: 0 }])
+      outcome = described_class.test(test_result(error:))
+
+      expect(outcome.next_step.name).to eq(:validate)
+      expect(outcome.guidance).to include(described_class::Playbook::REASONS.fetch(:test_failed))
     end
 
     %i[execution min_items quality].each do |kind|
