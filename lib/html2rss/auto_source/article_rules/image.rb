@@ -114,7 +114,7 @@ module Html2rss
               return url if remote_src?(url)
             end
             best_from_srcsets(attributes[LAZY_SRCSET_ATTRIBUTE]) ||
-              (remote_src?(src) ? src.to_s.strip : any_attribute_image(attributes))
+              (remote_src?(src) ? src.strip : any_attribute_image(attributes))
           end
 
           ##
@@ -214,7 +214,7 @@ module Html2rss
 
           # A single image URL token, else the best candidate of a srcset that states descriptors.
           def attribute_image(value)
-            return if value.empty? || value.length > MAX_ATTR_CHARS
+            return if value.length > MAX_ATTR_CHARS
 
             return value if value.count("\t\n\f\r ").zero? && lazy_image_url?(value)
 

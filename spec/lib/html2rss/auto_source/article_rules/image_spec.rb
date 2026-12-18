@@ -333,7 +333,7 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
     end
   end
 
-  describe 'any-attribute lazy images (Readability _fixLazyImages)', :aggregate_failures do
+  describe '.lazy_src any-attribute images (Readability _fixLazyImages)', :aggregate_failures do
     def lazy(attrs, src = nil) = described_class.lazy_src(attrs, src)
 
     it 'takes an image-extension attribute value when src is missing or a placeholder' do
@@ -357,8 +357,13 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
     it 'ignores values that are no image URL', :aggregate_failures do
       [
         '/report.pdf', '/page.html', '/a', '/a.jpgx', 'see a.jpg here', '/a.jpg /b.png', '/a.jpg, /b.png',
+        '/a.jpg 1x, /b.html 2x',
         '#a.jpg', 'data:image/png;base64,AAAA.png', '/img/1x1.png', '/img/blank.gif', '/a.svg', '/a.bmp', ''
       ].each { |value| expect(lazy({ 'data-foo' => value })).to be_nil, value }
+    end
+
+    it 'skips attributes without a value' do
+      expect(lazy({ 'data-foo' => nil, 'data-bar' => '/a.png' })).to eq('/a.png')
     end
 
     it 'never reads src, srcset or alt as a lazy attribute' do
@@ -436,6 +441,14 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
         .to eq('/r.jpg')
     end
 
+    it 'looks past a wrapper only when the placeholder is its sole, text-free content' do
+      noscript = '<noscript><img src="/r.jpg"></noscript>'
+      expect(twin("<div><img src=\"p.gif\"><span>x</span></div>#{noscript}")).to be_nil
+      expect(twin("<div>text<img src=\"p.gif\"></div>#{noscript}")).to be_nil
+      expect(twin("<div><span>x</span><img src=\"p.gif\"></div>#{noscript}")).to be_nil
+      expect(twin("<div><img src=\"p.gif\"></div>#{noscript}")['src']).to eq('/r.jpg')
+    end
+
     it 'finds nothing for a noscript that is not directly after, or holds more than one image or text' do # rubocop:disable RSpec/ExampleLength
       expect(twin('<img src="p.gif"><p>x</p><noscript><img src="/r.jpg"></noscript>')).to be_nil
       expect(twin('<img src="p.gif"><noscript><img src="/r.jpg"><img src="/s.jpg"></noscript>')).to be_nil
@@ -443,6 +456,9 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
       expect(twin('<img src="p.gif"><noscript><p>no image</p></noscript>')).to be_nil
       expect(twin('<img src="p.gif">')).to be_nil
       expect(described_class.noscript_image(nil)).to be_nil
+      expect(twin('<img src="p.gif"><div><img src="/r.jpg"></div>')).to be_nil
+      paragraph = Nokogiri::HTML5.fragment('<p>x</p><noscript><img src="/r.jpg"></noscript>').at('p')
+      expect(described_class.noscript_image(paragraph)).to be_nil
     end
   end
 
