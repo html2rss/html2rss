@@ -41,8 +41,9 @@ RSpec.describe Html2rss::Article::PublishedAt::MonthNames do
       expect(described_class.localize('Oct 30 Set 2026')).to eq 'Oct 30 Set 2026'
     end
 
-    ['2026-10-30 Mai', 'Oct 30 Set 2026'].each do |text|
-      it "parses #{text} as October 30" do
+    ['Mai 10/30/2026', 'Von Okt 10/30/2026', '10/30/2026 Mai', '30.10.2026 Mai',
+     '2026-10-30 Mai', 'Oct 30 Set 2026'].each do |text|
+      it "keeps the date of #{text}" do
         expect(Html2rss::Article::PublishedAt.parse(text, guessed: false).iso8601).to eq '2026-10-30T00:00:00+00:00'
       end
     end

@@ -48,6 +48,8 @@ module Html2rss
         BARE_DAY_WORD_YEAR = /(?<=\d |\d\. )\p{L}+(?= \d{4}(?!\d))/
         # Month numbers; +Date._parse+ can read the digits of an unknown month word's text as a bogus month (20).
         MONTHS = (1..12)
+        # A numeric day-month-year date ("10/30/2026", "30.10.26"): it holds the month, whatever word stands beside it.
+        NUMERIC_DATE = %r{\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}}
         # The French ordinal first day: "1er janvier".
         FRENCH_FIRST = /(?<!\d)1er(?!\p{L})/
         # Spanish and Portuguese "de" between a day and a month ("15 de octubre").
@@ -62,6 +64,8 @@ module Html2rss
           # @param string [String] date text
           # @return [String] +string+ with its foreign month words in English
           def localize(string)
+            return string if string.match?(NUMERIC_DATE)
+
             parts = DateTime._parse(string)
             parts[:mday] && MONTHS.cover?(parts[:mon]) ? string : translate(string)
           end
