@@ -172,12 +172,10 @@ module Html2rss
           #   source, whose placeholder is often 1x1
           # @return [Boolean]
           def plausible_size?(node, single_pixel: true)
-            width = dimension(node.attrs.raw['width'])
-            height = dimension(node.attrs.raw['height'])
-            return true unless width&.positive? && height&.positive?
-            return false if single_pixel && width <= 1 && height <= 1
+            width, height = declared_size(node)
+            return true unless width
 
-            ASPECT_RATIOS.cover?(width.fdiv(height))
+            !(single_pixel && width <= 1 && height <= 1) && ASPECT_RATIOS.cover?(width.fdiv(height))
           end
 
           ##
@@ -226,6 +224,13 @@ module Html2rss
           def srcset_image(root)
             nodes = root.find_all { |n| SRCSET_NODES.include?(n.name) && (n.name != :img || plausible_size?(n)) }
             best_from_srcsets(nodes.map { |n| n.attrs.srcset })
+          end
+
+          # @return [Array<Integer>, nil] width and height when the node declares both as positive numbers
+          def declared_size(node)
+            width = dimension(node.attrs.raw['width'])
+            height = dimension(node.attrs.raw['height'])
+            [width, height] if width&.positive? && height&.positive?
           end
 
           def fetchable_candidates(srcset) = Html::Srcset.parse(srcset).select { remote_src?(_1.url) }
