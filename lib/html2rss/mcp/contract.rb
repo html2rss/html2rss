@@ -71,6 +71,10 @@ module Html2rss
         oneOf: XOR_ONE_OF
       }.freeze
 
+      # Wording for apply's default feed id; owned here, reused by the apply tool description.
+      APPLY_DEFAULT_ID = "the config's registry.id, else channel.url host and path (query dropped)"
+      public_constant :APPLY_DEFAULT_ID
+
       # JSON Schema property for the feeds directory feed id (+apply+ with +save+, and +remove+).
       FEED_ID_PROPERTY = {
         type: 'string',
@@ -86,7 +90,7 @@ module Html2rss
           **CONFIG_XOR_PROPERTIES,
           save: { type: 'boolean', default: false,
                   description: 'Keep the config in the local feeds directory (needs HTML2RSS_FEEDS_DIR)' },
-          id: FEED_ID_PROPERTY.merge(description: 'Feed id when saving (default: URL host and path)'),
+          id: FEED_ID_PROPERTY.merge(description: "Feed id when saving (default: #{APPLY_DEFAULT_ID})"),
           force: { type: 'boolean', default: false, description: 'Replace an existing saved feed with this id' }
         }.freeze,
         oneOf: XOR_ONE_OF
