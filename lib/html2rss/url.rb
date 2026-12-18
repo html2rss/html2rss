@@ -529,13 +529,9 @@ module Html2rss
 
     # @return [Url, nil] the absolute http(s) URL a Google or Facebook redirector link points to, else nil
     def redirect_target
-      return unless web? && query
-
-      _, _, names = REDIRECTORS.find { |domain, path, _| domain.match?(self.domain.to_s) && self.path == path }
-      return unless names
-
+      _, _, names = REDIRECTORS.find { |site, route, _| site.match?(domain) && route == path }
       values = query_values
-      self.class.resolve_web(names.filter_map { values[_1] }.first)
+      self.class.resolve_web(names&.filter_map { values[_1] }&.first)
     end
 
     # +#name=value+ fragment whose name is a tracker.
