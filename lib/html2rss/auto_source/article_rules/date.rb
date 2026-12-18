@@ -20,18 +20,23 @@ module Html2rss
           /\A\p{L}{3,9}\.? \d{1,2}(?:\s*,)?\s*\d{4}(?: \d{1,2}:\d{2}(?::\d{2})?)?\z/i
         ].freeze
         # Item-level +data-*+ attributes that carry a machine publication date (ISO 8601 or epoch).
-        DATA_ATTRS = %w[data-date-published data-date data-published-at].freeze
+        DATA_ATTRS = %w[data-date-published data-published-at].freeze
+        # The generic +data-date+ counts only as an ISO 8601 timestamp: a bare number there is no date.
+        ISO_DATA_ATTR = 'data-date'
         # Most consecutive fragment lines read together as one date.
         MAX_RUN_LINES = 6
 
         class << self
           ##
-          # @param datetime_strings [Array<String, nil>] raw datetime and {DATA_ATTRS} values
+          # @param datetime_strings [Array<String, nil>] raw datetime attribute values
+          # @param data_strings [Array<String>] {.data_values}; a fallback, read only when no
+          #   +datetime_strings+ value parses
           # @param leftover_lines [Array<String>] leftover visible lines (already split)
           # @param time_zone [String] channel time zone for naive values
           # @return [DateTime, nil] earliest successfully parsed instant
-          def earliest(datetime_strings, leftover_lines: [], time_zone: 'UTC')
+          def earliest(datetime_strings, leftover_lines: [], time_zone: 'UTC', data_strings: [])
             values = Array(datetime_strings).filter_map { |value| parse_attr(value, time_zone:) }
+            values = Array(data_strings).filter_map { |value| parse_attr(value, time_zone:) } if values.empty?
             date_runs(leftover_lines).each do |run|
               parsed = parse_line(run.join(' '), time_zone:)
               values << parsed if parsed
@@ -41,9 +46,14 @@ module Html2rss
 
           ##
           # @param raw [Hash{String => String}, nil] a node's kept raw attributes
-          # @return [Array<String>] the values of its {DATA_ATTRS}; {.earliest} parses them with the
-          #   +datetime+ values, so an unparseable or implausible one is dropped there
-          def data_values(raw) = raw ? raw.values_at(*DATA_ATTRS).compact : []
+          # @return [Array<String>] the values of its {DATA_ATTRS}, plus +data-date+ when ISO 8601;
+          #   {.earliest} drops an unparseable or implausible one
+          def data_values(raw)
+            return [] unless raw
+
+            iso = raw[ISO_DATA_ATTR]
+            [*raw.values_at(*DATA_ATTRS), (iso if iso&.strip&.match?(Article::PublishedAt::ISO_TIMESTAMP))].compact
+          end
 
           ##
           # @param lines [Array<String>] leftover visible lines

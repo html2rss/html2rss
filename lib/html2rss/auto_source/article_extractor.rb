@@ -219,11 +219,13 @@ module Html2rss
       def extract_image = Url.resolve_web(ArticleRules::Image.from_card(@root), @base_url)
 
       def extract_published_at(lines, root: @root)
-        datetimes = root.each_node.flat_map { |n| [n.attrs.datetime, *ArticleRules::Date.data_values(n.attrs.raw)] }
-        ArticleRules::Date.earliest(datetimes, leftover_lines: lines, time_zone: @time_zone) ||
+        nodes = root.each_node.to_a
+        datetimes = nodes.map { |n| n.attrs.datetime }
+        data = nodes.flat_map { |n| ArticleRules::Date.data_values(n.attrs.raw) }
+        ArticleRules::Date.earliest(datetimes, leftover_lines: lines, time_zone: @time_zone, data_strings: data) ||
           ArticleRules::Date.earliest(datetimes,
                                       leftover_lines: lines.filter_map { ArticleRules::Byline.date_head(_1) },
-                                      time_zone: @time_zone)
+                                      time_zone: @time_zone, data_strings: data)
       end
 
       # The date of a chip the headline title left out, when nothing else in the card dates it.
