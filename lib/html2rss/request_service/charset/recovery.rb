@@ -90,7 +90,7 @@ module Html2rss
 
         ##
         # @param text [String] a candidate decode of the whole or the probed body
-        # @param label [String] the candidate's label
+        # @param label [String] the WHATWG label that decoded +text+
         # @param declared [String] the declared decode of the same bytes
         # @param declared_label [String] the declared label
         # @return [Boolean] whether the candidate has at most half the declared decode's mess, and under one mess
@@ -101,9 +101,9 @@ module Html2rss
         end
 
         # @param passing [Array<Array(String, String)>] accepted [label, text] pairs in candidate order
+        # @param korean [Boolean] whether the bytes also read as Korean
         # @return [Array(String, String), nil] the least messy; among CJK ones only a single one or a kana-heavy
         #   Japanese one
-        # @param [Boolean] korean
         def self.choose(passing, korean: false)
           best = least_messy(passing)
           best && cjk?(best) ? choose_cjk(passing.select { cjk?(_1) }, korean:) : best
