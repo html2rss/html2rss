@@ -699,6 +699,19 @@ RSpec.describe Html2rss::Syndication::Discovery do
       expect(urls).not_to include('https://example.com/old.xml')
     end
 
+    it 'ranks head alternates before body ones and keeps a comments host as a candidate', :aggregate_failures do
+      urls = urls_for(<<~HTML)
+        <body><link rel="alternate" type="application/rss+xml" href="/body.xml"></body>
+        <head>
+          <link rel="alternate" type="application/rss+xml" href="https://comments.example.com/feed">
+          <link rel="alternate" type="application/rss+xml" href="/head.xml">
+        </head>
+      HTML
+
+      expect(urls.first(3)).to eq(%w[https://comments.example.com/feed https://example.com/head.xml
+                                     https://example.com/body.xml])
+    end
+
     it 'keeps advertised cross-origin feeds as https and drops unresolvable links', :aggregate_failures do
       urls = urls_for(<<~HTML)
         <head>
@@ -819,12 +832,20 @@ RSpec.describe Html2rss::Syndication::Discovery do
       expect(session.relations.values).to eq([:advertised_feed])
     end
 
-    it 'follows the refresh when max_probes covers every candidate', :aggregate_failures do
+    it 'follows the refresh when a probe is left under max_probes after every candidate', :aggregate_failures do
       html = '<head><meta http-equiv="refresh" content="0;url=/moved"></head>'
       size = described_class.candidate_urls(page_url:).size
 
-      expect(discover(html, max_probes: size).url.to_s).to eq('https://example.com/moved')
+      expect(discover(html, max_probes: size + 1).url.to_s).to eq('https://example.com/moved')
       expect(session.requested.size).to eq(size + 1)
+    end
+
+    it 'does not follow the refresh when the candidates used every probe', :aggregate_failures do
+      html = '<head><meta http-equiv="refresh" content="0;url=/moved"></head>'
+      size = described_class.candidate_urls(page_url:).size
+
+      expect(discover(html, max_probes: size)).to be_nil
+      expect(session.requested).not_to include('https://example.com/moved')
     end
 
     it 'skips the refresh when max_probes cut the probing short' do

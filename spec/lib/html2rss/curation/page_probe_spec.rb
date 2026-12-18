@@ -62,7 +62,7 @@ RSpec.describe Html2rss::Curation::PageProbe do
     expect(assessment.admission_drops).to eq(result.admission_drops)
   end
 
-  it 'maps FeedLink alternates without path guessing' do
+  it 'maps alternates without path guessing' do
     body = <<~HTML
       <!DOCTYPE html><html><head>
         <link rel="alternate" type="application/rss+xml" href="https://example.com/feed.xml">

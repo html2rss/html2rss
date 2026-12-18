@@ -187,7 +187,8 @@ module Html2rss
         FEED_CT_MARKERS.any? { |marker| ct.include?(marker) }
       end
 
-      def json_feed_body? = !content_type.downcase.include?('html') && Syndication::JsonFeed.looks_like?(body.to_s.b)
+      # The JSON Feed version marker sits in a feed's first members: read the first 1 KB only.
+      def json_feed_body? = !content_type.match?(/html/i) && Syndication::JsonFeed.looks_like?(body.to_s.b[0, 1024])
 
       def feed_looking_body?
         snippet = body.to_s.b[0, 800].downcase

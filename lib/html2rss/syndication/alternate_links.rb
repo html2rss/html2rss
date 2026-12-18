@@ -30,6 +30,11 @@ module Html2rss
       SITEMAP = /sitemap/i
       # The most +<a href>+ feed links one page contributes: each becomes a probe request.
       ANCHOR_LIMIT = 5
+      # The most body +<link rel="alternate">+ feeds one page contributes (after the skip rule), so page content
+      # cannot use up the session budget on hosts it chooses.
+      BODY_LIMIT = 3
+      # Scheme and host of an absolute href: {SKIPPED} reads path, query and title, never the host.
+      AUTHORITY = %r{\A(?:[a-z][a-z0-9+.-]*:)?//[^/?\#]*}i
 
       LOOSE_TYPE = /rss|atom|rdf/i
       LOOSE_HREF = /rss|atom|feed|\.xml/i
@@ -38,13 +43,11 @@ module Html2rss
       class << self
         ##
         # @param doc [Nokogiri::XML::Node] parsed HTML document
-        # @return [Array<Link>] feed alternates in document order, any number per type
+        # @return [Array<Link>] feed alternates: those in +<head>+ first, then up to {BODY_LIMIT} from elsewhere,
+        #   each group in document order, any number per type
         def from_document(doc)
-          doc.css('link[href]').filter_map do |node|
-            next unless alternate?(node['rel'])
-
-            link(node['href'], node['title'], node['type'])
-          end
+          head, body = doc.css('link[href]').partition { |node| node.ancestors('head').any? }
+          (links(head) + links(body).first(BODY_LIMIT))
         end
 
         ##
@@ -55,7 +58,7 @@ module Html2rss
         def loose_hrefs(doc)
           doc.css('link[href]').filter_map do |node|
             href = node['href'].strip
-            next unless alternate?(node['rel']) && !href.empty? && !SKIPPED.match?("#{href} #{node['title']}")
+            next unless alternate?(node['rel']) && !href.empty? && !skipped?(href, node['title'])
 
             href if LOOSE_TYPE.match?(node['type']) || LOOSE_HREF.match?(href)
           end
@@ -63,11 +66,12 @@ module Html2rss
 
         ##
         # @param doc [Nokogiri::XML::Node] parsed HTML document
-        # @return [Array<String>] up to {ANCHOR_LIMIT} +<a href>+ values shaped like a feed URL, in document order
-        def anchor_hrefs(doc)
-          hrefs = doc.css('a[href]').map { |node| node['href'].strip.sub(/#.*/m, '') }
-          hrefs.select { |href| ANCHOR_FEED.match?(href) && !SITEMAP.match?(href) && !SKIPPED.match?(href) }
-               .uniq.first(ANCHOR_LIMIT)
+        # @param page [Html2rss::Url] the page: anchors off its origin are dropped before the cap
+        # @return [Array<Html2rss::Url>] up to {ANCHOR_LIMIT} same-origin web +<a href>+ URLs shaped like a feed
+        #   URL, in document order
+        def anchor_urls(doc, page)
+          urls = feed_shaped_hrefs(doc).filter_map { |href| Url.resolve_web(href, page) }
+          urls.uniq.select { |url| RequestService::Policy.same_origin?(url, page) }.first(ANCHOR_LIMIT)
         end
 
         ##
@@ -91,12 +95,23 @@ module Html2rss
           target unless target.empty?
         end
 
+        def feed_shaped_hrefs(doc)
+          hrefs = doc.css('a[href]').map { |node| node['href'].strip.sub(/#.*/m, '') }
+          hrefs.select { |href| ANCHOR_FEED.match?(href) && !SITEMAP.match?(href) && !skipped?(href) }
+        end
+
+        def links(nodes)
+          nodes.filter_map { |node| alternate?(node['rel']) && link(node['href'], node['title'], node['type']) }
+        end
+
+        def skipped?(href, title = nil) = SKIPPED.match?("#{href.sub(AUTHORITY, '')} #{title}")
+
         def alternate?(rel) = rel.to_s.downcase.split.include?('alternate')
 
         def link(href, title, type)
           href = href.strip
           mime_type = FEED_TYPES.find { |mime| Html::Probe.mime_match?(type, mime) }
-          return if href.empty? || mime_type.nil? || SKIPPED.match?("#{href} #{title}")
+          return if href.empty? || mime_type.nil? || skipped?(href, title)
 
           Link.new(href:, title: title.to_s.strip, mime_type:)
         end

@@ -20,7 +20,7 @@ module Html2rss
     # is followed (see {RequestService::Policy}); an alternate the page does not advertise, and every other
     # candidate, stays same-origin.
     #
-    # Same-origin +<a href>+ links shaped like a feed URL ({AlternateLinks.anchor_hrefs}) are page evidence
+    # Same-origin +<a href>+ links shaped like a feed URL ({AlternateLinks.anchor_urls}) are page evidence
     # weaker than an alternate and stronger than a guess, so they sit between the alternates and the path
     # guesses. Only when every candidate was probed and none was a feed, a +<meta http-equiv=refresh>+ target
     # is fetched once (one request, no further hop) and taken when it is a feed itself.
@@ -160,9 +160,9 @@ module Html2rss
           end.first
         end
 
-        # The one hop of last resort: only when no cap cut the probing short.
+        # The one hop of last resort: only when every candidate was probed and a probe is left under the cap.
         def refreshed_feed_response(candidates, doc:, page:, request_session:, max_probes:)
-          return if max_probes && candidates.size > max_probes
+          return if max_probes && candidates.size >= max_probes
           return unless (target = absolute_url(page, AlternateLinks.refresh_href(doc)))
 
           response = probe(target, request_session:, origin_url: page, advertisement: nil)
@@ -182,7 +182,7 @@ module Html2rss
 
         def candidates(page, advertisement, doc:, html:, extra_paths:)
           leading, trailing = alternate_feed_urls(page, advertisement, doc:, html:)
-          (leading + anchor_urls(page, doc) + path_guess_urls(page, extra_paths:) + trailing).uniq
+          (leading + AlternateLinks.anchor_urls(doc, page) + path_guess_urls(page, extra_paths:) + trailing).uniq
         end
 
         # An HTML page without a parsed document still gets an (empty) advertisement.
@@ -192,8 +192,7 @@ module Html2rss
 
         # Same-origin-only candidates from raw +html+ nobody parsed (so nothing it says is an advertisement).
         def raw_alternate_urls(page, html)
-          doc = Nokogiri::HTML(html.to_s).tap { |parsed| parsed.xpath('//comment()').each(&:remove) }
-          AlternateLinks.loose_hrefs(doc).filter_map { |href| absolute_url(page, href) }
+          AlternateLinks.loose_hrefs(Nokogiri::HTML(html.to_s)).filter_map { |href| absolute_url(page, href) }
         end
 
         # @return [Array(Array, Array)] alternates ranked before the path guesses, and those after them
@@ -205,12 +204,6 @@ module Html2rss
           podcast_page?(doc, page) ? [audio + other, []] : [other, audio]
         end
 
-        def anchor_urls(page, doc)
-          AlternateLinks.anchor_hrefs(doc).filter_map { |href| absolute_url(page, href) }
-                        .select { |url| RequestService::Policy.same_origin?(url, page) }
-        end
-
-        # The page itself looks like a podcast page: cheap signals only (no request, no JSON parse).
         def podcast_page?(doc, page)
           PODCAST_PAGE_HINT.match?("#{page.host}#{page.path}") || PODCAST_PAGE_HINT.match?(doc.title) ||
             MEDIA_OG_TYPE.match?(doc.at_css('meta[property="og:type"]')&.[]('content')) ||
