@@ -32,7 +32,7 @@ module Html2rss
             return unless URL_ELEMENTS_WITH_URL_ATTRIBUTE.key?(node_name)
 
             url_attribute = URL_ELEMENTS_WITH_URL_ATTRIBUTE[node_name]
-            url = node[url_attribute]
+            url = node_name == 'img' ? lazy_src(node) : node[url_attribute]
             resolved = Url.resolve_web(url, @base_url, web_only: false)
             node[url_attribute] = resolved.to_s if resolved
             absolutize_srcset(node) if node_name == 'img'
@@ -43,16 +43,16 @@ module Html2rss
           IMAGE_RULES = AutoSource::ArticleRules::Image
           private_constant :IMAGE_RULES
 
+          # An +img+'s +src+ is its lazy-image source when it has one: a placeholder +src+ gives way to +data-src+.
+          def lazy_src(node) = IMAGE_RULES.lazy_src(node, node['src']) || node['src']
+
           # Resolves every +srcset+ candidate URL, keeping descriptors; a candidate that cannot resolve or whose
-          # descriptor is malformed is dropped alone.
+          # descriptors are invalid is dropped alone.
           def absolutize_srcset(node)
             srcset = node['srcset'] || return
-            candidates = []
-            IMAGE_RULES.each_srcset_candidate(srcset) do |url, descriptor|
-              resolved = Url.resolve_web(url, @base_url, web_only: false)
-              if resolved && (descriptor.empty? || IMAGE_RULES.srcset_descriptor?(descriptor))
-                candidates << (descriptor.empty? ? resolved : "#{resolved} #{descriptor}")
-              end
+            candidates = Html::Srcset.parse(srcset).filter_map do |candidate|
+              resolved = Url.resolve_web(candidate.url, @base_url, web_only: false)
+              [resolved, candidate.descriptor].reject { _1.to_s.empty? }.join(' ') if resolved
             end
             candidates.empty? ? node.remove_attribute('srcset') : node['srcset'] = candidates.join(', ')
           end

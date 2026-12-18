@@ -4,22 +4,16 @@ module Html2rss
   class AutoSource
     module ArticleRules
       ##
-      # DOM-agnostic image URL selection (srcset sizing, CSS background urls).
+      # DOM-agnostic image URL selection (srcset candidates, lazy-image attributes, CSS background urls).
       #
       # Uses string scans instead of Regexp: CodeQL rb/polynomial-redos flags the
       # prior patterns on uncontrolled HTML attributes, and length guards alone
       # do not clear the query.
-      module Image # rubocop:disable Metrics/ModuleLength
+      module Image
         # Skip absurdly large attributes before scanning.
         MAX_ATTR_CHARS = 4_096
         # Optional quoting around a CSS `url(...)` value.
         QUOTES = ['"', "'"].freeze
-        # Srcset width/height descriptor suffix bytes (`w`, `h`).
-        UNIT_BYTES = [119, 104].freeze
-        # Srcset descriptor suffix bytes: the sizing units plus `x` (pixel density).
-        DESCRIPTOR_UNIT_BYTES = [*UNIT_BYTES, 120].freeze
-        # HTML/CSS whitespace bytes (space, tab, LF, CR, FF) treated as srcset token separators.
-        WS_BYTES = [32, 9, 10, 13, 12].freeze
         # Path extensions that name a document, archive, audio or video file, never an image. Any other path
         # (extensionless, +.php+, +.aspx+, a version-like +photo-1.5x+) may serve an image.
         NON_IMAGE_EXTENSIONS = %w[
@@ -29,14 +23,21 @@ module Html2rss
         ].freeze
         # Nodes whose +srcset+ is an image source.
         SRCSET_NODES = Set[:img, :source, :picture].freeze
-        # ASCII `,`.
-        COMMA = 44
-        # ASCII `.`.
-        DOT = 46
-        # ASCII `0`.
-        ZERO = 48
-        # ASCII `9`.
-        NINE = 57
+        # Attributes holding a lazy-loaded image URL, tried in this order before +src+.
+        LAZY_SRC_ATTRIBUTES = %w[data-src data-lazy-src data-original].freeze
+        # Attribute holding a lazy-loaded srcset, tried after {LAZY_SRC_ATTRIBUTES}.
+        LAZY_SRCSET_ATTRIBUTE = 'data-srcset'
+        # File name stems (lowercase) of blank placeholders and tracking beacons; a stem containing +1x1+ or a
+        # +-+/+_+/+.+ separated +spacer+ or +beacon+ token is one too.
+        PLACEHOLDER_STEMS = %w[blank pixel spacer beacon transparent clear].freeze
+        # A +1x1+ size token: not part of a longer number (+1921x1080+, +201x113+, +721x1+ are photos).
+        ONE_BY_ONE = /(?<!\d)1x1(?!\d)/
+        # Value prefixes that are no fetchable image: inline data, a fragment, a script or blank page.
+        UNFETCHABLE_PREFIXES = %w[data: about: javascript: #].freeze
+        # Longest width/height attribute read as a number; anything longer is not judged.
+        MAX_DIMENSION_DIGITS = 9
+        # Smallest and largest width/height ratio an image may declare (Mozilla Readability, Apache-2.0).
+        ASPECT_RATIOS = (0.1..10)
 
         class << self
           ##
@@ -53,25 +54,29 @@ module Html2rss
 
           ##
           # @param srcset_strings [Array<String>] raw srcset attribute values
-          # @return [String, nil] URL of the largest width/height candidate; of equal ones, the later
-          def largest_from_srcsets(srcset_strings)
-            by_size = {}
-            Array(srcset_strings).each { |srcset| merge_srcset!(by_size, srcset) }
-            by_size[by_size.keys.max]
+          # @return [String, nil] URL of the best fetchable candidate ({Html::Srcset.best}): the widest, else the
+          #   densest; of equal ones, the later
+          def best_from_srcsets(srcset_strings)
+            Html::Srcset.best(Array(srcset_strings).flat_map { fetchable_candidates(_1) })&.url
           end
 
           ##
           # @param src [String, nil] an image URL attribute, e.g. a video +poster+
-          # @return [Boolean] whether it names a fetchable image: not blank, not an inline +data:+ URI,
+          # @return [Boolean] whether it names a fetchable image: not blank, not an inline +data:+ URI, a +#+
+          #   fragment or an +about:+ or +javascript:+ URL,
           #   and its path is no document, archive, audio or video file
-          def remote_src?(src) = src.to_s.match?(/\S/) && !src.start_with?('data:') && image_url?(src)
+          def remote_src?(src)
+            value = src.to_s.strip
+            !value.empty? && !value.downcase.start_with?(*UNFETCHABLE_PREFIXES) && image_url?(value)
+          end
 
           ##
           # @param url [String] an image candidate
-          # @return [Boolean] whether its path does not end in a document, archive, audio or video extension
+          # @return [Boolean] whether its path does not end in a document, archive, audio or video extension and
+          #   does not name a spacer, blank, 1x1, pixel or beacon image
           def image_url?(url)
-            extension = File.extname(url.to_s.strip[/\A[^?#]*/]).delete_prefix('.').downcase
-            !NON_IMAGE_EXTENSIONS.include?(extension)
+            path = url.to_s.strip[/\A[^?#]*/]
+            !NON_IMAGE_EXTENSIONS.include?(File.extname(path).delete_prefix('.').downcase) && !placeholder_path?(path)
           end
 
           ##
@@ -79,8 +84,27 @@ module Html2rss
           # these and the segmenter reads them to tell a card's own image from a neighbour's.
           #
           # @param node [Html::SST::Node]
-          # @return [String, nil] the node's +img+ +src+ when fetchable
-          def src_of(node) = (node.attrs.src if node.image? && remote_src?(node.attrs.src))
+          # @return [String, nil] the node's +img+ source ({lazy_src}) when fetchable and the image's declared size
+          #   is plausible ({plausible_size?})
+          def src_of(node) = (lazy_src(node.attrs.raw, node.attrs.src) if node.image? && plausible_size?(node))
+
+          ##
+          # The one owner of lazy-image attribute precedence. Following Mozilla Readability's lazy-image rules
+          # (Apache-2.0): the first usable of +data-src+, +data-lazy-src+, +data-original+, the best +data-srcset+
+          # candidate, then +src+. A placeholder (blank, +data:+ URI such as a short base64 gif, a spacer or 1x1
+          # file) is never usable, so it loses to any real URL. The lazy attributes outrank a real +src+, as in
+          # Readability, which copies them over it; kept so the same pages yield the same image.
+          #
+          # @param attributes [#[]] reads attribute values by name (an SST raw hash, a Nokogiri node)
+          # @param src [String, nil] the +src+ attribute
+          # @return [String, nil]
+          def lazy_src(attributes, src)
+            LAZY_SRC_ATTRIBUTES.each do |name|
+              url = attributes[name].to_s.strip
+              return url if remote_src?(url)
+            end
+            best_from_srcsets(attributes[LAZY_SRCSET_ATTRIBUTE]) || (src.to_s.strip if remote_src?(src))
+          end
 
           # @param node [Html::SST::Node]
           # @return [String, nil] the +poster+ of a +video+ when fetchable
@@ -98,6 +122,21 @@ module Html2rss
           def carrier?(node) = [src_of(node), poster_of(node), style_of(node), node.attrs.srcset].any?
 
           ##
+          # Width and height attributes only, never a request: an +img+ declaring both and being a single pixel
+          # (a tracking beacon) or having an aspect ratio outside {ASPECT_RATIOS} (a divider line, a skyscraper
+          # banner) is no content image. An undeclared or non-numeric dimension is not judged.
+          #
+          # @param node [Html::SST::Node]
+          # @return [Boolean]
+          def plausible_size?(node)
+            width = dimension(node.attrs.raw['width'])
+            height = dimension(node.attrs.raw['height'])
+            return true unless width&.positive? && height&.positive?
+
+            (width > 1 || height > 1) && ASPECT_RATIOS.cover?(width.fdiv(height))
+          end
+
+          ##
           # @param style_strings [Array<String>] CSS style attribute values
           # @return [String, nil] longest non-data background url
           def best_from_styles(style_strings)
@@ -107,74 +146,27 @@ module Html2rss
               .max_by(&:size)
           end
 
-          ##
-          # Tokenizes a +srcset+ attribute into candidates. Commas may appear inside URLs: a candidate's URL is the
-          # whitespace-delimited token (trailing commas end a descriptor-less candidate) and its descriptor is the
-          # next token, up to whitespace or a comma. Scans bytes: separators are ASCII and UTF-8 continuation bytes
-          # (0x80+) never equal one, so byte offsets are safe; `getbyte` is nil past the end, which matches nothing.
-          # Known limitation: a junk token after a descriptor (`/a.jpg 1x foo`) reads as its own candidate.
-          #
-          # @param string [String] raw srcset attribute value
-          # @yieldparam url [String] the candidate URL, unresolved
-          # @yieldparam descriptor [String] the descriptor, empty when the candidate has none
-          # @return [void]
-          def each_srcset_candidate(string) # rubocop:disable Metrics/MethodLength, Metrics/AbcSize
-            i = 0
-            while i < string.bytesize
-              i = skip(string, i) { sep?(_1) }
-              url_end = skip(string, i) { !ws?(_1) }
-              url = string.byteslice(i, url_end - i)
-              i = url_end
-              if url.end_with?(',')
-                url = url.delete_suffix(',') while url.end_with?(',')
-                descriptor = ''
-                valid = true
-              else
-                from = skip(string, i) { ws?(_1) }
-                i = skip(string, from) { !ws?(_1) && _1 != COMMA }
-                descriptor = string.byteslice(from, i - from)
-                i, valid = skip_extra_descriptors(string, i, descriptor)
-              end
-              yield url, descriptor if valid && !url.empty?
-            end
-          end
-
-          ##
-          # @param token [String]
-          # @return [Boolean] whether +token+ is a width, height or pixel-density descriptor: digits with at most one
-          #   dot (+480w+, +1.5x+, +.5x+; +100h+ is legacy)
-          def srcset_descriptor?(token)
-            number = token.chop
-            DESCRIPTOR_UNIT_BYTES.include?(token.getbyte(-1)) && number.count('.') <= 1 &&
-              number.bytes.any? { digit?(_1) } && number.bytes.all? { digit?(_1) || _1 == DOT }
-          end
-
           private
 
           def srcset_image(root)
-            largest_from_srcsets(root.find_all { |n| SRCSET_NODES.include?(n.name) }.map { |n| n.attrs.srcset })
+            nodes = root.find_all { |n| SRCSET_NODES.include?(n.name) && (n.name != :img || plausible_size?(n)) }
+            best_from_srcsets(nodes.map { |n| n.attrs.srcset })
           end
 
-          def merge_srcset!(by_size, srcset)
-            s = srcset.to_s
-            return if s.length > MAX_ATTR_CHARS
+          def fetchable_candidates(srcset) = Html::Srcset.parse(srcset).select { remote_src?(_1.url) }
 
-            each_srcset_pair(s) do |url, size|
-              next unless remote_src?(url)
-
-              by_size[size] = url
-            end
+          # An absent or non-decimal dimension (+auto+, +50%+) is nil; a +px+ suffix is ignored.
+          def dimension(value)
+            number = value.to_s.strip.delete_suffix('px')
+            Integer(number, 10, exception: false) if number.length <= MAX_DIMENSION_DIGITS
           end
 
-          # URL token + `Nw`/`Nh` pairs (whole numbers); candidates with any other descriptor are skipped.
-          def each_srcset_pair(string)
-            each_srcset_candidate(string) do |url, descriptor|
-              size = descriptor.chop
-              next unless srcset_descriptor?(descriptor) && UNIT_BYTES.include?(descriptor.getbyte(-1))
-              next unless size.bytes.all? { digit?(_1) }
-
-              yield url, size.to_i
-            end
+          # Whether the file name of +path+ marks a placeholder or beacon: a stem of {PLACEHOLDER_STEMS}, one
+          # containing +1x1+, or a +spacer+/+beacon+ token of a longer stem.
+          def placeholder_path?(path)
+            stem = File.basename(path, '.*').downcase
+            PLACEHOLDER_STEMS.include?(stem) || stem.match?(ONE_BY_ONE) ||
+              stem.split(/[-_.]/).intersect?(%w[spacer beacon])
           end
 
           def style_url(style)
@@ -200,38 +192,6 @@ module Html2rss
             close = string.index(closer, start)
             string[start, close - start] if close
           end
-
-          # Index of the first byte at or after +index+ that fails the block, or the end of +string+.
-          def skip(string, index)
-            index += 1 while index < string.bytesize && yield(string.getbyte(index))
-            index
-          end
-
-          # Consumes descriptors that follow a candidate's first one without a comma. Returns the index after them and
-          # whether the combination is valid (WHATWG): each unit at most once, +x+ alone, +h+ only beside +w+. A lone
-          # +h+ stays valid (legacy sizing). Invalid candidates are dropped with their stray tokens.
-          def skip_extra_descriptors(string, index, first)
-            units = [first[-1]]
-            loop do
-              from = skip(string, index) { ws?(_1) }
-              to = skip(string, from) { !ws?(_1) && _1 != COMMA }
-              token = string.byteslice(from, to - from)
-              return [index, coherent_units?(units)] unless srcset_descriptor?(token)
-
-              units << token[-1]
-              index = to
-            end
-          end
-
-          def coherent_units?(units)
-            units.size == 1 || units.sort == %w[h w]
-          end
-
-          def sep?(byte) = ws?(byte) || byte == COMMA
-
-          def ws?(byte) = WS_BYTES.include?(byte)
-
-          def digit?(byte) = byte&.between?(ZERO, NINE)
         end
       end
     end

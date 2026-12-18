@@ -74,9 +74,12 @@ RSpec.describe Html2rss::AutoSource::LinkDestination::NoisePolicy do
                              anchor:)
       end
 
-      concealed = ['class="h-offscreen h-offscreen-focusable"', 'class="sr-only"', 'hidden', 'style="display: none"']
+      concealed = ['class="h-offscreen h-offscreen-focusable"', 'class="sr-only"', 'hidden', 'style="display: none"',
+                   'style="position:absolute;left:-9999px"', 'style="position:absolute;clip:rect(0,0,0,0)"',
+                   'style="content-visibility:hidden"', 'style="font-size:1px"']
       expect(concealed.map(&verdict)).to all(be(true))
       expect(verdict.call('class="teaser" aria-hidden="true"')).to be(false)
+      expect(verdict.call('style="position:relative;left:-2000px"')).to be(false)
     end
 
     it 'rejects when caller reports a utility landmark ancestor' do # rubocop:disable RSpec/ExampleLength

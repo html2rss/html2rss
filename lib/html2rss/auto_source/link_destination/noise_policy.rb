@@ -90,7 +90,8 @@ module Html2rss
           return false unless anchor
 
           attrs = anchor.attrs
-          Html::Visibility.concealed?(attrs.class_names, style: attrs.style, hidden: attrs.raw.key?('hidden'))
+          Html::Visibility.concealed?(attrs.class_names, style: attrs.style, hidden: attrs.raw.key?('hidden'),
+                                                         leaf: anchor.children.empty?)
         end
 
         def icon_only_anchor?(anchor, text)

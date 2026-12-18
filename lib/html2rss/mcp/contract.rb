@@ -78,17 +78,17 @@ module Html2rss
         description: 'Feed id in the local feeds directory, e.g. example.com/news'
       }.freeze
 
-      # Input schema for +apply+ (required URL plus config XOR yaml, optional feeds directory save).
+      # Input schema for +apply+ (config XOR yaml, optional +channel.url+ fallback URL, optional feeds directory save).
       APPLY_INPUT_SCHEMA = {
         type: 'object',
         properties: {
-          url: URL_PROPERTY, **CONFIG_XOR_PROPERTIES,
+          url: URL_PROPERTY.merge(description: 'Fallback for channel.url when the config has none'),
+          **CONFIG_XOR_PROPERTIES,
           save: { type: 'boolean', default: false,
                   description: 'Keep the config in the local feeds directory (needs HTML2RSS_FEEDS_DIR)' },
           id: FEED_ID_PROPERTY.merge(description: 'Feed id when saving (default: URL host and path)'),
           force: { type: 'boolean', default: false, description: 'Replace an existing saved feed with this id' }
         }.freeze,
-        required: %w[url],
         oneOf: XOR_ONE_OF
       }.freeze
 

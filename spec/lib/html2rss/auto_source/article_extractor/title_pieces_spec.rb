@@ -21,6 +21,20 @@ RSpec.describe Html2rss::AutoSource::ArticleExtractor::TitlePieces do
 
     it_behaves_like 'article extractor title pieces'
 
+    it 'leaves inline-styled visually hidden text out of the title' do
+      hidden = %(<span style="position:absolute;left:-9999px">Video</span>)
+
+      expect(title_for.call(%(<article><h3><a href="/s">#{hidden}Tram depot reopens</a></h3></article>)))
+        .to eq('Tram depot reopens')
+    end
+
+    it 'keeps inline-styled text that is visible' do
+      shown = %(<span style="font-size:12px">Video</span>)
+
+      expect(title_for.call(%(<article><h3><a href="/s">#{shown} Tram depot reopens</a></h3></article>)))
+        .to eq('Video Tram depot reopens')
+    end
+
     it 'reads no headline from a heading holding only a date chip inside a time element' do
       pieces, _, source = pieces_for.call(%(<article><h3><time datetime="2026-11-12"><span>11月12日</span></time></h3>) +
                                           %(<a href="/s">Tram line extends</a></article>))

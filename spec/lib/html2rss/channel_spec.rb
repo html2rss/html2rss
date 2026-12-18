@@ -438,6 +438,12 @@ RSpec.describe Html2rss::Channel do
           .to eq(['Open Graph', 'Twitter', 'Meta', 'JSON-LD', 'Latest items from https://example.com/'])
       end
 
+      it 'reads the description from sloppy JSON-LD (trailing comma, comment framing)' do
+        sloppy = %(<script type="application/ld+json"><!--\n{"description": "Repaired",}\n--></script>)
+
+        expect(channel_for.call(page.call(head: [sloppy])).description).to eq('Repaired')
+      end
+
       it 'lets the config description win' do
         expect(channel_for.call(page.call(head:), { description: 'Config' }).description).to eq('Config')
       end
