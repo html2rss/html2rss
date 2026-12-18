@@ -36,9 +36,19 @@ module Html2rss
         # @param html [String, nil]
         # @return [String] whitespace-collapsed text truncated to {DESCRIPTION_LIMIT} characters
         def self.plain_description(html)
-          text = StringUtil.squish(Nokogiri::HTML5.fragment(html).text)
+          text = StringUtil.squish(block_text(Nokogiri::HTML5.fragment(html)))
           text[0, DESCRIPTION_LIMIT]
         end
+
+        # Text with a space around each block element, as a browser renders adjacent blocks apart.
+        # The HTML5 tree keeps the source's whitespace, so +<li>a</li><li>b</li>+ has none to read.
+        def self.block_text(node)
+          node.children.map do |child|
+            text = child.text? ? child.text : block_text(child)
+            Html::SST::Tags::BLOCK_NAMES.include?(child.name.to_sym) ? " #{text} " : text
+          end.join
+        end
+        private_class_method :block_text
       end
     end
   end
