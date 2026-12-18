@@ -81,6 +81,11 @@ RSpec.describe Html2rss::Selectors::PostProcessors::ParseTime do
       expect(described_class.new('30. Oktober 2026', ctx).call).to eq 'Fri, 30 Oct 2026 00:00:00 +0100'
     end
 
+    it 'keeps an already dated text whatever month word stands beside it', :aggregate_failures do
+      expect(described_class.new('Mai 2026-10-30 10:00', ctx).call).to eq 'Fri, 30 Oct 2026 10:00:00 +0100'
+      expect(described_class.new('30/10/2026 Mai', ctx).call).to eq 'Fri, 30 Oct 2026 00:00:00 +0100'
+    end
+
     it 'rejects an unknown month word with the existing error' do
       expect { described_class.new('30. Foobar 2026', ctx).call }
         .to raise_error(ArgumentError, 'year must be an Integer')

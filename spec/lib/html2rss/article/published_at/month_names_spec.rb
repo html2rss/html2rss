@@ -62,7 +62,20 @@ RSpec.describe Html2rss::Article::PublishedAt::MonthNames do
     end
   end
 
+  describe '.dated?' do
+    it 'is true or false for a numeric date, a month and a day, and anything else', :aggregate_failures do
+      expect(described_class.dated?('30.10.2026', {})).to be true
+      expect(described_class.dated?('x', { mday: 3, mon: 10 })).to be true
+      expect(described_class.dated?('x', { mday: 3, mon: 20 })).to be false
+      expect(described_class.dated?('x', { mon: 10 })).to be false
+    end
+  end
+
   describe '.reading' do
+    it 'returns a dated text and its components as they are' do
+      expect(described_class.reading('Mai 2026-10-30')).to eq ['Mai 2026-10-30', { year: 2026, mon: 10, mday: 30 }]
+    end
+
     it 'returns an English text with its components', :aggregate_failures do
       expect(described_class.reading('30. Oktober 2026')).to eq ['30. October 2026', { year: 2026, mon: 10, mday: 30 }]
       expect(described_class.reading('2026-10-30 Mai').first).to eq '2026-10-30 Mai'
@@ -86,6 +99,8 @@ RSpec.describe Html2rss::Article::PublishedAt::MonthNames do
       'Mai. 2026' => 'May 2026',
       'MAI. 2026' => 'May 2026',
       'Lis 2026' => 'Lis 2026',
+      'Sie sagt set 5 mai' => 'Sie sagt set 5 May',
+      'Foo. mai 2026' => 'Foo. May 2026',
       'Foo. 2026' => 'Foo. 2026',
       '15 de octubre de 2026' => '15 October 2026',
       '15 de octubre de 2026 y 3 de mayo' => '15 October 2026 y 3 May',
@@ -98,6 +113,13 @@ RSpec.describe Html2rss::Article::PublishedAt::MonthNames do
     }.each do |input, output|
       it "rewrites #{input}" do
         expect(described_class.translate(input)).to eq output
+      end
+    end
+
+    it 'returns the same object for text without a candidate word', :aggregate_failures do
+      ['15 October 2026', '2 days ago', '2026-10-30'].each do |text|
+        expect(described_class.translate(text)).to be text
+        expect(described_class.localize(text)).to be text
       end
     end
 
