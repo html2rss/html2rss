@@ -333,6 +333,35 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
     end
   end
 
+  describe '.plausible_size?', :aggregate_failures do
+    def plausible?(size, **)
+      described_class.plausible_size?(document_for(
+        "<html><body><article><img src=\"/a.jpg\" #{size}></article></body></html>"
+      ).root.find(&:image?), **)
+    end
+
+    it 'judges only a size that declares both dimensions as positive numbers' do
+      ['', 'width="1"', 'height="1"', 'width="0" height="0"', 'width="auto" height="auto"',
+       'width="50%" height="1"'].each { |size| expect(plausible?(size)).to be(true), size }
+    end
+
+    it 'rejects a single pixel unless told it describes a placeholder' do
+      expect(plausible?('width="1" height="1"')).to be(false)
+      expect(plausible?('width="1" height="1"', single_pixel: false)).to be(true)
+      expect(plausible?('width="2" height="1"')).to be(true)
+      expect(plausible?('width="1" height="2"')).to be(true)
+    end
+
+    it 'bounds the aspect ratio at 0.1 and 10, however the pixel check is set', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+      [true, false].each do |flag|
+        expect(plausible?('width="100" height="10"', single_pixel: flag)).to be(true)
+        expect(plausible?('width="10" height="100"', single_pixel: flag)).to be(true)
+        expect(plausible?('width="101" height="10"', single_pixel: flag)).to be(false)
+        expect(plausible?('width="10" height="101"', single_pixel: flag)).to be(false)
+      end
+    end
+  end
+
   describe '.src_of', :aggregate_failures do
     def nodes(html) = document_for("<html><body><article>#{html}</article></body></html>").root
     def src(html) = described_class.src_of(nodes(html).find(&:image?))
