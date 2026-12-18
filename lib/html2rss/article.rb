@@ -268,7 +268,7 @@ module Html2rss
 
       case id
       when url.path then target.path
-      when url.to_s, @to_h[:url].to_s then target.to_s
+      when @to_h[:url].to_s then target.to_s
       else id
       end
     end
