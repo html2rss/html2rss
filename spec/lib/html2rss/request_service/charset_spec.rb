@@ -261,6 +261,7 @@ RSpec.describe Html2rss::RequestService::Charset do
       expect(recovery.send(:kana?, kana + (han * 9))).to be(true)
       expect(recovery.send(:kana?, kana + (han * 10))).to be(false)
       expect(recovery.send(:kana?, han * 20)).to be(false)
+      expect(recovery.send(:kana?, 'abc')).to be(false)
     end
 
     it 'takes the only accepted CJK candidate and abstains between several', :aggregate_failures do
@@ -282,8 +283,63 @@ RSpec.describe Html2rss::RequestService::Charset do
     it 'cuts the last four characters of a probe only when the body is longer than the probe', :aggregate_failures do
       limit = 64 * 1024
 
-      expect(recovery.send(:probe, 'abcdefgh', 'x' * limit)).to eq('abcdefgh')
-      expect(recovery.send(:probe, 'abcdefgh', 'x' * (limit + 1))).to eq('abcd')
+      expect(recovery.send(:probe, 'abcdefghij', 'x' * limit)).to eq('abcdefghij')
+      expect(recovery.send(:probe, 'abcdefghij', 'x' * (limit + 1))).to eq('abcdef')
+    end
+
+    it 'counts runs of non-ASCII characters as mess for windows-1252 only', :aggregate_failures do
+      text = "\u00E3\u0081\u0082"
+
+      expect(recovery.send(:mess, text, 'windows-1252')).to eq(3)
+      expect(recovery.send(:mess, text, 'utf-8')).to eq(0)
+    end
+
+    it 'ranks accepted candidates by their mess including windows-1252 runs' do
+      pairs = [['windows-1252', "\u00E3\u0081"], ['gbk', 'a']]
+
+      expect(recovery.send(:choose, pairs)).to eq(%w[gbk a])
+    end
+
+    it 'falls back to the declared decode when a probe-accepted candidate fails on the whole body' do
+      allow(recovery).to receive(:best_label).and_return('windows-1252')
+
+      expect(described_class.decode("#{page}\xFF\xFE\xFD\xFC".b, 'utf-8')).to eq("#{page}\uFFFD\uFFFD\uFFFD\uFFFD")
+    end
+
+    it 'takes a candidate that also holds on the whole body' do
+      allow(recovery).to receive(:best_label).and_return('shift_jis')
+
+      expect(described_class.decode(page.encode('Shift_JIS').b, 'utf-8')).to eq(page)
+    end
+
+    it 'returns the declared label when no candidate is accepted, else the winner', :aggregate_failures do
+      messy = "#{'a' * 300}#{"\uFFFD" * 10}"
+      body = '<p>x</p>'.b
+
+      expect(recovery.best_label(body, 'utf-8') { |_label, _sample| messy }).to eq('utf-8')
+      expect(recovery.best_label(body, 'utf-8') { |label, _| label == 'windows-1252' ? 'a' * 300 : messy })
+        .to eq('windows-1252')
+    end
+
+    it 'scores a meta label and its guess once, so one accepted CJK candidate is taken' do
+      body = '<meta charset=x-gbk>'.b
+      winner = recovery.best_label(body, 'utf-8') { |label, _| label.include?('gbk') ? 'a' * 300 : "a#{"\uFFFD" * 10}" }
+
+      expect(winner).to include('gbk')
+    end
+
+    it 'ignores a replacement or windows-1258 meta label as a candidate', :aggregate_failures do
+      %w[hz-gb-2312 windows-1258].each do |meta|
+        bytes = "<meta charset=#{meta}>#{"\xFFa" * 300}".b
+
+        expect(described_class.decode(bytes)).to be_valid_encoding
+      end
+    end
+
+    it 'rechecks a large UTF-16 labelled body at the UTF-8 rate, not the legacy one' do
+      described_class.decode("#{'a' * 1000}\xFF".b * 3, 'utf-16le')
+
+      expect(recovery).to have_received(:best_label)
     end
 
     it 'does not pick an exotic charset for random binary' do
