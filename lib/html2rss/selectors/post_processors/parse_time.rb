@@ -26,7 +26,8 @@ module Html2rss
       # Would return:
       #    "Tue, 02 Jul 2019 00:00:00 +0200"
       #
-      # It uses `Time.parse`.
+      # Month names of de, fr, es, it, nl, pt, sv, da and pl are read as such; an unknown month word is no date.
+      # A zoned string goes to `Time.parse`.
       class ParseTime < Base
         # Expected Ruby class for the extracted value before this post-processor runs.
         VALUE_TYPE = String
@@ -35,7 +36,8 @@ module Html2rss
         OPTIONS = [].freeze
 
         # JSON Schema description, exported by {SchemaExport}.
-        DESCRIPTION = 'Parse a time string with Time.parse and return RFC822, using the channel `time_zone`.'
+        DESCRIPTION = 'Parse a time string (month names of 9 languages included) and return RFC822, ' \
+                      'using the channel `time_zone`.'
 
         # Example post-process objects for JSON Schema +examples+.
         EXAMPLES = [
@@ -85,7 +87,7 @@ module Html2rss
         private
 
         def parse_time(string, time_zone)
-          components = Date._parse(string)
+          string, components = Article::PublishedAt::MonthNames.reading(string) # an unknown month word reads as no date
           if components[:zone] || components.key?(:offset)
             Time.parse(string)
           else

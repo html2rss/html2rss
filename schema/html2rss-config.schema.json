@@ -1050,7 +1050,7 @@
       "parse_time": {
         "type": "object",
         "title": "parse_time",
-        "description": "Parse a time string with Time.parse and return RFC822, using the channel `time_zone`.",
+        "description": "Parse a time string (month names of 9 languages included) and return RFC822, using the channel `time_zone`.",
         "examples": [
           {
             "name": "parse_time"

@@ -16,8 +16,8 @@ module Html2rss
         DATE_SHAPES = [
           /\A\d{4}-\d{1,2}-\d{1,2}(?:[T ]\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?\z/i,
           %r{\A\d{1,2}[./-]\d{1,2}[./-]\d{2,4}(?: \d{1,2}:\d{2}(?::\d{2})?)?\z},
-          /\A\d{1,2}\.? \p{L}{3,9}\.?(?:\s*,)?\s*\d{4}(?: \d{1,2}:\d{2}(?::\d{2})?)?\z/i,
-          /\A\p{L}{3,9}\.? \d{1,2}(?:\s*,)?\s*\d{4}(?: \d{1,2}:\d{2}(?::\d{2})?)?\z/i
+          /\A\d{1,2}(?:er|\.)? (?:de )?\p{L}{3,12}\.?(?: de)?(?:\s*,)?\s*\d{4}(?: \d{1,2}:\d{2}(?::\d{2})?)?\z/i,
+          /\A\p{L}{3,12}\.? \d{1,2}(?:\s*,)?\s*\d{4}(?: \d{1,2}:\d{2}(?::\d{2})?)?\z/i
         ].freeze
         # Item-level +data-*+ attributes that carry a machine publication date (ISO 8601 or epoch).
         DATA_ATTRS = %w[data-date-published data-published-at].freeze
