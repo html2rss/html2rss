@@ -77,7 +77,8 @@ module Html2rss
       # @raise [InvalidOption] when +limit+ or +max_pages+ is not a positive Integer
       def options(limit: nil, max_pages: nil, keep_different_domain: nil, keep_sponsored: nil, resolution_scope: nil)
         base = DEFAULT_CONFIG
-        base = base.merge({ limit:, max_pages: }.compact.to_h { |name, value| [name, Option.integer(name, value, min: 1)] })
+        counts = { limit:, max_pages: }.compact
+        base = base.merge(counts.to_h { |name, value| [name, Option.integer(name, value, min: 1)] })
         if resolution_scope
           base = base.merge(entry_resolution: base[:entry_resolution].merge(scope: resolution_scope.to_s))
         end

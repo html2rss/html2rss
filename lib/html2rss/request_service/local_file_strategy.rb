@@ -28,7 +28,12 @@ module Html2rss
 
         body = File.read(file_path, encoding: Encoding::UTF_8)
         # No charset: like a browser opening a file, the BOM or a <meta> declaration decides (see Charset).
-        Response.local_html(body:, url: ctx.url)
+        Response.new(
+          body:,
+          headers: { 'content-type' => 'text/html' },
+          url: ctx.url,
+          status: 200
+        )
       end
     end
   end

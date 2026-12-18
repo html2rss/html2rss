@@ -19,7 +19,9 @@ module Html2rss
     # @raise [InvalidOption] when an option is invalid
     def self.call(html:, url:, limit: nil, keep_different_domain: nil, keep_sponsored: nil)
       options = AutoSource.options(limit:, keep_different_domain:, keep_sponsored:)
-      response = RequestService::Response.local_html(body: html, url:, charset: 'utf-8')
+      # +html+ is decoded text, so the label is fixed; no <meta> declaration may re-decode it.
+      response = RequestService::Response.new(body: html, url: Url.from_absolute(url), status: 200,
+                                              headers: { 'content-type' => 'text/html; charset=utf-8' })
       vocabulary = Vocabulary[Channel.language_for(response)]
       found = AutoSource.new(response, options, vocabulary:).articles
       articles = without_shared_categories(unique(without_tracking(found)))

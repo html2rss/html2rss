@@ -44,19 +44,6 @@ module Html2rss
       end
 
       ##
-      # A page already in hand (a local file, the extraction kernel): HTML with no transport behind it.
-      #
-      # @param body [String] the page body
-      # @param url [String, Html2rss::Url] the page's absolute URL
-      # @param charset [String, nil] label to send; nil leaves a BOM or +<meta>+ declaration to decide (a file's bytes),
-      #   while a body that is already decoded text passes +'utf-8'+
-      # @return [Response]
-      def self.local_html(body:, url:, charset: nil)
-        type = charset ? "text/html; charset=#{charset}" : 'text/html'
-        new(body:, url: Url.from_absolute(url), headers: { 'content-type' => type }, status: 200)
-      end
-
-      ##
       # @param body [String] the body of the response
       # @param url [Html2rss::Url] the final request URL
       # @param headers [Hash] the headers of the response
