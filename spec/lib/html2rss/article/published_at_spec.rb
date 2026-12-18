@@ -60,6 +60,10 @@ RSpec.describe Html2rss::Article::PublishedAt do
   end
 
   describe '.segment' do
+    it 'translates month words before the gate' do
+      expect(described_class.segment('15. Oktober 2026')).to eq('15. October 2026')
+    end
+
     it 'passes a strict ISO timestamp whole, past the phone-number rule' do
       expect(described_class.segment('2024-05-10T08:30:00.000+02:00')).to eq('2024-05-10T08:30:00.000+02:00')
     end

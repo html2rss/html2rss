@@ -46,8 +46,9 @@ module Html2rss
         WORD = /\p{L}+\.?/
         # A day, a word and a year: "3 set 2026".
         BARE_DAY_WORD_YEAR = /(?<=\d |\d\. )\p{L}+(?= \d{4}(?!\d))/
-        # Spanish and Portuguese "de" between a day, month and year ("15 de octubre de 2026").
+        # Spanish and Portuguese "de" between a day and a month ("15 de octubre").
         DE_BEFORE_WORD = /(?<=\d) de (?=\p{L})/
+        # The same "de" between a month and a year ("octubre de 2026").
         DE_BEFORE_YEAR = /(?<=\p{L}) de (?=\d)/
 
         class << self
@@ -56,20 +57,13 @@ module Html2rss
           # @return [String] +string+ with each foreign month word replaced by its English name and the
           #   "de" joining day, month and year dropped; the same string when no month word is foreign
           def translate(string)
-            return string unless string.match?(/\p{L}/)
-
             string.gsub(WORD) { |word| lookup(word) || word }
-                  .gsub(BARE_DAY_WORD_YEAR) { |word| dot_only(word) || word }
+                  .gsub(BARE_DAY_WORD_YEAR) { |word| LOOKUP["#{word.downcase}."] || word }
                   .gsub(DE_BEFORE_WORD, ' ')
                   .gsub(DE_BEFORE_YEAR, ' ')
           end
 
           private
-
-          def dot_only(word)
-            bare = word.downcase
-            LOOKUP["#{bare}."] if DOT_ONLY.include?(bare)
-          end
 
           # The English month of +word+ (a dot is dropped), or nil. A bare abbreviation counts unless it is in
           # {DOT_ONLY}.

@@ -125,7 +125,7 @@ module Html2rss
         # @return [Hash, nil] the +Date._parse+ components, or nil when the text names its month in a word that
         #   +Date._parse+ did not read as a month: it would take the day for seconds and date the text to today
         def components(string)
-          parts = ::Date._parse(string)
+          parts = DateTime._parse(string)
           parts unless parts[:mon].nil? && string.match?(WORD_MONTH)
         end
 

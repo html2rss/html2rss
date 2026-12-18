@@ -43,7 +43,17 @@ RSpec.describe Html2rss::Article::PublishedAt::MonthNames do
       '3 set 2026' => '3 September 2026',
       '3. out. 2026' => '3. October 2026',
       '12 déc. 2026' => '12 December 2026',
-      '1 Mär 2026' => '1 March 2026'
+      '1 Mär 2026' => '1 March 2026',
+      '3 SET 2026' => '3 September 2026',
+      'Mai. 2026' => 'May 2026',
+      'MAI. 2026' => 'May 2026',
+      'Lis 2026' => 'Lis 2026',
+      'Foo. 2026' => 'Foo. 2026',
+      '15 de octubre de 2026' => '15 October 2026',
+      '15 de octubre de 2026 y 3 de mayo' => '15 October 2026 y 3 May',
+      'octubre de 2026 mayo de 2025' => 'October 2026 May 2025',
+      '3 set 2026 e 4 out 2025' => '3 September 2026 e 4 October 2025',
+      'okt 15, 2026' => 'October 15, 2026'
     }.each do |input, output|
       it "rewrites #{input}" do
         expect(described_class.translate(input)).to eq output
