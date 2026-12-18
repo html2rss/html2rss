@@ -337,9 +337,7 @@ RSpec.describe Html2rss::Url do
 
       %w[[::1 ::1] ::1].each do |host|
         it "rejects #{host} without both brackets" do
-          uri = Addressable::URI.parse('http://x/a').tap { _1.host = host }
-
-          expect { described_class.new(uri) }.to raise_error(Html2rss::InvalidUrl)
+          expect { described_class.from_absolute("http://#{host}/a") }.to raise_error(Html2rss::InvalidUrl)
         end
       end
 
