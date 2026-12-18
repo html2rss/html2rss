@@ -8,10 +8,6 @@ module Html2rss
       # After {#each}, {#channel} holds what that feed states about its channel and {#feed_url} where
       # it was read, the provenance {Cleanup} admits the feed's own domain by.
       class NativeFeed < Base
-        # Href shapes that Discovery's path probing can still resolve when the link type is not a feed MIME type.
-        FEEDISH_HREF = /rss|atom|feed|\.xml/i
-        private_constant :FEEDISH_HREF
-
         # @return [Symbol] scraper config key
         def self.options_key = :native_feed
 
@@ -23,7 +19,7 @@ module Html2rss
         end
 
         ##
-        # Shallow claim: head advertises a syndication alternate, or body looks feed-capable
+        # Shallow claim: the page advertises a syndication alternate anywhere in the document, or looks feed-capable
         # enough that path discovery is worth a follow-up slot.
         #
         # @param parsed_body [Nokogiri::HTML::Document, nil]
@@ -31,9 +27,8 @@ module Html2rss
         def self.articles?(parsed_body)
           return false unless parsed_body.is_a?(Nokogiri::HTML::Document)
 
-          return true if Html2rss::Html::FeedLink.from_document(parsed_body).any?
-
-          parsed_body.css('head link[rel~="alternate"][href]').any? { |node| node['href'].match?(FEEDISH_HREF) }
+          links = Syndication::AlternateLinks
+          links.from_document(parsed_body).any? || links.loose_hrefs(parsed_body).any?
         end
 
         ##

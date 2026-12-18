@@ -189,7 +189,7 @@ module Html2rss
       def alternate_feeds_from(parsed)
         return [] unless parsed.is_a?(Nokogiri::HTML::Document)
 
-        Html::FeedLink.from_document(parsed).map { |link| { href: link.href, mime_type: link.mime_type } }
+        Syndication::AlternateLinks.from_document(parsed).map { |link| { href: link.href, mime_type: link.mime_type } }
       end
 
       def blocked_surface_key

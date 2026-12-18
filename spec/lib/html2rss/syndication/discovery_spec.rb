@@ -679,10 +679,24 @@ RSpec.describe Html2rss::Syndication::Discovery do
       expect(urls.grep(%r{comments|/c\.xml|wp-json|rest_route})).to be_empty
     end
 
-    it 'does not take a cross-origin alternate the page does not advertise as a feed type' do
-      urls = urls_for('<body><link rel="alternate" type="application/feed+json" href="https://other.example.net/f.json"></body>')
+    it 'takes an off-origin alternate in the body as it would in the head, but never an off-origin anchor',
+       :aggregate_failures do
+      urls = urls_for(<<~HTML)
+        <body>
+          <link rel="alternate" type="application/feed+json" href="https://other.example.net/f.json">
+          <a href="https://elsewhere.example.net/x.rss">x</a>
+        </body>
+      HTML
 
-      expect(urls).not_to include('https://other.example.net/f.json')
+      expect(urls.first).to eq('https://other.example.net/f.json')
+      expect(urls).not_to include('https://elsewhere.example.net/x.rss')
+    end
+
+    it 'ignores commented-out alternates in raw html' do
+      html = '<!-- <link rel="alternate" type="application/rss+xml" href="/old.xml"> -->'
+      urls = described_class.candidate_urls(page_url: 'https://example.com/', html:).map(&:to_s)
+
+      expect(urls).not_to include('https://example.com/old.xml')
     end
 
     it 'keeps advertised cross-origin feeds as https and drops unresolvable links', :aggregate_failures do

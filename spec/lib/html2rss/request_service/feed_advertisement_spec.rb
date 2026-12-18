@@ -32,18 +32,19 @@ RSpec.describe Html2rss::RequestService::FeedAdvertisement do
       expect(advertisement.feeds).to be_frozen
     end
 
-    it 'maps typed head alternates to titles in document order, upgrading http off the page origin' do
+    it 'maps typed alternates (head or body) to titles in order, upgrading http off the origin' do # rubocop:disable RSpec/ExampleLength
       expect(advertisement.feeds).to eq(
         url['https://example.com/feed/'] => 'Site feed',
         url['https://feeds.example.net/show.xml'] => 'Show',
-        url['https://feeds.example.net/plain.xml'] => 'Plain'
+        url['https://feeds.example.net/plain.xml'] => 'Plain',
+        url['https://example.net/body.xml'] => ''
       )
     end
 
     it 'advertises only the listed URLs', :aggregate_failures do
       expect(advertisement.advertises?(url['https://feeds.example.net/show.xml'])).to be(true)
       expect(advertisement.advertises?(url['http://feeds.example.net/plain.xml'])).to be(false)
-      expect(advertisement.advertises?(url['https://example.net/body.xml'])).to be(false)
+      expect(advertisement.advertises?(url['https://example.net/body.xml'])).to be(true)
       expect(advertisement.advertises?(url['https://example.net/oembed.json'])).to be(false)
     end
 
@@ -63,6 +64,36 @@ RSpec.describe Html2rss::RequestService::FeedAdvertisement do
       it 'upgrades it to https, keeping the port' do
         expect(advertisement.feeds.keys).to eq([url['https://example.com:8080/f']])
       end
+    end
+  end
+
+  describe 'advertised origin proof' do
+    let(:page) { Html2rss::Url.from_absolute('https://example.com/') }
+    let(:policy) { Html2rss::RequestService::Policy.new(allow_private_networks: true) }
+    let(:advertisement) do
+      described_class.from_document(Nokogiri::HTML(<<~HTML), page_url: page)
+        <body>
+          <link rel="alternate" type="application/feed+json" href="https://feeds.example.net/body.json">
+          <a href="https://feeds.example.net/anchor.xml">anchor</a>
+          <meta http-equiv="refresh" content="0;url=https://feeds.example.net/refresh.xml">
+        </body>
+      HTML
+    end
+
+    def validate(url)
+      policy.validate_request!(url: Html2rss::Url.from_absolute(url), origin_url: page,
+                               relation: :advertised_feed, advertisement:)
+    end
+
+    it 'lets an off-origin body alternate be followed like a head one' do
+      expect { validate('https://feeds.example.net/body.json') }.not_to raise_error
+    end
+
+    it 'refuses an off-origin anchor or refresh target', :aggregate_failures do
+      expect { validate('https://feeds.example.net/anchor.xml') }
+        .to raise_error(Html2rss::RequestService::CrossOriginFollowUpDenied)
+      expect { validate('https://feeds.example.net/refresh.xml') }
+        .to raise_error(Html2rss::RequestService::CrossOriginFollowUpDenied)
     end
   end
 

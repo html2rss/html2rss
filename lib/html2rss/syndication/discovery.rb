@@ -25,7 +25,7 @@ module Html2rss
     # guesses. Only when every candidate was probed and none was a feed, a +<meta http-equiv=refresh>+ target
     # is fetched once (one request, no further hop) and taken when it is a feed itself.
     module Discovery # rubocop:disable Metrics/ModuleLength -- discovery ordering + probe stay on one owner
-      # Common feed path suffixes probed after head +rel=alternate+ hints.
+      # Common feed path suffixes probed after +rel=alternate+ hints.
       DEFAULT_PATHS = CandidateCatalog::FEED_PATHS
       # Word-ish podcast hint in a page's URL host, path or +<title>+ (plural allowed, case-insensitive). The
       # words are {Vocabulary}'s +podcast_word+ (words read with a letter boundary: Latin and Cyrillic) and
@@ -66,7 +66,7 @@ module Html2rss
 
         ##
         # The native feed of a page already fetched: the one entry point for the curation gates
-        # (Recon, Capture, Test), so each reads the page's head alternates (cross-origin only
+        # (Recon, Capture, Test), so each reads the page's alternates (cross-origin only
         # through its {RequestService::FeedAdvertisement}) before same-origin path guesses. The page
         # is the response's own URL, where a redirect landed, so relative alternates and the origin of
         # the follow-ups are the fetched page's, never the entry URL's.
@@ -113,7 +113,7 @@ module Html2rss
         end
 
         ##
-        # Ordered candidate feed URLs (head alternates, then path guesses; on a page without podcast
+        # Ordered candidate feed URLs (alternates, then path guesses; on a page without podcast
         # signals the audio-hinted alternates come after the guesses).
         #
         # @param page_url [String, Html2rss::Url]
@@ -190,24 +190,19 @@ module Html2rss
           parsed_body.is_a?(Nokogiri::HTML::Document) ? parsed_body : Nokogiri::HTML::Document.new
         end
 
+        # Same-origin-only candidates from raw +html+ nobody parsed (so nothing it says is an advertisement).
+        def raw_alternate_urls(page, html)
+          doc = Nokogiri::HTML(html.to_s).tap { |parsed| parsed.xpath('//comment()').each(&:remove) }
+          AlternateLinks.loose_hrefs(doc).filter_map { |href| absolute_url(page, href) }
+        end
+
         # @return [Array(Array, Array)] alternates ranked before the path guesses, and those after them
         def alternate_feed_urls(page, advertisement, doc:, html:)
-          feeds = alternates(page, advertisement, doc)
-          return [AlternateLinks.hrefs(html.to_s).filter_map { |href| absolute_url(page, href) }, []] if feeds.empty?
+          feeds = advertisement.feeds
+          return [raw_alternate_urls(page, html), []] if feeds.empty?
 
           audio, other = feeds.keys.partition { |url| AUDIO_HINT.match?("#{feeds.fetch(url)} #{url}") }
           podcast_page?(doc, page) ? [audio + other, []] : [other, audio]
-        end
-
-        # @return [Hash{Html2rss::Url => String}] alternate URL => title, in document order: same-origin ones,
-        #   and those off the page origin only when the page advertises them (as +https+)
-        def alternates(page, advertisement, doc)
-          AlternateLinks.from_document(doc).each_with_object({}) do |link, acc|
-            next unless (url = absolute_url(page, link.href))
-
-            url = url.with_scheme('https') unless RequestService::Policy.same_origin?(url, page)
-            acc[url] ||= link.title if advertisement.advertises?(url) || RequestService::Policy.same_origin?(url, page)
-          end
         end
 
         def anchor_urls(page, doc)

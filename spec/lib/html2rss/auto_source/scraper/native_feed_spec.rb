@@ -38,7 +38,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::NativeFeed do
       expect(described_class.articles?(parsed_body)).to be true
     end
 
-    it 'claims href-shaped alternates that FeedLink mime filtering skips' do
+    it 'claims href-shaped alternates whose type is not a feed MIME type' do
       doc = Nokogiri::HTML(<<~HTML)
         <html><head>
           <link rel="alternate" type="text/xml" href="/blog/feed.xml">
@@ -46,6 +46,17 @@ RSpec.describe Html2rss::AutoSource::Scraper::NativeFeed do
       HTML
 
       expect(described_class.articles?(doc)).to be true
+    end
+
+    {
+      'a body link' => '<body><link rel="alternate" type="application/rss+xml" href="/x"></body>',
+      'an uppercase REL' => '<head><link REL="ALTERNATE" type="application/rss+xml" href="/x"></head>',
+      'a JSON alternate whose href lacks feed' =>
+        '<head><link rel="alternate" type="application/json" href="/posts.json"></head>'
+    }.each do |name, html|
+      it "claims a page whose only alternate is #{name}" do
+        expect(described_class.articles?(Nokogiri::HTML(html))).to be true
+      end
     end
 
     it 'claims pages that advertise an RSS 1.0 (RDF) alternate' do

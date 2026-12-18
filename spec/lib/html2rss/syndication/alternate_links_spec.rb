@@ -12,8 +12,8 @@ RSpec.describe Html2rss::Syndication::AlternateLinks do
         <body><link rel="home alternate" type="application/feed+json" href="/b.json"></body>
       HTML
 
-      expect(links).to eq([described_class::Link.new(href: '/a', title: 'A'),
-                           described_class::Link.new(href: '/b.json', title: '')])
+      expect(links).to eq([described_class::Link.new(href: '/a', title: 'A', mime_type: 'application/atom+xml'),
+                           described_class::Link.new(href: '/b.json', title: '', mime_type: 'application/feed+json')])
     end
 
     it 'takes application/json and application/rdf+xml only on alternate links', :aggregate_failures do
@@ -45,10 +45,10 @@ RSpec.describe Html2rss::Syndication::AlternateLinks do
     end
   end
 
-  describe '.hrefs' do
-    it 'reads typed and feed-named alternates from raw html, skipping comment feeds', :aggregate_failures do
-      html = <<~HTML
-        <LINK REL="alternate" TYPE="application/feed+json" HREF="/j">
+  describe '.loose_hrefs' do
+    it 'reads RSS/Atom/RDF-typed and feed-named alternates, skipping comment feeds', :aggregate_failures do
+      doc = doc(<<~HTML)
+        <LINK REL="Alternate" TYPE="application/atom+xml" HREF="/j">
         <link rel="alternate" type="application/rss+xml" href=" /r ">
         <link rel="alternate" type="application/atom+xml" href="/comments/atom">
         <link rel="alternate" type="application/rss+xml" title="Comments" href="/c">
@@ -69,8 +69,20 @@ RSpec.describe Html2rss::Syndication::AlternateLinks do
         <link rel="alternate" type="text/html" href="/My-RSS">
       HTML
 
-      expect(described_class.hrefs(html)).to eq(%w[/j /r /index.xml /k /x /y /z /data.json /my-rss /untyped.xml
-                                                   /my-atom /my-feed /My-RSS])
+      expect(described_class.loose_hrefs(doc)).to eq(%w[/j /r /index.xml /k /x /y /z /my-rss /untyped.xml
+                                                        /my-atom /my-feed /My-RSS])
+    end
+  end
+
+  describe '.from_document mime types' do
+    it 'names the canonical type and ignores oembed and non-alternate links', :aggregate_failures do
+      links = described_class.from_document(doc(<<~HTML))
+        <link rel="alternate" type="APPLICATION/ATOM+XML; charset=utf-8" href="/atom.xml">
+        <link rel="alternate" type="application/json+oembed" href="/oembed.json">
+        <link rel="alternate stylesheet" type="text/css" href="/theme.css">
+      HTML
+
+      expect(links.map(&:mime_type)).to eq(%w[application/atom+xml])
     end
   end
 
@@ -84,7 +96,7 @@ RSpec.describe Html2rss::Syndication::AlternateLinks do
     end
 
     it 'drops empty and multi-line fragments and repeated links' do
-      html = '<a href="/h.rss#">h</a><a href="/m.rss#a&#10;b">m</a><a href="/m.rss">dup</a>'
+      html = '<a href="/h.rss#">h</a><a href="/m.rss#a&#10;b">m</a><a href="/h.rss">dup</a>'
 
       expect(described_class.anchor_hrefs(doc(html))).to eq(%w[/h.rss /m.rss])
     end

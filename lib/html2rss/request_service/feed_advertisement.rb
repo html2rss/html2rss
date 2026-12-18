@@ -3,8 +3,9 @@
 module Html2rss
   class RequestService
     ##
-    # Proof that a page advertises feed URLs in its head (+link[rel=alternate]+ with an
-    # RSS/Atom/RDF type and an +http(s)+ href, see {Html::FeedLink}).
+    # Proof that a page advertises feed URLs: a +link[rel=alternate]+ anywhere in the document with a feed
+    # type and an +http(s)+ href, as {Syndication::AlternateLinks} reads them. +<a href>+ links and a
+    # +<meta http-equiv=refresh>+ are never advertisements.
     #
     # Built only from a parsed document ({.from_document}), so a caller cannot mint permission
     # for an arbitrary URL: +new+ and +allocate+ are private, an instance and its +feeds+ are
@@ -26,7 +27,7 @@ module Html2rss
       # @return [FeedAdvertisement] the page's advertised feeds (possibly none)
       def self.from_document(doc, page_url:)
         page = Url.from_absolute(page_url)
-        feeds = Html::FeedLink.from_document(doc).each_with_object({}) do |link, acc|
+        feeds = Syndication::AlternateLinks.from_document(doc).each_with_object({}) do |link, acc|
           url = feed_url(link.href, page)
           acc[url] ||= link.title if url
         end

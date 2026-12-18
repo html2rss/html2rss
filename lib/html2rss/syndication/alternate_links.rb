@@ -3,17 +3,20 @@
 module Html2rss
   module Syndication
     ##
-    # Reads feed hints from a page for {Discovery}: +<link rel="alternate">+ elements anywhere in the
-    # document (not only +<head>+), +<a href>+ links that look like feed URLs, and a +<meta http-equiv=refresh>+
-    # target.
+    # The one owner of which feed links a page advertises ({Discovery}, {RequestService::FeedAdvertisement},
+    # {AutoSource::Scraper::NativeFeed} and {Curation::PageProbe} all read it). It reads feed hints:
+    # +<link rel="alternate">+ elements anywhere in the document (not only +<head>+), +<a href>+ links that
+    # look like feed URLs, and a +<meta http-equiv=refresh>+ target. Only the alternates count as
+    # advertised (and so may leave the page origin); anchors and the refresh target stay same-origin.
     #
     # +rel+ is read as case-insensitive tokens and +type+ as a case-insensitive media type without its
     # parameters (+; charset=+). A link is a feed when its type is RSS, Atom, RDF or JSON Feed
     # ({FEED_TYPES}; +application/json+ counts only here, on a +rel=alternate+ link). Comment feeds and
     # REST endpoints ({SKIPPED}) are never feeds.
     module AlternateLinks
-      # An alternate +<link>+: where it points and its +title+ attribute (empty when absent).
-      Link = Data.define(:href, :title)
+      # An alternate +<link>+: where it points, its +title+ attribute (empty when absent) and its
+      # canonical media type from {FEED_TYPES}.
+      Link = Data.define(:href, :title, :mime_type)
 
       # Media types of a feed alternate: RSS, Atom, RDF and JSON Feed (+application/json+ is the type
       # servers often give a JSON Feed).
@@ -28,12 +31,9 @@ module Html2rss
       # The most +<a href>+ feed links one page contributes: each becomes a probe request.
       ANCHOR_LIMIT = 5
 
-      LINK_TAG_RE = /<link\b[^>]*>/i
-      HREF_RE = /\bhref\s*=\s*["']([^"']+)["']/i
-      TYPE_RE = /\btype\s*=\s*["']([^"']+)["']/i
-      REL_RE = /\brel\s*=\s*["']([^"']+)["']/i
-      TITLE_RE = /\btitle\s*=\s*["'][^"']*["']/i
-      private_constant :LINK_TAG_RE, :HREF_RE, :TYPE_RE, :REL_RE, :TITLE_RE
+      LOOSE_TYPE = /rss|atom|rdf/i
+      LOOSE_HREF = /rss|atom|feed|\.xml/i
+      private_constant :LOOSE_TYPE, :LOOSE_HREF
 
       class << self
         ##
@@ -48,11 +48,17 @@ module Html2rss
         end
 
         ##
-        # @param html [String] raw HTML
-        # @return [Array<String>] hrefs of alternate links that look like feeds (typed as one, or an href
-        #   naming rss, atom, feed or +.xml+)
-        def hrefs(html)
-          html.scan(LINK_TAG_RE).filter_map { |tag| feed_href(tag) }
+        # The looser claim for a page whose alternates are not typed as feeds.
+        #
+        # @param doc [Nokogiri::XML::Node] parsed HTML document
+        # @return [Array<String>] hrefs of alternate links typed RSS/Atom/RDF or naming rss, atom, feed or +.xml+
+        def loose_hrefs(doc)
+          doc.css('link[href]').filter_map do |node|
+            href = node['href'].strip
+            next unless alternate?(node['rel']) && !href.empty? && !SKIPPED.match?("#{href} #{node['title']}")
+
+            href if LOOSE_TYPE.match?(node['type']) || LOOSE_HREF.match?(href)
+          end
         end
 
         ##
@@ -87,27 +93,12 @@ module Html2rss
 
         def alternate?(rel) = rel.to_s.downcase.split.include?('alternate')
 
-        def feed_type?(type) = Html::Probe.mime_match?(type, *FEED_TYPES)
-
         def link(href, title, type)
           href = href.strip
-          return if href.empty? || !feed_type?(type) || SKIPPED.match?("#{href} #{title}")
+          mime_type = FEED_TYPES.find { |mime| Html::Probe.mime_match?(type, mime) }
+          return if href.empty? || mime_type.nil? || SKIPPED.match?("#{href} #{title}")
 
-          Link.new(href:, title: title.to_s.strip)
-        end
-
-        def feed_href(tag)
-          return unless alternate?(tag[REL_RE, 1])
-
-          href = tag[HREF_RE, 1].to_s.strip
-          return if href.empty? || SKIPPED.match?("#{href} #{tag[TITLE_RE]}")
-
-          type = tag[TYPE_RE, 1]
-          href if feed_type?(type) || syndication_type?(type) || href.match?(/rss|atom|feed|\.xml/i)
-        end
-
-        def syndication_type?(type)
-          type.to_s.match?(/rss|atom|rdf/i)
+          Link.new(href:, title: title.to_s.strip, mime_type:)
         end
       end
     end
