@@ -367,7 +367,7 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
       end
     end
 
-    it 'takes only http(s) or relative values with a slash' do
+    it 'takes only http(s) or relative values with a slash' do # rubocop:disable RSpec/ExampleLength
       %w[https://x.test/a.png HTTP://x.test/a.png //x.test/a.png /a.png a/b.png ./a.png ../a.png /d:x/a.png
          d/a:b.png].each do |value|
         expect(lazy({ 'data-foo' => value })).to eq(value), value
