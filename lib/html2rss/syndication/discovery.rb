@@ -228,7 +228,7 @@ module Html2rss
         end
 
         # @return [Html2rss::Url, nil] +path+ against +base+; nil for a blank, unparsable or non-web reference
-        def absolute_url(base, path) = Html2rss::Url.resolve_web(path, base)
+        def absolute_url(base, path) = Url.resolve_web(path, base)
       end
     end
   end

@@ -81,7 +81,7 @@ module Html2rss
 
         # "5; url=/x", "0;URL='/x'" and "0, /x" all name /x.
         def refresh_target(content)
-          target = content.to_s[/\A[^;,]*[;,]\s*(?:url\s*=\s*)?["']?([^"']*)/i, 1].to_s.strip
+          target = content[/\A[^;,]*[;,]\s*(?:url\s*=\s*)?["']?([^"']*)/i, 1].to_s.rstrip
           target unless target.empty?
         end
 

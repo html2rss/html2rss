@@ -119,6 +119,23 @@ RSpec.describe Html2rss::RequestService::Response do
 
   describe '#feed_response?' do # rubocop:disable RSpec/RepeatedExampleGroupDescription
     context 'when Content-Type advertises RSS' do
+      {
+        ['{"version": "https://jsonfeed.org/version/1.1", "items": []}', 'application/feed+json'] => true,
+        ['{"version": "https://jsonfeed.org/version/1.0", "items": []}', 'application/json; charset=utf-8'] => true,
+        ['  {"version":"https:\\/\\/jsonfeed.org\\/version\\/1.1"}', 'text/plain'] => true,
+        ['{"version": "https://jsonfeed.org/version/1.1"}', nil] => true,
+        ['{"version": "https://jsonfeed.org/version/1.1"}', 'text/html'] => false,
+        ['{"title": "plain json", "items": []}', 'application/json'] => false,
+        ['{"version": "https://jsonfeed.org/version/1.1"}', 'TEXT/HTML; charset=utf-8'] => false,
+        ["{\"version\": \"https://jsonfeed.org/version/1.1\", \"title\": \"caf\xE9\"}".dup.force_encoding('UTF-8'),
+         'application/json'] => true,
+        ['[{"version": "https://jsonfeed.org/version/1.1"}]', 'application/json'] => false
+      }.each do |(body, type), expected|
+        it "makes feed_response? #{expected} for JSON body #{body[0, 24].inspect} as #{type.inspect}" do
+          expect(build_response.call(body, type).feed_response?).to be(expected)
+        end
+      end
+
       let(:body) { '<?xml version="1.0"?><rss version="2.0"></rss>' }
       let(:headers) { { 'content-type' => 'application/rss+xml' } }
 
@@ -474,20 +491,6 @@ RSpec.describe Html2rss::RequestService::Response do
     }.each do |body, expected|
       it "makes feed_response? #{expected} for unlabeled body #{body[0, 30].inspect}" do
         expect(build_response.call(body, nil).feed_response?).to be(expected)
-      end
-    end
-
-    {
-      ['{"version": "https://jsonfeed.org/version/1.1", "items": []}', 'application/feed+json'] => true,
-      ['{"version": "https://jsonfeed.org/version/1.0", "items": []}', 'application/json; charset=utf-8'] => true,
-      ['  {"version":"https:\\/\\/jsonfeed.org\\/version\\/1.1"}', 'text/plain'] => true,
-      ['{"version": "https://jsonfeed.org/version/1.1"}', nil] => true,
-      ['{"version": "https://jsonfeed.org/version/1.1"}', 'text/html'] => false,
-      ['{"title": "plain json", "items": []}', 'application/json'] => false,
-      ['[{"version": "https://jsonfeed.org/version/1.1"}]', 'application/json'] => false
-    }.each do |(body, type), expected|
-      it "makes feed_response? #{expected} for JSON body #{body[0, 24].inspect} as #{type.inspect}" do
-        expect(build_response.call(body, type).feed_response?).to be(expected)
       end
     end
 

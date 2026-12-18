@@ -685,6 +685,29 @@ RSpec.describe Html2rss::Syndication::Discovery do
       expect(urls).not_to include('https://other.example.net/f.json')
     end
 
+    it 'keeps advertised cross-origin feeds as https and drops unresolvable links', :aggregate_failures do
+      urls = urls_for(<<~HTML)
+        <head>
+          <link rel="alternate" type="application/rss+xml" href="javascript:void(0)">
+          <link rel="alternate" type="application/rss+xml" href="http://feeds.example.net/show.xml">
+          <link rel="alternate" type="application/rss+xml" href="/same.xml">
+        </head>
+      HTML
+
+      expect(urls.first(2)).to eq(%w[https://feeds.example.net/show.xml https://example.com/same.xml])
+      expect(urls.grep(/javascript/)).to be_empty
+    end
+
+    it 'keeps the scheme of a same-origin alternate and skips non-web feed-shaped anchors', :aggregate_failures do
+      doc = Nokogiri::HTML(
+        '<link rel="alternate" type="application/rss+xml" href="/a.xml"><a href="data:text/b.xml">b</a>'
+      )
+      urls = described_class.candidate_urls(page_url: 'http://example.com/', parsed_body: doc).map(&:to_s)
+
+      expect(urls.first).to eq('http://example.com/a.xml')
+      expect(urls).not_to include(a_string_matching(/data:/))
+    end
+
     it 'ranks feed-shaped <a href> links after alternates and before path guesses', :aggregate_failures do
       urls = urls_for(<<~HTML)
         <head><link rel="alternate" type="application/rss+xml" href="/alt.xml"></head>
@@ -712,12 +735,16 @@ RSpec.describe Html2rss::Syndication::Discovery do
     let(:feed_body) { '<?xml version="1.0"?><rss version="2.0"><channel><title>x</title></channel></rss>' }
     let(:session) do
       Class.new do
-        attr_reader :requested
+        attr_reader :requested, :relations, :origins
 
-        def initialize(feed_body) = (@feed_body = feed_body) && (@requested = [])
+        def initialize(feed_body)
+          (@feed_body = feed_body) && (@requested = []) && (@relations = {}) && (@origins = [])
+        end
 
-        def follow_up(url:, **)
+        def follow_up(url:, relation: nil, origin_url: nil, **)
+          @origins << origin_url.to_s
           @requested << url.to_s
+          @relations[url.to_s] = relation
           feed = url.to_s == 'https://example.com/moved'
           Html2rss::RequestService::Response.new(
             body: feed ? @feed_body : '<html><body>no</body></html>',
@@ -753,6 +780,37 @@ RSpec.describe Html2rss::Syndication::Discovery do
       expect(discover('<head><meta http-equiv="refresh" content="0;url=/hop"></head>')).to be_nil
       expect(session.requested.count { _1.end_with?('/hop') }).to eq(1)
       expect(session.requested.last).to eq('https://example.com/hop')
+    end
+
+    it 'reads the raw html and the extra paths when no document is given', :aggregate_failures do
+      html = '<link rel="alternate" href="/x.rss">'
+      described_class.best_feed_response(page_url:, request_session: session, html:, extra_paths: ['/custom'])
+
+      expect(session.requested.first).to eq('https://example.com/x.rss')
+      expect(session.requested).to include('https://example.com/custom')
+      expect(session.origins.uniq).to eq([page_url])
+    end
+
+    it 'asks no extra request without a refresh and reads the page origin for the probes', :aggregate_failures do
+      expect(discover('<head></head>')).to be_nil
+      expect(session.requested.size).to eq(described_class.candidate_urls(page_url:).size)
+      expect(session.requested.first(2)).to eq(%w[https://example.com/feed https://example.com/feed.xml])
+    end
+
+    it 'probes advertised alternates as advertised feeds and caps the probes at max_probes', :aggregate_failures do
+      html = '<head><link rel="alternate" type="application/rss+xml" href="https://feeds.example.net/a.xml"></head>'
+      discover(html, max_probes: 1)
+
+      expect(session.requested).to eq(%w[https://feeds.example.net/a.xml])
+      expect(session.relations.values).to eq([:advertised_feed])
+    end
+
+    it 'follows the refresh when max_probes covers every candidate', :aggregate_failures do
+      html = '<head><meta http-equiv="refresh" content="0;url=/moved"></head>'
+      size = described_class.candidate_urls(page_url:).size
+
+      expect(discover(html, max_probes: size).url.to_s).to eq('https://example.com/moved')
+      expect(session.requested.size).to eq(size + 1)
     end
 
     it 'skips the refresh when max_probes cut the probing short' do

@@ -64,9 +64,13 @@ RSpec.describe Html2rss::Syndication::AlternateLinks do
         <link rel="alternate" type="text/plain" href="/w">
         <link rel="alternate" type="text/html" href="/my-rss">
         <link rel="alternate" href="/untyped.xml">
+        <link rel="alternate" type="text/html" href="/my-atom">
+        <link rel="alternate" type="text/html" href="/my-feed">
+        <link rel="alternate" type="text/html" href="/My-RSS">
       HTML
 
-      expect(described_class.hrefs(html)).to eq(%w[/j /r /index.xml /k /x /y /z /data.json /my-rss /untyped.xml])
+      expect(described_class.hrefs(html)).to eq(%w[/j /r /index.xml /k /x /y /z /data.json /my-rss /untyped.xml
+                                                   /my-atom /my-feed /My-RSS])
     end
   end
 
@@ -79,6 +83,12 @@ RSpec.describe Html2rss::Syndication::AlternateLinks do
       expect(described_class.anchor_hrefs(doc(html))).to eq(%w[/a.rss /b.atom /c.RDF /d.xml /?feed=rss2])
     end
 
+    it 'drops empty and multi-line fragments and repeated links' do
+      html = '<a href="/h.rss#">h</a><a href="/m.rss#a&#10;b">m</a><a href="/m.rss">dup</a>'
+
+      expect(described_class.anchor_hrefs(doc(html))).to eq(%w[/h.rss /m.rss])
+    end
+
     it 'matches Blogger and Typo3 shapes' do
       html = '<a href="/feeds/posts/default">b</a><a href="/?id=2&amp;type=100">t</a><a href="/?type=1000">no</a>'
 
@@ -89,7 +99,8 @@ RSpec.describe Html2rss::Syndication::AlternateLinks do
   describe '.refresh_href' do
     {
       '0; url=/a' => '/a', '5;URL=/a' => '/a', "0;url='/a'" => '/a', '0, /a' => '/a',
-      '0;url = /a b' => '/a b', '0;url=/a ' => '/a', '0' => nil, '0;url=' => nil, '' => nil
+      '0;url = /a b' => '/a b', '0;url=/a ' => '/a', '10;url=/a' => '/a', ';url=/a' => '/a',
+      '0' => nil, '0;url=' => nil, '' => nil
     }.each do |content, expected|
       it "reads #{content.inspect} as #{expected.inspect}" do
         expect(described_class.refresh_href(doc(%(<meta http-equiv="Refresh" content="#{content}">)))).to eq(expected)
