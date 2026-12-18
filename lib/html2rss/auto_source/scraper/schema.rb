@@ -198,7 +198,7 @@ module Html2rss
           end
 
           def parse_script_tag(script_tag)
-            JSON.parse(script_tag.text, symbolize_names: true)
+            ::Html2rss::Html::JsonLdParser.parse(script_tag.text, symbolize_names: true)
           rescue JSON::ParserError => error
             Log.event(
               :warn, 'schema.parse_failed',

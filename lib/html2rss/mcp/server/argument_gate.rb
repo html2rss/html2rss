@@ -21,7 +21,7 @@ module Html2rss
           return super unless problem
 
           error = Contract::InvalidArgumentsError.new(problem)
-          Contract.response(Outcome.from_error(error, url: request.dig(:arguments, :url))).to_h
+          Contract.response(Outcome.from_error(error, url: request.dig(:arguments, :url), tool: request[:name])).to_h
         end
 
         private

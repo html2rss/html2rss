@@ -19,6 +19,18 @@ RSpec.describe Html2rss::MCP::Server::ArgumentGate do
     )
   end
 
+  it 'tells a tool that takes no config to fix the input and call that tool again', :aggregate_failures do
+    guidance = envelope.call(server.call_tool({ name: 'scrape', arguments: {} }))[:guidance]
+
+    expect(guidance).to include('call scrape again')
+    expect(guidance).not_to include('yaml or a config hash')
+  end
+
+  it 'keeps the config wording for a config tool' do
+    expect(envelope.call(server.call_tool({ name: 'validate', arguments: {} }))[:guidance])
+      .to start_with('Call validate with yaml or a config hash')
+  end
+
   it 'lists every missing required argument', :aggregate_failures do
     sdk = MCP::Server.new(name: 'two').extend(described_class)
     sdk.define_tool(name: 'two', input_schema: { properties: { a: {}, b: {} }, required: %w[a b] }) { nil }

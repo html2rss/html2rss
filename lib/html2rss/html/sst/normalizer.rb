@@ -31,6 +31,8 @@ module Html2rss
             href |
             src |
             srcset |
+            width\z |
+            height\z |
             poster\z |
             title\z |
             style |
@@ -222,23 +224,60 @@ module Html2rss
 
         def region_template?(nk_node, tag) = @within && tag == 'template' && nk_node.equal?(@parsed_body)
 
-        def extract_attrs(nk_node) # rubocop:disable Metrics/MethodLength
+        def extract_attrs(nk_node) # rubocop:disable Metrics/MethodLength, Metrics/AbcSize
           attr_nodes = nk_node.attribute_nodes
-          return Attrs.empty if attr_nodes.empty?
+          twin = noscript_image(nk_node)
+          return Attrs.empty if attr_nodes.empty? && !twin
 
+          image = twin || nk_node
           Attrs.build(
             href: nk_node['href'],
-            src: nk_node['src'],
+            src: image['src'] || nk_node['src'],
             id: nk_node['id'],
             class_names: class_tokens(nk_node['class']),
             datetime: nk_node['datetime'],
             itemprop: nk_node['itemprop'],
             style: nk_node['style'],
-            srcset: nk_node['srcset'],
+            srcset: image['srcset'] || nk_node['srcset'],
             type: nk_node['type'],
-            raw: raw_attrs(attr_nodes)
+            raw: raw_attrs(attr_nodes, twin)
           )
         end
+
+        # The real +img+ a lazy-loading placeholder +img+ falls back to, after Mozilla Readability's
+        # +_unwrapNoscriptImages+ (Apache-2.0): a +noscript+ that directly follows the placeholder (or the
+        # single-image wrapper around it) and holds nothing but one image. The placeholder's own source,
+        # srcset and size give way to the noscript image's. Nothing is requested.
+        #
+        # @return [Nokogiri::XML::Node, nil] the noscript +img+
+        def noscript_image(nk_node)
+          return unless nk_node.name == 'img'
+
+          top = nk_node
+          top = top.parent while sole_wrapped?(top)
+          noscript = top.next_element
+          return unless noscript&.name == 'noscript'
+
+          single_image(noscript)
+        end
+
+        # The sole image inside +element+ when it holds nothing else: elements with one element child and
+        # no text, down to an +img+ (Readability's +_isSingleImage+).
+        def single_image(element)
+          node = element
+          node = node.element_children.first while single_element_child?(node)
+          node if node.name == 'img'
+        end
+
+        # Whether +node+ is the only element in a text-free parent. Sibling checks come first and are O(1), so
+        # a parent of many images never counts its children per image.
+        def sole_wrapped?(node)
+          parent = node.parent
+          parent.is_a?(Nokogiri::XML::Element) && parent.name != 'body' && node.previous_element.nil? &&
+            node.next_element.nil? && parent.text.strip.empty?
+        end
+
+        def single_element_child?(element) = element.element_children.size == 1 && element.text.strip.empty?
 
         # Repeated card classes share one token list, frozen by {Attrs.build}. The cache lives and dies with this
         # normalizer and holds one entry per distinct class attribute of its kept nodes.
@@ -251,7 +290,7 @@ module Html2rss
         end
 
         # @return [Hash{String => String}, nil] kept attributes, +nil+ when none
-        def raw_attrs(attr_nodes)
+        def raw_attrs(attr_nodes, twin = nil)
           raw = nil
           attr_nodes.each do |attr|
             name = attr.name
@@ -259,6 +298,13 @@ module Html2rss
 
             (raw ||= {})[name] = attr.value if name.match?(RAW_ATTR_KEEP)
           end
+          twin ? swap_size(raw, twin) : raw
+        end
+
+        # The noscript image's declared size replaces the placeholder's (often 1x1).
+        def swap_size(raw, twin)
+          raw = (raw || {}).except('width', 'height')
+          %w[width height].each { |name| raw[name] = twin[name] if twin[name] }
           raw
         end
 

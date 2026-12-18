@@ -60,6 +60,19 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
     end
   end
 
+  let(:no_botasaurus_run) do
+    lambda do |error_kind|
+      attempts = [{ strategy: :default, items_count: 0 }, { strategy: :botasaurus, error_kind: }]
+      Html2rss::NoItemsError.new(attempts:, surface_category: :app_shell)
+    end
+  end
+  let(:unreachable_botasaurus) do
+    request_service::BotasaurusConnectionFailed.new('refused').tap do |error|
+      error.attempts = [{ strategy: :default, items_count: 0 },
+                        { strategy: :botasaurus, error_class: error.class.name, error_kind: :scraper_unavailable }]
+    end
+  end
+
   # World name => the table overrides for that page; every other tool keeps its healthy answer.
   let(:worlds) do
     {
@@ -106,6 +119,21 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
         inspect: inspect_of.call(true, articles_count: 0, blocked_surface: true, strategy: :botasaurus),
         capture: empty_capture
       },
+      'a Botasaurus service that is down' => {
+        scrape: outcome.from_error(unreachable_botasaurus, url: scrape_url, tool: 'scrape'),
+        inspect: outcome.from_error(unreachable_botasaurus, url: scrape_url, tool: 'inspect'),
+        capture: outcome.from_error(unreachable_botasaurus, url: scrape_url, tool: 'capture'),
+        test: outcome.test(test_result(failure_kind: Html2rss::Curation::Test::FailureKind[:execution],
+                                       error: unreachable_botasaurus))
+      },
+      'an empty extraction whose Botasaurus hop was unreachable' => {
+        capture: outcome.from_error(no_botasaurus_run.call(:scraper_unavailable), url: scrape_url, tool: 'capture'),
+        inspect: inspect_of.call(true, articles_count: 0, likely_js_shell: true, surface_category: 'app_shell')
+      },
+      'an empty extraction whose Botasaurus hop was not configured' => {
+        capture: outcome.from_error(no_botasaurus_run.call(:environment), url: scrape_url, tool: 'capture'),
+        inspect: inspect_of.call(true, articles_count: 0, likely_js_shell: true, surface_category: 'app_shell')
+      },
       'a recon drop' => {
         recon: outcome.recon(result: recon_result(verdict: :drop, articles_count: 0)),
         scrape: empty_scrape.call(false),
@@ -135,6 +163,8 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
       request_service::ConnectionFailed.new('refused'),
       request_service::BlockedSurfaceDetected.new('blocked'),
       request_service::BotasaurusNotConfigured.new('unset'),
+      request_service::BotasaurusConnectionFailed.new('refused'),
+      Html2rss::Config::InvalidConfig.new('selectors.url must be a hash'),
       Html2rss::InvalidOption.new('bad option'),
       Html2rss::Curation::LocalFeeds::NotConfigured.new('Set HTML2RSS_FEEDS_DIR to a writable directory.'),
       Html2rss::FeedsDirectory::IdCollision.new('Feed x already exists; pass force to replace it.'),
@@ -146,6 +176,8 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
       no_feed_items.call(:unsupported_surface, :default),
       no_feed_items.call(:app_shell, :default, :botasaurus),
       no_feed_items.call(:app_shell, :default),
+      no_botasaurus_run.call(:scraper_unavailable),
+      no_botasaurus_run.call(:environment),
       StandardError.new('boom')
     ]
   end
@@ -245,6 +277,26 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
     end
   end
 
+  # rubocop:disable-next RSpec/ExampleLength -- one walk over a table
+  it 'never ends a repairable error or an unreachable service in stop', :aggregate_failures do
+    [unreachable_botasaurus, Html2rss::Config::InvalidConfig.new('selectors.url must be a hash'),
+     Html2rss::InvalidOption.new('bad option')].each do |error|
+      always_failing.call(error).each do |tool, failure|
+        expect(failure.next_step.name).not_to eq(:stop), "#{error.class} on #{tool} ends in stop"
+      end
+    end
+  end
+
+  # Feeds-directory errors carry their own fix, so the revision cap does not apply to them.
+  it 'ends every failed outcome that routes to validate with the revision cap', :aggregate_failures do
+    cap = 'After two failed revisions, capture again or report the failure.'
+    revisions = tool_outcomes.map(&:last).reject(&:ok).select { _1.next_step.name == :validate }
+    revisions.reject! { _1.payload[:class].to_s.start_with?('Html2rss::FeedsDirectory') }
+
+    expect(revisions).not_to be_empty
+    revisions.each { |failure| expect(failure.guidance).to include(cap) }
+  end
+
   it 'names payload.registry_id and `id` when the captured URL has a query string', :aggregate_failures do
     expect(queried.payload[:registry_id]).to eq('example.com/list')
     expect(queried.guidance).to include('payload.registry_id (example.com/list)', 'pass `id`')
@@ -278,13 +330,13 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
   bundle_fixes = {
     'an id collision' => [:IdCollision, 'apply', 'pass a different `id` or `force: true`'],
     'an invalid id' => [:InvalidId, 'apply', 'fits the format the error message states'],
-    'an unknown id' => [:UnknownId, 'remove', 'call `feeds` to list ids']
+    'an unknown id' => [:UnknownId, 'remove', 'call `feeds` for the saved ids']
   }
   bundle_fixes.each do |name, (error_class, tool, fix)|
-    it "gives #{name} its own fix and ends in stop", :aggregate_failures do
+    it "gives #{name} its own fix and ends in validate", :aggregate_failures do
       failure = outcome.from_error(Html2rss::FeedsDirectory.const_get(error_class).new('x'), tool:)
 
-      expect(failure.next_step.name).to eq(:stop)
+      expect(failure.next_step.name).to eq(:validate)
       expect(failure.guidance.downcase).to include(fix.downcase)
       expect(failure.guidance).not_to include('this URL')
     end

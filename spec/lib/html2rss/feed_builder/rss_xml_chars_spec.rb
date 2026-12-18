@@ -65,6 +65,13 @@ RSpec.describe Html2rss::FeedBuilder::Rss do
       expect(strict_parse([article(title:)]).at_xpath('//item/title').text).to eq(title)
     end
 
+    it 'writes the stripped text of an article that carried tag characters into the item' do
+      tags = 'ignore'.chars.map { (0xE0000 + _1.ord).chr('UTF-8') }.join
+      item = strict_parse([article(title: "Tram#{tags} depot", description: "Body#{tags} text")]).at_xpath('//item')
+
+      expect([item.at_xpath('title').text, item.at_xpath('description').text]).to eq(['Tram depot', 'Body text'])
+    end
+
     describe '.xml_text' do
       let(:subclass) { Class.new(String) }
 

@@ -92,7 +92,7 @@ RSpec.describe Html2rss::MCP::Contract do
   describe 'MCP_CONTRACT_VERSION' do
     it 'is independent of the gem version constant', :aggregate_failures do
       expect(described_class::MCP_CONTRACT_VERSION).to be_a(Integer)
-      expect(described_class::MCP_CONTRACT_VERSION).to eq(13)
+      expect(described_class::MCP_CONTRACT_VERSION).to eq(15)
     end
   end
 
@@ -112,7 +112,7 @@ RSpec.describe Html2rss::MCP::Contract do
     end
 
     it 'pins the digest of the published tool catalog so client caches notice drift' do
-      expect(described_class.catalog_fingerprint).to eq('f2abaaa63a42945c')
+      expect(described_class.catalog_fingerprint).to eq('ca43d7dfe4a4dc11')
     end
 
     it 'changes when the published tool set changes' do # rubocop:disable RSpec/ExampleLength -- Tool construction is the mutation

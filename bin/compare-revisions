@@ -6,7 +6,7 @@
 # DIR holds the saved pages plus a manifest.tsv of "<file><TAB><base url>" lines. Each
 # revision is checked out as a detached temporary worktree (removed on exit), every page
 # runs offline in both, and per page the report shows item counts, items gained or lost,
-# title changes, Cleanup drop tallies and wall time; on a page where the native feed
+# title changes, per-item image URL and description changes (a size and hash digest), Cleanup drop tallies and wall time; on a page where the native feed
 # contributed, a feed line shows feed items, page items added, and feed items a page copy
 # merged into ("-" on a revision that cannot merge). Pages that errored in either revision
 # count as errored in the TOTAL line, not as lost or gained items. Nothing is written into the repo.
@@ -24,6 +24,7 @@
 
 # The worker pins the revision's gems before anything else loads (json is a default gem).
 require 'bundler/setup' if ARGV.include?('--worker')
+require 'bundler'
 require 'json'
 require 'open3'
 require 'optparse'
@@ -71,10 +72,13 @@ def add_worktree(sha, path)
   path
 end
 
+# The revision's bundle path is the caller's: BUNDLE_PATH, else the caller's configured path (what
+# `make worktree` writes to .bundle/config, which a temporary worktree lacks), else ./vendor/bundle.
 def worker_env(tree)
   env = { 'BUNDLE_GEMFILE' => File.join(tree, 'Gemfile'), 'LOG_LEVEL' => 'error' }
   bundle = File.join(REPO_ROOT, 'vendor', 'bundle')
-  env['BUNDLE_PATH'] = bundle if !ENV.key?('BUNDLE_PATH') && Dir.exist?(bundle)
+  configured = Bundler.settings[:path] || (bundle if Dir.exist?(bundle))
+  env['BUNDLE_PATH'] = configured if !ENV.key?('BUNDLE_PATH') && configured
   env
 end
 

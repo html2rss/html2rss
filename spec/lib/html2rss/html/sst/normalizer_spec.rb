@@ -11,6 +11,145 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
       HTML
     end
 
+    # Rules ported from Mozilla Readability's _unwrapNoscriptImages (Apache-2.0).
+    shared_examples 'noscript image unwrapping' do
+      def images(html)
+        described_class.call("<html><body><article>#{html}</article></body></html>",
+                             vocabulary: all_scope).root.each_node.select(&:image?)
+      end
+
+      it 'gives a placeholder image the source, srcset and size of the noscript image after it', :aggregate_failures do
+        image = images('<img class="lazy" src="data:image/gif;base64,R0lG" width="1" height="1">' \
+                       '<noscript><img src="/real.jpg" srcset="/r2.jpg 2x" width="640" height="480"></noscript>').first
+
+        expect([image.attrs.src, image.attrs.srcset,
+                image.attrs.class_names]).to eq(['/real.jpg', '/r2.jpg 2x', ['lazy']])
+        expect(image.attrs.raw.slice('width', 'height')).to eq({ 'width' => '640', 'height' => '480' })
+      end
+
+      it 'keeps the other raw attributes of the placeholder, as strings', :aggregate_failures do
+        image = images('<img src="/a.jpg" data-x="1" width="1"><noscript><img src="/b" height="9"></noscript>').first
+        plain = images('<img src="/a.jpg" data-x="1" width="5">').first
+
+        expect(image.attrs.raw).to eq({ 'data-x' => '1', 'height' => '9' })
+        expect(plain.attrs.raw).to eq({ 'data-x' => '1', 'width' => '5' })
+      end
+
+      it 'adopts a noscript image for an img without attributes and leaves other nodes plain', :aggregate_failures do
+        bare = images('<img><noscript><img src="/b.jpg"></noscript>').first
+        div = described_class.call('<html><body><article><div></div></article></body></html>', vocabulary: all_scope)
+                             .root.find { _1.name == :div }
+
+        expect([bare.attrs.src, div.attrs]).to eq(['/b.jpg', Html2rss::Html::SST::Attrs.empty])
+      end
+
+      it 'reads a lone image in a document fragment', :aggregate_failures do
+        fragment = Nokogiri::HTML::DocumentFragment.parse('<img src="/a.jpg">')
+        doc = described_class.call(fragment, vocabulary: all_scope)
+
+        expect(doc.root.each_node.find(&:image?).attrs.src).to eq('/a.jpg')
+      end
+
+      it 'does not climb out of the document for a lone image', :aggregate_failures do
+        doc = described_class.call('<html><body><img src="/a.jpg" width="1"></body></html>', vocabulary: all_scope)
+        lone = doc.root.each_node.find(&:image?)
+
+        expect([lone.attrs.src, lone.attrs.raw]).to eq(['/a.jpg', { 'width' => '1' }])
+      end
+
+      it 'unwraps through whitespace-only wrappers', :aggregate_failures do
+        image = images("<div>\n  <img src=\"/a.jpg\">\n</div><noscript><img src=\"/b.jpg\"></noscript>").first
+
+        expect(image.attrs.src).to eq('/b.jpg')
+      end
+
+      it 'ignores a noscript lookalike and a noscript holding no image', :aggregate_failures do
+        lookalike = images('<img src="/a.jpg" width="1"><div><img src="/b.jpg"></div>').first
+        hollow = images('<img src="/a.jpg" width="1"><noscript><div><span></span></div></noscript>').first
+
+        expect([lookalike.attrs.src, lookalike.attrs.raw, hollow.attrs.raw]).to eq(
+          ['/a.jpg', { 'width' => '1' }, { 'width' => '1' }]
+        )
+      end
+
+      it 'drops the placeholder size when the noscript image declares none', :aggregate_failures do
+        image = images('<img src="/a.jpg" width="1" height="1"><noscript><img src="/b.jpg"></noscript>').first
+
+        expect(image.attrs.raw.slice('width', 'height')).to eq({})
+      end
+
+      it 'leaves a wrapper with text or other elements alone, and a non-image node', :aggregate_failures do
+        text = images('<div>caption<img src="/a.jpg"></div><noscript><img src="/b.jpg"></noscript>').first
+        other = images('<div><b></b><img src="/a.jpg"></div><noscript><img src="/b.jpg"></noscript>').first
+        div = described_class.call('<html><body><article><div class="x"></div><noscript><img src="/b.jpg"></noscript>' \
+                                   '</article></body></html>', vocabulary: all_scope).root.find { _1.name == :div }
+
+        expect([text.attrs.src, other.attrs.src, div.attrs.src]).to eq(['/a.jpg', '/a.jpg', nil])
+      end
+
+      it 'keeps the img own src and srcset when the noscript image has none', :aggregate_failures do
+        image = images('<img src="/a.jpg" srcset="/a2.jpg 2x"><noscript><img src="/b.jpg"></noscript>').first
+        bare = images('<img src="/a.jpg" srcset="/a2.jpg 2x"><noscript><img data-x="1"></noscript>').first
+
+        expect([image.attrs.src, image.attrs.srcset]).to eq(['/b.jpg', '/a2.jpg 2x'])
+        expect([bare.attrs.src, bare.attrs.srcset]).to eq(['/a.jpg', '/a2.jpg 2x'])
+      end
+
+      it 'scales linearly with the images of one parent' do # rubocop:disable RSpec/ExampleLength
+        time_of = lambda do |count|
+          html = '<img src="/a.jpg" width="640" height="480">' * count
+          started = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
+          images(html)
+          Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - started
+        end
+        small = time_of.call(500)
+
+        expect(time_of.call(2000)).to be < [small * 8, 0.25].max
+      end
+
+      it 'reaches through single-image wrappers on both sides', :aggregate_failures do
+        image = images('<span><img src="data:image/gif;base64,R0lG"></span>' \
+                       '<noscript><div><img src="/real.jpg"></div></noscript>').first
+
+        expect(image.attrs.src).to eq('/real.jpg')
+      end
+
+      it 'leaves an image alone when the noscript holds more than the image or does not follow it',
+         :aggregate_failures do
+        ['<noscript><img src="/b.jpg"> Enable JS</noscript>', '<p>x</p><noscript><img src="/b.jpg"></noscript>',
+         '<i></i><noscript><img src="/b.jpg"></noscript>'].each do |after|
+          expect(images("<img src=\"/a.jpg\">#{after}").first.attrs.src).to eq('/a.jpg')
+        end
+      end
+    end
+
+    # Mutant picks specs by method name: these groups run the unwrapping examples for each private method.
+    # rubocop:disable RSpec/RepeatedExampleGroupBody
+    describe '#noscript_image' do
+      it_behaves_like 'noscript image unwrapping'
+    end
+
+    describe '#sole_wrapped?' do
+      it_behaves_like 'noscript image unwrapping'
+    end
+
+    describe '#single_image' do
+      it_behaves_like 'noscript image unwrapping'
+    end
+
+    describe '#swap_size' do
+      it_behaves_like 'noscript image unwrapping'
+    end
+
+    describe '#extract_attrs' do
+      it_behaves_like 'noscript image unwrapping'
+    end
+
+    describe '#raw_attrs' do
+      it_behaves_like 'noscript image unwrapping'
+    end
+    # rubocop:enable RSpec/RepeatedExampleGroupBody
+
     it 'strips script tags from the tree' do
       doc = described_class.call(simple_html, vocabulary: all_scope)
       expect(doc.root.find { |n| n.name == :script }).to be_nil
@@ -57,7 +196,7 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
 
       expect(div.attrs.to_h).to eq(
         href: nil, src: nil, id: 'i', class_names: %w[a b], datetime: '2020', itemprop: 'x', style: 'c:d',
-        srcset: 's 1x', type: 't', raw: { 'data-k' => 'v', 'aria-label' => 'L', 'role' => 'r' }
+        srcset: 's 1x', type: 't', raw: { 'data-k' => 'v', 'aria-label' => 'L', 'role' => 'r', 'width' => '3' }
       )
     end
 

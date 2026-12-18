@@ -72,11 +72,11 @@ RSpec.describe Html2rss::MCP::Server::Tools, '.feeds' do
     expect(failure.payload[:message]).to include('HTML2RSS_FEEDS_DIR')
   end
 
-  it 'maps a feeds directory error to a stop envelope that carries the message', :aggregate_failures do
+  it 'maps a feeds directory error to a validate envelope that carries the message', :aggregate_failures do
     error = Html2rss::FeedsDirectory::IdCollision.new('Feed x already exists; pass force to replace it.')
     failure = Html2rss::MCP::Outcome.from_error(error, tool: 'apply')
 
-    expect(failure).to have_attributes(ok: false, next_step: have_attributes(name: :stop))
+    expect(failure).to have_attributes(ok: false, next_step: have_attributes(name: :validate))
     expect(failure.payload).to include(message: error.message)
   end
 

@@ -693,12 +693,14 @@ RSpec.describe Html2rss::RequestService::BotasaurusStrategy do
       end
     end
 
-    it 'maps network errors to BotasaurusConnectionFailed' do
+    it 'maps network errors to BotasaurusConnectionFailed naming only the failure class', :aggregate_failures do
       stub_request(:post, 'http://localhost:4010/scrape')
-        .to_raise(HTTPX::ConnectionError.new('Connection refused'))
+        .to_raise(HTTPX::ConnectionError.new('Connection refused for localhost port 4010'))
 
-      expect { execute }
-        .to raise_error(Html2rss::RequestService::BotasaurusConnectionFailed, /connection failed/i)
+      expect { execute }.to raise_error(Html2rss::RequestService::BotasaurusConnectionFailed) do |error|
+        expect(error.message).to eq('Botasaurus service unreachable (HTTPX::ConnectionError)')
+        expect(error.message).not_to match(/localhost|4010/)
+      end
     end
 
     it 'raises configuration error when BOTASAURUS_SCRAPER_URL is missing' do
