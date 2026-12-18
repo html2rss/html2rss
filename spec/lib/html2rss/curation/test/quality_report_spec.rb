@@ -41,6 +41,16 @@ RSpec.describe Html2rss::Curation::Test::QualityReport do
       expect(amended.warnings).to be_frozen
     end
 
+    it 'merges suggestions over the current ones, keeping the original untouched', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- one merge sequence
+      fix = { patch: {}, summary: 'Use h2.' }
+      once = report.amend([], {}, added_suggestions: { short_titles: [fix] })
+
+      expect(once.amend([], {}, added_suggestions: { dropped_without_url: [fix] }).suggestions)
+        .to eq(short_titles: [fix], dropped_without_url: [fix])
+      expect(report.suggestions).to eq({})
+      expect(report.amend([], {}).suggestions).to eq({})
+    end
+
     it 'leaves the original untouched' do
       report.amend([:url_mismatch], { url_mismatch: true })
 
@@ -90,6 +100,15 @@ RSpec.describe Html2rss::Curation::Test::QualityReport do
         warnings: %w[duplicate_urls native_feed_present], metrics: { item_count: 2 },
         native_feed: 'https://e.test/feed', defer_reason: 'native_feed'
       )
+    end
+
+    it 'merges page-evidenced suggestions beside the enhance ones', :aggregate_failures do
+      fix = { patch: { selectors: { title: { selector: 'h2' } } }, summary: 'Use h2.' }
+      report = described_class.from_audit(audit).amend(%i[enhance_no_op short_titles],
+                                                       { enhance_gains: { keys_added: { title: 0, url: 0 } } },
+                                                       added_suggestions: { short_titles: [fix] })
+
+      expect(report.to_h.fetch(:suggestions)).to match(enhance_no_op: [a_hash_including(:patch)], short_titles: [fix])
     end
 
     it 'keys the enhance-off suggestion by the enhance warnings it fixes' do

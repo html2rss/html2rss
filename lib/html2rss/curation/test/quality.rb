@@ -8,7 +8,7 @@ module Html2rss
       # thresholds and the failure reasons. {Test.call} and the MCP apply gate read a {QualityReport} built here;
       # {Policy} maps its {QualityReport#failure_reasons} onto pass/fail. Title junk rules stay with the admission
       # owner ({AutoSource::Cleanup.junk_reason}); {EnhanceAudit} owns the enhance metrics merged in below.
-      module Quality
+      module Quality # rubocop:disable Metrics/ModuleLength -- the sole owner of the audit, its thresholds and its fixes' reads
         # Minimum present-title length before short-title warnings.
         MIN_TITLE_LENGTH = 4
 
@@ -87,6 +87,7 @@ module Html2rss
                                             native_feed:)
           report = report.amend([:url_mismatch], { url_mismatch: true }) if url_mismatch?(channel_url, feed_result)
           report = amend_dropped_items(report, pipeline_outcome)
+          report = amend_selector_suggestions(report, config, pipeline_outcome)
           amend_enhance(report, config, pipeline_outcome)
         end
 
@@ -140,6 +141,10 @@ module Html2rss
         end
         private_class_method :warnings
 
+        ##
+        # @param titles [Array<String>] present item titles
+        # @param vocabulary [Vocabulary::Scope]
+        # @return [Hash{Symbol => Integer}] the title counts the audit warns on
         def self.title_metrics(titles, vocabulary)
           reasons = titles.map { |title| AutoSource::Cleanup.title_reject_reason(title, vocabulary:) }
           {
@@ -149,7 +154,6 @@ module Html2rss
             run_together_title_count: titles.count { |title| Navigation.run_together_title?(title) }
           }
         end
-        private_class_method :title_metrics
 
         def self.duplicate_urls?(metrics) = metrics.fetch(:item_count) >= 2 && metrics.fetch(:unique_url_count) < 2
         private_class_method :duplicate_urls?
@@ -183,6 +187,14 @@ module Html2rss
           excluded.zero? ? report : report.amend([], { excluded_items: excluded })
         end
         private_class_method :amend_dropped_items
+
+        def self.amend_selector_suggestions(report, config, pipeline_outcome)
+          fixes = SelectorSuggestions.call(warnings: report.warnings, selectors: config.selectors,
+                                           response: pipeline_outcome.response, time_zone: config.time_zone,
+                                           vocabulary: vocabulary_for(config, pipeline_outcome))
+          report.amend([], {}, added_suggestions: fixes)
+        end
+        private_class_method :amend_selector_suggestions
 
         def self.amend_enhance(report, config, pipeline_outcome)
           return report unless config.selectors&.dig(:items, :enhance)

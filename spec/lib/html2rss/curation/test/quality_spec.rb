@@ -501,6 +501,31 @@ RSpec.describe Html2rss::Curation::Test::Quality do
       end
     end
 
+    describe '.amend_selector_suggestions' do
+      let(:fix) { { patch: { selectors: { title: { selector: 'h2' } } }, summary: 'Use h2.' } }
+      let(:pipeline_outcome) do
+        instance_double(Html2rss::FeedPipeline::PipelineOutcome, response:, admission_drops: { 'missing_url' => 1 })
+      end
+
+      before do
+        allow(Html2rss::Curation::Test::SelectorSuggestions).to receive(:call).and_return(short_titles: [fix])
+      end
+
+      it 'carries the page-evidenced fixes on the report', :aggregate_failures do
+        expect(report.suggestions).to eq(short_titles: [fix])
+        expect(report.to_h).to include(suggestions: { short_titles: [fix] })
+      end
+
+      it 'asks with the report warnings, the selectors and the page the feed was built from' do
+        report
+
+        expect(Html2rss::Curation::Test::SelectorSuggestions).to have_received(:call).with(
+          warnings: [:dropped_without_url], selectors: config.selectors, response:, time_zone: 'UTC',
+          vocabulary: Html2rss::Vocabulary[nil]
+        )
+      end
+    end
+
     describe '.amend_dropped_items' do
       let(:native) { Html2rss::Url.from_absolute('https://example.com/feed.xml') }
       let(:pipeline_outcome) do
