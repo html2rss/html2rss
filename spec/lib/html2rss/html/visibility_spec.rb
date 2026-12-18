@@ -11,6 +11,20 @@ RSpec.describe Html2rss::Html::Visibility do
       expect(described_class.unrendered?(%w[sr-only hidden-xs], style: 'display: block', hidden: false)).to be(false)
       expect(described_class.unrendered?(%w[card hidden], **shown)).to be(true)
     end
+
+    it 'does not hide an element a responsive display utility shows at a breakpoint', :aggregate_failures do
+      [%w[d-none d-md-block], %w[hidden md:block], %w[hide lg:inline-flex], %w[d-none d-xl-grid],
+       %w[hidden 2xl:contents]].each do |classes|
+        expect(described_class.unrendered?(classes, **shown)).to be(false)
+        expect(described_class.concealed?(classes, **shown)).to be(false)
+      end
+    end
+
+    it 'still hides when the co-class is not a responsive display', :aggregate_failures do
+      [%w[hidden md:hidden], %w[d-none d-md-none], %w[hidden block], %w[hidden md:text-center]].each do |classes|
+        expect(described_class.unrendered?(classes, **shown)).to be(true)
+      end
+    end
   end
 
   describe 'inline styles' do
