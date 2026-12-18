@@ -27,6 +27,14 @@ module Html2rss
       HIDDEN_STYLE = /(?:display\s*:\s*none|content-visibility\s*:\s*hidden)/i
       # Utility class tokens that keep an element from rendering.
       HIDDEN_CLASSES = Set['hidden', 'd-none', 'is-hidden', 'hide'].freeze
+      # A responsive display utility (Bootstrap +d-md-block+, Tailwind +md:flex+): the element renders from that
+      # breakpoint up, so a hiding class beside it hides it only below, and a sighted reader on a wide screen sees it.
+      RESPONSIVE_DISPLAY = /
+        \A(?:d-(?:sm|md|lg|xl|xxl)-(?:block|inline|inline-block|flex|inline-flex|grid|inline-grid|table|
+                                       table-cell|table-row|contents)|
+           (?:sm|md|lg|xl|2xl):(?:block|inline|inline-block|flex|inline-flex|grid|inline-grid|table|table-cell|
+                                  table-row|contents|list-item|flow-root))\z
+      /x
       # Off-screen / visually-hidden class token, with an optional utility or BEM prefix (+u-+, +h-+,
       # +card__+, a leading +_+) and a +-focusable+ variant that shows only on keyboard focus.
       SCREEN_READER_CLASS = /
@@ -50,7 +58,7 @@ module Html2rss
       # Properties the inline rules read; a style naming none of them is not parsed.
       STYLE_PROPERTIES = /left|top|font-size|clip/i
       LENGTH = /\A(?:(-?(?:\d+(?:\.\d*)?|\.\d+))px|0+)\z/
-      private_constant :OFFSCREEN_LIMIT_PX, :OFFSET_PROPERTIES, :CLIPPED_POSITIONS, :TINY_FONT_PX,
+      private_constant :RESPONSIVE_DISPLAY, :OFFSCREEN_LIMIT_PX, :OFFSET_PROPERTIES, :CLIPPED_POSITIONS, :TINY_FONT_PX,
                        :EMPTY_CLIP_PATH, :LENGTH, :STYLE_PROPERTIES
 
       class << self
@@ -60,7 +68,7 @@ module Html2rss
         # @param hidden [Boolean] whether the element carries a +hidden+ attribute
         # @return [Boolean] whether the element is not rendered at all
         def unrendered?(class_names, style:, hidden:)
-          hidden || style.to_s.match?(HIDDEN_STYLE) || class_names.any? { HIDDEN_CLASSES.include?(_1) }
+          hidden || style.to_s.match?(HIDDEN_STYLE) || hiding_class?(class_names)
         end
 
         ##
@@ -96,6 +104,11 @@ module Html2rss
         end
 
         private
+
+        # A hiding class counts unless a responsive display utility also shows the element at some breakpoint.
+        def hiding_class?(class_names)
+          class_names.any? { HIDDEN_CLASSES.include?(_1) } && class_names.none? { _1.match?(RESPONSIVE_DISPLAY) }
+        end
 
         # Last declaration of a property wins, as in CSS. +!important+ is accepted as written (stripped, the value
         # applies) and an invalid value is read as is: it matches no length, so no rule fires on it.

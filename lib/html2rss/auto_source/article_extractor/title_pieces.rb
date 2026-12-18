@@ -96,9 +96,12 @@ module Html2rss
 
         ##
         # @param node [Html::SST::Node]
-        # @return [Array<Html::SST::Node>] descendants of +node+ a sighted reader does not see
-        #   ({Html::Visibility.concealed?}); description text leaves them out even when they hold the only words
-        def concealed_within(node) = @nodes.elements(node).select { @nodes.concealed?(_1) }
+        # @return [Array<Html::SST::Node>] the outermost descendants of +node+ a sighted reader does not see
+        #   ({Html::Visibility.concealed?}); a concealed element inside another is left out, its parent covers it
+        def concealed_within(node)
+          concealed = @nodes.elements(node).select { @nodes.concealed?(_1) }
+          concealed.reject { |el| concealed.any? { |other| !other.equal?(el) && @nodes.inside?(el, other) } }
+        end
 
         private
 
@@ -151,7 +154,7 @@ module Html2rss
 
         # Concealed elements leave unless they hold the only words (the name of an otherwise empty link).
         def drop_concealed!(node, dropped)
-          concealed = @nodes.elements(node).select { @nodes.concealed?(_1) }
+          concealed = concealed_within(node)
           @nodes.text(node, dropped + concealed).to_s.match?(WORD) ? dropped.concat(concealed) : dropped
         end
 

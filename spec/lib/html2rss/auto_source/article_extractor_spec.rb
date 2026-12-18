@@ -49,6 +49,17 @@ RSpec.describe Html2rss::AutoSource::ArticleExtractor do
         end
       end
 
+      it 'keeps a description a responsive display utility shows', :aggregate_failures do
+        ['<p class="d-none d-md-block">Wide screen words</p>',
+         '<p class="hidden md:block">Wide screen words</p>'].each do |extra|
+          expect(card.call(extra)[:description]).to include('Wide screen words')
+        end
+      end
+
+      it 'drops a plain hidden paragraph' do
+        expect(card.call('<p class="hidden">Never shown words</p>')[:description]).to eq(body)
+      end
+
       it 'keeps aria-hidden text, which is seen' do
         expect(card.call('<span aria-hidden="true">Seen decoration words</span>')[:description])
           .to include('Seen decoration words')

@@ -81,6 +81,13 @@ RSpec.describe Html2rss::AutoSource::ArticleExtractor::TitlePieces do
       expect(pieces.concealed_within(root).map(&:name)).to eq(%i[i b s])
     end
 
+    it 'lists only the outermost concealed elements' do
+      pieces, root, = pieces_for.call(
+        '<article><h2><a href="/x">T</a></h2><div class="sr-only"><span hidden>a</span><b>b</b></div><i>c</i></article>'
+      )
+      expect(pieces.concealed_within(root).map(&:name)).to eq(%i[div])
+    end
+
     it 'drops a Han type marker piece from the kicker unless the page is Chinese' do
       _, root, = pieces_for.call('<article><b class="kicker"><i>独自</i> Transit</b><h2>T</h2></article>')
       heading = root.find(&:heading?)
