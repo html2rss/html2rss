@@ -85,7 +85,8 @@ module Html2rss
         private
 
         def parse_time(string, time_zone)
-          components = Date._parse(string)
+          string = Article::PublishedAt::MonthNames.translate(string)
+          components = Article::PublishedAt.components(string) || {} # an unknown month word reads as no date
           if components[:zone] || components.key?(:offset)
             Time.parse(string)
           else

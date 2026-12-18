@@ -1,0 +1,68 @@
+# frozen_string_literal: true
+
+RSpec.describe Html2rss::Article::PublishedAt::MonthNames do
+  months = {
+    de: %w[Januar Februar März April Mai Juni Juli August September Oktober November Dezember],
+    fr: %w[janvier février mars avril mai juin juillet août septembre octobre novembre décembre],
+    es: %w[enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre],
+    it: %w[gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre],
+    nl: %w[januari februari maart april mei juni juli augustus september oktober november december],
+    pt: %w[janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro],
+    sv: %w[januari februari mars april maj juni juli augusti september oktober november december],
+    da: %w[januar februar marts april maj juni juli august september oktober november december],
+    pl: %w[stycznia lutego marca kwietnia maja czerwca lipca sierpnia września października listopada grudnia]
+  }
+  # Stand-alone Polish forms and the abbreviations that differ from English prefixes.
+  nominative_pl = %w[styczeń luty marzec kwiecień maj czerwiec lipiec sierpień wrzesień październik listopad grudzień]
+
+  describe 'every month of every language' do
+    months.each do |language, names|
+      names.each_with_index do |name, index|
+        ["15. #{name}", "#{name.upcase} 15,", "15 de #{name} de", "15 #{name.downcase}"].each do |form|
+          it "reads #{language} #{form} 2026" do
+            expect(Html2rss::Article::PublishedAt.parse("#{form} 2026", guessed: false))
+              .to eq(Time.utc(2026, index + 1, 15).to_datetime)
+          end
+        end
+      end
+    end
+
+    nominative_pl.each_with_index do |name, index|
+      it "reads Polish stand-alone #{name}" do
+        expect(Html2rss::Article::PublishedAt.parse("15 #{name} 2026", guessed: false))
+          .to eq(Time.utc(2026, index + 1, 15).to_datetime)
+      end
+    end
+  end
+
+  describe '.translate' do
+    {
+      '15 Okt. 2026' => '15 October 2026',
+      '15 okt 2026' => '15 October 2026',
+      '5 sept. 2026' => '5 September 2026',
+      '3 set 2026' => '3 September 2026',
+      '3. out. 2026' => '3. October 2026',
+      '12 déc. 2026' => '12 December 2026',
+      '1 Mär 2026' => '1 March 2026'
+    }.each do |input, output|
+      it "rewrites #{input}" do
+        expect(described_class.translate(input)).to eq output
+      end
+    end
+
+    it 'leaves English, numeric and non-date text untouched', :aggregate_failures do
+      ['15 October 2026', 'Oct 15, 2026', '2026-10-15', '15.10.2026', 'Check out 2026 plans',
+       'Sie sagt set 5'].each do |text|
+        expect(described_class.translate(text)).to eq text
+      end
+    end
+
+    it 'translates whole words only' do
+      expect(described_class.translate('Maiskolben Maiskolben 2026')).to eq 'Maiskolben Maiskolben 2026'
+    end
+
+    it 'keeps every spelling under one month' do
+      expect(described_class::LOOKUP.size).to eq(described_class::TABLE.values.sum(&:size))
+    end
+  end
+end

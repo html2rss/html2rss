@@ -34,6 +34,31 @@ RSpec.describe Html2rss::Article::PublishedAt do
     end
   end
 
+  describe '.components' do
+    it 'rejects a word between day and year that is no month', :aggregate_failures do
+      expect(described_class.components('30. Foobar 2026')).to be_nil
+      expect(described_class.components('Foobar 30, 2026')).to be_nil
+      expect(described_class.components('30. October 2026')).to include(mon: 10, mday: 30, year: 2026)
+    end
+
+    it 'keeps numeric dates and times with words', :aggregate_failures do
+      expect(described_class.components('30.10.2026 14:30 Uhr')).to include(mon: 10)
+      expect(described_class.components('10:00')).to eq(hour: 10, min: 0)
+    end
+  end
+
+  describe '.parse with an unknown month word' do
+    it 'is no date, rather than today at 00:00:30', :aggregate_failures do
+      expect(described_class.parse('30. Foobar 2026', guessed: false)).to be_nil
+      expect(described_class.parse('Foobar 30, 2026', guessed: true)).to be_nil
+    end
+
+    it 'reads a translated month in the channel zone' do
+      expect(described_class.parse('30. Oktober 2026 14:30', guessed: false, time_zone: 'Europe/Berlin').iso8601)
+        .to eq('2026-10-30T14:30:00+01:00')
+    end
+  end
+
   describe '.segment' do
     it 'passes a strict ISO timestamp whole, past the phone-number rule' do
       expect(described_class.segment('2024-05-10T08:30:00.000+02:00')).to eq('2024-05-10T08:30:00.000+02:00')

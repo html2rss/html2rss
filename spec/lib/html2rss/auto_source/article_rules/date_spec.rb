@@ -17,6 +17,22 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
       .to eq(['Intro line.', 'Other line.'])
   end
 
+  describe 'non-English month names' do
+    {
+      '30. Oktober 2026' => '2026-10-30', '15 de septiembre de 2026' => '2026-09-15',
+      '3 września 2026' => '2026-09-03', 'października 3, 2026' => '2026-10-03'
+    }.each do |text, day|
+      it "reads #{text}", :aggregate_failures do
+        expect(described_class.date_shaped?(text)).to be true
+        expect(described_class.earliest([], leftover_lines: [text]).to_date.iso8601).to eq day
+      end
+    end
+
+    it 'reads an unknown month word as no date' do
+      expect(described_class.earliest(['30. Foobar 2026'], leftover_lines: ['30. Foobar 2026'])).to be_nil
+    end
+  end
+
   describe '.without_dates properties' do
     it 'keeps an ordered subset of the lines', :property do
       forall(TextGenerators.line_soup) do |lines|

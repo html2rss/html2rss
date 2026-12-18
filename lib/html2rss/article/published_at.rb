@@ -37,6 +37,10 @@ module Html2rss
         \A (?<day>\d{1,2}) (?<sep>[./]) (?<month>\d{1,2}) \k<sep> (?<year>\d{2})
         (?<time>[ ]\d{1,2}:\d{2}(?::\d{2})?)? \z
       }x
+      # A word between day and year ("30. Oktober 2026") or between month-first day and year ("Oktober 30, 2026"):
+      # a date that names its month in words. When +Date._parse+ finds no month there, the word was unknown and the
+      # day it skipped became a seconds field.
+      WORD_MONTH = /\d\.?\s+\p{L}{3,}\.?,?\s+\d{4}|\p{L}{3,}\.?\s+\d{1,2},?\s+\d{4}/
       # Unix epoch seconds (10 digits) or milliseconds (13 digits).
       EPOCH = /\A\d{10}(?:\d{3})?\z/
       # Machine timestamp: +YYYY-MM-DD+ with optional time, fraction and offset.
@@ -89,7 +93,7 @@ module Html2rss
         def segment(string)
           return string if string.match?(ISO_TIMESTAMP)
 
-          cut = string[0, MAX_SEGMENT_CHARS]
+          cut = MonthNames.translate(string[0, MAX_SEGMENT_CHARS])
           digits = cut.match?(MONTH_NAME) ? NAMED_DIGITS : DIGITS
           cut if digits.cover?(cut.count('0-9')) && !cut.match?(DISCARD)
         end
@@ -109,11 +113,20 @@ module Html2rss
         #   month-first date (+05/13/2024+) whose month read above 12 is the day; offsets are kept, naive values
         #   come back as UTC
         def read(segment)
-          return unless segment
+          return unless segment && components(segment)
 
           DateTime.parse(day_first(segment) || segment)
         rescue ::Date::Error
           month_first(DateTime._parse(segment))
+        end
+
+        ##
+        # @param string [String] date text whose month words are English ({MonthNames.translate})
+        # @return [Hash, nil] the +Date._parse+ components, or nil when the text names its month in a word that
+        #   +Date._parse+ did not read as a month: it would take the day for seconds and date the text to today
+        def components(string)
+          parts = ::Date._parse(string)
+          parts unless parts[:mon].nil? && string.match?(WORD_MONTH)
         end
 
         ##
