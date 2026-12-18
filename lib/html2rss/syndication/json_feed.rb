@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'cgi'
 require 'json'
 require 'time'
 
@@ -18,13 +19,15 @@ module Html2rss
     module JsonFeed
       # A document is a JSON Feed when its +version+ starts with this.
       VERSION_PREFIX = 'https://jsonfeed.org/version/'
+      # {VERSION_PREFIX} as written in a body, with or without JSON-escaped slashes (PHP's +json_encode+ default).
+      VERSION_MARKER = %r{https:\\?/\\?/jsonfeed\.org\\?/version\\?/}
 
       class << self
         ##
         # @param body [String]
         # @return [Boolean] whether the body is a JSON object naming a JSON Feed version (cheap sniff, no parse)
         def looks_like?(body)
-          body.lstrip.start_with?('{') && body.include?(VERSION_PREFIX)
+          body.lstrip.start_with?('{') && body.match?(VERSION_MARKER)
         end
 
         ##
@@ -36,11 +39,11 @@ module Html2rss
         #   +author+, +categories+)
         # @yieldreturn [Hash, nil] the article hash, nil to skip the item
         # @return [Feed] the items the block accepts and the channel facts
-        # @raise [JSON::ParserError, RequestService::UnsupportedResponseContentType] see {.document}
+        # @raise [JSON::ParserError] see {.document}
         def parse(body, base_url:)
           document = document(body)
           articles = items(document).filter_map do |item|
-            yield_item(item, base_url) do |link, media, **facts|
+            yield_item(item, base_url, author(document)) do |link, media, **facts|
               yield(link, media, **facts)
             end
           end
@@ -52,13 +55,12 @@ module Html2rss
         ##
         # @param body [String]
         # @return [Hash{String => Object}] the feed document
-        # @raise [JSON::ParserError] on invalid JSON
-        # @raise [RequestService::UnsupportedResponseContentType] when the JSON is no JSON Feed object
+        # @raise [JSON::ParserError] on invalid JSON or JSON that is no JSON Feed object
         def document(body)
           document = JSON.parse(body)
           return document if document['version'].to_s.start_with?(VERSION_PREFIX)
 
-          raise RequestService::UnsupportedResponseContentType, 'JSON document is not a JSON Feed'
+          raise JSON::ParserError, 'JSON document is not a JSON Feed'
         end
 
         ##
@@ -88,9 +90,12 @@ module Html2rss
         def tags(item) = Array(item['tags']).grep(String)
 
         ##
-        # @return [String, nil] the item text, markup first
+        # @return [String, nil] +content_html+, else +content_text+ or +summary+ escaped to HTML
         def text(item)
-          %w[content_html content_text summary].map { item[_1].to_s }.find { _1.match?(/\S/) }
+          return item['content_html'] if item['content_html'].to_s.match?(/\S/)
+
+          plain = %w[content_text summary].map { item[_1].to_s }.find { _1.match?(/\S/) }
+          CGI.escapeHTML(plain) if plain
         end
 
         ##
@@ -114,11 +119,11 @@ module Html2rss
           { enclosures: files.uniq { _1[:url].to_s }, image: }.reject { |_, value| value.nil? || value == [] }
         end
 
-        def yield_item(item, base_url)
+        def yield_item(item, base_url, feed_author)
           link = [item['url'], item['external_url']].filter_map { Url.resolve_web(_1, base_url) }.first
           yield link, media(item, base_url),
                 id: item['id'], title: item['title'], description: text(item), published_at: published_at(item),
-                author: author(item), categories: tags(item)
+                author: author(item) || feed_author, categories: tags(item)
         end
 
         def file(attachment, base_url)

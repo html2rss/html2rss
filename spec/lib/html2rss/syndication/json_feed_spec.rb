@@ -132,6 +132,30 @@ RSpec.describe Html2rss::Syndication::JsonFeed do
       expect(Html2rss::Syndication::Parser.parse('{"items": []}')).to eq(Html2rss::Syndication::Feed::NONE)
     end
 
+    it 'gives an item without authors the feed authors, and keeps its own' do
+      body = JSON.generate(version: 'https://jsonfeed.org/version/1.1', authors: [{ name: 'Feed' }],
+                           items: [{ id: 'a', url: 'https://example.com/a' },
+                                   { id: 'b', url: 'https://example.com/b', author: { name: 'Own' } }])
+
+      expect(Html2rss::Syndication::Parser.parse(body).articles.map { _1[:author] }).to eq(%w[Feed Own])
+    end
+
+    it 'escapes plain text so markup characters survive', :aggregate_failures do
+      articles = parse_item({ id: 'a', url: 'https://example.com/a', content_text: 'a < b & c' }).articles +
+                 parse_item({ id: 'b', url: 'https://example.com/b', summary: '<i>x</i>' }).articles +
+                 parse_item({ id: 'c', url: 'https://example.com/c', content_html: '<p>ok</p>',
+                              content_text: 'a < b' }).articles
+
+      expect(articles.map { _1[:description] }).to eq(['a &lt; b &amp; c', '&lt;i&gt;x&lt;/i&gt;', '<p>ok</p>'])
+    end
+
+    it 'returns no feed for invalid UTF-8 in a string' do
+      allow(Html2rss::Log).to receive(:event)
+      body = %({"version": "https://jsonfeed.org/version/1.1", "items": [{"id": "\xFF"}]}).b
+
+      expect(Html2rss::Syndication::Parser.parse(body)).to eq(Html2rss::Syndication::Feed::NONE)
+    end
+
     it 'has no articles without an items member' do
       body = '{"version": "https://jsonfeed.org/version/1.1"}'
       expect(Html2rss::Syndication::Parser.parse(body).articles).to eq([])
@@ -170,6 +194,7 @@ RSpec.describe Html2rss::Syndication::JsonFeed do
   describe '.looks_like?' do
     it 'needs a JSON object naming a version', :aggregate_failures do
       expect(described_class).to be_looks_like(with_authors)
+      expect(described_class).to be_looks_like('{"version":"https:\/\/jsonfeed.org\/version\/1.1"}')
       expect(described_class).to be_looks_like("\n  #{with_authors}")
       expect(described_class).not_to be_looks_like('<rss>https://jsonfeed.org/version/1</rss>')
       expect(described_class).not_to be_looks_like('{"a": 1}')
