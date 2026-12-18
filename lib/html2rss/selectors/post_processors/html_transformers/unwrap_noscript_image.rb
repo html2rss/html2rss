@@ -10,12 +10,6 @@ module Html2rss
         # Apache-2.0) and drops every +noscript+, so the image shows once. A +noscript+ is never description
         # content; its fallback markup would otherwise duplicate the image it stands in for.
         class UnwrapNoscriptImage
-          # Lazy attribute of the placeholder => the twin attribute that replaces it.
-          REPLACED_LAZY_ATTRIBUTES = {
-            **AutoSource::ArticleRules::Image::LAZY_SRC_ATTRIBUTES.to_h { [_1, 'src'] },
-            AutoSource::ArticleRules::Image::LAZY_SRCSET_ATTRIBUTE => 'srcset'
-          }.freeze
-
           # @param node_name [String] node name currently being transformed
           # @param node [Nokogiri::XML::Node] node currently being transformed
           # @param _env [Hash] transformer context
@@ -38,13 +32,20 @@ module Html2rss
           end
 
           # Carries what the twin has ({Html::NoscriptImage.carried}); a lazy attribute goes only when the twin
-          # supplies its replacement.
+          # supplies its replacement ({Html::NoscriptImage.replaced}), and a +srcset+ kept from the placeholder
+          # only when it names a fetchable image.
           def swap(placeholder, twin)
             carried = Html::NoscriptImage.carried(placeholder, twin) || return
-            REPLACED_LAZY_ATTRIBUTES.each { |lazy, name| placeholder.remove_attribute(lazy) if twin[name] }
+            Html::NoscriptImage.replaced(twin).each { placeholder.remove_attribute(_1) }
+            carried.delete('srcset') unless own_srcset_usable?(carried, twin)
             Html::NoscriptImage::ATTRIBUTES.each do |name|
               carried[name] ? placeholder[name] = carried[name] : placeholder.remove_attribute(name)
             end
+          end
+
+          # The twin's own srcset, or a kept one that names a fetchable image.
+          def own_srcset_usable?(carried, twin)
+            !twin['srcset'].to_s.strip.empty? || AutoSource::ArticleRules::Image.best_from_srcsets(carried['srcset'])
           end
         end
       end

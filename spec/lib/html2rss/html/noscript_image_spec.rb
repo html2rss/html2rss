@@ -60,6 +60,36 @@ RSpec.describe Html2rss::Html::NoscriptImage do
     end
   end
 
+  describe '.carried with blank twin values', :aggregate_failures do
+    def carried(html)
+      img = Nokogiri::HTML5.fragment(html).at('img')
+      described_class.carried(img, described_class.of(img))
+    end
+
+    it 'treats a blank or whitespace-only src and srcset as absent' do
+      expect(carried('<img src="/o.jpg"><noscript><img src=""></noscript>')).to be_nil
+      expect(carried('<img src="/o.jpg"><noscript><img src="  " srcset="   "></noscript>')).to be_nil
+      expect(carried('<img src="/o.jpg"><noscript><img src="" srcset="/r.jpg 2x"></noscript>'))
+        .to eq('src' => '/o.jpg', 'srcset' => '/r.jpg 2x')
+    end
+  end
+
+  describe '.replaced', :aggregate_failures do
+    def replaced(html) = described_class.replaced(described_class.of(Nokogiri::HTML5.fragment(html).at('img')))
+
+    it 'names the lazy attributes the twin supplies a replacement for' do
+      expect(replaced('<img><noscript><img src="/r.jpg"></noscript>')).to eq(%w[data-src data-lazy-src data-original])
+      expect(replaced('<img><noscript><img srcset="/r.jpg 2x"></noscript>')).to eq(%w[data-srcset])
+      expect(replaced('<img><noscript><img src="/r.jpg" srcset="/r.jpg 2x"></noscript>'))
+        .to eq(%w[data-src data-lazy-src data-original data-srcset])
+    end
+
+    it 'names none without a twin or for blank values' do
+      expect(replaced('<img>')).to eq([])
+      expect(replaced('<img><noscript><img src=" " srcset=""></noscript>')).to eq([])
+    end
+  end
+
   describe '.sole_wrapped?', :aggregate_failures do
     def wrapped?(html, doc: false)
       root = doc ? Nokogiri::HTML5(html) : Nokogiri::HTML5.fragment(html)

@@ -24,12 +24,12 @@ module Html2rss
         # Nodes whose +srcset+ is an image source.
         SRCSET_NODES = Set[:img, :source, :picture].freeze
         # Attributes holding a lazy-loaded image URL, tried in this order before +src+.
-        LAZY_SRC_ATTRIBUTES = %w[data-src data-lazy-src data-original].freeze
+        LAZY_SRC_ATTRIBUTES = Html::NoscriptImage::LAZY_SRC_ATTRIBUTES
         # Path extensions an attribute value may end in to count as a lazy image URL when no named attribute
         # holds one (Mozilla Readability's +_fixLazyImages+, Apache-2.0); narrower than a +src+ on purpose.
         LAZY_IMAGE_EXTENSIONS = %w[jpg jpeg png webp gif avif].freeze
         # Attribute holding a lazy-loaded srcset, tried after {LAZY_SRC_ATTRIBUTES}.
-        LAZY_SRCSET_ATTRIBUTE = 'data-srcset'
+        LAZY_SRCSET_ATTRIBUTE = Html::NoscriptImage::LAZY_SRCSET_ATTRIBUTE
         # Prefix of the attributes {any_attribute_image} reads; every other name (+title+, +id+, +aria-*+, +href+,
         # +on*+) is no lazy image source.
         LAZY_ATTRIBUTE_PREFIX = 'data-'
@@ -92,9 +92,15 @@ module Html2rss
           # these and the segmenter reads them to tell a card's own image from a neighbour's.
           #
           # @param node [Html::SST::Node]
-          # @return [String, nil] the node's +img+ source ({lazy_src}) when fetchable and the image's declared size
-          #   is plausible ({plausible_size?})
-          def src_of(node) = (lazy_src(node.attrs.raw, node.attrs.src) if node.image? && plausible_size?(node))
+          # @return [String, nil] the node's +img+ source ({lazy_src}) when fetchable; a real +src+ also needs a
+          #   plausible declared size ({plausible_size?}), a lazy source does not: the size describes the placeholder
+          def src_of(node)
+            return unless node.image?
+
+            src = node.attrs.src
+            url = lazy_src(node.attrs.raw, src)
+            url if url && (url != src.to_s.strip || plausible_size?(node))
+          end
 
           ##
           # The one owner of lazy-image attribute precedence. Following Mozilla Readability's lazy-image rules

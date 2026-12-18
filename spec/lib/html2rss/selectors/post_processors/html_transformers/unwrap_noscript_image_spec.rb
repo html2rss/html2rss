@@ -56,4 +56,18 @@ RSpec.describe Html2rss::Selectors::PostProcessors::HtmlTransformers::UnwrapNosc
                    '<img src="/r.jpg"></noscript>'))
       .to eq('srcset' => '/o.jpg 2x', 'data-srcset' => '/l2.jpg 2x', 'src' => '/r.jpg')
   end
+
+  it 'keeps the image when its twin has a blank src' do
+    expect(swapped('<img src="/real.jpg"><noscript><img src=""></noscript>')).to eq('src' => '/real.jpg')
+  end
+
+  it 'drops a placeholder srcset the twin does not replace' do
+    expect(swapped('<img src="/spacer.gif" srcset="/spacer.gif 1x"><noscript><img src="/r.jpg"></noscript>'))
+      .to eq('src' => '/r.jpg')
+  end
+
+  it 'keeps a fetchable srcset of the image beside a twin with only a src' do
+    expect(swapped('<img src="/spacer.gif" srcset="/o.jpg 2x"><noscript><img src="/r.jpg"></noscript>'))
+      .to eq('src' => '/r.jpg', 'srcset' => '/o.jpg 2x')
+  end
 end

@@ -544,6 +544,22 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
       expect(described_class.from_card(card('<img src="/spacer.gif" data-big="/a.jpg">'))).to eq('/a.jpg')
     end
 
+    it 'does not let a placeholder size reject a lazy source, but still rejects a real src', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+      expect(described_class.from_card(card('<img src="/spacer.gif" width="1" height="1" data-lazy="/img/a.jpg">')))
+        .to eq('/img/a.jpg')
+      expect(described_class.from_card(card('<img src="/spacer.gif" width="1" height="1" data-src="/b.jpg">')))
+        .to eq('/b.jpg')
+      expect(described_class.from_card(card('<img width="1" height="1" data-srcset="/c.jpg 2x">'))).to eq('/c.jpg')
+      expect(described_class.from_card(card('<img src="/real.jpg" width="1" height="1">'))).to be_nil
+      expect(described_class.from_card(card('<img src="/real.jpg" width="1" height="1" data-x="1">'))).to be_nil
+    end
+
+    it 'reads a noscript twin source for a 1x1 placeholder and its replaced lazy attribute no more',
+       :aggregate_failures do
+      html = '<img src="/spacer.gif" width="1" height="1" data-src="/ph.jpg"><noscript><img src="/r.jpg"></noscript>'
+      expect(described_class.from_card(card(html))).to eq('/r.jpg')
+    end
+
     it 'finds a lazy image and a density srcset', :aggregate_failures do
       expect(described_class.from_card(card('<img src="/spacer.gif" data-src="/real.jpg">'))).to eq('/real.jpg')
       expect(described_class.from_card(card('<img srcset="/a.jpg 1x, /b.jpg 2x">'))).to eq('/b.jpg')

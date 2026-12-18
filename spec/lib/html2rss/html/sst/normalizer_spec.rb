@@ -41,6 +41,21 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
         expect([image.attrs.src, image.attrs.raw]).to eq(['/real.jpg', { 'width' => '7' }])
       end
 
+      it 'keeps the image when its noscript twin has a blank src' do
+        image = images('<img src="/real.jpg"><noscript><img src=""></noscript>').first
+
+        expect(image.attrs.src).to eq('/real.jpg')
+      end
+
+      it 'drops the lazy attributes the twin replaces from raw', :aggregate_failures do
+        image = images('<img src="/spacer.gif" data-src="/ph.jpg" data-srcset="/p.jpg 2x" data-x="1">' \
+                       '<noscript><img src="/r.jpg"></noscript>').first
+        kept = images('<img src="/spacer.gif" data-src="/ph.jpg"><noscript><img data-x="1"></noscript>').first
+
+        expect(image.attrs.raw).to eq({ 'data-srcset' => '/p.jpg 2x', 'data-x' => '1' })
+        expect(kept.attrs.raw).to eq({ 'data-src' => '/ph.jpg' })
+      end
+
       it 'keeps its own srcset when the twin has only a src' do
         image = images('<img srcset="/o.jpg 2x"><noscript><img src="/r.jpg"></noscript>').first
 

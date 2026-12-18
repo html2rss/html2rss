@@ -226,7 +226,8 @@ module Html2rss
 
         def extract_attrs(nk_node) # rubocop:disable Metrics/MethodLength, Metrics/AbcSize
           attr_nodes = nk_node.attribute_nodes
-          carried = Html::NoscriptImage.carried(nk_node, Html::NoscriptImage.of(nk_node))
+          twin = Html::NoscriptImage.of(nk_node)
+          carried = Html::NoscriptImage.carried(nk_node, twin)
           return Attrs.empty if attr_nodes.empty? && !carried
 
           image = carried || nk_node
@@ -240,7 +241,7 @@ module Html2rss
             style: nk_node['style'],
             srcset: image['srcset'],
             type: nk_node['type'],
-            raw: raw_attrs(attr_nodes, carried)
+            raw: raw_attrs(attr_nodes, carried, Html::NoscriptImage.replaced(twin))
           )
         end
 
@@ -255,11 +256,12 @@ module Html2rss
         end
 
         # @return [Hash{String => String}, nil] kept attributes, +nil+ when none
-        def raw_attrs(attr_nodes, carried = nil)
+        def raw_attrs(attr_nodes, carried = nil, replaced = [])
           raw = nil
+          skipped = carried ? [*TYPED_ATTR_NAMES, *replaced] : TYPED_ATTR_NAMES
           attr_nodes.each do |attr|
             name = attr.name
-            next if TYPED_ATTR_NAMES.include?(name)
+            next if skipped.include?(name)
 
             (raw ||= {})[name] = attr.value if name.match?(RAW_ATTR_KEEP)
           end
