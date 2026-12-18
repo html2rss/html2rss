@@ -111,13 +111,16 @@ module Html2rss
         end
 
         # @param pairs [Array<Array(String, String)>] accepted CJK [label, text] pairs
-        # @return [Array(String, String), nil] the kana-heavy Japanese pair with the least mess, else the only pair
-        # @param [Object] korean
+        # @param korean [Boolean] whether the same bytes also read as Korean
+        # @return [Array(String, String), nil] the kana-heavy Japanese pair with the least mess, else the only pair;
+        #   a Japanese pair needs katakana when the bytes also read as Korean
         def self.choose_cjk(pairs, korean:)
-          japanese = pairs.select do |label, text|
-            JAPANESE.include?(Labels[label]) && kana?(text) && (!korean || katakana?(text))
-          end
-          least_messy(japanese) || (pairs.first if pairs.one?)
+          japanese = pairs.select { |label, text| japanese?(label, text, korean) }
+          least_messy(japanese) || (pairs.first if pairs.one? && !(korean && cjk_japanese?(pairs.first.first)))
+        end
+
+        def self.japanese?(label, text, korean)
+          cjk_japanese?(label) && kana?(text) && (!korean || katakana?(text))
         end
 
         def self.cjk?(pair) = CJK.include?(Labels[pair.first])
@@ -168,7 +171,7 @@ module Html2rss
           text.scan(MESS).size + text.scan(SANDWICH).size + runs
         end
         private_class_method :candidates, :mess, :choose, :kana?, :least_messy, :probe, :choose_cjk, :cjk?,
-                             :cjk_japanese?, :accepted, :korean?, :katakana?
+                             :cjk_japanese?, :japanese?, :accepted, :korean?, :katakana?
       end
     end
   end

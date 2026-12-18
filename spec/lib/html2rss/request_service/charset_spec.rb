@@ -381,6 +381,46 @@ RSpec.describe Html2rss::RequestService::Charset do
       expect(described_class.decode(bytes, 'utf-8')).to eq(("caf\uFFFD " * 13_000) + page)
     end
 
+    it 'reads a decode as Korean from one Hangul syllable in five non-ASCII characters', :aggregate_failures do
+      expect(recovery.send(:korean?, "\uAC00#{"\u3131" * 4}")).to be(true)
+      expect(recovery.send(:korean?, "\uAC00#{"\u3131" * 5}")).to be(false)
+      expect(recovery.send(:korean?, "#{"\u3131" * 5}abc")).to be(false)
+      expect(recovery.send(:korean?, 'abc')).to be(false)
+    end
+
+    it 'reads a decode as Korean only when it is clean', :aggregate_failures do
+      expect(recovery.send(:korean?, "#{"\uAC00" * 99}\uFFFD")).to be(true)
+      expect(recovery.send(:korean?, "#{"\uAC00" * 98}\uFFFD")).to be(false)
+    end
+
+    it 'calls kana katakana from one in ten', :aggregate_failures do
+      expect(recovery.send(:katakana?, "\u30A2#{"\u3042" * 9}")).to be(true)
+      expect(recovery.send(:katakana?, "\u30A2#{"\u3042" * 10}")).to be(false)
+      expect(recovery.send(:katakana?, "\u3042" * 10)).to be(false)
+    end
+
+    it 'abstains for kana-only Japanese when the bytes also read as Korean', :aggregate_failures do
+      hiragana = "\u3042\u65E5"
+
+      expect(recovery.send(:choose, [%w[euc-jp x], %w[gbk a]], korean: true)).to be_nil
+      expect(recovery.send(:choose, [['euc-jp', hiragana]], korean: true)).to be_nil
+      expect(recovery.send(:choose, [['euc-jp', hiragana], %w[gbk a]], korean: false)).to eq(['euc-jp', hiragana])
+    end
+
+    it 'keeps a Japanese candidate with katakana even when the bytes also read as Korean' do
+      katakana = "\u3042\u30A2\u65E5"
+
+      expect(recovery.send(:choose, [['euc-jp', katakana], %w[gbk a]], korean: true)).to eq(['euc-jp', katakana])
+    end
+
+    it 'decodes the probe as EUC-KR only when a Japanese candidate was accepted' do
+      labels = []
+      decode = proc { |label, _| (labels << label) && (label == 'big5' ? 'a' * 300 : "a#{"\uFFFD" * 10}") }
+      recovery.best_label('<p>'.b, 'utf-8', &decode)
+
+      expect(labels).not_to include('euc-kr')
+    end
+
     it 'does not pick an exotic charset for random binary' do
       bytes = Random.new(7).bytes(4000)
 
