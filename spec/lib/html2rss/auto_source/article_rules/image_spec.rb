@@ -333,6 +333,28 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
     end
   end
 
+  describe '.src_of', :aggregate_failures do
+    def nodes(html) = document_for("<html><body><article>#{html}</article></body></html>").root
+    def src(html) = described_class.src_of(nodes(html).find(&:image?))
+
+    it 'gives a real src, unless its declared size is implausible' do
+      expect(src('<img src="/a.jpg">')).to eq('/a.jpg')
+      expect(src('<img src="/a.jpg" width="1" height="1">')).to be_nil
+      expect(src('<img src=" /a.jpg " width="1" height="1">')).to be_nil
+    end
+
+    it 'gives a lazy source whatever size the placeholder declares' do
+      expect(src('<img src="/spacer.gif" width="1" height="1" data-src="/b.jpg">')).to eq('/b.jpg')
+      expect(src('<img width="1" height="1" data-x="/c.jpg">')).to eq('/c.jpg')
+    end
+
+    it 'gives nothing without a fetchable source, and for a node that is no image' do
+      expect(src('<img src="/spacer.gif" data-src="/doc.pdf">')).to be_nil
+      expect(src('<img>')).to be_nil
+      expect(described_class.src_of(nodes('<p>x</p>').find { _1.name == :p })).to be_nil
+    end
+  end
+
   describe '.lazy_src any-attribute images (Readability _fixLazyImages)', :aggregate_failures do
     def lazy(attrs, src = nil) = described_class.lazy_src(attrs, src)
 
