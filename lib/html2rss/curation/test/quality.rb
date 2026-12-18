@@ -141,11 +141,11 @@ module Html2rss
         private_class_method :warnings
 
         def self.title_metrics(titles, vocabulary)
-          junk, plain = titles.partition { |title| AutoSource::Cleanup.junk_reason(title, vocabulary:) }
+          reasons = titles.map { |title| AutoSource::Cleanup.title_reject_reason(title, vocabulary:) }
           {
-            junk_title_count: junk.size,
+            junk_title_count: reasons.count { |reason| reason && reason != :low_word_count },
             short_title_count: titles.count { |title| title.length < MIN_TITLE_LENGTH },
-            low_word_count: plain.count { |title| !WordCount.at_least?(title, AutoSource::Cleanup::MIN_WORDS) },
+            low_word_count: reasons.count(:low_word_count),
             run_together_title_count: titles.count { |title| Navigation.run_together_title?(title) }
           }
         end

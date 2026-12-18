@@ -104,7 +104,8 @@ module Html2rss
         # @return [Outcome]
         def capture(result:, requested_strategy:, id_supplied: false, **pages)
           next_step, reason = capture_decision(articles_count: result.articles_count,
-                                               has_selectors: result.has_selectors, native_feed: result.native_feed)
+                                               has_selectors: result.has_selectors || auto_source_draft?(result),
+                                               native_feed: result.native_feed)
           base = capture_guidance(result, next_step, reason, id_supplied)
           guidance = pages_guidance(base, result.articles_count, CAPTURE_PAGES_HINT,
                                     pages.merge(pages_read: result.pages_read))
@@ -305,6 +306,11 @@ module Html2rss
           NextStep[:scrape]
         end
 
+        # An auto_source draft carries no selectors, yet tests and applies as is.
+        def auto_source_draft?(result)
+          result.config.key?(:auto_source) && !result.config.key?(:selectors)
+        end
+
         def capture_decision(articles_count:, has_selectors:, native_feed:)
           return [NextStep[:done]] if native_feed
           return [NextStep[:test]] if articles_count.positive? && has_selectors
@@ -314,6 +320,7 @@ module Html2rss
         end
 
         def test_decision(test_result)
+          return [NextStep[:validate], :mostly_dropped_without_url] if mostly_dropped_without_url?(test_result)
           return [NextStep[:apply]] if test_result.success
           return [NextStep[:validate]] if test_result.failure_kind&.schema?
 
@@ -321,6 +328,12 @@ module Html2rss
           return [NextStep[:validate], :test_failed] if error.nil? || error.is_a?(NoItemsError)
 
           error_decision(error)
+        end
+
+        # A passing test whose selector matches mostly lost their URL: the items selector is too broad, so the
+        # passing items are not the feed the config intends.
+        def mostly_dropped_without_url?(test_result)
+          test_result.success && test_result.quality_report&.mostly_dropped_without_url?
         end
 
         # An error that is not a plain extraction failure routes as it would on its own (the same step as
