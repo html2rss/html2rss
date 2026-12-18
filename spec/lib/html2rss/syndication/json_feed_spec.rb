@@ -70,6 +70,46 @@ RSpec.describe Html2rss::Syndication::JsonFeed do
     end
   end
 
+  describe 'tolerance of malformed members' do
+    def parse_item(item, **document)
+      body = JSON.generate({ version: 'https://jsonfeed.org/version/1.1', items: [item], **document })
+      Html2rss::Syndication::Parser.parse(body, base_url: base)
+    end
+
+    it 'skips non-object people, tags, attachments and falls through blank text and dates', :aggregate_failures do
+      article = parse_item(
+        {
+          id: 'x', url: 'https://example.com/x', content_html: '  ', content_text: 'Text', summary: 'Sum',
+          date_published: ' ', date_modified: '2024-03-01T00:00:00Z', authors: ['str', { name: 'Zed' }],
+          author: 'str', tags: ['a', 1, nil, 'b'], image: ' ', banner_image: 'https://example.com/b.jpg',
+          attachments: ['str', { mime_type: 'audio/mpeg' },
+                        { url: 'https://example.com/a.mp3', mime_type: ' ' },
+                        { url: 'https://example.com/a.mp3', mime_type: 'audio/ogg' }]
+        }
+      ).articles.first
+
+      expect(article).to include(description: 'Text', author: 'Zed', categories: %w[a b],
+                                 published_at: Time.utc(2024, 3, 1))
+      expect(article[:image].to_s).to eq('https://example.com/b.jpg')
+      expect(article[:enclosures].map { [_1[:url].to_s, _1[:type]] }).to eq([['https://example.com/a.mp3', nil]])
+    end
+
+    it 'falls back to the 1.0 author, the id, and has no media or channel author when none are given',
+       :aggregate_failures do
+      feed = parse_item({ url: 'https://example.com/y', author: { name: 'Solo' }, authors: 'oops' }, authors: 'oops')
+      article = feed.articles.first
+
+      expect(article).to include(id: 'https://example.com/y', author: 'Solo')
+      expect(article.keys).not_to include(:enclosures, :image, :description)
+      expect(feed.channel.author).to be_nil
+    end
+
+    it 'ignores a non-array items member' do
+      body = '{"version": "https://jsonfeed.org/version/1.1", "items": {"id": "1", "url": "https://example.com/1"}}'
+      expect(Html2rss::Syndication::Parser.parse(body).articles).to eq([])
+    end
+  end
+
   describe 'Parser.parse_response' do
     def response(body, content_type) = feed_response(body:, content_type:, url: base)
 

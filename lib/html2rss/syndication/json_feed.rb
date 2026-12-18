@@ -27,8 +27,7 @@ module Html2rss
         # @param body [String]
         # @return [Boolean] whether the body is a JSON object naming a JSON Feed version (cheap sniff, no parse)
         def looks_like?(body)
-          text = body.to_s
-          text.lstrip.start_with?('{') && text.include?(VERSION_PREFIX)
+          body.lstrip.start_with?('{') && body.include?(VERSION_PREFIX)
         end
 
         ##
@@ -59,7 +58,7 @@ module Html2rss
         # @raise [JSON::ParserError] on invalid JSON
         # @raise [UnsupportedDocument] when the JSON is no JSON Feed object
         def document(body)
-          document = JSON.parse(body.to_s)
+          document = JSON.parse(body)
           return document if document.is_a?(Hash) && document['version'].to_s.start_with?(VERSION_PREFIX)
 
           raise UnsupportedDocument, 'JSON document is not a JSON Feed'
