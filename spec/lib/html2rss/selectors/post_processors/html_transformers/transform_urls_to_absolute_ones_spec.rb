@@ -85,10 +85,21 @@ RSpec.describe Html2rss::Selectors::PostProcessors::HtmlTransformers::TransformU
         )
       end
 
-      it 'leaves absolute and data candidates untouched and resolves descriptor-less ones' do
-        expect(srcset_after_call('https://x.test/a.jpg 1x, data:image/png;base64,AAA 2x, /b.jpg')).to eq(
-          'https://x.test/a.jpg 1x, data:image/png;base64,AAA 2x, https://example.com/b.jpg'
+      it 'keeps absolute candidates and resolves descriptor-less ones' do
+        expect(srcset_after_call('https://x.test/a.jpg 1x, /b.jpg')).to eq(
+          'https://x.test/a.jpg 1x, https://example.com/b.jpg'
         )
+      end
+
+      it 'drops javascript:, data: and ftp: candidates and keeps the valid ones with descriptors in order' do
+        input = 'javascript:alert(1) 1x, /a.jpg 2x, data:image/png;base64,AAA 3x, ftp://x.test/f.jpg 4x, /b.jpg 480w'
+        expect(srcset_after_call(input)).to eq('https://example.com/a.jpg 2x, https://example.com/b.jpg 480w')
+      end
+
+      it 'removes the srcset when no candidate is http(s) or relative' do
+        node = Nokogiri::HTML5('<img srcset="javascript:alert(1) 1x, data:image/png;base64,AAA 2x">').at('img')
+        transformer.call(node_name: 'img', node:)
+        expect(node.key?('srcset')).to be(false)
       end
 
       it 'keeps a comma inside a URL' do

@@ -82,6 +82,18 @@ RSpec.describe Html2rss::Selectors::PostProcessors::SanitizeHtml do
       end
     end
 
+    it 'keeps only http(s) and relative srcset candidates' do
+      dirty = '<img src="/a.jpg" srcset="javascript:alert(1) 1x, /b.jpg 2x, data:image/png;base64,AAA 3x">'
+
+      expect(described_class.call(dirty, 'https://example.com/')).to include('srcset="https://example.com/b.jpg 2x"')
+    end
+
+    it 'drops the srcset when no candidate is http(s) or relative' do
+      dirty = '<img src="/a.jpg" srcset="javascript:alert(1) 1x, ftp://x.test/c.jpg 2x">'
+
+      expect(described_class.call(dirty, 'https://example.com/')).not_to include('srcset')
+    end
+
     it 'keeps playable source children with their type and drops the others' do
       dirty = '<video><source src="v.webm" type="video/webm"><source src="data:video/mp4;base64,AA"></video>'
 
