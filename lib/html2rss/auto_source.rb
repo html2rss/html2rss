@@ -360,7 +360,8 @@ module Html2rss
     # stated, a page's guessed ({Article::PublishedAt.plausible?}); a date the bounds reject becomes nil, so the
     # Article never reads the raw string again.
     def localized_date(item, stated:)
-      date = Article::PublishedAt.parse(item[:published_at], guessed: !stated, time_zone: clock.time_zone, now: clock.now)
+      date = Article::PublishedAt.parse(item[:published_at], guessed: !stated, time_zone: clock.time_zone,
+                                                             now: clock.now)
       item.merge(published_at: date)
     end
 

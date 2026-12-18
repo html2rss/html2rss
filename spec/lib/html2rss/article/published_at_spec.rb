@@ -103,7 +103,8 @@ RSpec.describe Html2rss::Article::PublishedAt do
     it 'applies the bounds to a day-first reading', :aggregate_failures do
       expect(described_class.parse('13/05/24', guessed: false).to_date).to eq(Date.new(2024, 5, 13))
       expect(described_class.parse('13/05/89', guessed: false)).not_to be_nil # 2089: a stated date has no upper bound
-      expect(Html2rss::AutoSource::ArticleRules::Date.parse_datetime('13/05/89', time_zone: nil, now: Time.now)).to be_nil
+      expect(Html2rss::AutoSource::ArticleRules::Date.parse_datetime('13/05/89', time_zone: nil,
+                                                                                 now: Time.now)).to be_nil
       expect(described_class.parse('13/13/24', guessed: false)).to be_nil
     end
   end

@@ -260,7 +260,8 @@ RSpec.describe Html2rss::AutoSource do
       end
 
       it 'keeps a JSON Feed item stated date' do
-        source = described_class.new(json_feed_response, config, vocabulary: Html2rss::Vocabulary[nil], clock: clock_for(nil))
+        source = described_class.new(json_feed_response, config, vocabulary: Html2rss::Vocabulary[nil],
+                                                                 clock: clock_for(nil))
 
         expect(source.articles.map { _1.published_at&.to_date }).to eq([next_month])
       end
@@ -355,7 +356,7 @@ RSpec.describe Html2rss::AutoSource do
 
       it 'keeps sitemap entries through Cleanup', :aggregate_failures do
         articles = described_class.new(response, described_class::DEFAULT_CONFIG, vocabulary: Html2rss::Vocabulary[nil],
-                                       clock: clock_for(nil)).articles
+                                                                                  clock: clock_for(nil)).articles
         expect(articles.map(&:scraper)).to eq([Html2rss::AutoSource::Scraper::Sitemap])
         expect(articles.map(&:id)).to eq(['https://example.com/a'])
       end

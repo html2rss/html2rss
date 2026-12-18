@@ -49,8 +49,7 @@ RSpec.describe Html2rss::Extraction do
       response = described_class::Exchange.response(url:, body: html.sub('<html', '<html lang="de"'))
       french = Html2rss::Vocabulary['fr']
 
-      described_class.run(response:, auto_source: Html2rss::AutoSource::DEFAULT_CONFIG, clock: clock_for(nil),
-                          responses: {}, vocabulary: french)
+      described_class.run(response:, auto_source: {}, clock: clock_for(nil), responses: {}, vocabulary: french)
 
       expect(Html2rss::AutoSource).to have_received(:new).with(response, anything, hash_including(vocabulary: french))
     end
