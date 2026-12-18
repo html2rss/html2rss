@@ -151,8 +151,15 @@ module Html2rss
             # @param sources [Hash, Array<Hash>] entry or field sources from {article_sources}
             # @return [String, nil] publication timestamp string or unix timestamp digits
             def published_at(sources)
-              value = ValueFinder.fetch(sources, PUBLISHED_AT_KEYS)
+              value = ValueFinder.fetch(sources,
+                                        PUBLISHED_AT_KEYS) || ValueFinder.fetch(metadata(sources), PUBLISHED_AT_KEYS)
               string(value) || string(suffix_date_value(sources))
+            end
+
+            # @param sources [Hash, Array<Hash>] entry or field sources from {article_sources}
+            # @return [Array<Hash>] the +metadata+ objects of the sources, where CMS state keeps its timestamps
+            def metadata(sources)
+              [sources].flatten.filter_map { |source| source[:metadata] if source[:metadata].is_a?(Hash) }
             end
 
             # @param sources [Hash, Array<Hash>, nil] entry or field sources, searched in order

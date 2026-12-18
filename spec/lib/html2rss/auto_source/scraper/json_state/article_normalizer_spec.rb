@@ -420,6 +420,13 @@ RSpec.describe Html2rss::AutoSource::Scraper::JsonState::ArticleNormalizer do
       expect(described_class.published_at({ lastUpdated: 1_763_000_000_000 })).to eq('1763000000000')
     end
 
+    it 'reads a timestamp nested in the metadata object', :aggregate_failures do
+      expect(described_class.published_at({ title: 'x', metadata: { lastUpdated: 1_763_000_000_000 } }))
+        .to eq('1763000000000')
+      expect(described_class.published_at([{ metadata: { lastUpdated: 1 } }, { publishedAt: '2026-01-02' }]))
+        .to eq('2026-01-02')
+    end
+
     it 'prefers firstPublished over lastUpdated' do
       expect(described_class.published_at({ lastUpdated: '2026-02-02', firstPublished: '2026-01-01' }))
         .to eq('2026-01-01')
