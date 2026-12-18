@@ -333,6 +333,119 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
     end
   end
 
+  describe 'any-attribute lazy images (Readability _fixLazyImages)', :aggregate_failures do
+    def lazy(attrs, src = nil) = described_class.lazy_src(attrs, src)
+
+    it 'takes an image-extension attribute value when src is missing or a placeholder' do
+      expect(lazy({ 'data-foo' => ' /a.PNG?w=3 ' })).to eq('/a.PNG?w=3')
+      expect(lazy({ 'data-foo' => '/a.avif' }, '/img/spacer.gif')).to eq('/a.avif')
+      expect(lazy({ 'data-foo' => '/a.gif' },
+                  'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==')).to eq('/a.gif')
+      %w[jpg jpeg png webp gif avif].each { |ext| expect(lazy({ 'x' => "/p.#{ext}" })).to eq("/p.#{ext}") }
+    end
+
+    it 'takes the best candidate of a srcset-shaped value' do
+      expect(lazy({ 'data-sources' => '/s.jpg 320w, /l.jpg 800w' })).to eq('/l.jpg')
+    end
+
+    it 'never replaces a real src, and a lazy class changes nothing' do
+      expect(lazy({ 'data-foo' => '/a.png', 'class' => 'lazy lazyload' }, '/real.jpg')).to eq('/real.jpg')
+      expect(lazy({ 'class' => 'lazy' })).to be_nil
+      expect(lazy({ 'class' => 'lazy' }, '/img/spacer.gif')).to be_nil
+    end
+
+    it 'ignores values that are no image URL', :aggregate_failures do
+      [
+        '/report.pdf', '/page.html', '/a', '/a.jpgx', 'see a.jpg here', '/a.jpg /b.png', '/a.jpg, /b.png',
+        '#a.jpg', 'data:image/png;base64,AAAA.png', '/img/1x1.png', '/img/blank.gif', '/a.svg', '/a.bmp', ''
+      ].each { |value| expect(lazy({ 'data-foo' => value })).to be_nil, value }
+    end
+
+    it 'never reads src, srcset or alt as a lazy attribute' do
+      expect(lazy({ 'alt' => 'performance.jpg', 'srcset' => '/a.jpg 2x' }, '/b.jpg')).to eq('/b.jpg')
+      expect(lazy({ 'alt' => 'performance.jpg', 'srcset' => '/a.jpg 2x' })).to be_nil
+    end
+
+    it 'prefers named lazy attributes over an unnamed one' do
+      expect(lazy({ 'data-foo' => '/a.png', 'data-src' => '/n.jpg' })).to eq('/n.jpg')
+    end
+
+    it 'reads a Nokogiri node and finds the first match in document order' do
+      img = Nokogiri::HTML5.fragment('<img src="spacer.gif" data-b="/b.png" data-c="/c.png">').at('img')
+      expect(lazy(img, img['src'])).to eq('/b.png')
+    end
+
+    it 'skips values over the attribute size limit' do
+      expect(lazy({ 'x' => "/#{'a' * 5_000}.jpg" })).to be_nil
+    end
+
+    it 'scans hostile values in linear time' do # rubocop:disable RSpec/ExampleLength
+      cpu = -> { Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) }
+      time_of = lambda { |value|
+        started = cpu.call
+        20.times { lazy({ 'data-foo' => value }) }
+        cpu.call - started
+      }
+      [->(n) { "/a.jpg#{' ' * n}1x" }, ->(n) { ('/a.jpg 1x, ' * n)[0, n] }, ->(n) { "/#{'.' * n}jpg" }].each do |gen|
+        small = time_of.call(gen.call(300))
+        large = time_of.call(gen.call(3_000))
+        expect(large).to be < [small * 20, 0.25].max
+      end
+    end
+
+    describe 'Readability test pages (trimmed, Apache-2.0)' do
+      def images(name)
+        file = File.join(__dir__, '../../../../fixtures/auto_source/readability_lazy_images', "#{name}.html")
+        Nokogiri::HTML5(File.read(file)).css('img')
+      end
+
+      it 'lazy-image-3: reads data-src and never alt' do # rubocop:disable RSpec/ExampleLength
+        expect(images('lazy-image-3').map { lazy(_1, _1['src']) }).to eq(
+          %w[0579d17015b145a88dd93992c6447d7d~tplv-k3u1fbpfcp-watermark.jpg
+             0579d17015b145a88dd93992c6447d7d~tplv-k3u1fbpfcp-watermark.png].map do |file|
+               "https://p3-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/#{file}"
+             end
+        )
+      end
+
+      it 'lazy-image-2: a base64 placeholder yields the widest data-srcset, then the unnamed srcset attribute' do
+        expect(images('lazy-image-2').map { lazy(_1, _1['src']) }.map { File.basename(_1) }).to eq(
+          %w[gpf2pi3edjf1zumpctbg.jpg m282rxfjd2sdgpvusqco.jpg]
+        )
+        expect(lazy(images('lazy-image-2').last, images('lazy-image-2').last['src'])).to include('w_800')
+      end
+
+      it 'lazy-image-1: the noscript twin follows a placeholder, also through a sole wrapper' do
+        twins = images('lazy-image-1').select { _1['src'].nil? || _1['src'].include?('?q=20') }
+                                      .map { described_class.noscript_image(_1)['src'] }
+        expect(twins).to eq(%w[https://miro.medium.com/max/3788/1*5o3M5niyi911waUrKWVZ0Q.png
+                               https://miro.medium.com/max/1994/1*8uOdeOfnUzTaFIY1r7oAMg.png])
+      end
+    end
+  end
+
+  describe '.noscript_image', :aggregate_failures do
+    def twin(html) = described_class.noscript_image(Nokogiri::HTML5.fragment(html).at('img'))
+
+    it 'finds the one image in the noscript right after the placeholder' do
+      expect(twin('<img src="p.gif"><noscript><img src="/r.jpg"></noscript>')['src']).to eq('/r.jpg')
+    end
+
+    it 'finds it through single-image wrappers' do
+      expect(twin('<span><img src="p.gif"></span><noscript><div><img src="/r.jpg"></div></noscript>')['src'])
+        .to eq('/r.jpg')
+    end
+
+    it 'finds nothing for a noscript that is not directly after, or holds more than one image or text' do # rubocop:disable RSpec/ExampleLength
+      expect(twin('<img src="p.gif"><p>x</p><noscript><img src="/r.jpg"></noscript>')).to be_nil
+      expect(twin('<img src="p.gif"><noscript><img src="/r.jpg"><img src="/s.jpg"></noscript>')).to be_nil
+      expect(twin('<img src="p.gif"><noscript><img src="/r.jpg"> text</noscript>')).to be_nil
+      expect(twin('<img src="p.gif"><noscript><p>no image</p></noscript>')).to be_nil
+      expect(twin('<img src="p.gif">')).to be_nil
+      expect(described_class.noscript_image(nil)).to be_nil
+    end
+  end
+
   describe 'density candidates' do
     it 'picks the highest pixel density when no candidate has a width', :aggregate_failures do
       expect(described_class.best_from_srcsets(['/a.jpg, /b.jpg 2x, /c.jpg 1.5x'])).to eq('/b.jpg')

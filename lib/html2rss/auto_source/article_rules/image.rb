@@ -9,7 +9,7 @@ module Html2rss
       # Uses string scans instead of Regexp: CodeQL rb/polynomial-redos flags the
       # prior patterns on uncontrolled HTML attributes, and length guards alone
       # do not clear the query.
-      module Image
+      module Image # rubocop:disable Metrics/ModuleLength -- every image-source rule stays on one owner
         # Skip absurdly large attributes before scanning.
         MAX_ATTR_CHARS = 4_096
         # Optional quoting around a CSS `url(...)` value.
@@ -25,8 +25,13 @@ module Html2rss
         SRCSET_NODES = Set[:img, :source, :picture].freeze
         # Attributes holding a lazy-loaded image URL, tried in this order before +src+.
         LAZY_SRC_ATTRIBUTES = %w[data-src data-lazy-src data-original].freeze
+        # Path extensions an attribute value may end in to count as a lazy image URL when no named attribute
+        # holds one (Mozilla Readability's +_fixLazyImages+, Apache-2.0); narrower than a +src+ on purpose.
+        LAZY_IMAGE_EXTENSIONS = %w[jpg jpeg png webp gif avif].freeze
         # Attribute holding a lazy-loaded srcset, tried after {LAZY_SRC_ATTRIBUTES}.
         LAZY_SRCSET_ATTRIBUTE = 'data-srcset'
+        # Attributes {any_attribute_image} never reads: the real ones and the image's text.
+        NOT_LAZY_ATTRIBUTES = %w[src srcset alt].freeze
         # File name stems (lowercase) of blank placeholders and tracking beacons; a stem containing +1x1+ or a
         # +-+/+_+/+.+ separated +spacer+ or +beacon+ token is one too.
         PLACEHOLDER_STEMS = %w[blank pixel spacer beacon transparent clear].freeze
@@ -95,7 +100,12 @@ module Html2rss
           # file) is never usable, so it loses to any real URL. The lazy attributes outrank a real +src+, as in
           # Readability, which copies them over it; kept so the same pages yield the same image.
           #
-          # @param attributes [#[]] reads attribute values by name (an SST raw hash, a Nokogiri node)
+          # Only when +src+ is missing or a placeholder, any other attribute naming an image ({any_attribute_image})
+          # is the last resort; a real +src+ is never replaced by it. Readability's +lazy+ class would make it
+          # look past a real +src+ too; that is not ported, so the class adds nothing.
+          #
+          # @param attributes [#[], #each] reads attribute values by name and yields name and value pairs (an SST
+          #   raw hash, a Nokogiri node)
           # @param src [String, nil] the +src+ attribute
           # @return [String, nil]
           def lazy_src(attributes, src)
@@ -103,7 +113,43 @@ module Html2rss
               url = attributes[name].to_s.strip
               return url if remote_src?(url)
             end
-            best_from_srcsets(attributes[LAZY_SRCSET_ATTRIBUTE]) || (src.to_s.strip if remote_src?(src))
+            best_from_srcsets(attributes[LAZY_SRCSET_ATTRIBUTE]) ||
+              (remote_src?(src) ? src.to_s.strip : any_attribute_image(attributes))
+          end
+
+          ##
+          # The first attribute, in document order, whose value is an image URL or a srcset of them, after
+          # Readability's +_fixLazyImages+. A value counts when it is one URL token whose path ends in
+          # {LAZY_IMAGE_EXTENSIONS}, or a srcset with a descriptor whose best candidate does. +src+, +srcset+ and
+          # +alt+ are never read; a longer value than {MAX_ATTR_CHARS} is skipped. One pass, no regexp.
+          #
+          # @param attributes [#each] yields name and value pairs
+          # @return [String, nil]
+          def any_attribute_image(attributes)
+            attributes.each do |name, value|
+              next if NOT_LAZY_ATTRIBUTES.include?(name)
+
+              url = attribute_image(value.to_s.strip)
+              return url if url
+            end
+            nil
+          end
+
+          ##
+          # The real +img+ a lazy-loading placeholder +img+ falls back to, after Mozilla Readability's
+          # +_unwrapNoscriptImages+ (Apache-2.0): a +noscript+ that directly follows the placeholder (or the
+          # single-image wrapper around it) and holds nothing but one image. Nothing is requested. The one owner of
+          # the rule: the SST normalizer (cards) and the description sanitizer both read it.
+          #
+          # @param img [Nokogiri::XML::Node, nil]
+          # @return [Nokogiri::XML::Node, nil] the +img+ inside that +noscript+
+          def noscript_image(img)
+            return unless img&.name == 'img'
+
+            top = img
+            top = top.parent while sole_wrapped?(top)
+            noscript = top.next_element
+            single_image(noscript) if noscript&.name == 'noscript'
           end
 
           # @param node [Html::SST::Node]
@@ -147,6 +193,42 @@ module Html2rss
           end
 
           private
+
+          # The sole image inside +element+ when it holds nothing else: elements with one element child and
+          # no text, down to an +img+ (Readability's +_isSingleImage+).
+          def single_image(element)
+            node = element
+            node = node.element_children.first while single_element_child?(node)
+            node if node.name == 'img'
+          end
+
+          # Whether +node+ is the only element in a text-free parent. Sibling checks come first and are O(1), so
+          # a parent of many images never counts its children per image.
+          def sole_wrapped?(node)
+            parent = node.parent
+            parent.is_a?(Nokogiri::XML::Element) && parent.name != 'body' && node.previous_element.nil? &&
+              node.next_element.nil? && parent.text.strip.empty?
+          end
+
+          def single_element_child?(element) = element.element_children.size == 1 && element.text.strip.empty?
+
+          # A single image URL token, else the best candidate of a srcset that states descriptors.
+          def attribute_image(value)
+            return if value.empty? || value.length > MAX_ATTR_CHARS
+
+            return value if value.count("\t\n\f\r ").zero? && lazy_image_url?(value)
+
+            candidates = Html::Srcset.parse(value)
+            return unless candidates.any? { !_1.descriptor.empty? } && candidates.all? { lazy_image_url?(_1.url) }
+
+            Html::Srcset.best(candidates).url
+          end
+
+          # A fetchable URL whose path ends in one of {LAZY_IMAGE_EXTENSIONS}.
+          def lazy_image_url?(url)
+            path = url[/\A[^?#]*/]
+            LAZY_IMAGE_EXTENSIONS.include?(File.extname(path).delete_prefix('.').downcase) && remote_src?(url)
+          end
 
           def srcset_image(root)
             nodes = root.find_all { |n| SRCSET_NODES.include?(n.name) && (n.name != :img || plausible_size?(n)) }
