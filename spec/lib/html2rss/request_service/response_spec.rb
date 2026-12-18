@@ -477,6 +477,20 @@ RSpec.describe Html2rss::RequestService::Response do
       end
     end
 
+    {
+      ['{"version": "https://jsonfeed.org/version/1.1", "items": []}', 'application/feed+json'] => true,
+      ['{"version": "https://jsonfeed.org/version/1.0", "items": []}', 'application/json; charset=utf-8'] => true,
+      ['  {"version":"https:\\/\\/jsonfeed.org\\/version\\/1.1"}', 'text/plain'] => true,
+      ['{"version": "https://jsonfeed.org/version/1.1"}', nil] => true,
+      ['{"version": "https://jsonfeed.org/version/1.1"}', 'text/html'] => false,
+      ['{"title": "plain json", "items": []}', 'application/json'] => false,
+      ['[{"version": "https://jsonfeed.org/version/1.1"}]', 'application/json'] => false
+    }.each do |(body, type), expected|
+      it "makes feed_response? #{expected} for JSON body #{body[0, 24].inspect} as #{type.inspect}" do
+        expect(build_response.call(body, type).feed_response?).to be(expected)
+      end
+    end
+
     it 'does not sniff a feed body when the response is JSON' do
       expect(build_response.call('<rss>', 'application/json').feed_response?).to be(false)
     end

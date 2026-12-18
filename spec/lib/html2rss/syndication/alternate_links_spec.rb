@@ -1,0 +1,109 @@
+# frozen_string_literal: true
+
+# rubocop:disable RSpec/ExampleLength
+
+RSpec.describe Html2rss::Syndication::AlternateLinks do
+  def doc(html) = Nokogiri::HTML(html)
+
+  describe '.from_document' do
+    it 'reads feed alternates anywhere with their titles, as case-insensitive tokens', :aggregate_failures do
+      links = described_class.from_document(doc(<<~HTML))
+        <head><link REL="Alternate" TYPE="APPLICATION/ATOM+XML; charset=utf-8" href=" /a " title=" A "></head>
+        <body><link rel="home alternate" type="application/feed+json" href="/b.json"></body>
+      HTML
+
+      expect(links).to eq([described_class::Link.new(href: '/a', title: 'A'),
+                           described_class::Link.new(href: '/b.json', title: '')])
+    end
+
+    it 'takes application/json and application/rdf+xml only on alternate links', :aggregate_failures do
+      links = described_class.from_document(doc(<<~HTML))
+        <link rel="alternate" type="application/json" href="/j">
+        <link rel="alternate" type="application/rdf+xml" href="/r">
+        <link rel="stylesheet" type="application/json" href="/s">
+        <link type="application/json" href="/n">
+        <link rel="alternate" type="text/html" href="/h">
+        <link rel="alternate" href="/untyped">
+        <link rel="alternates" type="application/rss+xml" href="/not-alternate">
+      HTML
+
+      expect(links.map(&:href)).to eq(%w[/j /r])
+    end
+
+    it 'skips blank hrefs, comment feeds and REST endpoints', :aggregate_failures do
+      links = described_class.from_document(doc(<<~HTML))
+        <link rel="alternate" type="application/rss+xml" href=" ">
+        <link rel="alternate" type="application/rss+xml" href="/Comments/feed">
+        <link rel="alternate" type="application/rss+xml" title="Site Comments Feed" href="/x">
+        <link rel="alternate" type="application/json" href="/wp-json/wp/v2/posts">
+        <link rel="alternate" type="application/json" href="/?a=1&rest_route=/wp">
+        <link rel="alternate" type="application/rss+xml" href="/uncommented">
+        <link rel="alternate" type="application/rss+xml" href="/ok" class="comments" data-x="/wp-json/">
+      HTML
+
+      expect(links.map(&:href)).to eq(%w[/uncommented /ok])
+    end
+  end
+
+  describe '.hrefs' do
+    it 'reads typed and feed-named alternates from raw html, skipping comment feeds', :aggregate_failures do
+      html = <<~HTML
+        <LINK REL="alternate" TYPE="application/feed+json" HREF="/j">
+        <link rel="alternate" type="application/rss+xml" href=" /r ">
+        <link rel="alternate" type="application/atom+xml" href="/comments/atom">
+        <link rel="alternate" type="application/rss+xml" title="Comments" href="/c">
+        <link rel="alternate" type="text/html" href="/index.xml">
+        <link rel="alternate" type="text/html" href="/about">
+        <link rel="stylesheet" type="application/rss+xml" href="/no">
+        <link rel="alternate" type="application/rss+xml" href="">
+        <link rel="alternate" type="application/rss+xml" href="/k" class="comments">
+        <link rel="alternate" type="application/x-rss+xml" href="/x">
+        <link rel="alternate" type="TEXT/RDF" href="/y">
+        <link rel="alternate" type="application/atom" href="/z">
+        <link rel="alternate" type="application/json" href="/data.json">
+        <link rel="alternate" type="text/plain" href="/w">
+        <link rel="alternate" type="text/html" href="/my-rss">
+        <link rel="alternate" href="/untyped.xml">
+      HTML
+
+      expect(described_class.hrefs(html)).to eq(%w[/j /r /index.xml /k /x /y /z /data.json /my-rss /untyped.xml])
+    end
+  end
+
+  describe '.anchor_hrefs' do
+    it 'keeps feed-shaped anchors, drops sitemaps, comments and fragments, and caps the count', :aggregate_failures do
+      html = '<a href="/sitemap.xml">s</a><a href="/c/comments.rss">c</a><a href=" /a.rss#top ">a</a>' \
+             '<a href="/b.atom ">b</a><a href="/c.RDF">c</a><a href="/d.xml">d</a>' \
+             '<a href="/?feed=rss2">e</a><a href="/f.xml?x=1">no</a><a href="/about">no</a><a href="/g.rss">g</a>'
+
+      expect(described_class.anchor_hrefs(doc(html))).to eq(%w[/a.rss /b.atom /c.RDF /d.xml /?feed=rss2])
+    end
+
+    it 'matches Blogger and Typo3 shapes' do
+      html = '<a href="/feeds/posts/default">b</a><a href="/?id=2&amp;type=100">t</a><a href="/?type=1000">no</a>'
+
+      expect(described_class.anchor_hrefs(doc(html))).to eq(%w[/feeds/posts/default /?id=2&type=100])
+    end
+  end
+
+  describe '.refresh_href' do
+    {
+      '0; url=/a' => '/a', '5;URL=/a' => '/a', "0;url='/a'" => '/a', '0, /a' => '/a',
+      '0;url = /a b' => '/a b', '0;url=/a ' => '/a', '0' => nil, '0;url=' => nil, '' => nil
+    }.each do |content, expected|
+      it "reads #{content.inspect} as #{expected.inspect}" do
+        expect(described_class.refresh_href(doc(%(<meta http-equiv="Refresh" content="#{content}">)))).to eq(expected)
+      end
+    end
+
+    it 'ignores other http-equiv metas and takes the first refresh naming a target', :aggregate_failures do
+      html = '<meta http-equiv="content-type" content="0;url=/no"><meta http-equiv="refresh" content="3">' \
+             '<meta http-equiv=" REFRESH " content="0;url=/yes"><meta http-equiv="refresh" content="0;url=/later">'
+
+      expect(described_class.refresh_href(doc(html))).to eq('/yes')
+      expect(described_class.refresh_href(doc('<meta name="refresh" content="0;url=/no">'))).to be_nil
+    end
+  end
+end
+
+# rubocop:enable RSpec/ExampleLength

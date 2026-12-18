@@ -60,8 +60,9 @@ RSpec.describe Html2rss::Syndication::Discovery do
 
       urls = described_class.candidate_urls(page_url: 'https://example.com/', parsed_body: doc).map(&:to_s)
 
-      expect(urls.first(4)).to eq(%w[https://example.com/feed/a/ https://example.com/feed/m4a/
-                                     https://example.com/feed/ https://example.com/comments/feed/])
+      expect(urls.first(3)).to eq(%w[https://example.com/feed/a/ https://example.com/feed/m4a/
+                                     https://example.com/feed/])
+      expect(urls).not_to include('https://example.com/comments/feed/')
     end
 
     it 'ranks the podcast alternate after the guesses on a news page', :aggregate_failures do
@@ -87,14 +88,14 @@ RSpec.describe Html2rss::Syndication::Discovery do
           <link rel="alternate" type="application/rss+xml" title="Tide Talk podcast" href="https://feeds.example.net/tide-talk/rss">
           <link rel="alternate" type="application/rss+xml" title="Example Daily news" href="https://example.com/feed.xml">
           <link rel="alternate" type="application/rss+xml" title="Show" href="/feed/mp3/">
-          <link rel="alternate" type="application/rss+xml" title="Comments" href="/comments.xml">
+          <link rel="alternate" type="application/rss+xml" title="Events" href="/events.xml">
         HTML
       end
       let(:guesses) do
         described_class.candidate_urls(page_url: 'https://example.com/', parsed_body: Nokogiri::HTML('')).map(&:to_s)
       end
       let(:podcast_urls) { %w[https://feeds.example.net/tide-talk/rss https://example.com/feed/mp3/] }
-      let(:other_urls) { %w[https://example.com/feed.xml https://example.com/comments.xml] }
+      let(:other_urls) { %w[https://example.com/feed.xml https://example.com/events.xml] }
 
       def ranked(title)
         doc = Nokogiri::HTML("<html><head><title>#{title}</title>#{alternates}</head></html>")
@@ -204,13 +205,13 @@ RSpec.describe Html2rss::Syndication::Discovery do
       doc = Nokogiri::HTML(<<~HTML)
         <html><head>
           <link rel="alternate" type="application/rss+xml" title="News" href="/news.xml">
-          <link rel="alternate" type="application/atom+xml" title="Comments" href="/comments.xml">
+          <link rel="alternate" type="application/atom+xml" title="Events" href="/events.xml">
         </head></html>
       HTML
 
       urls = described_class.candidate_urls(page_url: 'https://example.com/', parsed_body: doc).map(&:to_s)
 
-      expect(urls.first(2)).to eq(%w[https://example.com/news.xml https://example.com/comments.xml])
+      expect(urls.first(2)).to eq(%w[https://example.com/news.xml https://example.com/events.xml])
     end
 
     it 'falls back to string HTML alternate scanning when no document is given' do
@@ -607,6 +608,168 @@ RSpec.describe Html2rss::Syndication::Discovery do
           message: 'Syndication::Discovery: host=example.com selected_feed_url=https://example.com/news/atom.xml'
         }.to_json
       )
+    end
+  end
+
+  describe 'alternate hardening' do
+    def urls_for(html, page_url: 'https://example.com/')
+      described_class.candidate_urls(page_url:, parsed_body: Nokogiri::HTML(html)).map(&:to_s)
+    end
+
+    it 'reads rel and type as case-insensitive tokens without type parameters', :aggregate_failures do
+      urls = urls_for(<<~HTML)
+        <head>
+          <link REL="Alternate Home" TYPE="Application/RSS+XML; charset=utf-8" href="/a.xml">
+          <link rel="alternate" type="application/atom+xml;charset=UTF-8" href="/b.xml">
+        </head>
+      HTML
+
+      expect(urls.first(2)).to eq(%w[https://example.com/a.xml https://example.com/b.xml])
+    end
+
+    it 'accepts JSON Feed alternates typed feed+json or json, in document order with the XML ones' do
+      urls = urls_for(<<~HTML)
+        <head>
+          <link rel="alternate" type="application/feed+json" href="/feed.json">
+          <link rel="alternate" type="application/rss+xml" href="/rss.xml">
+          <link rel="alternate" type="application/json; charset=utf-8" href="/other.json">
+        </head>
+      HTML
+
+      expect(urls.first(3)).to eq(%w[https://example.com/feed.json https://example.com/rss.xml
+                                     https://example.com/other.json])
+    end
+
+    it 'takes application/json only on a rel=alternate link', :aggregate_failures do
+      urls = urls_for(<<~HTML)
+        <head>
+          <link rel="preload" type="application/json" href="/data.json">
+          <link rel="alternate" type="text/html" href="/page-two">
+          <link type="application/json" href="/bare.json">
+        </head>
+      HTML
+
+      expect(urls).not_to include('https://example.com/data.json', 'https://example.com/page-two',
+                                  'https://example.com/bare.json')
+    end
+
+    it 'reads alternates in the body and keeps every link per type', :aggregate_failures do
+      urls = urls_for(<<~HTML)
+        <body>
+          <link rel="alternate" type="application/rss+xml" href="/one.xml">
+          <div><link rel="alternate" type="application/rss+xml" href="/two.xml"></div>
+        </body>
+      HTML
+
+      expect(urls.first(2)).to eq(%w[https://example.com/one.xml https://example.com/two.xml])
+    end
+
+    it 'skips comment feeds and REST endpoints', :aggregate_failures do
+      urls = urls_for(<<~HTML)
+        <head>
+          <link rel="alternate" type="application/rss+xml" href="/feed/comments/">
+          <link rel="alternate" type="application/rss+xml" title="Site &raquo; Comments Feed" href="/c.xml">
+          <link rel="alternate" type="application/json" href="/wp-json/wp/v2/posts/1">
+          <link rel="alternate" type="application/json" href="/?rest_route=/wp/v2/posts/1">
+          <link rel="alternate" type="application/rss+xml" href="/real.xml">
+        </head>
+      HTML
+
+      expect(urls.first).to eq('https://example.com/real.xml')
+      expect(urls.grep(%r{comments|/c\.xml|wp-json|rest_route})).to be_empty
+    end
+
+    it 'does not take a cross-origin alternate the page does not advertise as a feed type' do
+      urls = urls_for('<body><link rel="alternate" type="application/feed+json" href="https://other.example.net/f.json"></body>')
+
+      expect(urls).not_to include('https://other.example.net/f.json')
+    end
+
+    it 'ranks feed-shaped <a href> links after alternates and before path guesses', :aggregate_failures do
+      urls = urls_for(<<~HTML)
+        <head><link rel="alternate" type="application/rss+xml" href="/alt.xml"></head>
+        <body>
+          <a href="/sitemap.xml">Sitemap</a>
+          <a href="/blog/updates.rss">RSS</a>
+          <a href="/?feed=rss2">WP</a>
+          <a href="/feeds/posts/default">Blogger</a>
+          <a href="/index.php?id=1&type=100">Typo3</a>
+          <a href="https://other.example.net/x.rss">Elsewhere</a>
+          <a href="/about">About</a>
+        </body>
+      HTML
+
+      expect(urls.first(5)).to eq(%w[https://example.com/alt.xml https://example.com/blog/updates.rss
+                                     https://example.com/?feed=rss2 https://example.com/feeds/posts/default
+                                     https://example.com/index.php?id=1&type=100])
+      expect(urls).not_to include('https://example.com/sitemap.xml', 'https://other.example.net/x.rss')
+      expect(urls.index('https://example.com/feed')).to be > 4
+    end
+  end
+
+  describe '.best_feed_response' do
+    let(:page_url) { 'https://example.com/' }
+    let(:feed_body) { '<?xml version="1.0"?><rss version="2.0"><channel><title>x</title></channel></rss>' }
+    let(:session) do
+      Class.new do
+        attr_reader :requested
+
+        def initialize(feed_body) = (@feed_body = feed_body) && (@requested = [])
+
+        def follow_up(url:, **)
+          @requested << url.to_s
+          feed = url.to_s == 'https://example.com/moved'
+          Html2rss::RequestService::Response.new(
+            body: feed ? @feed_body : '<html><body>no</body></html>',
+            headers: { 'content-type' => feed ? 'application/rss+xml' : 'text/html' }, status: 200, url:
+          )
+        end
+      end.new(feed_body)
+    end
+
+    def discover(html, **)
+      described_class.best_feed_response(page_url:, request_session: session, parsed_body: Nokogiri::HTML(html), **)
+    end
+
+    it 'follows a meta refresh only after every other candidate was probed', :aggregate_failures do
+      response = discover('<head><meta http-equiv="Refresh" content="0; url=/moved"></head>')
+
+      expect(response.url.to_s).to eq('https://example.com/moved')
+      expect(session.requested.last).to eq('https://example.com/moved')
+      expect(session.requested.first(3)).to eq(%w[https://example.com/feed https://example.com/feed.xml
+                                                  https://example.com/rss])
+      expect(session.requested.count('https://example.com/moved')).to eq(1)
+    end
+
+    it 'does not follow the refresh when a candidate is already a feed', :aggregate_failures do
+      html = '<head><link rel="alternate" type="application/rss+xml" href="/moved">' \
+             '<meta http-equiv="refresh" content="0;url=/other"></head>'
+
+      expect(discover(html).url.to_s).to eq('https://example.com/moved')
+      expect(session.requested).to eq(%w[https://example.com/moved])
+    end
+
+    it 'follows one hop only and never reads the refreshed page for another', :aggregate_failures do
+      expect(discover('<head><meta http-equiv="refresh" content="0;url=/hop"></head>')).to be_nil
+      expect(session.requested.count { _1.end_with?('/hop') }).to eq(1)
+      expect(session.requested.last).to eq('https://example.com/hop')
+    end
+
+    it 'skips the refresh when max_probes cut the probing short' do
+      discover('<head><meta http-equiv="refresh" content="0;url=/moved"></head>', max_probes: 2)
+
+      expect(session.requested).not_to include('https://example.com/moved')
+    end
+
+    it 'does not follow a refresh off the page origin' do
+      html = '<head><meta http-equiv="refresh" content="0;url=https://other.example.net/"></head>'
+      allow(session).to receive(:follow_up).and_wrap_original do |original, url:, **kwargs|
+        raise Html2rss::RequestService::CrossOriginFollowUpDenied, 'no' if url.host != 'example.com'
+
+        original.call(url:, **kwargs)
+      end
+
+      expect(discover(html)).to be_nil
     end
   end
 end

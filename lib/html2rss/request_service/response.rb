@@ -135,11 +135,13 @@ module Html2rss
         content_type.include?('text/html') || (!json_response? && !feed_response? && html_looking_body?)
       end
 
-      # @return [Boolean] whether response content is RSS/Atom/RDF (header or sniffed body)
+      # @return [Boolean] whether response content is RSS/Atom/RDF (header or sniffed body) or a JSON Feed
+      #   (a JSON object naming a JSON Feed version, whatever its content type but HTML)
       def feed_response?
         return @feed_response if defined?(@feed_response)
 
-        @feed_response = feed_content_type? || (!json_response? && !html_looking_body? && feed_looking_body?)
+        @feed_response = feed_content_type? || (!json_response? && !html_looking_body? && feed_looking_body?) ||
+                         json_feed_body?
       end
 
       ##
@@ -184,6 +186,8 @@ module Html2rss
         # Substring match against Content-Type (not Array#intersect? on a String).
         FEED_CT_MARKERS.any? { |marker| ct.include?(marker) }
       end
+
+      def json_feed_body? = !content_type.downcase.include?('html') && Syndication::JsonFeed.looks_like?(body.to_s.b)
 
       def feed_looking_body?
         snippet = body.to_s.b[0, 800].downcase
