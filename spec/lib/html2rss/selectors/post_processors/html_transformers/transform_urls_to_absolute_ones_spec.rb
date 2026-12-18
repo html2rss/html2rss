@@ -36,6 +36,23 @@ RSpec.describe Html2rss::Selectors::PostProcessors::HtmlTransformers::TransformU
       end
     end
 
+    context 'when the node is a lazy image' do
+      let(:document) do
+        Nokogiri::HTML('<img src="data:image/gif;base64,R0lG" data-src="real.jpg"><img src="a.jpg" data-src="b.jpg">' \
+                       '<img src="spacer.gif">')
+      end
+
+      it 'makes its lazy source the src, absolute', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+        transformer.call(node_name: 'img', node: document.css('img')[0])
+        transformer.call(node_name: 'img', node: document.css('img')[1])
+        transformer.call(node_name: 'img', node: document.css('img')[2])
+
+        expect(document.css('img').map { _1['src'] }).to eq(
+          %w[https://example.com/section/real.jpg https://example.com/section/b.jpg https://example.com/section/spacer.gif]
+        )
+      end
+    end
+
     context 'when the node is an iframe' do
       let(:selector) { 'iframe' }
 

@@ -26,7 +26,7 @@ Gem::Specification.new do |spec|
   end
 
   spec.files = Dir.glob(%w[lib/**/* exe/**/* schema/**/*]).select { |f| File.file?(f) } +
-               %w[README.md LICENSE html2rss.gemspec]
+               %w[README.md LICENSE NOTICE html2rss.gemspec]
   spec.bindir        = 'exe'
   spec.executables   = spec.files.grep(%r{^exe/}) { |f| File.basename(f) }
   spec.require_paths = ['lib']
