@@ -78,7 +78,7 @@ module Html2rss
       def options(limit: nil, max_pages: nil, keep_different_domain: nil, keep_sponsored: nil, resolution_scope: nil)
         base = DEFAULT_CONFIG
         counts = { limit:, max_pages: }.compact
-        base = base.merge(counts.to_h { |name, value| [name, Option.integer(name, value, min: 1)] })
+        base = base.merge(counts.to_h { |key, n| [key, Option.integer(key, n, min: 1)] }) unless counts.empty?
         if resolution_scope
           base = base.merge(entry_resolution: base[:entry_resolution].merge(scope: resolution_scope.to_s))
         end
