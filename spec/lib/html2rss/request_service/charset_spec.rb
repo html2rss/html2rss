@@ -96,10 +96,11 @@ RSpec.describe Html2rss::RequestService::Charset do
     let(:recovery) { described_class::Recovery }
     let(:japanese) { "\u65E5\u672C\u8A9E\u306E\u30C6\u30B9\u30C8\u3067\u3059\u3002" * 60 }
     let(:page) { "<html><body><p>#{japanese}</p></body></html>" }
-    let(:spanish) { "<p>#{'Firma en el Libro: se\u00F1or Garc\u00EDa, canci\u00F3n y ma\u00F1ana. ' * 20}</p>" }
-    let(:czech) do
-      "<meta charset=\"windows-1250\"><p>#{'P\u0159\u00EDli\u0161 \u017Elu\u0165ou\u010Dk\u00FD. ' * 30}</p>"
-    end
+    let(:spanish) { "<p>#{spanish_unit * 20}</p>" }
+    let(:czech) { "<meta charset=\"windows-1250\"><p>#{czech_unit * 30}</p>" }
+
+    def spanish_unit = "Firma en el Libro: se\u00F1or Garc\u00EDa, canci\u00F3n y ma\u00F1ana. "
+    def czech_unit = "P\u0159\u00EDli\u0161 \u017Elu\u0165ou\u010Dk\u00FD. "
 
     before { allow(recovery).to receive(:best_label).and_call_original }
 
