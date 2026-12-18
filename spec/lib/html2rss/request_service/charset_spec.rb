@@ -451,6 +451,15 @@ RSpec.describe Html2rss::RequestService::Charset do
       recovery.best_label('<p>'.b, 'utf-8', &decode)
     end
 
+    it 'takes a lone Japanese candidate without kana unless the bytes read as Korean', :aggregate_failures do
+      expect(recovery.send(:choose, [['euc-jp', 'a' * 30]], korean: false)).to eq(['euc-jp', 'a' * 30])
+      expect(recovery.send(:choose, [['euc-jp', 'a' * 30]], korean: true)).to be_nil
+    end
+
+    it 'does not call a Japanese candidate without kana Japanese beside another CJK candidate' do
+      expect(recovery.send(:choose, [['euc-jp', 'a' * 30], ['gbk', 'a' * 30]], korean: false)).to be_nil
+    end
+
     it 'takes a lone non-Japanese CJK candidate even when the bytes read as Korean' do
       expect(recovery.send(:choose, [['big5', 'a' * 30]], korean: true)).to eq(['big5', 'a' * 30])
     end
