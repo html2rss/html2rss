@@ -17,8 +17,9 @@ module Html2rss
         URL_SUMMARY = 'Read each item URL from its first link: the current url selector misses items that carry one.'
         private_constant :URL_SUMMARY
 
-        # Title candidates, best first: a heading, a title-classed node, then the item's first link.
-        TITLE_SELECTORS = %w[h1 h2 h3 h4 h5 h6 [class*=title] a].freeze
+        # Title candidates, best first: headings only. A link or a class pattern such as +title+ also matches
+        # category links and subtitles, which no guard here can tell from a headline.
+        TITLE_SELECTORS = %w[h1 h2 h3 h4 h5 h6].freeze
         private_constant :TITLE_SELECTORS
 
         # Warning code => the title metric its fix must bring to zero.
@@ -59,45 +60,69 @@ module Html2rss
 
           probe = Probe.new(response:, selectors:, time_zone:, vocabulary:)
           baseline = probe.run
-          codes.filter_map do |code|
-            fix = fix_for(code, probe, baseline)
-            [code, [fix]] if fix
-          end.to_h
+          url = (url_fix(probe, baseline) if codes.include?(:dropped_without_url))
+          fixes = title_fixes(codes & TITLE_METRICS.keys, probe, baseline)
+          url ? { dropped_without_url: [url] }.merge(fixes) : fixes
         end
 
-        def self.fix_for(code, probe, baseline)
-          code == :dropped_without_url ? url_fix(probe, baseline) : title_fix(code, probe, baseline)
-        end
-        private_class_method :fix_for
-
+        # The url patch, when every item the config already read keeps its URL and the missing ones are all read.
         def self.url_fix(probe, baseline)
           run = probe.run(URL_PATCH)
-          return if run.drops.key?(Selectors::MISSING_URL_REASON) || unique_urls(run) <= unique_urls(baseline)
+          return if run.drops.key?(Selectors::MISSING_URL_REASON)
+          return unless unique_urls(run) > unique_urls(baseline) && (pairs(baseline) - pairs(run)).empty?
 
           { patch: URL_PATCH, summary: URL_SUMMARY }
         end
         private_class_method :url_fix
 
-        def self.title_fix(code, probe, baseline)
-          metric = TITLE_METRICS.fetch(code)
+        # Each heading candidate is extracted once and judged for every warning still open whose baseline metric is
+        # positive; the first candidate that clears a warning is its fix.
+        def self.title_fixes(codes, probe, baseline)
           before = Quality.title_metrics(titles(baseline).reject(&:empty?), probe.vocabulary)
-          return unless before.fetch(metric).positive?
+          open = codes.select { |code| before.fetch(TITLE_METRICS.fetch(code)).positive? }
+          TITLE_SELECTORS.each_with_object({}) do |selector, fixes|
+            break fixes if open.empty?
 
-          TITLE_SELECTORS.each do |selector|
-            patch = { selectors: { title: { selector: } } }
-            run = probe.run(patch)
-            return { patch:, summary: "Read item titles from #{selector}: the current ones trigger #{code}." } if
-              clears?(run, metric, before, probe.vocabulary)
+            cleared = cleared_by(selector, open, before, probe, baseline)
+            open -= cleared.keys
+            fixes.merge!(cleared)
           end
-          nil
         end
-        private_class_method :title_fix
+        private_class_method :title_fixes
 
-        def self.clears?(run, metric, before, vocabulary)
-          after = Quality.title_metrics(titles(run), vocabulary)
+        # @return [Hash{Symbol => Array<Hash>}] the open warnings the +selector+ candidate clears
+        def self.cleared_by(selector, open, before, probe, baseline)
+          patch = { selectors: { title: { selector: } } }
+          run = probe.run(patch)
+          return {} unless same_items?(run, baseline)
+
+          after = Quality.title_metrics(titles(run), probe.vocabulary)
+          open.select { |code| clears?(after, before, TITLE_METRICS.fetch(code)) }.to_h do |code|
+            [code, [{ patch:, summary: "Read titles from #{selector}: the current ones trigger #{code}." }]]
+          end
+        end
+        private_class_method :cleared_by
+
+        # The candidate leaves the items and their URLs as they are and repeats no title more. An item left without a
+        # title counts as short and low-word in {Quality.title_metrics}, so no separate empty check is needed.
+        def self.same_items?(run, baseline)
+          run.articles.map(&:url) == baseline.articles.map(&:url) &&
+            repeats(titles(run)) <= repeats(titles(baseline))
+        end
+        private_class_method :same_items?
+
+        def self.repeats(titles) = titles.size - titles.uniq.size
+        private_class_method :repeats
+
+        def self.clears?(after, before, metric)
           after.fetch(metric).zero? && after.fetch(:junk_title_count) <= before.fetch(:junk_title_count)
         end
         private_class_method :clears?
+
+        # Title and URL of each item: a url patch leaves titles alone, so an item the config already read keeps its
+        # identity as this pair.
+        def self.pairs(run) = run.articles.map { |article| [article.title, article.url] }
+        private_class_method :pairs
 
         def self.titles(run) = run.articles.map { |article| article.title.to_s }
         private_class_method :titles

@@ -33,7 +33,7 @@ RSpec.describe Html2rss::Curation::Test::SelectorSuggestions do
       expect(fixes.keys).to eq(%i[short_titles low_word_count])
       expect(fixes.fetch(:short_titles)).to contain_exactly(
         patch: { selectors: { title: { selector: 'h2' } } },
-        summary: 'Read item titles from h2: the current ones trigger short_titles.'
+        summary: 'Read titles from h2: the current ones trigger short_titles.'
       )
     end
 
@@ -63,6 +63,55 @@ RSpec.describe Html2rss::Curation::Test::SelectorSuggestions do
 
     it 'rejects a title candidate that trades short titles for junk ones' do
       expect(suggest('junk_titles.html', [:short_titles], short_title)).to eq({})
+    end
+
+    it 'proposes nothing when the candidate swaps the read URLs for distinct wrong ones' do
+      expect(suggest('wrong_first_links.html', [:dropped_without_url], missing_url)).to eq({})
+    end
+
+    it 'proposes nothing when the candidate hands the read URLs to other items' do
+      expect(suggest('swapped_urls.html', [:dropped_without_url], missing_url)).to eq({})
+    end
+
+    it 'offers a url and a title fix together, each only for the warning asked about', :aggregate_failures do
+      selectors = missing_url.merge(title: { selector: '.tag' })
+
+      expect(suggest('url_and_title.html', %i[dropped_without_url short_titles], selectors).keys)
+        .to eq(%i[dropped_without_url short_titles])
+      expect(suggest('url_and_title.html', [:dropped_without_url], selectors).keys).to eq([:dropped_without_url])
+    end
+
+    it 'does not offer a url patch for a warning it was not asked about' do
+      expect(suggest('missing_urls.html', [:duplicate_urls], missing_url)).to eq({})
+    end
+
+    it 'keeps a warning open when the candidate title still trips it', :aggregate_failures do
+      fixes = suggest('one_word_headings.html', %i[short_titles low_word_count], short_title)
+
+      expect(fixes.keys).to eq([:short_titles])
+    end
+
+    it 'stops trying candidates once every warning is cleared' do
+      allow(Html2rss::Selectors).to receive(:new).and_call_original
+
+      suggest('short_titles.html', %i[short_titles low_word_count], short_title)
+
+      expect(Html2rss::Selectors).to have_received(:new).exactly(3).times
+    end
+
+    it 'rejects a title candidate that changes the items read' do
+      allow(Html2rss::Selectors).to receive(:new).and_wrap_original do |original, *args, **kwargs|
+        engine = original.call(*args, **kwargs)
+        next engine if kwargs.dig(:selectors, :title, :selector) == '.tag'
+
+        instance_double(Html2rss::Selectors, articles: engine.articles.first(1), admission_drops: {})
+      end
+
+      expect(suggest('short_titles.html', [:short_titles], short_title)).to eq({})
+    end
+
+    it 'rejects a title candidate that makes every title the same' do
+      expect(suggest('same_headings.html', [:short_titles], short_title)).to eq({})
     end
 
     it 'rejects a title candidate that leaves an item without a title' do
