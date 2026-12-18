@@ -22,8 +22,8 @@ module Html2rss
           # Preferred keys when extracting image-like values from state payloads.
           IMAGE_KEYS = %i[image imageUrl thumbnailUrl thumbnail src featuredImage coverImage heroImage icon].freeze
           # Preferred keys when extracting publication timestamps from state payloads.
-          PUBLISHED_AT_KEYS = %i[published_at publishedAt datePublished date publicationDate pubDate updatedAt
-                                 updated_at createdAt created_at].freeze
+          PUBLISHED_AT_KEYS = %i[published_at publishedAt datePublished firstPublished date publicationDate pubDate
+                                 updatedAt updated_at lastUpdated createdAt created_at].freeze
           # Preferred keys when extracting category-like values from state payloads.
           CATEGORY_KEYS = %i[categories tags section sections topic topics channel].freeze
           # Preferred keys when extracting identifier-like values from state payloads.

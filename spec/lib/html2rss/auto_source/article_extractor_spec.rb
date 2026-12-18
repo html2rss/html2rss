@@ -731,4 +731,38 @@ RSpec.describe Html2rss::AutoSource::ArticleExtractor do
                                                                        link_resolver: page_resolver,
                                                                        time_zone: 'UTC').image).to be_nil
   end
+
+  describe 'published_at from item-level data attributes' do
+    def published_for(attrs, wrapper_attrs: '')
+      html = %(<div #{wrapper_attrs}><article><h3><a href="/news/story">Tram depot reopens</a></h3>) +
+             %(<span #{attrs}>x</span></article></div>)
+      described_class.call(segment_for(html), base_url: 'https://example.com', time_zone: 'UTC',
+                                              link_resolver: page_resolver)&.published_at
+    end
+
+    it 'reads an ISO 8601 value with its offset' do
+      expect(published_for('data-date-published="2026-11-12T14:30:00+02:00"').to_s)
+        .to eq('2026-11-12T14:30:00+02:00')
+    end
+
+    it 'reads epoch milliseconds and seconds as UTC', :aggregate_failures do
+      expect(published_for('data-published-at="1763000000000"').to_s).to eq('2025-11-13T02:13:20+00:00')
+      expect(published_for('data-date="1763000000"').to_s).to eq('2025-11-13T02:13:20+00:00')
+    end
+
+    it 'ignores a value that is no plausible instant', :aggregate_failures do
+      expect(published_for('data-date="soon"')).to be_nil
+      expect(published_for('data-date="12"')).to be_nil
+      expect(published_for('data-date="1000000000000000"')).to be_nil
+    end
+
+    it 'ignores an attribute outside the card' do
+      expect(published_for('', wrapper_attrs: 'data-date-published="2026-11-12T14:30:00Z"')).to be_nil
+    end
+
+    it 'lets the earliest of several machine dates win' do
+      expect(published_for('data-date="2026-11-12T10:00:00Z" data-published-at="2026-11-10T10:00:00Z"').to_s)
+        .to eq('2026-11-10T10:00:00+00:00')
+    end
+  end
 end

@@ -19,12 +19,14 @@ module Html2rss
           /\A\d{1,2}\.? \p{L}{3,9}\.?(?:\s*,)?\s*\d{4}(?: \d{1,2}:\d{2}(?::\d{2})?)?\z/i,
           /\A\p{L}{3,9}\.? \d{1,2}(?:\s*,)?\s*\d{4}(?: \d{1,2}:\d{2}(?::\d{2})?)?\z/i
         ].freeze
+        # Item-level +data-*+ attributes that carry a machine publication date (ISO 8601 or epoch).
+        DATA_ATTRS = %w[data-date-published data-date data-published-at].freeze
         # Most consecutive fragment lines read together as one date.
         MAX_RUN_LINES = 6
 
         class << self
           ##
-          # @param datetime_strings [Array<String, nil>] raw datetime attribute values
+          # @param datetime_strings [Array<String, nil>] raw datetime and {DATA_ATTRS} values
           # @param leftover_lines [Array<String>] leftover visible lines (already split)
           # @param time_zone [String] channel time zone for naive values
           # @return [DateTime, nil] earliest successfully parsed instant
@@ -36,6 +38,12 @@ module Html2rss
             end
             values.min
           end
+
+          ##
+          # @param raw [Hash{String => String}, nil] a node's kept raw attributes
+          # @return [Array<String>] the values of its {DATA_ATTRS}; {.earliest} parses them with the
+          #   +datetime+ values, so an unparseable or implausible one is dropped there
+          def data_values(raw) = raw ? raw.values_at(*DATA_ATTRS).compact : []
 
           ##
           # @param lines [Array<String>] leftover visible lines

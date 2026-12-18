@@ -219,7 +219,7 @@ module Html2rss
       def extract_image = Url.resolve_web(ArticleRules::Image.from_card(@root), @base_url)
 
       def extract_published_at(lines, root: @root)
-        datetimes = root.each_node.map { |n| n.attrs.datetime }
+        datetimes = root.each_node.flat_map { |n| [n.attrs.datetime, *ArticleRules::Date.data_values(n.attrs.raw)] }
         ArticleRules::Date.earliest(datetimes, leftover_lines: lines, time_zone: @time_zone) ||
           ArticleRules::Date.earliest(datetimes,
                                       leftover_lines: lines.filter_map { ArticleRules::Byline.date_head(_1) },
