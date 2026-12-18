@@ -144,6 +144,47 @@ RSpec.describe Html2rss::RequestService::Charset do
       expect(described_class.decode("<p>#{japanese}</p>".b, 'euc-jp')).to eq("<p>#{japanese}</p>")
     end
 
+    it 'keeps a long labelled EUC-JP page with a few invalid bytes without a second attempt', :aggregate_failures do
+      bytes = (page.encode('EUC-JP').b * 12)
+      [40, 5000, 9000].each { |index| bytes[index] = "\xFF".b }
+
+      expect(described_class.decode(bytes, 'euc-jp')).to include(japanese[0, 27])
+      expect(recovery).not_to have_received(:best_label)
+    end
+
+    it 'does not re-check a body too short to judge', :aggregate_failures do
+      bytes = "caf\xE9 \xE9 \xE9 \xE9".b
+
+      expect(described_class.decode(bytes)).to eq("caf\uFFFD \uFFFD \uFFFD \uFFFD")
+      expect(recovery).not_to have_received(:best_label)
+    end
+
+    it 'keeps a UTF-8 page with one stray byte without a second attempt', :aggregate_failures do
+      bytes = "#{spanish}\xFF".b
+
+      expect(described_class.decode(bytes, 'utf-8')).to eq("#{spanish}\uFFFD")
+      expect(recovery).not_to have_received(:best_label)
+    end
+
+    it 'falls back to UTF-8 scrubbed when a legacy decode is mostly replacement characters' do
+      bytes = Random.new(3).bytes(4000)
+
+      expect(described_class.decode(bytes, 'gbk')).to eq(bytes.dup.force_encoding(Encoding::UTF_8).scrub)
+    end
+
+    it 'scrubs a UTF-16 or ISO-2022 labelled body that fails its strict decode', :aggregate_failures do
+      bytes = "<p>caf\xC3\xA8 \xFF</p>x".b
+
+      expect(described_class.decode(bytes, 'utf-16le')).to eq("<p>caf\u00E8 \uFFFD</p>x")
+      expect(described_class.decode(bytes, 'iso-2022-jp')).to eq("<p>caf\u00E8 \uFFFD</p>x")
+    end
+
+    it 'takes the meta label from the first byte of the body' do
+      text = "<meta charset=windows-1250>#{czech.sub(/\A<meta[^>]*>/, '')}"
+
+      expect(described_class.decode(text.encode('Windows-1250').b, 'utf-8')).to eq(text)
+    end
+
     it 'does not pick an exotic charset for random binary' do
       bytes = Random.new(7).bytes(4000)
 
