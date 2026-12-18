@@ -109,16 +109,16 @@ module Html2rss
 
         ##
         # @param segment [String, nil] gated text ({.segment})
-        # @param today [::Date] the day a partial date is completed from: Ruby would take the system date, so a
-        #   date without a year, or a time alone, is built from +today+ instead
+        # @yieldreturn [::Date] the day a partial date is completed from (default: today in UTC): Ruby would take
+        #   the system date, so a date without a year is built from this day instead. Read only for such a date.
         # @return [DateTime, nil] the parsed date, a day-first two-digit-year date ({DAY_FIRST_SHORT_YEAR}), or a
         #   month-first date (+05/13/2024+) whose month read above 12 is the day; offsets are kept, naive values
         #   come back as UTC; nil for a week-day or week-number shape, which names no day on its own
-        def read(segment, today = utc_today)
+        def read(segment, &today)
           return unless segment
 
           text = day_first(segment) || segment
-          complete(DateTime._parse(text), text, today)
+          complete(DateTime._parse(text), text, today || -> { utc_today })
         rescue ::Date::Error
           month_first(DateTime._parse(segment))
         end
@@ -148,14 +148,14 @@ module Html2rss
         private
 
         def zoned(segment, time_zone, now)
-          parsed = read(segment, timezone_for(time_zone).to_local(now).to_date)
+          parsed = read(segment) { timezone_for(time_zone).to_local(now).to_date }
           parsed && naive?(segment) ? localize(parsed, time_zone) : parsed
         end
 
         # Ruby completes a partial date from the system date; the same completion is read here from +today+.
         def complete(fields, text, today)
           return DateTime.parse(text) if fields.keys.intersect?(SELF_DATED)
-          return unless (day = reference_day(fields, today))
+          return unless (day = reference_day(fields, today.call))
 
           hour, min, sec = fields.values_at(:hour, :min, :sec).map(&:to_i)
           DateTime.new(day.year, day.month, day.day, hour, min, sec + fields.fetch(:sec_fraction, 0),

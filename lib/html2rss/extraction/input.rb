@@ -7,7 +7,7 @@ module Html2rss
     # strings), and a malformed entry is {InvalidError} data, never a +KeyError+ inside the scrapers.
     module Input
       # Raised when the host sent a page or an answer the kernel cannot read.
-      class InvalidError < Html2rss::Error; end
+      class InvalidError < Html2rss::ConfigError; end
 
       ##
       # @param page [Hash] +url+, +body+ and optionally +headers+

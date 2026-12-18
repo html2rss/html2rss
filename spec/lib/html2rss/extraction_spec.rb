@@ -44,14 +44,15 @@ RSpec.describe Html2rss::Extraction do
       expect(JSON.parse(JSON.generate(result.articles), symbolize_names: true)).to eq(result.articles)
     end
 
-    it 'lets an explicit channel language win over the page language' do
-      allow(Html2rss::Vocabulary).to receive(:[]).and_call_original
-      response = Html2rss::RequestService::Response.local_html(body: html.sub('<html', '<html lang="de"'), url:)
+    it 'reads the page with the vocabulary its caller resolved, not the page language' do
+      allow(Html2rss::AutoSource).to receive(:new).and_call_original
+      response = described_class::Exchange.response(url:, body: html.sub('<html', '<html lang="de"'))
+      french = Html2rss::Vocabulary['fr']
 
       described_class.run(response:, auto_source: Html2rss::AutoSource::DEFAULT_CONFIG, clock: clock_for(nil),
-                          responses: {}, channel: { language: 'fr' })
+                          responses: {}, vocabulary: french)
 
-      expect(Html2rss::Vocabulary).to have_received(:[]).with('fr')
+      expect(Html2rss::AutoSource).to have_received(:new).with(response, anything, hash_including(vocabulary: french))
     end
 
     it 'reads the page language for the heuristics' do
@@ -169,7 +170,7 @@ RSpec.describe Html2rss::Extraction do
       end
 
       it 'carries the channel facts of the feed it read' do
-        response = Html2rss::RequestService::Response.local_html(body: page[:body], url: page[:url])
+        response = described_class::Exchange.response(page)
         config = Html2rss::AutoSource::DEFAULT_CONFIG
         outcome = described_class.run(response:, auto_source: config, clock: clock_for(nil), responses: recorded)
 
