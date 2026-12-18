@@ -45,7 +45,7 @@ module Html2rss
 
           # Non-empty text lines of the description, with each +<li>+ made a marked line of its own.
           def self.text_lines(html)
-            fragment = Nokogiri::HTML.fragment(html)
+            fragment = Nokogiri::HTML5.fragment(html)
             fragment.css('li').each { |li| li.content = "• #{li.text}\n" }
             fragment.text.lines.map(&:strip).reject(&:empty?)
           end

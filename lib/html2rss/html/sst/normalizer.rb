@@ -67,7 +67,7 @@ module Html2rss
 
         class << self
           ##
-          # @param input [String, Nokogiri::HTML::Document, Nokogiri::XML::Node]
+          # @param input [String, Nokogiri::HTML5::Document, Nokogiri::XML::Node]
           #   HTML string or already-parsed node (String is parsed once here)
           # @param vocabulary [Vocabulary::Scope] the page language's scope, read for the pager words that make a
           #   list or nav chrome
@@ -97,7 +97,7 @@ module Html2rss
           # @return [Nokogiri::XML::Node]
           def coerce(input)
             case input
-            when String then Nokogiri::HTML(input)
+            when String then Nokogiri::HTML5(input)
             when Nokogiri::XML::Node then input
             else
               raise InvalidError, "expected String or Nokogiri::XML::Node, got #{input.class}"
@@ -105,7 +105,7 @@ module Html2rss
           end
         end
 
-        # @param parsed_body [Nokogiri::HTML::Document, Nokogiri::XML::Node]
+        # @param parsed_body [Nokogiri::HTML5::Document, Nokogiri::XML::Node]
         # @param vocabulary [Vocabulary::Scope]
         # @param items [Boolean] see {.call}
         # @param within [Symbol, nil] see {.call}

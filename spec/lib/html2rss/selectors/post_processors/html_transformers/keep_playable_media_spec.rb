@@ -6,7 +6,7 @@ RSpec.describe Html2rss::Selectors::PostProcessors::HtmlTransformers::KeepPlayab
   subject(:transformer) { described_class.new('https://example.com/list/') }
 
   describe '#call' do
-    let(:fragment) { Nokogiri::HTML.fragment(%(<p>#{markup}</p>)) }
+    let(:fragment) { Nokogiri::HTML5.fragment(%(<p>#{markup}</p>)) }
     let(:node) { fragment.at_css(node_name) }
     let(:transform) { transformer.call(node_name:, node:) }
 

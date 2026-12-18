@@ -32,7 +32,7 @@ module Html2rss
         end
 
         ##
-        # @param parsed_body [Nokogiri::HTML::Document, nil] parsed HTML document
+        # @param parsed_body [Nokogiri::HTML5::Document, nil] parsed HTML document
         # @return [Boolean] whether the page advertises a WordPress REST API endpoint
         def self.articles?(parsed_body)
           return false unless parsed_body
@@ -41,7 +41,7 @@ module Html2rss
         end
 
         ##
-        # @param parsed_body [Nokogiri::HTML::Document] parsed HTML document
+        # @param parsed_body [Nokogiri::HTML5::Document] parsed HTML document
         # @param url [String, Html2rss::Url] canonical page URL
         # @param request_session [Html2rss::RequestSession, nil] shared request session for follow-up fetches
         # @return [void]

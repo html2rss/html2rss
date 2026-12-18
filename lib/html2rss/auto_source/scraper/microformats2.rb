@@ -22,7 +22,7 @@ module Html2rss
         def self.request_slots(_opts = {}) = 0
 
         class << self
-          # @param parsed_body [Nokogiri::HTML::Document, nil] parsed HTML document
+          # @param parsed_body [Nokogiri::HTML5::Document, nil] parsed HTML document
           # @return [Boolean] whether Microformats2 h-entry elements exist
           def articles?(parsed_body)
             return false unless parsed_body
@@ -31,7 +31,7 @@ module Html2rss
           end
         end
 
-        # @param parsed_body [Nokogiri::HTML::Document] parsed HTML document
+        # @param parsed_body [Nokogiri::HTML5::Document] parsed HTML document
         # @param url [String, Html2rss::Url] base page URL
         # @return [void]
         def initialize(parsed_body, url:)

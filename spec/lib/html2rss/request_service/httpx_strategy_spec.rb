@@ -202,7 +202,7 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
 
     it 'validates hops of an advertised feed with the page advertisement' do # rubocop:disable RSpec/ExampleLength -- redirect verification
       advertisement = Html2rss::RequestService::FeedAdvertisement.from_document(
-        Nokogiri::HTML('<head></head>'), page_url: 'https://example.com/'
+        Nokogiri::HTML5('<head></head>'), page_url: 'https://example.com/'
       )
       ctx = Html2rss::RequestService::Context.new(url: 'https://example.com', policy:, budget:,
                                                   relation: :advertised_feed, advertisement:)

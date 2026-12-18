@@ -71,7 +71,7 @@ RSpec.describe Html2rss::RequestService::Strategy do
     end
 
     it 'hands the context feed advertisement to policy validation' do
-      advertisement = Html2rss::RequestService::FeedAdvertisement.from_document(Nokogiri::HTML('<head></head>'),
+      advertisement = Html2rss::RequestService::FeedAdvertisement.from_document(Nokogiri::HTML5('<head></head>'),
                                                                                 page_url: url)
       allow(ctx).to receive(:advertisement).and_return(advertisement)
 

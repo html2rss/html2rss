@@ -51,7 +51,7 @@ module Html2rss
       ##
       # Classifies why scrapers could not extract from a parsed page.
       #
-      # @param parsed_body [Nokogiri::HTML::Document]
+      # @param parsed_body [Nokogiri::HTML5::Document]
       # @param body [String, nil] raw body for blocked-surface detection
       # @return [Symbol] one of {MESSAGES} keys
       def self.classify(parsed_body, body: nil)

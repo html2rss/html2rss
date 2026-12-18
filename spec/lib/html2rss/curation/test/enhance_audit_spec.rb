@@ -10,7 +10,7 @@ RSpec.describe Html2rss::Curation::Test::EnhanceAudit do
       let(:selectors) { { items: { selector: 'li', enhance: true } } }
       let(:response) { instance_double(Html2rss::RequestService::Response) }
       let(:engine) { instance_double(Html2rss::Selectors) }
-      let(:plain_item) { Nokogiri::HTML.fragment('<li>x</li>').children.first }
+      let(:plain_item) { Nokogiri::HTML5.fragment('<li>x</li>').children.first }
       let(:pairs) { [] }
       let(:slice) { described_class.probe(response:, selectors:, time_zone:, vocabulary:) }
 
@@ -160,7 +160,7 @@ RSpec.describe Html2rss::Curation::Test::EnhanceAudit do
         'a prose description containing a url' => ['<span>x</span>', 'See https://a.test now', []]
       }.each do |label, (html, description, expected)|
         context "with image-only check: #{label}" do
-          let(:pairs) { [[{}, { description: }, Nokogiri::HTML.fragment("<li>#{html}</li>").children.first]] }
+          let(:pairs) { [[{}, { description: }, Nokogiri::HTML5.fragment("<li>#{html}</li>").children.first]] }
 
           it 'warns accordingly' do
             expect(slice.warnings - [:enhance_no_op]).to eq(expected)

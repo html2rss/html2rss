@@ -18,7 +18,7 @@ module Html2rss
         def self.request_slots(_opts = {}) = 0
 
         class << self
-          # @param parsed_body [Nokogiri::HTML::Document, nil] parsed HTML document
+          # @param parsed_body [Nokogiri::HTML5::Document, nil] parsed HTML document
           # @return [Boolean] whether any embedded JSON document holds candidate articles
           def articles?(parsed_body)
             return false unless parsed_body

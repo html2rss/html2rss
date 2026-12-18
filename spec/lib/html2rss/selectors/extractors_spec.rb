@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 RSpec.describe Html2rss::Selectors::Extractors do
-  let(:doc) { Nokogiri::HTML('<html><body><p>a</p><p>b</p><a href="/a">x</a><b>b</b></body></html>') }
+  let(:doc) { Nokogiri::HTML5('<html><body><p>a</p><p>b</p><a href="/a">x</a><b>b</b></body></html>') }
 
   describe '.element' do
     it 'returns the node itself when no selector is given' do

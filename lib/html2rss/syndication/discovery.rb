@@ -53,7 +53,7 @@ module Html2rss
         #
         # @param page_url [String, Html2rss::Url] page or origin URL
         # @param request_session [Html2rss::RequestSession] shared session for follow-ups
-        # @param parsed_body [Nokogiri::HTML::Document, nil] parsed HTML when available
+        # @param parsed_body [Nokogiri::HTML5::Document, nil] parsed HTML when available
         # @param html [String, nil] raw HTML when a document is unavailable
         # @param extra_paths [Array<String>] additional path guesses
         # @param max_probes [Integer, nil] max candidate GETs (nil = uncapped)
@@ -85,7 +85,7 @@ module Html2rss
         #
         # @param page_url [String, Html2rss::Url]
         # @param request_session [Html2rss::RequestSession]
-        # @param parsed_body [Nokogiri::HTML::Document, nil]
+        # @param parsed_body [Nokogiri::HTML5::Document, nil]
         # @param html [String, nil]
         # @param extra_paths [Array<String>]
         # @param max_probes [Integer, nil] max candidate GETs (nil = uncapped)
@@ -117,7 +117,7 @@ module Html2rss
         # signals the audio-hinted alternates come after the guesses).
         #
         # @param page_url [String, Html2rss::Url]
-        # @param parsed_body [Nokogiri::HTML::Document, nil]
+        # @param parsed_body [Nokogiri::HTML5::Document, nil]
         # @param html [String, nil]
         # @param extra_paths [Array<String>]
         # @return [Array<Html2rss::Url>]
@@ -187,12 +187,12 @@ module Html2rss
 
         # An HTML page without a parsed document still gets an (empty) advertisement.
         def document(parsed_body)
-          parsed_body.is_a?(Nokogiri::HTML::Document) ? parsed_body : Nokogiri::HTML::Document.new
+          parsed_body.is_a?(Nokogiri::HTML5::Document) ? parsed_body : Nokogiri::HTML5::Document.new
         end
 
         # Same-origin-only candidates from raw +html+ nobody parsed (so nothing it says is an advertisement).
         def raw_alternate_urls(page, html)
-          AlternateLinks.loose_hrefs(Nokogiri::HTML(html.to_s)).filter_map { |href| absolute_url(page, href) }
+          AlternateLinks.loose_hrefs(Nokogiri::HTML5(html.to_s)).filter_map { |href| absolute_url(page, href) }
         end
 
         # @return [Array(Array, Array)] alternates ranked before the path guesses, and those after them

@@ -32,7 +32,7 @@ RSpec.describe Html2rss::Curation::Recon do
       headers: {},
       header: nil,
       content_type: 'text/html',
-      parsed_body: Nokogiri::HTML(html_body)
+      parsed_body: Nokogiri::HTML5(html_body)
     )
   end
   let(:fake_session) do
@@ -67,7 +67,7 @@ RSpec.describe Html2rss::Curation::Recon do
       )
       expect(Html2rss::Syndication::Discovery).to have_received(:best_feed_url).with(
         hash_including(request_session: fake_session, page_url: kind_of(Html2rss::Url),
-                       parsed_body: kind_of(Nokogiri::HTML::Document))
+                       parsed_body: kind_of(Nokogiri::HTML5::Document))
       )
     end
 
@@ -214,7 +214,7 @@ RSpec.describe Html2rss::Curation::Recon do
           headers: {},
           header: nil,
           content_type: 'text/html',
-          parsed_body: Nokogiri::HTML(html_body)
+          parsed_body: Nokogiri::HTML5(html_body)
         )
       end
       let(:discovered_feed) { nil }
@@ -255,7 +255,7 @@ RSpec.describe Html2rss::Curation::Recon do
           status: 200,
           body: nil,
           html_response?: true,
-          parsed_body: Nokogiri::HTML('')
+          parsed_body: Nokogiri::HTML5('')
         )
       end
       let(:probe) do

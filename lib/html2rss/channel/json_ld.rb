@@ -9,7 +9,7 @@ module Html2rss
     # nested article never speaks for the channel. Sloppy scripts are repaired
     # ({Html::JsonLdParser}); unrepairable ones are skipped.
     class JsonLd
-      # @param document [Nokogiri::HTML::Document]
+      # @param document [Nokogiri::HTML5::Document]
       def initialize(document)
         @nodes = Html::Probe.scripts(document, Html::Probe::APPLICATION_LD_JSON).flat_map { |script| nodes_of(script) }
       end

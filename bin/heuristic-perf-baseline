@@ -45,7 +45,7 @@ end
 
 root = File.expand_path('..', __dir__)
 bodies = FIXTURES.map { |rel| File.read(File.join(root, rel)) }
-parsed_bodies = bodies.map { Nokogiri::HTML(_1) }
+parsed_bodies = bodies.map { Nokogiri::HTML5(_1) }
 
 PerfBaseline.run(
   title: 'Auto-source performance baseline',

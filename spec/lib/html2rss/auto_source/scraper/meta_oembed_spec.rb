@@ -12,7 +12,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
   describe '.articles?' do
     context 'when og:title meta tag is present' do
       let(:parsed_body) do
-        Nokogiri::HTML('<html><head><meta property="og:title" content="Test Article"></head></html>')
+        Nokogiri::HTML5('<html><head><meta property="og:title" content="Test Article"></head></html>')
       end
 
       it { expect(described_class.articles?(parsed_body)).to be true }
@@ -20,7 +20,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
 
     context 'when oEmbed link tag is present' do
       let(:parsed_body) do
-        Nokogiri::HTML(
+        Nokogiri::HTML5(
           '<html><head><link rel="alternate" type="application/json+oembed" href="/oembed.json"></head></html>'
         )
       end
@@ -30,7 +30,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
 
     context 'when oEmbed link tag uses uppercase MIME type' do
       let(:parsed_body) do
-        Nokogiri::HTML(
+        Nokogiri::HTML5(
           '<html><head><link rel="alternate" type="APPLICATION/JSON+OEMBED" href="/oembed.json"></head></html>'
         )
       end
@@ -40,7 +40,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
 
     context 'when neither og:title nor oEmbed link tag is present' do
       let(:parsed_body) do
-        Nokogiri::HTML('<html><head><title>Just Title</title></head></html>')
+        Nokogiri::HTML5('<html><head><title>Just Title</title></head></html>')
       end
 
       it { expect(described_class.articles?(parsed_body)).to be false }
@@ -63,14 +63,14 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
 
     context 'when og:title meta tag is present' do
       let(:parsed_body) do
-        Nokogiri::HTML('<html><head><meta property="og:title" content="T"></head></html>')
+        Nokogiri::HTML5('<html><head><meta property="og:title" content="T"></head></html>')
       end
 
       it { expect(scraper.extractable?).to be true }
     end
 
     context 'when only an unrelated meta tag is present' do
-      let(:parsed_body) { Nokogiri::HTML('<html><head><meta name="description" content="D"></head></html>') }
+      let(:parsed_body) { Nokogiri::HTML5('<html><head><meta name="description" content="D"></head></html>') }
 
       it { expect(scraper.extractable?).to be false }
     end
@@ -83,7 +83,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
       subject(:scraper) { described_class.new(parsed_body, url:) }
 
       let(:parsed_body) do
-        Nokogiri::HTML('<html><head><meta property="og:title" content="T"></head></html>')
+        Nokogiri::HTML5('<html><head><meta property="og:title" content="T"></head></html>')
       end
 
       it 'returns an enumerator yielding the same article', :aggregate_failures do
@@ -97,7 +97,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
       subject(:scraper) { described_class.new(parsed_body, url:) }
 
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><head><meta property="og:title" content="T"><meta property="og:url" content="/canonical/1"></head></html>
         HTML
       end
@@ -111,7 +111,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
       subject(:scraper) { described_class.new(parsed_body, url:) }
 
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><head><meta property="og:title" content="T"><meta property="og:url" content=""></head></html>
         HTML
       end
@@ -125,7 +125,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
       subject(:scraper) { described_class.new(parsed_body, url:) }
 
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><head><meta property="og:title" content=""><meta name="twitter:title" content="Twitter T"></head></html>
         HTML
       end
@@ -137,7 +137,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
       subject(:scraper) { described_class.new(parsed_body, url:) }
 
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><head><meta property="og:title" content="First"><meta name="twitter:title" content="Second"></head></html>
         HTML
       end
@@ -151,7 +151,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
       subject(:scraper) { described_class.new(parsed_body, url:) }
 
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><head><meta property="og:title"><meta property="og:description" content="D"></head></html>
         HTML
       end
@@ -163,7 +163,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
       subject(:scraper) { described_class.new(parsed_body, url:) }
 
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><head><meta property="og:site_name" content="Site"><meta property="og:title" content="T"></head></html>
         HTML
       end
@@ -177,7 +177,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
       subject(:scraper) { described_class.new(parsed_body, url:) }
 
       let(:parsed_body) do
-        Nokogiri::HTML('<html><head><meta name="og:title" content="T"></head></html>')
+        Nokogiri::HTML5('<html><head><meta name="og:title" content="T"></head></html>')
       end
 
       it { expect(scraper.to_a).to be_empty }
@@ -187,7 +187,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
       subject(:scraper) { described_class.new(parsed_body, url:, request_session:) }
 
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html>
             <head>
               <meta property="og:title" content="OG Title">
@@ -217,7 +217,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
       subject(:scraper) { described_class.new(parsed_body, url:, request_session:) }
 
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html>
             <head>
               <meta property="og:title" content="OG Title">
@@ -246,7 +246,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
       subject(:scraper) { described_class.new(parsed_body, url:, request_session:) }
 
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><head><meta property="og:title" content="T"><link rel="alternate" type="application/json+oembed" href="https://example.com/oembed.json"></head></html>
         HTML
       end
@@ -266,7 +266,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
       subject(:scraper) { described_class.new(parsed_body, url:, request_session:) }
 
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><head><meta property="og:title" content="T"><meta property="og:image" content="https://example.com/og.jpg"><link rel="alternate" type="application/json+oembed" href="https://example.com/oembed.json"></head></html>
         HTML
       end
@@ -287,7 +287,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
       subject(:scraper) { described_class.new(parsed_body, url:) }
 
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><head><meta property="og:title" content="OG"><link rel="alternate" type="application/json+oembed" href="/oembed.json"></head></html>
         HTML
       end
@@ -301,7 +301,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
       subject(:scraper) { described_class.new(parsed_body, url:, request_session:) }
 
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><head><meta property="og:title" content="OG"><link rel="alternate" type="application/json+oembed" href=""></head></html>
         HTML
       end
@@ -316,7 +316,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
       subject(:scraper) { described_class.new(parsed_body, url:, request_session:) }
 
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html>
             <head>
               <meta property="og:title" content="OG">
@@ -340,7 +340,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
       subject(:scraper) { described_class.new(parsed_body, url:, request_session:) }
 
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><head><meta property="og:title" content="OG"><link rel="alternate" type="application/json+oembed" href="/oembed.json"></head></html>
         HTML
       end
@@ -354,7 +354,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
       subject(:scraper) { described_class.new(parsed_body, url:, request_session:) }
 
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><head><meta property="og:title" content="OG"><link rel="alternate" type="application/json+oembed" href="/oembed.json"></head></html>
         HTML
       end
@@ -372,7 +372,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
       subject(:scraper) { described_class.new(parsed_body, url:, request_session:) }
 
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><head><meta property="og:title" content="OG Title"><link rel="alternate" type="application/json+oembed" href="https://example.com/oembed.json"></head></html>
         HTML
       end
@@ -396,7 +396,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
       subject(:scraper) { described_class.new(parsed_body, url:, request_session:) }
 
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><head><link rel="alternate" type="application/json+oembed" href="https://example.com/oembed.json"></head></html>
         HTML
       end
@@ -412,7 +412,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
       subject(:scraper) { described_class.new(parsed_body, url:) }
 
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html>
             <head>
               <meta property="og:title" content="OpenGraph Title">
@@ -446,7 +446,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
       subject(:scraper) { described_class.new(parsed_body, url:) }
 
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html>
             <head>
               <meta property="og:title" content="OG Title">
@@ -467,7 +467,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
       subject(:scraper) { described_class.new(parsed_body, url:, request_session:) }
 
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html>
             <head>
               <meta property="og:title" content="OG Title">
@@ -501,7 +501,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
       subject(:scraper) { described_class.new(parsed_body, url:, request_session:) }
 
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html>
             <head>
               <meta property="og:title" content="OG Title">
@@ -550,7 +550,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
       subject(:scraper) { described_class.new(parsed_body, url:, request_session:) }
 
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html>
             <head>
               <meta property="og:title" content="OG Title">
@@ -573,7 +573,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
       subject(:scraper) { described_class.new(parsed_body, url:) }
 
       let(:parsed_body) do
-        Nokogiri::HTML('<html><head><meta property="og:description" content="No title"></head></html>')
+        Nokogiri::HTML5('<html><head><meta property="og:description" content="No title"></head></html>')
       end
 
       it 'yields nothing' do
@@ -595,7 +595,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::MetaOembed do
       context "with media meta tags: #{name}" do
         subject(:article) { described_class.new(parsed_body, url:).each.first }
 
-        let(:parsed_body) { Nokogiri::HTML(%(<html><head><meta property="og:title" content="T">#{markup}</head></html>)) }
+        let(:parsed_body) { Nokogiri::HTML5(%(<html><head><meta property="og:title" content="T">#{markup}</head></html>)) }
 
         it 'maps to enclosures' do
           actual = article[:enclosures]&.map { |enc| { url: enc[:url].to_s, type: enc[:type] } }

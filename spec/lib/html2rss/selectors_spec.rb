@@ -342,10 +342,11 @@ RSpec.describe Html2rss::Selectors do
         HTML
       end
 
+      # The HTML5 tree keeps the whitespace text node after </main> that libxml2 dropped.
       it 'yields the articles with the static title and the <body> as description' do
         expect(instance.articles.first).to have_attributes(
           title: 'Test string',
-          description: "<body>\n  <main>\n    <h1>article1</h1>\n    <script>alert('');</script>\n  </main>\n</body>"
+          description: "<body>\n  <main>\n    <h1>article1</h1>\n    <script>alert('');</script>\n  </main>\n\n</body>"
         )
       end
     end
@@ -457,7 +458,7 @@ RSpec.describe Html2rss::Selectors do
 
       it 'renders only the audio player in the description', :aggregate_failures do
         article = instance.articles.first
-        description = Nokogiri::HTML.fragment(Html2rss::FeedBuilder::ItemPresentation.description_for(article))
+        description = Nokogiri::HTML5.fragment(Html2rss::FeedBuilder::ItemPresentation.description_for(article))
 
         expect(article.enclosures.size).to eq(3)
         expect(description.css('img, audio, video, iframe').map(&:name)).to eq(['audio'])
@@ -691,7 +692,7 @@ RSpec.describe Html2rss::Selectors do
   describe '#select' do
     subject(:value) { instance.select(:title, item) }
 
-    let(:item) { Nokogiri::HTML(body).at('article:first') }
+    let(:item) { Nokogiri::HTML5(body).at('article:first') }
 
     it 'returns the selected value' do
       expect(value).to eq('article1')
@@ -700,7 +701,7 @@ RSpec.describe Html2rss::Selectors do
     context 'when selecting :url on an anchor element without an explicit url selector' do
       subject(:value) { instance.select(:url, item).to_s }
 
-      let(:item) { Nokogiri::HTML(body).at('a') }
+      let(:item) { Nokogiri::HTML5(body).at('a') }
       let(:body) { '<html><body><a href="/target">Item</a></body></html>' }
 
       it 'extracts and resolves the url directly from the item element' do
@@ -744,7 +745,7 @@ RSpec.describe Html2rss::Selectors do
     end
 
     context 'when selecting categories' do
-      let(:item) { Nokogiri::HTML(body).at('article') }
+      let(:item) { Nokogiri::HTML5(body).at('article') }
       let(:body) do
         <<~HTML
           <html><body>
@@ -809,7 +810,7 @@ RSpec.describe Html2rss::Selectors do
     context 'when a multi-node category selector resolves hrefs against the page url' do
       subject(:categories) { instance.select(:categories, item, base_url: 'http://other.test/dir/') }
 
-      let(:item) { Nokogiri::HTML('<article><div class="tags"><a href="x">A</a><a href="y">B</a></div></article>').at('article') }
+      let(:item) { Nokogiri::HTML5('<article><div class="tags"><a href="x">A</a><a href="y">B</a></div></article>').at('article') }
       let(:selectors) do
         { items: { selector: 'article', enhance: false }, tags: { selector: '.tags a', extractor: 'href' },
           categories: %i[tags] }
@@ -823,7 +824,7 @@ RSpec.describe Html2rss::Selectors do
     context 'when the enclosure selector has post_process steps' do
       subject(:enclosure) { instance.select(:enclosure, item) }
 
-      let(:item) { Nokogiri::HTML('<article><audio src="/a.mp3"></audio></article>').at('article') }
+      let(:item) { Nokogiri::HTML5('<article><audio src="/a.mp3"></audio></article>').at('article') }
       let(:selectors) do
         {
           items: { selector: 'article', enhance: false },
@@ -839,7 +840,7 @@ RSpec.describe Html2rss::Selectors do
     end
 
     context 'when a category selector names an unknown post processor' do
-      let(:item) { Nokogiri::HTML('<article><b>x</b></article>').at('article') }
+      let(:item) { Nokogiri::HTML5('<article><b>x</b></article>').at('article') }
       let(:selectors) do
         { items: { selector: 'article', enhance: false },
           tags: { selector: 'b', post_process: { name: 'nope' } }, categories: %i[tags] }
@@ -853,7 +854,7 @@ RSpec.describe Html2rss::Selectors do
     context 'when a multi-node category selector yields blank text' do
       subject(:categories) { instance.select(:categories, item) }
 
-      let(:item) { Nokogiri::HTML(body).at('article') }
+      let(:item) { Nokogiri::HTML5(body).at('article') }
       let(:body) do
         '<html><body><article><div class="tags">' \
           '<a href="/t/ruby">Ruby</a><a href="/t/blank"> </a></div></article></body></html>'
@@ -870,7 +871,7 @@ RSpec.describe Html2rss::Selectors do
     context 'when a multi-node category selector extracts hrefs' do
       subject(:categories) { instance.select(:categories, item) }
 
-      let(:item) { Nokogiri::HTML(body).at('article') }
+      let(:item) { Nokogiri::HTML5(body).at('article') }
       let(:body) do
         '<html><body><article><div class="tags">' \
           '<a href="/t/ruby">Ruby</a><a href="/t/rss">RSS</a></div></article></body></html>'
@@ -891,7 +892,7 @@ RSpec.describe Html2rss::Selectors do
     context 'when a multi-node category selector yields raw static values' do
       subject(:categories) { instance.select(:categories, item) }
 
-      let(:item) { Nokogiri::HTML(body).at('article') }
+      let(:item) { Nokogiri::HTML5(body).at('article') }
       let(:body) do
         '<html><body><article><div class="tags">' \
           '<a href="/t/ruby">Ruby</a><a href="/t/rss">RSS</a></div></article></body></html>'
@@ -912,7 +913,7 @@ RSpec.describe Html2rss::Selectors do
     context 'when category selectors are not backed by matched nodes' do
       subject(:categories) { instance.select(:categories, item) }
 
-      let(:item) { Nokogiri::HTML(body).at('article') }
+      let(:item) { Nokogiri::HTML5(body).at('article') }
       let(:body) { '<html><body><article><h1>x</h1></article></body></html>' }
       let(:selectors) do
         {
@@ -931,7 +932,7 @@ RSpec.describe Html2rss::Selectors do
     context 'when selecting a guid from another selector' do
       subject(:value) { instance.select(:guid, item) }
 
-      let(:item) { Nokogiri::HTML(body).at('article:first') }
+      let(:item) { Nokogiri::HTML5(body).at('article:first') }
       let(:selectors) { { items: { selector: 'article', enhance: false }, title: { selector: 'h1' }, guid: %i[title] } }
 
       it 'returns the referenced values as a list' do
@@ -942,7 +943,7 @@ RSpec.describe Html2rss::Selectors do
     context 'when selecting an enclosure' do
       subject(:value) { instance.select(:enclosure, item) }
 
-      let(:item) { Nokogiri::HTML(body).at('article') }
+      let(:item) { Nokogiri::HTML5(body).at('article') }
       let(:body) { '<html><body><article><h1>x</h1><a href="/a.mp3">mp3</a></article></body></html>' }
       let(:selectors) do
         {
@@ -984,7 +985,7 @@ RSpec.describe Html2rss::Selectors do
   end
 
   describe '#select with post_process steps' do
-    let(:item) { Nokogiri::HTML(body).at('article:first') }
+    let(:item) { Nokogiri::HTML5(body).at('article:first') }
 
     it 'applies a single post_process step to the extracted value' do
       selectors[:title] = { selector: 'h1', post_process: { name: 'gsub', pattern: 'article', replacement: 'post' } }
@@ -1031,7 +1032,7 @@ RSpec.describe Html2rss::Selectors do
   describe '#select :url resolution' do
     subject(:value) { instance.select(:url, item) }
 
-    let(:item) { Nokogiri::HTML(body).at('article') }
+    let(:item) { Nokogiri::HTML5(body).at('article') }
     let(:body) { '<html><body><article><h1>T</h1><a href="/item">x</a></article></body></html>' }
 
     it 'prefers a configured url selector over the anchor fallback' do
@@ -1046,13 +1047,13 @@ RSpec.describe Html2rss::Selectors do
 
     it 'falls back to the anchor href when the url selector is explicitly nil' do
       selectors[:url] = nil
-      item = Nokogiri::HTML('<html><body><a href="/target">x</a></body></html>').at('a')
+      item = Nokogiri::HTML5('<html><body><a href="/target">x</a></body></html>').at('a')
 
       expect(instance.select(:url, item).to_s).to eq('http://example.com/target')
     end
 
     it 'raises for an undefined selector that is not url, even on an anchor item' do
-      anchor = Nokogiri::HTML('<html><body><a href="/target">x</a></body></html>').at('a')
+      anchor = Nokogiri::HTML5('<html><body><a href="/target">x</a></body></html>').at('a')
 
       expect { instance.select(:description, anchor) }
         .to raise_error(described_class::InvalidSelectorName, "Selector for 'description' is not defined.")
@@ -1249,7 +1250,7 @@ RSpec.describe Html2rss::Selectors do
 
   describe '#select reserved names' do
     it 'rejects the items key as an attribute selector' do
-      expect { instance.select(:items, Nokogiri::HTML(body).at('article')) }
+      expect { instance.select(:items, Nokogiri::HTML5(body).at('article')) }
         .to raise_error(described_class::InvalidSelectorName, "Attribute selector 'items' is reserved for items.")
     end
   end

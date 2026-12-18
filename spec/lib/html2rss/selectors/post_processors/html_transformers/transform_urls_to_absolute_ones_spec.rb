@@ -9,7 +9,7 @@ RSpec.describe Html2rss::Selectors::PostProcessors::HtmlTransformers::TransformU
     subject(:call) { transformer.call(node_name: node.name, node:) }
 
     let(:document) do
-      Nokogiri::HTML(<<~HTML)
+      Nokogiri::HTML5(<<~HTML)
         <html><body>
           <a href="/post">link</a>
           <img src="pic.png">
@@ -38,8 +38,8 @@ RSpec.describe Html2rss::Selectors::PostProcessors::HtmlTransformers::TransformU
 
     context 'when the node is a lazy image' do
       let(:document) do
-        Nokogiri::HTML('<img src="data:image/gif;base64,R0lG" data-src="real.jpg"><img src="a.jpg" data-src="b.jpg">' \
-                       '<img src="spacer.gif">')
+        Nokogiri::HTML5('<img src="data:image/gif;base64,R0lG" data-src="real.jpg"><img src="a.jpg" data-src="b.jpg">' \
+                        '<img src="spacer.gif">')
       end
 
       it 'makes its lazy source the src, absolute', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
@@ -74,7 +74,7 @@ RSpec.describe Html2rss::Selectors::PostProcessors::HtmlTransformers::TransformU
 
     context 'when the image has a srcset' do
       def srcset_after_call(input)
-        node = Nokogiri::HTML(%(<img srcset="#{input}">)).at('img')
+        node = Nokogiri::HTML5(%(<img srcset="#{input}">)).at('img')
         transformer.call(node_name: 'img', node:)
         node['srcset']
       end
@@ -110,13 +110,13 @@ RSpec.describe Html2rss::Selectors::PostProcessors::HtmlTransformers::TransformU
       end
 
       it 'removes the srcset when every candidate is dropped' do
-        node = Nokogiri::HTML('<img srcset="/a.jpg 1q">').at('img')
+        node = Nokogiri::HTML5('<img srcset="/a.jpg 1q">').at('img')
         transformer.call(node_name: 'img', node:)
         expect(node.key?('srcset')).to be(false)
       end
 
       it 'leaves the srcset of a link untouched' do
-        node = Nokogiri::HTML('<a srcset="/a.jpg 1x">x</a>').at('a')
+        node = Nokogiri::HTML5('<a srcset="/a.jpg 1x">x</a>').at('a')
         expect { transformer.call(node_name: 'a', node:) }.not_to(change { node['srcset'] })
       end
 
@@ -125,18 +125,18 @@ RSpec.describe Html2rss::Selectors::PostProcessors::HtmlTransformers::TransformU
       end
 
       it 'leaves an unresolvable src as it is' do
-        node = Nokogiri::HTML('<img src="http:///a.jpg">').at('img')
+        node = Nokogiri::HTML5('<img src="http:///a.jpg">').at('img')
         expect { transformer.call(node_name: 'img', node:) }.not_to(change { node['src'] })
       end
 
       it 'keeps an image without srcset free of one' do
-        node = Nokogiri::HTML('<img src="/a.jpg">').at('img')
+        node = Nokogiri::HTML5('<img src="/a.jpg">').at('img')
         transformer.call(node_name: 'img', node:)
         expect(node.key?('srcset')).to be(false)
       end
 
       it 'does not touch the srcset of other elements' do
-        node = Nokogiri::HTML('<p srcset="/a.jpg 1x">x</p>').at('p')
+        node = Nokogiri::HTML5('<p srcset="/a.jpg 1x">x</p>').at('p')
         transformer.call(node_name: 'p', node:)
         expect(node['srcset']).to eq('/a.jpg 1x')
       end

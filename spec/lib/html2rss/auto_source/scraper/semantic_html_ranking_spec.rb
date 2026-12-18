@@ -4,7 +4,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
   describe '#each' do
     subject(:new) { described_class.new(parsed_body, url: 'https://example.com') }
 
-    let(:parsed_body) { Nokogiri::HTML.parse(File.read('spec/fixtures/multi_link_block.html', encoding: Encoding::UTF_8)) }
+    let(:parsed_body) { Nokogiri::HTML5.parse(File.read('spec/fixtures/multi_link_block.html', encoding: Encoding::UTF_8)) }
     let(:articles) { new.each.to_a }
     let(:articles_by_url) do
       articles.to_h { |article| [article.url.to_s, article] }
@@ -49,7 +49,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
     end
 
     let(:parsed_body) do
-      Nokogiri::HTML.parse(<<~HTML)
+      Nokogiri::HTML5.parse(<<~HTML)
         <html>
           <body>
             <section class="newsroom-list">
@@ -93,7 +93,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
     context 'with a brand newsroom page' do
       let(:base_url) { 'https://newsroom.example.com' }
       let(:parsed_body) do
-        Nokogiri::HTML.parse(<<~HTML)
+        Nokogiri::HTML5.parse(<<~HTML)
           <html><body>
             <section>
               <nav>
@@ -132,7 +132,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
     context 'with a mixed startup, course and property listing' do
       let(:base_url) { 'https://example.com' }
       let(:parsed_body) do
-        Nokogiri::HTML.parse(<<~HTML)
+        Nokogiri::HTML5.parse(<<~HTML)
           <html><body>
             <section>
               <article><h2><a href="/posts/lumen-startup-funding-2026">Lumen startup funding trends</a></h2><p>Longer description paragraph with material context.</p></article>
@@ -176,7 +176,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
     end
 
     let(:parsed_body) do
-      Nokogiri::HTML.parse(<<~HTML)
+      Nokogiri::HTML5.parse(<<~HTML)
         <html><body>
           <section class="updates">
             <article>
@@ -219,7 +219,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
     end
 
     let(:parsed_body) do
-      Nokogiri::HTML.parse(<<~HTML)
+      Nokogiri::HTML5.parse(<<~HTML)
         <html><body>
           <section class="updates">
             <article>
@@ -248,7 +248,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
     end
 
     let(:parsed_body) do
-      Nokogiri::HTML.parse(<<~HTML)
+      Nokogiri::HTML5.parse(<<~HTML)
         <html><body>
           <section class="updates">
             <article>
@@ -283,7 +283,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
     end
 
     let(:parsed_body) do
-      Nokogiri::HTML.parse(<<~HTML)
+      Nokogiri::HTML5.parse(<<~HTML)
         <html><body>
           <section class="updates">
             <article>
@@ -307,7 +307,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
     end
 
     let(:parsed_body) do
-      Nokogiri::HTML.parse(<<~HTML)
+      Nokogiri::HTML5.parse(<<~HTML)
         <html><body>
           <section class="updates">
             <article>
@@ -350,7 +350,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
     end
 
     let(:parsed_body) do
-      Nokogiri::HTML.parse(<<~HTML)
+      Nokogiri::HTML5.parse(<<~HTML)
         <html><body>
           <section class="updates">
             <article>
@@ -391,7 +391,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
     end
 
     let(:parsed_body) do
-      Nokogiri::HTML.parse(<<~HTML)
+      Nokogiri::HTML5.parse(<<~HTML)
         <html><body>
           <section class="updates">
             <article>
@@ -431,7 +431,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
     end
 
     let(:parsed_body) do
-      Nokogiri::HTML.parse(<<~HTML)
+      Nokogiri::HTML5.parse(<<~HTML)
         <html><body>
           <section class="updates">
             <article>
@@ -460,7 +460,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
     end
 
     let(:parsed_body) do
-      Nokogiri::HTML.parse(<<~HTML)
+      Nokogiri::HTML5.parse(<<~HTML)
         <html><body>
           <section class="list">
             <div class="card compact">
@@ -507,7 +507,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
     end
 
     let(:parsed_body) do
-      Nokogiri::HTML.parse(<<~HTML)
+      Nokogiri::HTML5.parse(<<~HTML)
         <html><body>
           <section class="list">
             <div class="card compact">
@@ -701,7 +701,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
     end
 
     let(:parsed_body) do
-      Nokogiri::HTML.parse(<<~HTML)
+      Nokogiri::HTML5.parse(<<~HTML)
         <html><body>
           <section class="list">
             <div id="first">
@@ -763,7 +763,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
 
   describe 'lazy article extraction verification' do
     let(:parsed_body) do
-      Nokogiri::HTML.parse(<<~HTML)
+      Nokogiri::HTML5.parse(<<~HTML)
         <html><body>
           <section class="list">
             <article class="first">
@@ -810,7 +810,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
 
     context 'when ordering containers with content vs junk classes' do
       let(:parsed_body) do
-        Nokogiri::HTML.parse(<<~HTML)
+        Nokogiri::HTML5.parse(<<~HTML)
           <html><body>
             <div class="sidebar-widget" id="footer-menu">
               <h2><a href="/news/story-b">Story B in sidebar</a></h2>
@@ -851,7 +851,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
 
   describe 'repeated-card group ranking' do
     subject(:urls) do
-      page = Nokogiri::HTML.parse(File.read('spec/fixtures/auto_source/corpus/nested_card_grid_ranking.html'))
+      page = Nokogiri::HTML5.parse(File.read('spec/fixtures/auto_source/corpus/nested_card_grid_ranking.html'))
       described_class.new(page, url: 'https://example.com').each.map { |article| article.url.to_s }
     end
 
@@ -873,7 +873,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
 
     context 'when a huge group of plain cards meets a few markedly more prominent articles' do
       subject(:urls) do
-        page = Nokogiri::HTML.parse(<<~HTML)
+        page = Nokogiri::HTML5.parse(<<~HTML)
           <html><body><main>
             <section>#{Array.new(200) { plain_card.call(_1) }.join}</section>
             <section>#{Array.new(3) { article_card.call(_1) }.join}</section>
@@ -903,7 +903,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
 
     context 'when a lone prominent article meets a group larger than the item cap' do
       subject(:urls) do
-        page = Nokogiri::HTML.parse(<<~HTML)
+        page = Nokogiri::HTML5.parse(<<~HTML)
           <html><body><main>
             <section>#{Array.new(120) { plain_card.call(_1) }.join}</section>
             <section>#{lead_card}</section>
@@ -932,7 +932,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
 
     context 'when the groups together exceed the item cap' do
       subject(:urls) do
-        page = Nokogiri::HTML.parse(<<~HTML)
+        page = Nokogiri::HTML5.parse(<<~HTML)
           <html><body><main>
             <section>#{Array.new(5) { prominent_card.call(_1) }.join}</section>
             <section>#{Array.new(120) { plain_card.call(_1) }.join}</section>

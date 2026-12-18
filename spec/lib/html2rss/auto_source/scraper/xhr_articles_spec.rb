@@ -2,7 +2,7 @@
 
 RSpec.describe Html2rss::AutoSource::Scraper::XhrArticles do
   let(:base_url) { Html2rss::Url.from_absolute('https://example.com') }
-  let(:parsed_body) { Nokogiri::HTML('<html><body></body></html>') }
+  let(:parsed_body) { Nokogiri::HTML5('<html><body></body></html>') }
   let(:article_json) do
     [{ title: 'XHR Headline', url: '/xhr/one', description: 'From a captured fetch.' }].to_json
   end

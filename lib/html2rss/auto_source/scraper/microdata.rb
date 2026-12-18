@@ -27,13 +27,13 @@ module Html2rss
         def self.request_slots(_opts = {}) = 0
 
         class << self
-          # @param parsed_body [Nokogiri::HTML::Document, nil] parsed HTML document
+          # @param parsed_body [Nokogiri::HTML5::Document, nil] parsed HTML document
           # @return [Boolean] whether any supported Microdata root exists
           def articles?(parsed_body)
             supported_roots(parsed_body).any?
           end
 
-          # @param parsed_body [Nokogiri::HTML::Document, nil] parsed HTML document
+          # @param parsed_body [Nokogiri::HTML5::Document, nil] parsed HTML document
           # @return [Array<Nokogiri::XML::Element>] top-level supported Microdata roots
           def supported_roots(parsed_body)
             return [] unless parsed_body

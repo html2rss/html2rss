@@ -38,7 +38,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema do
     }
   end
   let(:simple_article) { ->(type: 'Article', title: 'Sample Title') { { '@type': type, title:, url: 'https://example.com' } } }
-  let(:script_tag) { ->(json_content) { Nokogiri::HTML("<script type=\"application/ld+json\">#{json_content}</script>") } }
+  let(:script_tag) { ->(json_content) { Nokogiri::HTML5("<script type=\"application/ld+json\">#{json_content}</script>") } }
 
   before do
     allow(Html2rss::Log).to receive(:warn)
@@ -73,7 +73,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema do
 
     context 'when a JSON-LD script holds a supported article' do
       let(:parsed_body) do
-        Nokogiri::HTML('<script type="application/ld+json">{"@type":"NewsArticle","headline":"x"}</script>')
+        Nokogiri::HTML5('<script type="application/ld+json">{"@type":"NewsArticle","headline":"x"}</script>')
       end
 
       it { expect(extractable?).to be true }
@@ -81,7 +81,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema do
 
     context 'when only unsupported JSON-LD is present' do
       let(:parsed_body) do
-        Nokogiri::HTML('<script type="application/ld+json">{"@type":"Organization","name":"x"}</script>')
+        Nokogiri::HTML5('<script type="application/ld+json">{"@type":"Organization","name":"x"}</script>')
       end
 
       it { expect(extractable?).to be false }
@@ -89,7 +89,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema do
 
     context 'when a supported article sits in a non JSON-LD script' do
       let(:parsed_body) do
-        Nokogiri::HTML('<script type="application/json">{"@type":"NewsArticle","headline":"x"}</script>')
+        Nokogiri::HTML5('<script type="application/json">{"@type":"NewsArticle","headline":"x"}</script>')
       end
 
       it { expect(extractable?).to be false }
@@ -105,7 +105,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema do
 
     context 'with an unsupported JSON-LD script followed by a supported one' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <script type="application/ld+json">{"@type":"Organization","name":"x"}</script>
           <script type="application/ld+json">{"@type":"Article","headline":"y"}</script>
         HTML
@@ -116,7 +116,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema do
 
     context 'with only unsupported JSON-LD scripts' do
       let(:parsed_body) do
-        Nokogiri::HTML('<script type="application/ld+json">{"@type":"Organization","name":"x"}</script>')
+        Nokogiri::HTML5('<script type="application/ld+json">{"@type":"Organization","name":"x"}</script>')
       end
 
       it { expect(articles?).to be false }
@@ -124,7 +124,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema do
 
     context 'with a NewsArticle' do
       let(:parsed_body) do
-        Nokogiri::HTML("<script type=\"application/ld+json\">#{news_article_schema_object.to_json}</script>")
+        Nokogiri::HTML5("<script type=\"application/ld+json\">#{news_article_schema_object.to_json}</script>")
       end
 
       it { is_expected.to be_truthy }
@@ -132,7 +132,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema do
 
     context 'with an Article' do
       let(:parsed_body) do
-        Nokogiri::HTML("<script type=\"application/ld+json\">#{article_schema_object.to_json}</script>")
+        Nokogiri::HTML5("<script type=\"application/ld+json\">#{article_schema_object.to_json}</script>")
       end
 
       it { is_expected.to be_truthy }
@@ -140,7 +140,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema do
 
     context 'with a standalone PodcastEpisode' do
       let(:parsed_body) do
-        Nokogiri::HTML('<script type="application/ld+json">{"@type": "PodcastEpisode", "name": "E"}</script>')
+        Nokogiri::HTML5('<script type="application/ld+json">{"@type": "PodcastEpisode", "name": "E"}</script>')
       end
 
       it { is_expected.to be(true) }
@@ -148,21 +148,21 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema do
 
     context 'with uppercase JSON-LD MIME type' do
       let(:parsed_body) do
-        Nokogiri::HTML("<script type=\"APPLICATION/LD+JSON\">#{news_article_schema_object.to_json}</script>")
+        Nokogiri::HTML5("<script type=\"APPLICATION/LD+JSON\">#{news_article_schema_object.to_json}</script>")
       end
 
       it { is_expected.to be_truthy }
     end
 
     context 'with an empty body' do
-      let(:parsed_body) { Nokogiri::HTML.fragment('') }
+      let(:parsed_body) { Nokogiri::HTML5.fragment('') }
 
       it { is_expected.to be_falsey }
     end
 
     context 'with excessive spacing in JSON and supported @type' do
       let(:parsed_body) do
-        Nokogiri::HTML('<script type="application/ld+json">{"@type"  :  "NewsArticle"  }</script>')
+        Nokogiri::HTML5('<script type="application/ld+json">{"@type"  :  "NewsArticle"  }</script>')
       end
 
       it { is_expected.to be_truthy }
@@ -170,7 +170,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema do
 
     context 'with schema.org URL @type' do
       let(:parsed_body) do
-        Nokogiri::HTML('<script type="application/ld+json">{"@type":"https://schema.org/NewsArticle"}</script>')
+        Nokogiri::HTML5('<script type="application/ld+json">{"@type":"https://schema.org/NewsArticle"}</script>')
       end
 
       it { is_expected.to be_truthy }
@@ -178,7 +178,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema do
 
     context 'with multi-type @type array' do
       let(:parsed_body) do
-        Nokogiri::HTML('<script type="application/ld+json">{"@type":["Article","NewsArticle"]}</script>')
+        Nokogiri::HTML5('<script type="application/ld+json">{"@type":["Article","NewsArticle"]}</script>')
       end
 
       it { is_expected.to be_truthy }
@@ -186,7 +186,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema do
 
     context 'with multi-type @type array where supported type is not first' do
       let(:parsed_body) do
-        Nokogiri::HTML('<script type="application/ld+json">{"@type":["WebPage","NewsArticle"]}</script>')
+        Nokogiri::HTML5('<script type="application/ld+json">{"@type":["WebPage","NewsArticle"]}</script>')
       end
 
       it { is_expected.to be_truthy }
@@ -194,7 +194,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema do
 
     context 'with lowercase @type' do
       let(:parsed_body) do
-        Nokogiri::HTML('<script type="application/ld+json">{"@type":"newsarticle"}</script>')
+        Nokogiri::HTML5('<script type="application/ld+json">{"@type":"newsarticle"}</script>')
       end
 
       it { is_expected.to be_truthy }
@@ -202,7 +202,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema do
 
     context 'with mixed-case schema.org URL @type' do
       let(:parsed_body) do
-        Nokogiri::HTML('<script type="application/ld+json">{"@type":"https://schema.org/NEWSARTICLE"}</script>')
+        Nokogiri::HTML5('<script type="application/ld+json">{"@type":"https://schema.org/NEWSARTICLE"}</script>')
       end
 
       it { is_expected.to be_truthy }
@@ -211,7 +211,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema do
 
   describe '.from_script' do
     let(:script) do
-      Nokogiri::HTML(%(<script type="application/ld+json">{"@type":"NewsArticle","headline":"It\\'s\nhere",}</script>))
+      Nokogiri::HTML5(%(<script type="application/ld+json">{"@type":"NewsArticle","headline":"It\\'s\nhere",}</script>))
               .at_css('script')
     end
 
@@ -383,13 +383,13 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema do
   describe '#each' do
     subject(:new) { described_class.new(parsed_body, url: '') }
 
-    let(:parsed_body) { Nokogiri::HTML('') }
+    let(:parsed_body) { Nokogiri::HTML5('') }
 
     context 'with an article whose url is relative to the page url' do
       subject(:new) { described_class.new(parsed_body, url: 'https://example.com/list') }
 
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <script type="application/ld+json">{"@type":"NewsArticle","headline":"Rel","url":"/story/9"}</script>
         HTML
       end
@@ -401,7 +401,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema do
 
     context 'with a supported article in a non JSON-LD script' do
       let(:parsed_body) do
-        Nokogiri::HTML('<script type="application/json">{"@type":"NewsArticle","headline":"Hidden"}</script>')
+        Nokogiri::HTML5('<script type="application/json">{"@type":"NewsArticle","headline":"Hidden"}</script>')
       end
 
       it 'does not emit it' do
@@ -417,7 +417,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema do
 
     context 'with a NewsArticle' do
       let(:parsed_body) do
-        Nokogiri::HTML("<script type=\"application/ld+json\">#{news_article_schema_object.to_json}</script>")
+        Nokogiri::HTML5("<script type=\"application/ld+json\">#{news_article_schema_object.to_json}</script>")
       end
 
       it 'scrapes the article_hash' do
@@ -431,7 +431,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema do
 
     context 'with an Article' do
       let(:parsed_body) do
-        Nokogiri::HTML("<script type=\"application/ld+json\">#{article_schema_object.to_json}</script>")
+        Nokogiri::HTML5("<script type=\"application/ld+json\">#{article_schema_object.to_json}</script>")
       end
 
       it 'scrapes the article' do
@@ -448,7 +448,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema do
     end
 
     context 'with an unsupported @type' do
-      let(:parsed_body) { Nokogiri::HTML('<script type="application/ld+json">{"@type": "foo"}</script>') }
+      let(:parsed_body) { Nokogiri::HTML5('<script type="application/ld+json">{"@type": "foo"}</script>') }
 
       it 'returns an empty array' do
         expect { |b| new.each(&b) }.not_to yield_with_args

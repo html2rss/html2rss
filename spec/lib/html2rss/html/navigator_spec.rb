@@ -37,7 +37,7 @@ RSpec.describe Html2rss::Html::Navigator do
   end
 
   describe '.usable_card_parent?' do
-    let(:document) { Nokogiri::HTML('<body><nav></nav><div class="card"></div></body>') }
+    let(:document) { Nokogiri::HTML5('<body><nav></nav><div class="card"></div></body>') }
 
     it 'accepts ordinary wrappers and rejects landmarks', :aggregate_failures do
       expect(usable_card?(document.at_css('div'))).to be(true)
@@ -47,16 +47,16 @@ RSpec.describe Html2rss::Html::Navigator do
     end
 
     it 'treats uppercase NAV as a card-walk stop' do
-      document = Nokogiri::HTML('<html><body><NAV><a href="/home">Home</a></NAV></body></html>')
+      document = Nokogiri::HTML5('<html><body><NAV><a href="/home">Home</a></NAV></body></html>')
 
       expect(usable_card?(document.at_css('NAV'))).to be(false)
     end
 
     it 'stops at page-level header and footer but not at ones inside sectioning content' do # rubocop:disable RSpec/ExampleLength
-      document = Nokogiri::HTML('<body><header id="ph"></header><footer id="pf"></footer>' \
-                                '<article><header id="ah"></header><footer id="af"></footer></article>' \
-                                '<main><div><header id="mh"></header></div></main>' \
-                                '<nav><header id="nh"></header></nav></body>')
+      document = Nokogiri::HTML5('<body><header id="ph"></header><footer id="pf"></footer>' \
+                                 '<article><header id="ah"></header><footer id="af"></footer></article>' \
+                                 '<main><div><header id="mh"></header></div></main>' \
+                                 '<nav><header id="nh"></header></nav></body>')
       usable = %w[ph pf ah af mh nh].to_h do |id|
         [id, usable_card?(document.at_css("##{id}"))]
       end
@@ -73,7 +73,7 @@ RSpec.describe Html2rss::Html::Navigator do
       expected = { 'rn' => false, 'rc' => false, 'rd' => false, 'dl' => false, 'rs' => true, 'as' => false,
                    'pb' => false, 'ab' => true }
       sst_root = hold_document(document_for(html)).root
-      nokogiri = ids.to_h { |id| [id, usable_card?(Nokogiri::HTML(html).at_css("##{id}"))] }
+      nokogiri = ids.to_h { |id| [id, usable_card?(Nokogiri::HTML5(html).at_css("##{id}"))] }
       sst = ids.to_h do |id|
         [id, usable_card?(sst_root.find { _1.attrs.id == id })]
       end
@@ -96,7 +96,7 @@ RSpec.describe Html2rss::Html::Navigator do
           'role_nav' => false, 'main_nav' => true }
       end
 
-      let(:document) { Nokogiri::HTML(html) }
+      let(:document) { Nokogiri::HTML5(html) }
       let(:sst_root) { hold_document(document_for(html)).root }
 
       it 'agrees on page-level, sectioned and chrome-inherited headers', :aggregate_failures do # rubocop:disable RSpec/ExampleLength

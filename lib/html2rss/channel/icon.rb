@@ -24,7 +24,7 @@ module Html2rss
 
       class << self
         ##
-        # @param document [Nokogiri::HTML::Document]
+        # @param document [Nokogiri::HTML5::Document]
         # @param base_url [Html2rss::Url, String, nil] the page base the +href+ resolves against
         # @return [Html2rss::Url, nil] the highest-scored http(s) icon
         def best(document, base_url)

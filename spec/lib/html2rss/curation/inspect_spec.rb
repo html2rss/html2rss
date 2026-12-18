@@ -194,7 +194,7 @@ RSpec.describe Html2rss::Curation::Inspect do
       Html2rss::AutoSource::Scraper.no_scraper_found(:unsupported_surface)
     )
 
-    expect(described_class.scraper_info(Nokogiri::HTML::Document.parse(html)))
+    expect(described_class.scraper_info(Nokogiri::HTML5::Document.parse(html)))
       .to eq(none_found: 'unsupported_surface')
   end
 
