@@ -190,6 +190,13 @@ RSpec.describe Html2rss::Article do
       expect(by_path.guid).to eq(described_class.new(url: 'https://example.com/a', id: '/a').guid)
     end
 
+    it 'moves a whole-URL id when the article URL is a Url object' do
+      old = Html2rss::Url.from_absolute(wrapped)
+      moved = described_class.new(url: old, id: old.to_s, title: 'T').with_url('https://example.com/a')
+
+      expect(moved.id).to eq('https://example.com/a')
+    end
+
     it 'keeps other ids, and the guid when the URL path does not change', :aggregate_failures do
       dom = described_class.new(url: wrapped, id: 'card-1', title: 'T').with_url('https://example.com/a')
       same = described_class.new(url: 'https://example.com/a?x=1', id: '/a', title: 'T')
