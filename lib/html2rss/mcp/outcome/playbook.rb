@@ -70,14 +70,11 @@ module Html2rss
         ERROR_TIMEOUT_GUIDANCE = 'Every attempted strategy timed out, so a retry is unlikely to help. ' \
                                  "#{ERROR_DIAGNOSTICS_HINT}".freeze
 
-        # Config-error guidance copy, rendered by {config_guidance}.
+        # Appended to the validate guidance of a {ConfigError}: the message names the key path of the bad input.
+        # Template rendered by {config_guidance}.
         CONFIG_GUIDANCE_TEMPLATE = 'The input is invalid: payload.%<message_key>s names the offending key or value. ' \
                                    'Fix it and call %<tool>s again.'
         private_constant :CONFIG_GUIDANCE_TEMPLATE
-
-        # Appended to the validate guidance of a {ConfigError}: the message names the key path of the bad input.
-        # Default form: names +payload.message+ and "the tool".
-        ERROR_CONFIG_GUIDANCE = format(CONFIG_GUIDANCE_TEMPLATE, message_key: 'message', tool: 'the tool').freeze
 
         # Appended when the request budget ran out: +max_requests+ is a published input of capture.
         ERROR_BUDGET_GUIDANCE = 'The request budget ran out: raise max_requests (capture) or lower max_pages, ' \
