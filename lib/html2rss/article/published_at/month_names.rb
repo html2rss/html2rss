@@ -42,8 +42,6 @@ module Html2rss
         # bare only between a day and a four-digit year ({BARE_DAY_WORD_YEAR}).
         DOT_ONLY = %w[set out sie des ago gen lis lip sty gru lut].freeze
 
-        # Any word {.translate} may rewrite or drop, as a cheap test before it allocates: text without one (English,
-        # numbers, "2 days ago") is returned as is.
         # Words {.translate} may rewrite or drop: every {LOOKUP} spelling without its dot, plus "de" and "1er".
         CANDIDATE_WORDS = ((LOOKUP.keys.map { _1.delete_suffix('.') } + %w[de 1er]).uniq - DOT_ONLY).freeze
         # A cheap test before {.translate} allocates: text without a candidate word, a dotted or day-and-year
@@ -70,12 +68,27 @@ module Html2rss
 
         class << self
           ##
-          # {.translate} unless the text is {.dated?}.
+          # Translates the text unless it already holds a month and a day ({.dated?}).
           # @param string [String] date text
           # @return [String] +string+ with its foreign month words in English
           def localize(string)
             string.match?(CANDIDATE) && !dated?(string, DateTime._parse(string)) ? translate(string) : string
           end
+
+          ##
+          # One parse for a caller that wants the localized text and its components.
+          # @param string [String] date text
+          # @return [Array(String, Hash)] the text with its month words in English, and its components (empty when
+          #   {PublishedAt.components} rejects them)
+          def reading(string)
+            parts = DateTime._parse(string)
+            return [string, parts] if dated?(string, parts)
+
+            text = string.match?(CANDIDATE) ? translate(string) : string
+            [text, PublishedAt.components(text) || {}]
+          end
+
+          private
 
           ##
           # Whether the text holds a month and a day already, so a word beside it is no month: a numeric date
@@ -88,33 +101,16 @@ module Html2rss
           end
 
           ##
-          # One parse for a caller that wants the localized text and its components.
-          # @param string [String] date text
-          # @return [Array(String, Hash)] the text with its month words in English, and its components (empty when
-          #   {PublishedAt.components} rejects them)
-          def reading(string)
-            parts = DateTime._parse(string)
-            return [string, parts] if dated?(string, parts)
-
-            text = translate(string)
-            [text, PublishedAt.components(text) || {}]
-          end
-
-          ##
           # @param string [String] date text in any supported language
           # @return [String] +string+ with each foreign month word replaced by its English name and the
           #   "de" joining day, month and year and the "er" of "1er" dropped
           def translate(string)
-            return string unless string.match?(CANDIDATE)
-
             string.gsub(WORD) { |word| lookup(word) || word }
                   .gsub(BARE_DAY_WORD_YEAR) { |word| LOOKUP["#{word.downcase}."] || word }
                   .gsub(FRENCH_FIRST, '1')
                   .gsub(DE_BEFORE_WORD, ' ')
                   .gsub(DE_BEFORE_YEAR, ' ')
           end
-
-          private
 
           # The English month of +word+ (a dot is dropped), or nil. A bare abbreviation counts unless it is in
           # {DOT_ONLY}.

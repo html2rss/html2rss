@@ -100,20 +100,13 @@ module Html2rss
       end
     end
 
-    # @return [String] the lowercase type, e.g. +text+
-    attr_reader :type
-
     # @return [String] the lowercase subtype, e.g. +html+
     attr_reader :subtype
-
-    # @return [Hash{String => String}] the parameters by lowercase name
-    attr_reader :parameters
 
     # @param type [String]
     # @param subtype [String]
     # @param parameters [Hash{String => String}]
     def initialize(type, subtype, parameters)
-      @type = type
       @subtype = subtype
       @parameters = parameters
       @essence = "#{type}/#{subtype}".freeze
@@ -124,7 +117,7 @@ module Html2rss
 
     # @param name [String] lowercase parameter name
     # @return [String, nil] the parameter's value
-    def parameter(name) = parameters[name]
+    def parameter(name) = @parameters[name]
 
     # @return [Boolean] whether the essence is +text/html+ or +application/xhtml+xml+ (both read by the HTML parser)
     def html? = ['text/html', 'application/xhtml+xml'].include?(essence)
@@ -135,17 +128,10 @@ module Html2rss
     # @return [Boolean] whether this is a JSON MIME type (+application/json+, +text/json+ or +*+json+)
     def json? = %w[application/json text/json].include?(essence) || subtype.end_with?('+json')
 
-    # @param other [MimeType, Object]
-    # @return [Boolean] whether both serialize alike
-    def ==(other) = other.is_a?(MimeType) && to_s == other.to_s
-    alias eql? ==
-
-    # @return [Integer]
-    def hash = to_s.hash
-
-    # @return [String] the serialization of the MIME type, quoting parameter values that are not tokens
+    # The WHATWG "serialize a MIME type" step; the spec corpus reads it.
+    # @return [String] the MIME type, quoting parameter values that are not tokens
     def to_s
-      parameters.reduce(essence.dup) do |string, (name, value)|
+      @parameters.reduce(essence.dup) do |string, (name, value)|
         quoted = value.match?(TOKEN) ? value : %("#{value.gsub(/["\\]/) { |char| "\\#{char}" }}")
         "#{string};#{name}=#{quoted}"
       end
