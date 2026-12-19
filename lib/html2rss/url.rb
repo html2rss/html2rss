@@ -106,7 +106,7 @@ module Html2rss
     # @param url [Addressable::URI]
     # @return [Url]
     def self.join_parsed_base(base_url, url)
-      joined = base_url.is_a?(Url) ? base_url.join(url) : Addressable::URI.parse(base_url.to_s).join(url)
+      joined = base_url.is_a?(Url) ? base_url.resolve_uri(url) : Addressable::URI.parse(base_url.to_s).join(url)
       new(normalized(joined))
     end
     private_class_method :join_parsed_base
@@ -307,9 +307,10 @@ module Html2rss
 
     # Resolves +reference+ against this URL, reusing the already parsed base.
     #
+    # @api private
     # @param reference [Addressable::URI] a relative reference
-    # @return [Addressable::URI] the resolved, not yet normalized, URI
-    def join(reference) = @uri.join(reference)
+    # @return [Addressable::URI] the resolved, not yet normalized, URI (not a Url)
+    def resolve_uri(reference) = @uri.join(reference)
 
     # @return [String, nil] URI scheme, for example `http` or `https`
     def scheme = @uri.scheme
