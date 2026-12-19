@@ -40,11 +40,8 @@ module Html2rss
 
           private
 
-          IMAGE_RULES = AutoSource::ArticleRules::Image
-          private_constant :IMAGE_RULES
-
           # An +img+'s +src+ is its lazy-image source when it has one: a placeholder +src+ gives way to +data-src+.
-          def lazy_src(node) = IMAGE_RULES.lazy_src(node, node['src']) || node['src']
+          def lazy_src(node) = Html::ImageSource.lazy_src(node, node['src']) || node['src']
 
           # Resolves every +srcset+ candidate URL, keeping descriptors; a candidate that is not http(s) or whose
           # descriptors are invalid is dropped alone.
