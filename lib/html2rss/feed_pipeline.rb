@@ -139,18 +139,34 @@ module Html2rss
                      enrichment:, pages_read:)
     end
 
+    # @api private Host seam for {AutoStrategy}: extracts a page fetched for another URL than the session's (a
+    # resolved listing, a followed meta refresh) with a session built for that URL, so its follow-ups stay on its
+    # own origin.
+    # @param config [Html2rss::Config]
+    # @param response [Html2rss::RequestService::Response]
+    # @param strategy [Symbol]
+    # @param resources [Html2rss::FeedPipeline::RuntimePolicy::Resources]
+    # @param url [String] the URL the session is built for
+    # @return [Extraction]
+    def extract_at(config:, response:, strategy:, resources:, url: response.url.to_s)
+      session = request_session_for(config, strategy:, resources:, scrape_url: url)
+      session.remember!(response.url)
+      extract(config:, response:, request_session: session)
+    end
+
     # @api private Host seam for {AutoStrategy} (and single-strategy path): {#extract}, then {RefreshFollow} when
-    # the page yielded no articles.
+    # the page yielded no articles; each followed page is extracted with {#extract_at}.
     # @param config [Html2rss::Config]
     # @param response [Html2rss::RequestService::Response]
     # @param request_session [Html2rss::RequestSession]
-    # @param policy [Html2rss::RequestService::Policy]
+    # @param strategy [Symbol]
+    # @param resources [Html2rss::FeedPipeline::RuntimePolicy::Resources]
     # @return [Array(Html2rss::RequestService::Response, Extraction)] the page the articles came from (or the last
     #   one read) and its extraction
-    def extract_following_refresh(config:, response:, request_session:, policy:)
+    def extract_following_refresh(config:, response:, request_session:, strategy:, resources:)
       extraction = extract(config:, response:, request_session:)
-      RefreshFollow.new(request_session:, policy:).call(response, extraction) do |followed|
-        extract(config:, response: followed, request_session:)
+      RefreshFollow.new(request_session:, policy: resources.policy).call(response, extraction) do |followed|
+        extract_at(config:, response: followed, strategy:, resources:)
       end
     end
 
@@ -222,8 +238,8 @@ module Html2rss
       request_session = request_session_for(config, strategy:, resources:)
       fetched = request_session.fetch_initial_response
       RequestService.check_entry_status!(fetched)
-      response, extraction = extract_following_refresh(config:, response: fetched, request_session:,
-                                                       policy: resources.policy)
+      response, extraction = extract_following_refresh(config:, response: fetched, request_session:, strategy:,
+                                                       resources:)
       scrape_target = ScrapeTarget.from_config(config).followed(fetched, response)
       raise_empty_auto_source!(strategy:, response:) if config.auto_source && extraction.articles.empty?
 

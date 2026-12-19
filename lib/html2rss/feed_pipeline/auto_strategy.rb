@@ -135,7 +135,7 @@ module Html2rss
       def process_response(hop, response, elapsed_ms)
         fetched = response
         response, extraction = pipeline.extract_following_refresh(
-          config:, response:, request_session: hop.request_session, policy: resources.policy
+          config:, response:, request_session: hop.request_session, strategy: hop.strategy, resources:
         )
         target = scrape_target.followed(fetched, response)
         record_extraction(hop, response, extraction, elapsed_ms)
@@ -198,9 +198,7 @@ module Html2rss
       end
 
       def extract_resolved(resolution:, strategy:, target:)
-        retry_session = pipeline.request_session_for(config, strategy:, resources:, scrape_url: target.effective_url)
-        retry_session.remember!(resolution.response.url)
-        pipeline.extract(config:, response: resolution.response, request_session: retry_session)
+        pipeline.extract_at(config:, response: resolution.response, strategy:, resources:, url: target.effective_url)
       end
 
       # Logs an +entry_resolution.*+ warning. It lives here because this class runs the entry-resolution
