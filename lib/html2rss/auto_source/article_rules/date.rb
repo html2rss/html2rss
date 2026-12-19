@@ -28,7 +28,7 @@ module Html2rss
 
         class << self
           ##
-          # @param datetime_strings [Array<String, nil>] raw datetime attribute values
+          # @param datetime_strings [Array<String, nil>] {.datetimes} values
           # @param data_strings [Array<String>] {.data_values}; a fallback, read only when no
           #   +datetime_strings+ value parses
           # @param leftover_lines [Array<String>] leftover visible lines (already split)
@@ -42,6 +42,18 @@ module Html2rss
               values << parsed if parsed
             end
             values.min
+          end
+
+          ##
+          # @param nodes [Array<Html::SST::Node>] every node of one card, +<time>+ elements included
+          # @return [Array<String>] the +datetime+ attribute of each node that has one, read as the HTML Standard
+          #   defines it ({Html::DatetimeValue}): a valid date as written; otherwise a +<time>+'s visible text (a
+          #   +<time>+'s text is kept out of the leftover lines), and nothing for any other node
+          def datetimes(nodes)
+            nodes.filter_map do |node|
+              attribute = node.attrs.datetime
+              Html::DatetimeValue.reading(attribute, (node.visible_text if node.name == :time)) if attribute
+            end
           end
 
           ##

@@ -42,7 +42,8 @@ module Html2rss
               src: blank_to_nil(src),
               id: blank_to_nil(id),
               class_names: normalize_class_names(class_names),
-              datetime: blank_to_nil(datetime),
+              datetime: ( # as written: {Html::DatetimeValue} is strict
+                         datetime.to_s unless datetime.to_s.strip.empty?)&.freeze,
               itemprop: blank_to_nil(itemprop),
               style: blank_to_nil(style),
               srcset: blank_to_nil(srcset),

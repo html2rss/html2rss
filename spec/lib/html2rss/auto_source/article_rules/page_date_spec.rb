@@ -33,10 +33,28 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::PageDate do
 
     it 'reads itemprop=datePublished, time[pubdate] and .entry-date after the meta tags, deduplicated' do
       head = '<meta property="article:published_time" content="m">'
-      body = '<span class="entry-date">e</span><time pubdate datetime="t">x</time>' \
+      body = '<span class="entry-date">e</span><time pubdate datetime="2024-05-05">x</time>' \
              '<span itemprop="datePublished">i</span><meta itemprop="datePublished" content="m">'
 
-      expect(described_class.candidates(page.call(head, body))).to eq(%w[m i t e])
+      expect(described_class.candidates(page.call(head, body))).to eq(%w[m i 2024-05-05 e])
+    end
+
+    it 'reads the text of a time whose datetime is no valid date string' do
+      body = '<time pubdate datetime="garbage">July 1, 2019</time>'
+
+      expect(described_class.candidates(page.call('', body))).to eq(['July 1, 2019'])
+    end
+
+    it 'reads the text of a time whose datetime is padded, a bare time or a year' do
+      bodies = [' 2019-07-01 ', '12:00', '2019'].map { %(<time pubdate datetime="#{_1}">July 1, 2019</time>) }
+
+      expect(bodies.map { described_class.candidates(page.call('', _1)) }).to all(eq(['July 1, 2019']))
+    end
+
+    it 'prefers a valid datetime over the text of the time' do
+      body = '<time pubdate datetime="2019-07-02T10:00:00Z">July 1, 2019</time>'
+
+      expect(described_class.candidates(page.call('', body))).to eq(['2019-07-02T10:00:00Z'])
     end
 
     it 'ignores a time without pubdate and a dateModified itemprop' do

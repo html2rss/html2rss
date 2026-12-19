@@ -281,14 +281,24 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microformats2 do
       it { expect(scraper.first[:published_at]).to eq('August 10, 2026') }
     end
 
-    context 'when published datetime attribute has surrounding whitespace' do
+    context 'when published datetime attribute has surrounding whitespace (invalid, so the text is read)' do
       let(:parsed_body) do
         Nokogiri::HTML5(<<~HTML)
           <html><body><div class="h-entry"><span class="p-name">T</span><time class="dt-published" datetime="  2026-08-11  ">Aug 11</time></div></body></html>
         HTML
       end
 
-      it { expect(scraper.first[:published_at]).to eq('2026-08-11') }
+      it { expect(scraper.first[:published_at]).to eq('Aug 11') }
+    end
+
+    context 'when published datetime attribute is no date string' do
+      let(:parsed_body) do
+        Nokogiri::HTML5(<<~HTML)
+          <html><body><div class="h-entry"><span class="p-name">T</span><time class="dt-published" datetime="soon">August 10, 2026</time></div></body></html>
+        HTML
+      end
+
+      it { expect(scraper.first[:published_at]).to eq('August 10, 2026') }
     end
 
     context 'when published date is blank' do

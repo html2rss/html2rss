@@ -51,9 +51,14 @@ module Html2rss
             (meta['property'] || meta['name'] || meta['itemprop']).to_s.strip.downcase
           end
 
+          # An itemprop +content+ is written by the publisher; +datetime+ is a date only when valid ({Html::DatetimeValue}).
+          def node_value(node)
+            node['content'] || Html::DatetimeValue.reading(node['datetime'], node.text)
+          end
+
           def element_values(document)
             ELEMENT_SELECTORS.flat_map do |selector|
-              document.css(selector).map { |node| (node['content'] || node['datetime'] || node.text).strip }
+              document.css(selector).map { |node| node_value(node).strip }
             end
           end
         end

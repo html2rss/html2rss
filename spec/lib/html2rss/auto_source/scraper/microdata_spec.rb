@@ -196,6 +196,29 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
       end
     end
 
+    context 'with a time element as the published date' do
+      let(:parsed_body) do
+        Nokogiri::HTML5(<<~HTML)
+          <article itemscope itemtype="https://schema.org/NewsArticle">
+            <time itemprop="datePublished" datetime="2024-03-09T10:30:00Z">March 8</time>
+            <span itemprop="headline">Valid</span><a itemprop="url" href="/valid">Open</a>
+          </article>
+          <article itemscope itemtype="https://schema.org/NewsArticle">
+            <time itemprop="datePublished" datetime="March 9 2024">2024-03-09</time>
+            <span itemprop="headline">Invalid</span><a itemprop="url" href="/invalid">Open</a>
+          </article>
+          <article itemscope itemtype="https://schema.org/NewsArticle">
+            <time itemprop="datePublished" datetime=" 2024-03-09 ">2024-03-10</time>
+            <span itemprop="headline">Padded</span><a itemprop="url" href="/padded">Open</a>
+          </article>
+        HTML
+      end
+
+      it 'reads a valid datetime, and the text of an invalid or padded one' do
+        expect(articles.map { _1[:published_at] }).to eq(['2024-03-09T10:30:00Z', '2024-03-09', '2024-03-10'])
+      end
+    end
+
     context 'with competing image properties' do
       let(:parsed_body) do
         Nokogiri::HTML5(<<~HTML)

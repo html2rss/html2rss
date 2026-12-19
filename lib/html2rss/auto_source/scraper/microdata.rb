@@ -189,7 +189,9 @@ module Html2rss
             def attribute_value(node)
               VALUE_ATTRIBUTES.each do |attribute|
                 value = node[attribute]
-                return value if present?(value)
+                next unless present?(value)
+
+                return attribute == 'datetime' ? Html2rss::Html::DatetimeValue.reading(value, text_value(node)) : value
               end
 
               nil

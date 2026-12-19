@@ -17,6 +17,17 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
       .to eq(['Intro line.', 'Other line.'])
   end
 
+  describe '.datetimes' do
+    def nodes_of(html) = hold_document(document_for(html)).root.each_node.to_a
+
+    it 'keeps a valid datetime and swaps an invalid one of a time for its text, dropping other nodes\' invalid ones' do
+      html = '<div datetime="junk"><time datetime="2019-07-01">x</time><time datetime="garbage">July 1, 2019</time>' \
+             '<time datetime=" 2019-07-01 ">padded</time><time>no attribute</time></div>'
+
+      expect(described_class.datetimes(nodes_of(html))).to eq(['2019-07-01', 'July 1, 2019', 'padded'])
+    end
+  end
+
   describe 'non-English month names' do
     {
       '30. Oktober 2026' => '2026-10-30', '15 de septiembre de 2026' => '2026-09-15',

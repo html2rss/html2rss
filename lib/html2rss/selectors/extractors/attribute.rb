@@ -23,6 +23,10 @@ module Html2rss
       #
       # In case you're extracting a date or a time, consider parsing it
       # during post processing with {PostProcessors::ParseTime}.
+      #
+      # The +datetime+ attribute is read as the HTML Standard defines it ({Html2rss::Html::DatetimeValue}): a valid date
+      # or date-time is returned as written, anything else (+datetime="garbage"+, +"July 1 2019"+, a bare time,
+      # an epoch) is no date, and the element's visible text is returned instead.
       class Attribute
         # Config-facing options contract (validator introspection; +selector+ is runtime-only).
         OPTIONS = [
@@ -54,7 +58,10 @@ module Html2rss
         #
         # @return [String] The value of the attribute.
         def call
-          @element&.[](@attribute).to_s
+          value = @element&.[](@attribute).to_s
+          return value unless @attribute == 'datetime' && @element&.key?(@attribute)
+
+          Html2rss::Html::DatetimeValue.reading(value, StringUtil.squish(@element.text)).to_s
         end
       end
     end

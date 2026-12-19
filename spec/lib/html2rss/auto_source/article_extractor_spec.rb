@@ -826,6 +826,22 @@ RSpec.describe Html2rss::AutoSource::ArticleExtractor do
         .to eq('2026-11-01T10:00:00+00:00')
     end
 
+    it 'reads the visible text of a time whose datetime is no valid date string', :aggregate_failures do
+      ['garbage', '2026-7-1', '2026-02-30', '1782907200', ' 2026-07-01 ', '12:00', '2026'].each do |value|
+        time = %(<time datetime="#{value}">July 1, 2026</time>)
+        expect(published_for('', inner: time).to_s).to start_with('2026-07-01T00:00:00')
+      end
+    end
+
+    it 'lets a valid datetime decide over a different text of the time' do
+      time = '<time datetime="2026-07-02T10:00:00Z">July 1, 2026</time>'
+      expect(published_for('', inner: time).to_s).to eq('2026-07-02T10:00:00+00:00')
+    end
+
+    it 'does not parse an invalid datetime of a time without a date text' do
+      expect(published_for('', inner: '<time datetime="2026-7-1">soon</time>')).to be_nil
+    end
+
     it 'falls back to the data attributes only when no datetime attribute parses', :aggregate_failures do
       time = '<time datetime="2026-11-12T14:30:00Z">x</time>'
       expect(published_for('data-date="2026-11-01"', inner: time).to_s).to eq('2026-11-12T14:30:00+00:00')

@@ -126,7 +126,7 @@ module Html2rss
         # @return [String, nil] published timestamp
         def extract_published_at(entry)
           node = entry.at_css('.dt-published')
-          timestamp = node&.attr('datetime')&.strip || node&.text&.strip
+          timestamp = Html2rss::Html::DatetimeValue.reading(node&.attr('datetime'), node&.text)&.strip
           timestamp unless timestamp.to_s.empty?
         end
 
