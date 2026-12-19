@@ -911,12 +911,13 @@ RSpec.describe Html2rss::Syndication::Parser do
       expect { described_class.parse_response(other) }.to raise_error(Html2rss::RequestService::UnsupportedResponseContentType)
     end
 
-    it 'reads a response served as text by its body', :aggregate_failures do
+    it 'trusts text/plain: a response served so is not read by its body', :aggregate_failures do
       response = Html2rss::RequestService::Response.new(
         body: json_body, headers: { 'content-type' => 'text/plain' }, url: Html2rss::Url.from_absolute('https://example.com/f')
       )
 
-      expect(described_class.parse_response(response).articles.size).to eq(1)
+      expect { described_class.parse_response(response) }
+        .to raise_error(Html2rss::RequestService::UnsupportedResponseContentType)
     end
   end
 end

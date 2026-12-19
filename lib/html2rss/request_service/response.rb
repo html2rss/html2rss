@@ -145,6 +145,7 @@ module Html2rss
       ##
       # @return [Nokogiri::HTML5::Document, Hash] the parsed body of the response, frozen object
       # @raise [UnsupportedResponseContentType] if the content type is not supported
+      # @raise [MalformedResponse] if a JSON response does not parse
       def parsed_body
         @parsed_body ||= if html_response?
                            parse_html_document
@@ -153,6 +154,8 @@ module Html2rss
                          else
                            raise UnsupportedResponseContentType, unsupported_message
                          end
+      rescue JSON::ParserError
+        raise MalformedResponse, "Response labelled #{mime_type.essence} is not valid JSON"
       end
 
       private
@@ -166,9 +169,7 @@ module Html2rss
       def freeze_or(value, default) = value.nil? || value.empty? ? default : value.freeze
 
       def parse_html_document
-        Nokogiri::HTML5(decoded_html_body).tap do |doc|
-          doc.xpath('//comment()').each(&:remove)
-        end.freeze
+        Nokogiri::HTML5(decoded_html_body).tap { |doc| doc.xpath('//comment()').each(&:remove) }.freeze
       end
 
       def decoded_html_body = Charset.decode(body.to_s, mime_type&.parameter('charset'))

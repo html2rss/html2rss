@@ -2,14 +2,14 @@
 
 RSpec.describe Html2rss::MimeType::Sniffer do
   describe '.sniff?' do
-    it 'sniffs a missing, unparsable or generic type', :aggregate_failures do
-      [nil, 'text/plain', 'application/octet-stream', 'unknown/unknown', 'application/unknown', '*/*'].each do |value|
+    it 'sniffs a missing, unparsable or unknown type', :aggregate_failures do
+      [nil, 'unknown/unknown', 'application/unknown', '*/*'].each do |value|
         expect(described_class).to be_sniff(Html2rss::MimeType.parse(value))
       end
     end
 
-    it 'trusts a specific type', :aggregate_failures do
-      %w[text/html application/xml application/json text/css].each do |value|
+    it 'trusts a specific type, including text/plain and application/octet-stream', :aggregate_failures do
+      %w[text/html application/xml application/json text/css text/plain application/octet-stream].each do |value|
         expect(described_class).not_to be_sniff(Html2rss::MimeType.parse(value))
       end
     end

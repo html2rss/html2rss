@@ -596,7 +596,7 @@ RSpec.describe Html2rss::FeedPipeline do
         let(:strategy_results) do
           {
             default: Html2rss::RequestService::UnsupportedResponseContentType.new(
-              'Unsupported content type: application/octet-stream'
+              'Unsupported response type (Content-Type "application/octet-stream"): expected HTML, JSON or a feed'
             ),
             botasaurus: item_response
           }
@@ -611,12 +611,12 @@ RSpec.describe Html2rss::FeedPipeline do
         end
       end
 
-      context 'when default returns HTML labeled as octet-stream' do # rubocop:disable RSpec/NestedGroups, RSpec/MultipleMemoizedHelpers
+      context 'when default returns HTML labeled as application/unknown' do # rubocop:disable RSpec/NestedGroups, RSpec/MultipleMemoizedHelpers
         let(:strategy_results) do
           {
             default: build_response.call(
               body: '<html><body><article><a href="/a"><h1>seznam</h1></a></article></body></html>',
-              headers: { 'content-type' => 'application/octet-stream' }
+              headers: { 'content-type' => 'application/unknown' }
             ),
             botasaurus: item_response
           }

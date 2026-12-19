@@ -145,8 +145,11 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
           )
       end
 
-      it 'decodes the HTML document before parse' do
-        expect(execute.parsed_body.at_css('div').text).to eq('decoded stream')
+      it 'decodes the body, which the trusted octet-stream label still keeps from being HTML', :aggregate_failures do
+        response = execute
+
+        expect(response.body).to eq(html)
+        expect(response).not_to be_html_response
       end
     end
   end

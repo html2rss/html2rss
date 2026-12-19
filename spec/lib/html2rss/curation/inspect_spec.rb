@@ -48,12 +48,12 @@ RSpec.describe Html2rss::Curation::Inspect do
     expect(result[:sst]).to include(:node_count, :segment_stats)
   end
 
-  context 'when Content-Type is octet-stream but the body is HTML' do
+  context 'when Content-Type is application/unknown but the body is HTML' do
     let(:response) do
       Html2rss::RequestService::Response.new(
         body: response_body,
         url: response_url,
-        headers: { 'content-type' => 'application/octet-stream' },
+        headers: { 'content-type' => 'application/unknown' },
         status: response_status
       )
     end
@@ -61,7 +61,7 @@ RSpec.describe Html2rss::Curation::Inspect do
     it 'still reports html_response and runs SST', :aggregate_failures do
       result = described_class.call(url: 'https://example.com/blog', strategy: :auto).to_wire_h
 
-      expect(result[:content_type]).to eq('application/octet-stream')
+      expect(result[:content_type]).to eq('application/unknown')
       expect(result[:html_response]).to be(true)
       expect(result[:sst]).to include(:node_count, :segment_stats)
     end

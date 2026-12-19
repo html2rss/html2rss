@@ -175,8 +175,9 @@ RSpec.describe Html2rss::Syndication::JsonFeed do
       expect(feed.articles.size).to eq(2)
     end
 
-    it 'reads a JSON Feed served as plain JSON or text by body shape' do
-      expect(Html2rss::Syndication::Parser.parse_response(response(with_author, 'text/plain')).articles.size).to eq(1)
+    it 'trusts text/plain: a JSON Feed served so is not read by its body' do
+      expect { Html2rss::Syndication::Parser.parse_response(response(with_author, 'text/plain')) }
+        .to raise_error(Html2rss::RequestService::UnsupportedResponseContentType)
     end
 
     it 'still rejects other JSON' do

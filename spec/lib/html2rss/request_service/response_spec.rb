@@ -79,10 +79,10 @@ RSpec.describe Html2rss::RequestService::Response do
 
   describe '#html_response?' do # rubocop:disable RSpec/RepeatedExampleGroupDescription
     [
-      { content_type: 'application/octet-stream', label: 'octet-stream' },
       { content_type: '', label: 'empty' },
-      { content_type: 'text/plain', label: 'generic' },
       { content_type: 'unknown/unknown', label: 'unknown' },
+      { content_type: 'application/unknown', label: 'application/unknown' },
+      { content_type: '*/*', label: 'wildcard' },
       { content_type: 'not a mime type', label: 'unparsable' }
     ].each do |example|
       context "when Content-Type is #{example[:label]} and the body looks like HTML" do
@@ -91,6 +91,17 @@ RSpec.describe Html2rss::RequestService::Response do
 
         it 'treats sniffed HTML as an HTML response so Capture and Inspect do not skip SST' do
           expect(instance.html_response?).to be true
+        end
+      end
+    end
+
+    %w[text/plain application/octet-stream].each do |type|
+      context "when Content-Type is #{type} and the body looks like HTML" do
+        let(:body) { '<!DOCTYPE html><html><body><div>x</div></body></html>' }
+        let(:headers) { { 'content-type' => type } }
+
+        it 'trusts the header: the response is not HTML' do
+          expect(instance.html_response?).to be false
         end
       end
     end
@@ -149,11 +160,11 @@ RSpec.describe Html2rss::RequestService::Response do
       it { expect(instance.feed_response?).to be true }
     end
 
-    context 'when Content-Type is wrong but the body sniffs as Atom' do
+    context 'when Content-Type is text/plain and the body looks like Atom' do
       let(:body) { '<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"></feed>' }
       let(:headers) { { 'content-type' => 'text/plain' } }
 
-      it { expect(instance.feed_response?).to be true }
+      it { expect(instance.feed_response?).to be false }
     end
 
     context 'when the response is HTML' do
@@ -228,10 +239,10 @@ RSpec.describe Html2rss::RequestService::Response do
     end
 
     [
-      { content_type: 'application/octet-stream', label: 'octet-stream' },
       { content_type: '', label: 'empty' },
-      { content_type: 'text/plain', label: 'generic' },
       { content_type: 'unknown/unknown', label: 'unknown' },
+      { content_type: 'application/unknown', label: 'application/unknown' },
+      { content_type: '*/*', label: 'wildcard' },
       { content_type: 'not a mime type', label: 'unparsable' }
     ].each do |example|
       context "when Content-Type is #{example[:label]} and the body looks like HTML" do
@@ -240,6 +251,18 @@ RSpec.describe Html2rss::RequestService::Response do
 
         it 'parses the HTML document' do
           expect(parsed_body.at_css('div').text).to eq(example[:label])
+        end
+      end
+    end
+
+    %w[text/plain application/octet-stream].each do |type|
+      context "when Content-Type is #{type} and the body looks like HTML" do
+        let(:body) { '<!DOCTYPE html><html><body><div>x</div></body></html>' }
+        let(:headers) { { 'content-type' => type } }
+
+        it 'trusts the header and raises UnsupportedResponseContentType' do
+          expect { parsed_body }.to raise_error(Html2rss::RequestService::UnsupportedResponseContentType,
+                                                /Content-Type "#{type}"/)
         end
       end
     end
@@ -269,6 +292,17 @@ RSpec.describe Html2rss::RequestService::Response do
           expect { parsed_body }.to raise_error(Html2rss::RequestService::UnsupportedResponseContentType,
                                                 /expected HTML, JSON or a feed/)
         end
+      end
+    end
+
+    context 'when a body labelled application/json is not JSON' do
+      let(:body) { '<html><body>not json</body></html>' }
+      let(:headers) { { 'content-type' => 'application/json' } }
+
+      it 'raises MalformedResponse, not JSON::ParserError', :aggregate_failures do
+        expect { parsed_body }.to raise_error(Html2rss::RequestService::MalformedResponse,
+                                              %r{labelled application/json is not valid JSON})
+        expect(Html2rss::RequestService::MalformedResponse.new.kind).to eq(:upstream_status)
       end
     end
 

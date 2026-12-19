@@ -11,8 +11,9 @@ module Html2rss
     # The standard names no rule for JSON, so JSON is never sniffed. Both rules read the resource header: the first
     # {RESOURCE_HEADER_BYTES} bytes.
     module Sniffer
-      # Essences that say nothing about the content: the body decides.
-      GENERIC = %w[text/plain application/octet-stream unknown/unknown application/unknown */*].freeze
+      # The essences the standard sniffs (a missing type is sniffed too): +text/plain+ and
+      # +application/octet-stream+ are trusted, so a page served as either is not HTML.
+      GENERIC = %w[unknown/unknown application/unknown */*].freeze
       # The standard's resource header length.
       RESOURCE_HEADER_BYTES = 1445
       # The standard's HTML patterns: each ends in a tag-terminating byte (space or +>+), case-insensitive.

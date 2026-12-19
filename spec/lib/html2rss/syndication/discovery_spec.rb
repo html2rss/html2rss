@@ -285,12 +285,12 @@ RSpec.describe Html2rss::Syndication::Discovery do
       expect(described_class.feedish?(feed_response(body: '<rss', content_type: 'application/rss+xml'))).to be true
     end
 
-    it 'accepts body sniff when content type is plain' do
+    it 'trusts text/plain: a feed body under it is not feedish' do
       expect(
         described_class.feedish?(
           feed_response(body: '<?xml version="1.0"?><rss version="2.0">', content_type: 'text/plain')
         )
-      ).to be true
+      ).to be false
     end
 
     it 'rejects non-success status' do

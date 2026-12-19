@@ -855,10 +855,10 @@ RSpec.describe Html2rss::Curation::Capture do
       end
     end
 
-    context 'when HTML is labeled octet-stream' do
+    context 'when HTML is labeled unknown/unknown' do
       subject(:result) do
         response = html_response(File.read('spec/fixtures/local_feed_test.html'),
-                                 content_type: 'application/octet-stream')
+                                 content_type: 'unknown/unknown')
         articles = Html2rss::AutoSource.new(response, Html2rss::AutoSource::DEFAULT_CONFIG, vocabulary: Html2rss::Vocabulary[nil]).articles
         stub_outcome(response, articles:)
         described_class.new(url).build
