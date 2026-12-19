@@ -36,13 +36,38 @@ module Html2rss
         GUESSES = %w[utf-8 windows-1252 shift_jis euc-jp gbk big5].freeze
         UNGUESSABLE = %w[ISO-2022-JP UTF-16BE UTF-16LE].freeze
         # U+FFFD and half-width katakana are what a wrong Japanese decode produces.
-        MESS = /[\uFFFD\uFF61-\uFF9F]/
         # CJK between ASCII letters ("Dobru歬a") is what Latin text decoded as a CJK encoding looks like.
         SANDWICH = /[A-Za-z][\p{Han}\p{Hiragana}\p{Katakana}]{1,2}(?=[A-Za-z])/
-        NON_ASCII_RUN = /[^\x00-\x7F]{2,}/
+        LONE = /(?:\A|[\x00-\x7F])[^\x00-\x7F](?=[\x00-\x7F]|\z)/
         private_constant :MIN_REPLACEMENTS, :MIN_CHARS, :SOUND, :DECENT, :SHARE, :LEGACY_SHARE, :PROBE_BYTES, :CUT,
                          :CJK, :JAPANESE, :KANA, :HAN, :KANA_SHARE, :HANGUL, :HANGUL_SHARE,
-                         :GUESSES, :UNGUESSABLE, :MESS, :SANDWICH, :NON_ASCII_RUN
+                         :GUESSES, :UNGUESSABLE, :SANDWICH, :LONE
+
+        ##
+        # Decodes a body no strict decode accepted. The declared label decodes per character; when that leaves
+        # visible mess a better label may replace it, but only if it also beats the declared decode on the whole
+        # body. A decode that is still more than one U+FFFD in SOUND characters falls back to UTF-8 scrubbed.
+        # @param bytes [String] binary body the caller owns (its encoding tag is changed)
+        # @param label [String, nil] the declared label (normalized), nil for UTF-8
+        # @yieldparam bytes [String] bytes to decode
+        # @yieldparam label [String] a label
+        # @yieldreturn [String] the bytes decoded per character under that label, invalid sequences as U+FFFD
+        # @return [String] the body decoded to UTF-8
+        def self.call(bytes, label, &)
+          label ||= 'utf-8'
+          declared = yield(bytes, label)
+          best = suspect?(declared, legacy: legacy?(Labels[label])) ? best_label(bytes, label, &) : label
+          unless best == label
+            candidate = yield(bytes, best)
+            return candidate if accept?(candidate, best, mess(declared, label))
+          end
+
+          sound?(declared) ? declared : bytes.force_encoding(Encoding::UTF_8).scrub
+        end
+
+        # @param name [String, nil] a canonical encoding name
+        # @return [Boolean] whether the encoding may be decoded per character or guessed (not ISO-2022 or UTF-16)
+        def self.guessable?(name) = !name.nil? && RUBY_ENCODINGS.key?(name) && !UNGUESSABLE.include?(name)
 
         # @param text [String] a lenient decode
         # @param legacy [Boolean] whether the declared encoding is a legacy one, see {SHARE}
@@ -60,51 +85,46 @@ module Html2rss
         # @return [Boolean] whether at most one character in SOUND is U+FFFD
         def self.sound?(text) = text.count("\uFFFD") * SOUND <= text.size
 
-        # @param name [String, nil] a canonical encoding name
-        # @return [Boolean] whether the encoding may be decoded per character or guessed (not ISO-2022 or UTF-16)
-        def self.guessable?(name) = !name.nil? && RUBY_ENCODINGS.key?(name) && !UNGUESSABLE.include?(name)
-
         ##
         # Scores the candidates on the head of the body (cut at a character boundary) and keeps the best one that
         # {accept?} takes over the declared label. Several plausible double-byte CJK candidates are ambiguous
         # (Big5, GBK, EUC-KR and EUC-JP Han overlap), so then it abstains unless a Japanese candidate shows kana.
         # @param bytes [String] the body
         # @param label [String] the declared label (normalized)
-        # @yieldparam candidate [String] a label
-        # @yieldparam sample [String] the head of the body
-        # @yieldreturn [String] the sample decoded under that label
         # @return [String] the chosen label; the declared label when nothing is decisive
         def self.best_label(bytes, label, &)
           sample = bytes.byteslice(0, PROBE_BYTES).b
           passing = accepted(bytes, sample, label, &)
-          korean = passing.any? { euc_jp?(_1.first) } && korean?(probe(yield('euc-kr', sample), bytes))
+          korean = passing.any? { euc_jp?(_1.first) } && korean?(probe(yield(sample, 'euc-kr'), bytes))
           choose(passing, korean:)&.first || label
         end
 
         # @return [Array<Array(String, String)>] the [label, probe text] pairs {accept?} takes over the declared one
         def self.accepted(bytes, sample, label)
-          decoded = candidates(sample, label).map { |candidate| [candidate, probe(yield(candidate, sample), bytes)] }
-          declared = decoded.shift.last
-          decoded.select { |candidate, text| accept?(text, candidate, declared, label) }
+          decoded = candidates(sample, label).map { |candidate| [candidate, probe(yield(sample, candidate), bytes)] }
+          declared = mess(decoded.shift.last, label)
+          decoded.select { |candidate, text| accept?(text, candidate, declared) }
         end
 
         ##
         # @param text [String] a candidate decode of the whole or the probed body
         # @param label [String] the candidate's label
-        # @param declared [String] the declared decode of the same bytes
-        # @param declared_label [String] the declared label
+        # @param declared_mess [Integer] the mess of the declared decode of the same bytes
         # @return [Boolean] whether the candidate has at most half the declared decode's mess, and under one mess
         #   per DECENT characters
-        def self.accept?(text, label, declared, declared_label)
-          mess = mess(text, label)
-          mess * 2 <= mess(declared, declared_label) && mess * DECENT <= text.size
+        def self.accept?(text, label, declared_mess)
+          mess = plain_mess(text, label)
+          # Mess only grows, so a candidate already over the limit without the costly SANDWICH count stays over.
+          fits?(mess, text, declared_mess) && fits?(mess + tally(text, SANDWICH), text, declared_mess)
         end
 
+        def self.fits?(mess, text, declared_mess) = mess * 2 <= declared_mess && mess * DECENT <= text.size
+
         # @param passing [Array<Array(String, String)>] accepted [label, text] pairs in candidate order
+        # @param korean [Boolean] whether the same bytes also read as Korean
         # @return [Array(String, String), nil] the least messy; among CJK ones only a single one or a kana-heavy
         #   Japanese one
-        # @param [Boolean] korean
-        def self.choose(passing, korean: false)
+        def self.choose(passing, korean:)
           best = least_messy(passing)
           best && cjk?(best) ? choose_cjk(passing.select { cjk?(_1) }, korean:) : best
         end
@@ -132,8 +152,8 @@ module Html2rss
         # @param text [String] the probe decoded as EUC-KR
         # @return [Boolean] whether it is clean and at least one in HANGUL_SHARE non-ASCII characters is a syllable
         def self.korean?(text)
-          non_ascii = text.scan(/[^\x00-\x7F]/).size
-          syllables = text.scan(HANGUL).size
+          non_ascii = text.count("^\x00-\x7F")
+          syllables = tally(text, HANGUL)
           mess(text, 'euc-kr') * DECENT <= text.size && syllables.positive? && syllables * HANGUL_SHARE >= non_ascii
         end
 
@@ -147,8 +167,8 @@ module Html2rss
 
         # @return [Boolean] whether at least one in KANA_SHARE CJK characters is kana
         def self.kana?(text)
-          kana = text.scan(KANA).size
-          kana.positive? && kana * KANA_SHARE >= kana + text.scan(HAN).size
+          kana = tally(text, KANA)
+          kana.positive? && kana * KANA_SHARE >= kana + tally(text, HAN)
         end
 
         # @param sample [String] the head of the body, binary
@@ -161,10 +181,27 @@ module Html2rss
 
         # windows-1252 accepts any byte, so runs of non-ASCII characters count against it too.
         def self.mess(text, label)
-          runs = Labels[label] == 'windows-1252' ? text.scan(NON_ASCII_RUN).sum(&:size) : 0
-          text.scan(MESS).size + text.scan(SANDWICH).size + runs
+          plain_mess(text, label) + tally(text, SANDWICH)
         end
-        private_class_method :candidates, :mess, :choose, :kana?, :least_messy, :probe, :choose_cjk, :cjk?,
+
+        # @return [Integer] mess that one pass of String#count measures
+        def self.plain_mess(text, label)
+          mess = text.count("\uFFFD\uFF61-\uFF9F")
+          return mess unless Labels[label] == 'windows-1252'
+
+          # Characters in runs of two or more non-ASCII ones: all non-ASCII characters but the lone ones between
+          # ASCII (several times faster than scanning for the runs).
+          mess + text.count("^\x00-\x7F") - tally(text, LONE)
+        end
+
+        # @return [Integer] matches of +pattern+, counted without building an array
+        def self.tally(text, pattern)
+          total = 0
+          text.scan(pattern) { total += 1 }
+          total
+        end
+        private_class_method :suspect?, :legacy?, :sound?, :accept?, :fits?, :best_label, :plain_mess, :tally,
+                             :candidates, :mess, :choose, :kana?, :least_messy, :probe, :choose_cjk, :cjk?,
                              :cjk_japanese?, :euc_jp?, :accepted, :korean?
       end
     end

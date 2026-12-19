@@ -86,7 +86,7 @@ module Html2rss
       ##
       # @param bytes [String] binary body the caller owns (its encoding tag is changed)
       # @param label [String, nil] a normalized label, or nil for UTF-8
-      # @return [String] the first strict decode that succeeds, else the bytes when they are valid UTF-8, else {recover}
+      # @return [String] the first strict decode that succeeds, else the bytes when valid UTF-8, else {Recovery.call}
       def self.strict_or_scrub(bytes, label)
         name = Labels[label]
         ruby_encodings(label, name).each do |encoding|
@@ -96,27 +96,7 @@ module Html2rss
           # try the next candidate
         end
         utf8 = bytes.force_encoding(Encoding::UTF_8)
-        utf8.valid_encoding? ? utf8 : recover(bytes, label || 'utf-8')
-      end
-
-      ##
-      # Decodes a body no strict decode accepted: per character with U+FFFD, then {Recovery} when that leaves
-      # visible mess (a candidate must also beat the declared decode on the whole body). A decode that is still
-      # more than one U+FFFD in twenty characters falls back to UTF-8 scrubbed.
-      # @return [String] the body decoded to UTF-8
-      def self.recover(bytes, label)
-        declared = lenient(bytes, label)
-        best = Recovery.suspect?(declared, legacy: Recovery.legacy?(Labels[label])) ? best_label(bytes, label) : label
-        unless best == label
-          candidate = lenient(bytes, best)
-          return candidate if Recovery.accept?(candidate, best, declared, label)
-        end
-
-        Recovery.sound?(declared) ? declared : bytes.force_encoding(Encoding::UTF_8).scrub
-      end
-
-      def self.best_label(bytes, label)
-        Recovery.best_label(bytes, label) { |candidate, sample| lenient(sample, candidate) }
+        utf8.valid_encoding? ? utf8 : Recovery.call(bytes, label) { |body, name| lenient(body, name) }
       end
 
       # @return [String] +bytes+ decoded per character, each invalid or undefined sequence as U+FFFD; UTF-8, ISO-2022
@@ -134,7 +114,7 @@ module Html2rss
       def self.ruby_encodings(label, name)
         LABEL_RUBY_ENCODINGS.fetch(label) { name ? RUBY_ENCODINGS.fetch(name) : [] }
       end
-      private_class_method :transcode, :strict_or_scrub, :recover, :best_label, :lenient, :ruby_encodings
+      private_class_method :transcode, :strict_or_scrub, :lenient, :ruby_encodings
     end
   end
 end
