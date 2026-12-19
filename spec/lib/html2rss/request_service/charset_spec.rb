@@ -99,10 +99,24 @@ RSpec.describe Html2rss::RequestService::Charset do
     let(:spanish) { "<p>#{spanish_unit * 20}</p>" }
     let(:czech) { "<meta charset=\"windows-1250\"><p>#{czech_unit * 30}</p>" }
 
+    def messy = "#{'a' * 300}#{"\uFFFD" * 10}"
+    def clean = 'a' * 300
     def spanish_unit = "Firma en el Libro: se\u00F1or Garc\u00EDa, canci\u00F3n y ma\u00F1ana. "
     def czech_unit = "P\u0159\u00EDli\u0161 \u017Elu\u0165ou\u010Dk\u00FD. "
 
-    before { allow(recovery).to receive(:best_label).and_call_original }
+    before { allow(described_class).to receive(:lenient).and_call_original }
+
+    # Runs the recovery of a declared UTF-8 body whose lenient decode under each label is given; labels not given
+    # decode as the messy declared text. Returns the text of the label that wins.
+    def recover(texts, declared: messy, body: '<p>'.b)
+      recovery.call(body, 'utf-8') { |_bytes, name| texts.fetch(name, declared) }
+    end
+
+    # A re-check decodes the probe once per candidate, a body that is kept decodes at most once.
+    def expect_recheck(rechecked)
+      calls = rechecked ? have_received(:lenient).at_least(:twice) : have_received(:lenient).at_most(:once)
+      expect(described_class).to calls
+    end
 
     it 'keeps the Japanese text of a labelled EUC-JP page that has a few invalid bytes', :aggregate_failures do
       bytes = page.encode('EUC-JP').b
@@ -133,14 +147,14 @@ RSpec.describe Html2rss::RequestService::Charset do
 
     it 'keeps a valid UTF-8 page without a second attempt', :aggregate_failures do
       expect(described_class.decode(page.b, 'utf-8')).to eq(page)
-      expect(recovery).not_to have_received(:best_label)
+      expect_recheck(false)
     end
 
     it 'keeps healthy legacy pages unchanged without a second attempt', :aggregate_failures do
       { 'euc-jp' => page, 'shift_jis' => page, 'windows-1252' => spanish }.each do |label, text|
         expect(described_class.decode(text.encode(label).b, label)).to eq(text)
       end
-      expect(recovery).not_to have_received(:best_label)
+      expect_recheck(false)
     end
 
     it 'keeps a UTF-8 body under a legacy label that fails its strict decode' do
@@ -152,21 +166,21 @@ RSpec.describe Html2rss::RequestService::Charset do
       [40, 5000, 9000].each { |index| bytes[index] = "\xFF".b }
 
       expect(described_class.decode(bytes, 'euc-jp')).to include(japanese[0, 27])
-      expect(recovery).not_to have_received(:best_label)
+      expect_recheck(false)
     end
 
     it 'does not re-check a body too short to judge', :aggregate_failures do
       bytes = "caf\xE9 \xE9 \xE9 \xE9".b
 
       expect(described_class.decode(bytes)).to eq("caf\uFFFD \uFFFD \uFFFD \uFFFD")
-      expect(recovery).not_to have_received(:best_label)
+      expect_recheck(false)
     end
 
     it 'keeps a UTF-8 page with one stray byte without a second attempt', :aggregate_failures do
       bytes = "#{spanish}\xFF".b
 
       expect(described_class.decode(bytes, 'utf-8')).to eq("#{spanish}\uFFFD")
-      expect(recovery).not_to have_received(:best_label)
+      expect_recheck(false)
     end
 
     it 'falls back to UTF-8 scrubbed when a legacy decode is mostly replacement characters' do
@@ -192,14 +206,14 @@ RSpec.describe Html2rss::RequestService::Charset do
       text = "<p>#{'Firma en el libro de visitas, gracias por todo. ' * 120}se\u00F1or Garc\u00EDa canci\u00F3n</p>"
 
       expect(described_class.decode(text.encode('ISO-8859-1').b)).to eq(text)
-      expect(recovery).to have_received(:best_label)
+      expect_recheck(true)
     end
 
     it 'keeps a UTF-8 page with a few stray bytes as UTF-8, not as windows-1252', :aggregate_failures do
       bytes = "#{page}\xFF\xFE\xFD\xFC".b
 
       expect(described_class.decode(bytes, 'utf-8')).to eq("#{page}\uFFFD\uFFFD\uFFFD\uFFFD")
-      expect(recovery).to have_received(:best_label)
+      expect_recheck(true)
     end
 
     it 'scrubs a large UTF-16 or ISO-2022 labelled body that fails its strict decode', :aggregate_failures do
@@ -214,7 +228,7 @@ RSpec.describe Html2rss::RequestService::Charset do
       it "re-checks a UTF-8 decode of #{size} characters with stray bytes: #{checked}" do
         described_class.decode("#{'a' * (size - 3)}\xFF\xFF\xFF".b, 'utf-8')
 
-        expect(recovery).to have_received(:best_label).exactly(checked ? 1 : 0).times
+        expect_recheck(checked)
       end
     end
 
@@ -244,103 +258,114 @@ RSpec.describe Html2rss::RequestService::Charset do
 
     it 'accepts a candidate with exactly half the declared mess and rejects one with more', :aggregate_failures do
       declared = "#{'a' * 400}#{"\uFFFD" * 4}"
+      half = "#{'a' * 400}\uFFFD\uFFFD"
+      more = "#{'a' * 400}\uFFFD\uFFFD\uFFFD"
 
-      expect(recovery.accept?("#{'a' * 400}\uFFFD\uFFFD", 'utf-8', declared, 'utf-8')).to be(true)
-      expect(recovery.accept?("#{'a' * 400}\uFFFD\uFFFD\uFFFD", 'utf-8', declared, 'utf-8')).to be(false)
+      expect(recover({ 'gbk' => half }, declared:)).to eq(half)
+      expect(recover({ 'gbk' => more }, declared:)).to eq(declared)
     end
 
     it 'accepts at most one mess per DECENT characters', :aggregate_failures do
-      declared = "\uFFFD" * 10
+      declared = "#{'a' * 400}#{"\uFFFD" * 20}"
 
-      expect(recovery.accept?("#{'a' * 99}\uFFFD", 'utf-8', declared, 'utf-8')).to be(true)
-      expect(recovery.accept?("#{'a' * 98}\uFFFD", 'utf-8', declared, 'utf-8')).to be(false)
+      expect(recover({ 'windows-1252' => "#{'a' * 99}\uFFFD" }, declared:)).to eq("#{'a' * 99}\uFFFD")
+      expect(recover({ 'windows-1252' => "#{'a' * 98}\uFFFD" }, declared:)).to eq(declared)
     end
 
     it 'calls a decode Japanese from one kana in ten CJK characters', :aggregate_failures do
-      expect(recovery.send(:kana?, "\u3042#{"\u65E5" * 9}")).to be(true)
-      expect(recovery.send(:kana?, "\u3042#{"\u65E5" * 10}")).to be(false)
+      japanese = "\u3042#{"\u65E5" * 9}" * 30
+      not_quite = "\u3042#{"\u65E5" * 10}" * 30
+
+      expect(recover({ 'gbk' => clean, 'shift_jis' => japanese })).to eq(japanese)
+      expect(recover({ 'gbk' => clean, 'shift_jis' => not_quite })).to eq(messy)
     end
 
     it 'does not call a decode Japanese without kana', :aggregate_failures do
-      expect(recovery.send(:kana?, "\u65E5" * 20)).to be(false)
-      expect(recovery.send(:kana?, 'abc')).to be(false)
+      expect(recover({ 'gbk' => clean, 'shift_jis' => "\u65E5" * 300 })).to eq(messy)
+      expect(recover({ 'gbk' => clean, 'shift_jis' => clean })).to eq(messy)
     end
 
     it 'takes the only accepted CJK candidate and abstains between several', :aggregate_failures do
-      plain = 'a' * 30
-
-      expect(recovery.send(:choose, [['big5', plain]])).to eq(['big5', plain])
-      expect(recovery.send(:choose, [['big5', plain], ['gbk', plain]])).to be_nil
-      expect(recovery.send(:choose, [])).to be_nil
+      expect(recover({ 'big5' => clean })).to eq(clean)
+      expect(recover({ 'big5' => clean, 'gbk' => clean })).to eq(messy)
+      expect(recover({})).to eq(messy)
     end
 
     it 'prefers a kana-heavy Japanese candidate over GBK, and a non-CJK candidate with less mess',
        :aggregate_failures do
-      kana = "\u3042\u65E5"
+      kana = "\u3042\u65E5" * 150
 
-      expect(recovery.send(:choose, [['gbk', 'a' * 30], ['shift_jis', kana]])).to eq(['shift_jis', kana])
-      expect(recovery.send(:choose, [['gbk', "a\uFFFD"], ['windows-1252', 'a' * 30]])).to eq(['windows-1252', 'a' * 30])
+      expect(recover({ 'gbk' => clean, 'shift_jis' => kana })).to eq(kana)
+      expect(recover({ 'gbk' => "#{clean}\uFFFD", 'windows-1252' => clean })).to eq(clean)
+    end
+
+    # The probe of a candidate ends in four U+FFFD; the whole-body decode is clean, the declared one has six.
+    def recover_probe_ending_in_mess(body)
+      recovery.call(body, 'utf-8') do |bytes, name|
+        next "#{'a' * 1000}#{"\uFFFD" * 6}" if name == 'utf-8'
+
+        bytes.equal?(body) ? 'a' * 1000 : "#{'a' * 1000}#{"\uFFFD" * 4}"
+      end
     end
 
     it 'cuts the last four characters of a probe only when the body is longer than the probe', :aggregate_failures do
-      limit = 64 * 1024
-
-      expect(recovery.send(:probe, 'abcdefghij', 'x' * limit)).to eq('abcdefghij')
-      expect(recovery.send(:probe, 'abcdefghij', 'x' * (limit + 1))).to eq('abcdef')
+      expect(recover_probe_ending_in_mess('x'.b * ((64 * 1024) + 1))).to eq('a' * 1000)
+      expect(recover_probe_ending_in_mess('x'.b * (64 * 1024))).to end_with("\uFFFD" * 6)
     end
 
     it 'counts runs of non-ASCII characters as mess for windows-1252 only', :aggregate_failures do
-      text = "\u00E3\u0081\u0082"
+      latin = "#{'a' * 300}\u00E3\u0081" * 3
+      declared = "#{'a' * 300}#{"\uFFFD" * 10}"
 
-      expect(recovery.send(:mess, text, 'windows-1252')).to eq(3)
-      expect(recovery.send(:mess, text, 'utf-8')).to eq(0)
+      expect(recover({ 'windows-1252' => latin }, declared:)).to eq(declared)
+      expect(recover({ 'gbk' => latin }, declared:)).to eq(latin)
     end
 
     it 'counts CJK between ASCII letters and half-width katakana as mess', :aggregate_failures do
-      expect(recovery.send(:mess, "a\u65E5b", 'utf-8')).to eq(1)
-      expect(recovery.send(:mess, "\uFF71 \u65E5", 'utf-8')).to eq(1)
+      declared = "#{'a' * 400}#{"\uFFFD" * 4}"
+
+      %W[a\u65E5b \uFF71].each do |unit|
+        expect(recover({ 'gbk' => "#{'a' * 400}#{unit * 2}" }, declared:)).to eq("#{'a' * 400}#{unit * 2}")
+        expect(recover({ 'gbk' => "#{'a' * 400}#{unit * 3}" }, declared:)).to eq(declared)
+      end
     end
 
     it 'rejects a windows-1252 candidate whose non-ASCII runs outweigh the declared mess' do
-      declared = "#{'a' * 300}#{"\uFFFD" * 10}"
       latin = "\u00E3\u0081" * 200
 
-      expect(recovery.best_label('<p>'.b, 'utf-8') { |label, _| label == 'windows-1252' ? latin : declared })
-        .to eq('utf-8')
+      expect(recover({ 'windows-1252' => latin }, declared: "#{'a' * 300}#{"\uFFFD" * 10}"))
+        .to eq("#{'a' * 300}#{"\uFFFD" * 10}")
     end
 
     it 'ranks accepted candidates by their mess including windows-1252 runs' do
-      pairs = [['windows-1252', "\u00E3\u0081"], ['gbk', 'a']]
+      declared = "#{'a' * 2000}#{"\uFFFD" * 10}"
+      latin = "#{'c' * 1000}\u00E3\u0081\u00E3\u0081"
 
-      expect(recovery.send(:choose, pairs)).to eq(%w[gbk a])
+      expect(recover({ 'windows-1252' => latin, 'gbk' => 'b' * 1000 }, declared:)).to eq('b' * 1000)
     end
 
     it 'falls back to the declared decode when a probe-accepted candidate fails on the whole body' do
-      allow(recovery).to receive(:best_label).and_return('windows-1252')
+      body = '<p>'.b
+      result = recovery.call(body, 'utf-8') do |bytes, name|
+        name == 'windows-1252' && !bytes.equal?(body) ? clean : messy
+      end
 
-      expect(described_class.decode("#{page}\xFF\xFE\xFD\xFC".b, 'utf-8')).to eq("#{page}\uFFFD\uFFFD\uFFFD\uFFFD")
+      expect(result).to eq(messy)
     end
 
     it 'takes a candidate that also holds on the whole body' do
-      allow(recovery).to receive(:best_label).and_return('shift_jis')
-
-      expect(described_class.decode(page.encode('Shift_JIS').b, 'utf-8')).to eq(page)
+      expect(recover({ 'windows-1252' => clean })).to eq(clean)
     end
 
-    it 'returns the declared label when no candidate is accepted, else the winner', :aggregate_failures do
-      messy = "#{'a' * 300}#{"\uFFFD" * 10}"
-      body = '<p>x</p>'.b
-
-      expect(recovery.best_label(body, 'utf-8') { |_label, _sample| messy }).to eq('utf-8')
-      expect(recovery.best_label(body, 'utf-8') { |label, _| label == 'windows-1252' ? 'a' * 300 : messy })
-        .to eq('windows-1252')
+    it 'returns the declared decode when no candidate is accepted, else the winner', :aggregate_failures do
+      expect(recover({})).to eq(messy)
+      expect(recover({ 'windows-1252' => clean })).to eq(clean)
     end
 
     it 'scores a meta label and its guess once, so one accepted CJK candidate is taken' do
-      body = '<meta charset=x-gbk>'.b
-      winner = recovery.best_label(body, 'utf-8') { |label, _| label.include?('gbk') ? 'a' * 300 : "a#{"\uFFFD" * 10}" }
+      result = recovery.call('<meta charset=x-gbk>'.b, 'utf-8') { |_, name| name.include?('gbk') ? clean : messy }
 
-      expect(winner).to include('gbk')
+      expect(result).to eq(clean)
     end
 
     it 'ignores a replacement or windows-1258 meta label as a candidate', :aggregate_failures do
@@ -354,7 +379,7 @@ RSpec.describe Html2rss::RequestService::Charset do
     it 'rechecks a large UTF-16 labelled body at the UTF-8 rate, not the legacy one' do
       described_class.decode("#{'a' * 1000}\xFF".b * 3, 'utf-16le')
 
-      expect(recovery).to have_received(:best_label)
+      expect_recheck(true)
     end
 
     {
@@ -393,82 +418,58 @@ RSpec.describe Html2rss::RequestService::Charset do
       expect(described_class.decode(bytes, 'utf-8')).to eq(("caf\uFFFD " * 13_000) + page)
     end
 
-    it 'reads a decode as Korean from one Hangul syllable in five non-ASCII characters', :aggregate_failures do
-      expect(recovery.send(:korean?, "\uAC00#{"\u3131" * 4}")).to be(true)
-      expect(recovery.send(:korean?, "\uAC00#{"\u3131" * 5}")).to be(false)
-      expect(recovery.send(:korean?, "#{"\u3131" * 5}abc")).to be(false)
-      expect(recovery.send(:korean?, 'abc')).to be(false)
-    end
+    describe 'EUC-JP against Korean' do
+      def kana = "\u3042\u30A2\u65E5" * 100
 
-    it 'reads a decode as Korean only when it is clean', :aggregate_failures do
-      expect(recovery.send(:korean?, "#{"\uAC00" * 99}\uFFFD")).to be(true)
-      expect(recovery.send(:korean?, "#{"\uAC00" * 98}\uFFFD")).to be(false)
-    end
+      def with_korean(korean, **texts) = recover({ 'euc-kr' => korean, **texts })
 
-    it 'never guesses EUC-JP when the bytes also read as Korean, and keeps Shift_JIS', :aggregate_failures do
-      kana = "\u3042\u30A2\u65E5"
+      it 'reads a decode as Korean from one Hangul syllable in five non-ASCII characters', :aggregate_failures do
+        expect(with_korean("\uAC00#{"\u3131" * 4}" * 30, 'euc-jp' => kana)).to eq(messy)
+        expect(with_korean("\uAC00#{"\u3131" * 5}" * 30, 'euc-jp' => kana)).to eq(kana)
+        expect(with_korean('abc' * 100, 'euc-jp' => kana)).to eq(kana)
+      end
 
-      expect(recovery.send(:choose, [['euc-jp', kana], %w[gbk a]], korean: true)).to be_nil
-      expect(recovery.send(:choose, [['euc-jp', kana]], korean: true)).to be_nil
-      expect(recovery.send(:choose, [['euc-jp', kana], ['shift_jis', kana]], korean: true)).to eq(['shift_jis', kana])
-      expect(recovery.send(:choose, [['euc-jp', kana], %w[gbk a]], korean: false)).to eq(['euc-jp', kana])
-    end
+      it 'measures syllables against non-ASCII characters, not against all characters' do
+        korean = "#{'a' * 100}#{"\uAC00#{"\u3131" * 4}" * 30}"
 
-    it 'decodes the probe as EUC-KR only when a Japanese candidate was accepted' do
-      labels = []
-      decode = proc { |label, _| (labels << label) && (label == 'big5' ? 'a' * 300 : "a#{"\uFFFD" * 10}") }
-      recovery.best_label('<p>'.b, 'utf-8', &decode)
+        expect(with_korean(korean, 'euc-jp' => kana)).to eq(messy)
+      end
 
-      expect(labels).not_to include('euc-kr')
-    end
+      it 'reads a decode as Korean only when it is clean', :aggregate_failures do
+        expect(with_korean("#{"\uAC00" * 99}\uFFFD", 'euc-jp' => kana)).to eq(messy)
+        expect(with_korean("#{"\uAC00" * 98}\uFFFD", 'euc-jp' => kana)).to eq(kana)
+      end
 
-    it 'passes the declared legacy label to the re-check' do
-      bytes = page.encode('EUC-JP').b
-      (1..8).each { |index| bytes[index * 100] = "\xFF".b }
-      described_class.decode(bytes, 'euc-jp')
+      it 'never guesses EUC-JP when the bytes also read as Korean, and keeps Shift_JIS', :aggregate_failures do
+        korean = "\uAC00" * 300
+        shift_jis = "\u3042\u30A2\u65E5" * 150
 
-      expect(recovery).to have_received(:best_label).with(anything, 'euc-jp')
-    end
+        expect(with_korean(korean, 'euc-jp' => kana, 'gbk' => clean)).to eq(messy)
+        expect(with_korean(korean, 'euc-jp' => kana, 'shift_jis' => shift_jis)).to eq(shift_jis)
+        expect(with_korean('abc', 'euc-jp' => kana, 'gbk' => clean)).to eq(kana)
+      end
 
-    it 'does not flag Korean when the probe read as EUC-KR is not Hangul, so kana-only Japanese wins' do
-      japanese = "\u3042\u65E5" * 150
-      decode = proc { |label, _| { 'euc-jp' => japanese, 'euc-kr' => 'abc' }.fetch(label, "a#{"\uFFFD" * 10}") }
+      it 'takes a lone Japanese candidate without kana unless the bytes read as Korean', :aggregate_failures do
+        expect(with_korean('abc', 'euc-jp' => clean)).to eq(clean)
+        expect(with_korean("\uAC00" * 300, 'euc-jp' => clean)).to eq(messy)
+      end
 
-      expect(recovery.best_label('<p>'.b, 'utf-8', &decode)).to eq('euc-jp')
-    end
+      it 'does not call a Japanese candidate without kana Japanese beside another CJK candidate' do
+        expect(with_korean('abc', 'euc-jp' => clean, 'gbk' => clean)).to eq(messy)
+      end
 
-    it 'abstains for EUC-JP on Hangul-rich bytes even with katakana' do
-      expect(pick_with_korean("\u3042\u30A2\u65E5" * 100)).to eq('utf-8')
-    end
+      it 'decodes the probe as EUC-KR only when a Japanese candidate was accepted' do
+        labels = []
+        recovery.call('<p>'.b, 'utf-8') { |_, name| (labels << name) && (name == 'big5' ? clean : messy) }
 
-    it 'takes Shift_JIS whenever it is the clean Japanese reading' do
-      decode = proc { |label, _| { 'shift_jis' => "\u3042\u65E5" * 150 }.fetch(label, "a#{"\uFFFD" * 10}") }
+        expect(labels).not_to include('euc-kr')
+      end
 
-      expect(recovery.best_label('<p>'.b, 'utf-8', &decode)).to eq('shift_jis')
-    end
+      it 'takes Shift_JIS whenever it is the clean Japanese reading' do
+        japanese = "\u3042\u65E5" * 150
 
-    def pick_with_korean(japanese)
-      decode = proc { |label, _|
-        { 'euc-jp' => japanese, 'euc-kr' => "\uAC00" * 300 }.fetch(label, "a#{"\uFFFD" * 10}")
-      }
-      recovery.best_label('<p>'.b, 'utf-8', &decode)
-    end
-
-    it 'takes a lone Japanese candidate without kana unless the bytes read as Korean', :aggregate_failures do
-      expect(recovery.send(:choose, [['euc-jp', 'a' * 30]], korean: false)).to eq(['euc-jp', 'a' * 30])
-      expect(recovery.send(:choose, [['euc-jp', 'a' * 30]], korean: true)).to be_nil
-    end
-
-    it 'does not call a Japanese candidate without kana Japanese beside another CJK candidate' do
-      expect(recovery.send(:choose, [['euc-jp', 'a' * 30], ['gbk', 'a' * 30]], korean: false)).to be_nil
-    end
-
-    it 'takes a lone non-Japanese CJK candidate even when the bytes read as Korean' do
-      expect(recovery.send(:choose, [['big5', 'a' * 30]], korean: true)).to eq(['big5', 'a' * 30])
-    end
-
-    it 'measures Hangul syllables against non-ASCII characters, not against all characters' do
-      expect(recovery.send(:korean?, "\uAC00#{"\u3131" * 4}#{'a' * 100}")).to be(true)
+        expect(recover({ 'shift_jis' => japanese })).to eq(japanese)
+      end
     end
 
     it 'does not pick an exotic charset for random binary' do
@@ -479,22 +480,18 @@ RSpec.describe Html2rss::RequestService::Charset do
 
     it 'never chooses an ISO-2022 candidate for a body with an escape sequence', :aggregate_failures do
       bytes = "\e$B#{'F|K\\8l' * 200}\e(B".b
+      labels = []
+      recovery.call(bytes.dup, 'utf-8') { |_, name| (labels << name) && messy }
 
       expect(described_class.decode(bytes)).to be_valid_encoding
-      expect(recovery.send(:candidates, bytes, 'utf-8')).to eq(%w[utf-8 windows-1252 shift_jis euc-jp gbk big5])
+      expect(labels.uniq).to eq(%w[utf-8 windows-1252 shift_jis euc-jp gbk big5])
     end
 
     it 'scores at most the head of a large body' do
-      expect(sample_sizes(page.encode('Shift_JIS').b * 100)).to eq([64 * 1024])
-    end
-
-    def sample_sizes(bytes)
       sizes = []
-      recovery.best_label(bytes, 'utf-8') do |_label, sample|
-        sizes << sample.bytesize
-        ''
-      end
-      sizes.uniq
+      recovery.call(page.encode('Shift_JIS').b * 100, 'utf-8') { |bytes, _| (sizes << bytes.bytesize) && messy }
+
+      expect(sizes.drop(1).uniq).to eq([64 * 1024])
     end
   end
 
