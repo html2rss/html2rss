@@ -18,6 +18,12 @@ module Html2rss
       end
 
       ##
+      # @param fetched [RequestService::Response] the page fetched first
+      # @param response [RequestService::Response] the page the articles came from (after a followed meta refresh)
+      # @return [ScrapeTarget] this target, or the one at +response+ when a refresh moved the page
+      def followed(fetched, response) = response.equal?(fetched) ? self : with_effective(response.url)
+
+      ##
       # @param url [String, Html2rss::Url]
       # @return [ScrapeTarget]
       def with_effective(url)

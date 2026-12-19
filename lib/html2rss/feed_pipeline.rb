@@ -217,16 +217,19 @@ module Html2rss
       end
     end
 
+    # rubocop:disable-next Metrics/MethodLength -- fetch, refresh follow and outcome stay one sequence
     def run_pipeline_for_strategy(config, strategy:, resources:)
       request_session = request_session_for(config, strategy:, resources:)
-      response = request_session.fetch_initial_response
-      RequestService.check_entry_status!(response)
-      response, extraction = extract_following_refresh(config:, response:, request_session:, policy: resources.policy)
+      fetched = request_session.fetch_initial_response
+      RequestService.check_entry_status!(fetched)
+      response, extraction = extract_following_refresh(config:, response: fetched, request_session:,
+                                                       policy: resources.policy)
+      scrape_target = ScrapeTarget.from_config(config).followed(fetched, response)
       raise_empty_auto_source!(strategy:, response:) if config.auto_source && extraction.articles.empty?
 
       PipelineOutcome.new(
         response:, selected_strategy: nil, attempt_count: 0, strategy_attempts: [],
-        scrape_target: ScrapeTarget.from_config(config), entry_resolution: nil, **extraction.to_h
+        scrape_target:, entry_resolution: nil, **extraction.to_h
       )
     end
 

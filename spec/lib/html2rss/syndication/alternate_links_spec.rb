@@ -174,11 +174,13 @@ RSpec.describe Html2rss::Syndication::AlternateLinks do
       end
     end
 
-    it 'ignores other http-equiv metas and takes the first refresh naming a target', :aggregate_failures do
-      html = '<meta http-equiv="content-type" content="0;url=/no"><meta http-equiv="refresh" content="3">' \
-             '<meta http-equiv=" REFRESH " content="0;url=/yes"><meta http-equiv="refresh" content="0;url=/later">'
+    it 'reads the first valid refresh of the document', :aggregate_failures do
+      html = '<meta http-equiv="content-type" content="0;url=/no"><meta http-equiv="refresh" content="abc">' \
+             '<meta http-equiv="REFRESH" content="0;url=/yes"><meta http-equiv="refresh" content="0;url=/later">'
 
       expect(described_class.refresh_href(doc(html))).to eq('/yes')
+      expect(described_class.refresh_href(doc('<meta http-equiv="refresh" content="3"><meta http-equiv="refresh" ' \
+                                              'content="0;url=/later">'))).to be_nil
       expect(described_class.refresh_href(doc('<meta name="refresh" content="0;url=/no">'))).to be_nil
     end
   end

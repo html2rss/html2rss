@@ -14,9 +14,9 @@ module Html2rss
       SPACE = /[ \t\n\f\r]*/
       private_constant :SPACE
 
-      # A valid refresh: the delay in whole seconds and the target as written (unresolved), nil when the value
-      # names none (the page refreshes itself).
-      Refresh = Data.define(:delay, :url)
+      # A valid refresh: the target as written (unresolved), nil when the value names none (the page refreshes
+      # itself). The delay is validated but never waited for, so it is not kept.
+      Refresh = Data.define(:url)
 
       class << self
         ##
@@ -31,20 +31,22 @@ module Html2rss
           scanner.skip(/[\d.]*/)
           return unless scanner.eos? || separated?(scanner)
 
-          Refresh.new(delay: delay.to_i, url: (url_string(scanner) unless scanner.eos?))
+          Refresh.new(url: (url_string(scanner) unless scanner.eos?))
         end
 
         ##
-        # The first refresh in a document that names a target.
+        # The target of the document's refresh: the first +<meta http-equiv=refresh>+ whose value is valid wins,
+        # as in the spec, and one that names no target leaves none (a later one is not read). +http-equiv+ matches
+        # +refresh+ ASCII case-insensitively and is not trimmed.
         #
         # @param doc [Nokogiri::XML::Node] parsed HTML document
         # @return [String, nil] the target as written, unresolved
         def target_in(doc)
           doc.css('meta[http-equiv][content]').each do |node|
-            next unless node['http-equiv'].strip.casecmp?('refresh')
+            next unless node['http-equiv'].casecmp('refresh').zero?
+            next unless (refresh = parse(node['content']))
 
-            target = parse(node['content'])&.url
-            return target if target
+            return refresh.url
           end
           nil
         end

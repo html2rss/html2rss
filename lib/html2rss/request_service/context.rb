@@ -61,6 +61,13 @@ module Html2rss
       attr_reader :advertisement
 
       ##
+      # Whether caller headers and configured cookies may reach this request: only while it stays on the
+      # {#credential_origin} (the rule {RedirectHeaderFilter} applies to HTTP redirect chains).
+      #
+      # @return [Boolean]
+      def caller_credentials? = Policy.same_origin?(url, credential_origin)
+
+      ##
       # Builds a follow-up request context sharing headers, credential origin, policy, and (unless given) budget.
       #
       # @param url [String, Html2rss::Url] the follow-up URL

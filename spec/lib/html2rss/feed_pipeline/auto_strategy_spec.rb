@@ -389,7 +389,8 @@ RSpec.describe Html2rss::FeedPipeline::AutoStrategy do
         # 3 requests: default leaves 2, one reserved for botasaurus; botasaurus is last and keeps its 1.
         expect(Html2rss::AutoSource::EntryResolution).to have_received(:call).with(
           response: kind_of(Html2rss::RequestService::Response), session: kind_of(Html2rss::RequestSession),
-          config: kind_of(Html2rss::Config), articles: kind_of(Array), slots: 1
+          config: kind_of(Html2rss::Config), articles: kind_of(Array), slots: 1,
+          entry_url: kind_of(String)
         ).twice
       end
     end

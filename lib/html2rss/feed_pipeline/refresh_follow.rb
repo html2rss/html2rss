@@ -7,10 +7,17 @@ module Html2rss
     # stub, and the refresh names the page that holds the content. A page that yields articles is never
     # followed, and neither is a target that is not http(s) or that the chain already visited (a page
     # refreshing itself is scraped as it is). Each hop is a redirect: it is charged against the policy's
-    # +max_redirects+ ({RequestService::Policy#enforce_redirect_limit!}), spends a request slot, and is a
+    # +max_redirects+ ({RequestService::Policy#enforce_redirect_limit!}), spends a request slot, is checked like an
+    # HTTP redirect hop ({RequestService::Policy#validate_redirect!}, so https never drops to http) and is a
     # fetch of the entry page ({RequestService.check_entry_status!}). The refresh value is parsed by
     # {Html::MetaRefresh}; the delay is not waited for.
+    #
+    # A hop that fails (denied, blocked, out of request slots, unreachable) ends the chain on the page read so
+    # far, so the strategy chain carries on as it would without the refresh; only the redirect limit raises.
     class RefreshFollow
+      # Request slots a feed run plans for one followed refresh ({RuntimePolicy.baseline_request_budget_for}).
+      REQUEST_SLOTS = 1
+
       ##
       # @param request_session [Html2rss::RequestSession] the session that fetched the first page
       # @param policy [RequestService::Policy] the run's request policy
@@ -28,12 +35,14 @@ module Html2rss
       #   (the first page's when nothing was followed)
       # @raise [RequestService::RedirectLimitReached] when the chain is longer than +max_redirects+
       def call(response, extraction)
-        seen = Set[response.url]
+        seen = Set[request_session.url, response.url]
         hops = 0
         while extraction.articles.empty? && (target = target_for(response, seen))
           policy.enforce_redirect_limit!(hops += 1)
-          response = fetch(target)
-          seen << target << response.url
+          break unless (followed = fetch(response, target))
+
+          seen << target << followed.url
+          response = followed
           extraction = yield response
         end
         [response, extraction]
@@ -51,9 +60,23 @@ module Html2rss
         url unless url.nil? || seen.include?(url)
       end
 
-      def fetch(target)
+      # @return [RequestService::Response, nil] the target page, nil when the hop failed
+      def fetch(from, target)
+        policy.validate_redirect!(from_url: from.url, to_url: target, origin_url: request_session.url,
+                                  relation: :initial)
         request_session.follow_up(url: target, relation: :initial, origin_url: request_session.url)
                        .tap { RequestService.check_entry_status!(_1) }
+      rescue RequestService::RedirectLimitReached
+        raise
+      rescue Html2rss::Error => error
+        log_failure(target, error)
+      end
+
+      # @return [nil]
+      def log_failure(target, error)
+        message = "RefreshFollow: refresh to #{target.host} not followed (#{error.class})"
+        Log.event(:warn, 'meta_refresh.failed', host: target.host, error_class: error.class.name, message:)
+        nil
       end
     end
   end
