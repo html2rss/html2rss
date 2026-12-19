@@ -25,9 +25,15 @@ module Html2rss
       class << self
         ##
         # @param body [String]
+        # @return [Boolean] whether the body starts with +{+ (after whitespace): the one rule for reading a body as
+        #   a JSON object. A shape check, not a type decision: the MIME type stays header-only.
+        def object_body?(body) = body.to_s.lstrip.start_with?('{')
+
+        ##
+        # @param body [String]
         # @return [Boolean] whether the body is a JSON object naming a JSON Feed version (cheap sniff, no parse)
         def looks_like?(body)
-          body.lstrip.start_with?('{') && body.match?(VERSION_MARKER)
+          object_body?(body) && body.match?(VERSION_MARKER)
         end
 
         ##
@@ -40,13 +46,9 @@ module Html2rss
         # @yieldreturn [Hash, nil] the article hash, nil to skip the item
         # @return [Feed] the items the block accepts and the channel facts
         # @raise [JSON::ParserError] see {.document}
-        def parse(body, base_url:)
+        def parse(body, base_url:, &)
           document = document(body)
-          articles = items(document).filter_map do |item|
-            yield_item(item, base_url, author(document)) do |link, media, **facts|
-              yield(link, media, **facts)
-            end
-          end
+          articles = items(document).filter_map { |item| yield_item(item, base_url, author(document), &) }
           Feed.new(articles:, channel: channel(document))
         end
 

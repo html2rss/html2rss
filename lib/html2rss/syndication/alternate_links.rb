@@ -74,11 +74,6 @@ module Html2rss
           urls.uniq.select { |url| RequestService::Policy.same_origin?(url, page) }.first(ANCHOR_LIMIT)
         end
 
-        ##
-        # @param doc [Nokogiri::XML::Node] parsed HTML document
-        # @return [String, nil] the target of the first +<meta http-equiv=refresh>+ naming one ({Html::MetaRefresh})
-        def refresh_href(doc) = Html::MetaRefresh.target_in(doc)
-
         private
 
         def feed_shaped_hrefs(doc)

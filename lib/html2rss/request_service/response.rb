@@ -139,7 +139,7 @@ module Html2rss
       def feed_response?
         return @feed_response if defined?(@feed_response)
 
-        @feed_response = kind == :feed || (kind == :json && Syndication::JsonFeed.looks_like?(body.to_s.b[0, 1024]))
+        @feed_response = kind == :feed || (kind == :json && Syndication::JsonFeed.looks_like?(body_head))
       end
 
       ##
@@ -159,6 +159,10 @@ module Html2rss
       end
 
       private
+
+      # The first KiB as bytes: slicing before +.b+ copies only the head, and +.b+ keeps the match safe on a
+      # multibyte cut.
+      def body_head = body.to_s.byteslice(0, 1024).b
 
       # @return [Html2rss::Url] the first usable +<base href>+ resolved against {#url}, else {#url}
       def document_base_url

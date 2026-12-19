@@ -192,6 +192,14 @@ RSpec.describe Html2rss::Syndication::JsonFeed do
     end
   end
 
+  describe '.object_body?' do
+    it 'reads a body starting with a brace after whitespace', :aggregate_failures do
+      expect(described_class).to be_object_body("\n {}")
+      expect(described_class).not_to be_object_body('<rss/>')
+      expect(described_class).not_to be_object_body(nil)
+    end
+  end
+
   describe '.looks_like?' do
     it 'needs a JSON object naming a version', :aggregate_failures do
       expect(described_class).to be_looks_like(with_authors)
