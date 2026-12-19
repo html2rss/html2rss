@@ -6,9 +6,8 @@ require 'zlib'
 
 module Html2rss
   class RequestService
-    # Decodes the declared Content-Encoding, and sniffs gzip/brotli bodies when it is missing or the type is
-    # octet-stream. A declared encoding that fails to inflate raises {MalformedResponse}; a sniffed one falls back
-    # to the raw body.
+    # Decodes the declared Content-Encoding, and a gzip body (by its magic bytes) when it is missing. A declared
+    # encoding that fails to inflate raises {MalformedResponse}; an unlabeled gzip one falls back to the raw body.
     # Every inflater streams into a buffer bounded by the caller's limit, so a decompression bomb
     # raises {ResponseTooLarge} before its full inflated body is allocated.
     class CompressedBody
@@ -53,11 +52,7 @@ module Html2rss
       end
 
       def decode_unlabeled
-        return uncompress_gzip(@raw) if @raw.start_with?(GZIP_MAGIC)
-        return unless octet_stream?
-
-        inflated = try_brotli(@raw)
-        inflated if inflated && MimeType::Sniffer.html?(inflated)
+        uncompress_gzip(@raw) if @raw.start_with?(GZIP_MAGIC)
       end
 
       # A declared encoding that fails to inflate is a corrupt body: it never reaches the parser as raw bytes.
@@ -125,10 +120,6 @@ module Html2rss
           .split(',')
           .map { |val| val.strip.downcase }
           .reject(&:empty?)
-      end
-
-      def octet_stream?
-        header('content-type').to_s.downcase.include?('application/octet-stream')
       end
 
       def header(name)

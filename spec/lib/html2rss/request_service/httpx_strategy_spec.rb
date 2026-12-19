@@ -127,10 +127,6 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       encode: lambda { |html|
         StringIO.new.tap { |io| Zlib::GzipWriter.wrap(io) { |gzip| gzip.write(html) } }.string
       }
-    },
-    {
-      label: 'brotli',
-      encode: ->(html) { Brotli.deflate(html) }
     }
   ].each do |codec|
     context "when #{codec[:label]} HTML is labeled application/octet-stream" do
@@ -159,8 +155,6 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
   # decoder raises first.
   {
     'unlabeled gzip' => [{}, ->(data) { Zlib.gzip(data)[0...-8] + ("\0" * 8) }],
-    'unlabeled octet-stream brotli' => [{ 'Content-Type' => 'application/octet-stream' },
-                                        ->(data) { Brotli.deflate(data, quality: 1)[0...-2] }],
     'labeled gzip' => [{ 'Content-Encoding' => 'gzip' }, ->(data) { Zlib.gzip(data)[0...-8] + ("\0" * 8) }],
     'labeled deflate' => [{ 'Content-Encoding' => 'deflate' }, ->(data) { Zlib.deflate(data)[0...-4] + ("\0" * 4) }],
     'labeled brotli' => [{ 'Content-Encoding' => 'br' }, ->(data) { Brotli.deflate(data, quality: 1)[0...-2] }]
