@@ -4,6 +4,8 @@ require 'timeout'
 
 # Broken-JSON-LD cases follow the kinds of input extruct (BSD-3-Clause, scrapinghub/extruct) repairs; the
 # payloads here are written for this suite.
+require 'support/linear_work'
+
 RSpec.describe Html2rss::Html::JsonLdParser do
   describe '.parse' do
     let(:valid) { %({ "@type": "Article", "headline": "a,\\n b ]" , "x": ["//", "<!--"] }) }
@@ -208,11 +210,12 @@ RSpec.describe Html2rss::Html::JsonLdParser do
       'control characters' => ->(count) { %({"a":"#{"\n" * count}"}) }
     }.each do |name, build|
       it "scales linearly on #{name}" do
-        time_of = ->(count) { timed { swallowing_parse_errors(build.call(count)) } }
-        small = Array.new(2) { time_of.call(20_000) }.min
-        large = Array.new(2) { time_of.call(80_000) }.min
+        growth = LinearWork.growth(20_000, 80_000) do |count|
+          input = build.call(count)
+          -> { swallowing_parse_errors(input) }
+        end
 
-        expect(large).to be < [small * 8, 0.05].max
+        expect(growth).to be < 2
       end
     end
 
@@ -222,12 +225,6 @@ RSpec.describe Html2rss::Html::JsonLdParser do
       soups = Array.new(200) { Array.new(rng.rand(1..200)) { alphabet[rng.rand(alphabet.size)] }.join }
 
       expect { Timeout.timeout(10) { soups.each { |soup| swallowing_parse_errors(soup) } } }.not_to raise_error
-    end
-
-    def timed
-      started = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
-      yield
-      Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - started
     end
 
     def swallowing_parse_errors(input)

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'support/linear_work'
+
 RSpec.describe Html2rss::Html::Visibility do
   let(:shown) { { style: nil, hidden: false } }
 
@@ -106,21 +108,15 @@ RSpec.describe Html2rss::Html::Visibility do
   end
 
   describe 'hostile input' do
-    def cpu_seconds
-      started = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
-      yield
-      Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - started
-    end
-
     def zeros_style(count) = "position:absolute;left:0#{'00' * count}x;font-size:0#{'00' * count}x"
 
-    def read_seconds(count) = cpu_seconds { described_class.visually_hidden_style?(zeros_style(count), leaf: true) }
+    it 'reads a long run of zeros in linear time', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+      growth = LinearWork.growth(12_000, 50_000) do |count|
+        style = zeros_style(count)
+        -> { described_class.visually_hidden_style?(style, leaf: true) }
+      end
 
-    it 'reads a long run of zeros in linear time', :aggregate_failures do
-      read_seconds(1_000) # warm up
-      base = read_seconds(12_000)
-
-      expect(read_seconds(50_000)).to be < [base, 0.005].max * 8
+      expect(growth).to be < 2
       expect(described_class.visually_hidden_style?(zeros_style(50_000), leaf: true)).to be(false)
     end
   end

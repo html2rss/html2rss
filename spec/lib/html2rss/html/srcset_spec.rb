@@ -2,6 +2,8 @@
 
 # Cases adapted from the srcset tests of the lychee link checker (MIT OR Apache-2.0) and the WHATWG HTML
 # "parse a srcset attribute" algorithm.
+require 'support/linear_work'
+
 RSpec.describe Html2rss::Html::Srcset do
   def parsed(string) = described_class.parse(string).map { [_1.url, _1.descriptor] }
 
@@ -116,19 +118,13 @@ RSpec.describe Html2rss::Html::Srcset do
   end
 
   describe 'hostile input' do
-    def cpu = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
-
-    def time_of(string)
-      started = cpu
-      20.times { described_class.parse(string) }
-      cpu - started
-    end
-
-    # CPU time at 4n stays under 8x the time at n, with a floor against timer noise and load.
-    def expect_scaling(&)
-      small = time_of(yield(900))
-      large = time_of(yield(3600))
-      expect(large).to be < [small * 8, 0.25].max
+    # Work (executed lines and calls) grows at most about as fast as the input, not quadratically.
+    def expect_scaling
+      growth = LinearWork.growth(900, 3600) do |n|
+        string = yield(n)
+        -> { described_class.parse(string) }
+      end
+      expect(growth).to be < 2
     end
 
     it 'scans trailing commas, digit runs, whitespace and parentheses in linear time', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
