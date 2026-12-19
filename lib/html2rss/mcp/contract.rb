@@ -45,30 +45,24 @@ module Html2rss
         description: 'Request strategy (auto uses default for cheap diagnostics; pin botasaurus when needed)'
       ).freeze
 
-      # JSON Schema +oneOf+ requiring exactly one of +config+ or +yaml+.
-      XOR_ONE_OF = [
-        { required: %w[config], not: { required: %w[yaml] } }.freeze,
-        { required: %w[yaml], not: { required: %w[config] } }.freeze
-      ].freeze
-
-      # JSON Schema properties for the config/yaml XOR pair.
+      # JSON Schema properties for the config/yaml XOR pair. Exclusivity is enforced by
+      # {ConfigArgument.parse}, not the schema: Anthropic rejects top-level +oneOf+ in tool input schemas.
       CONFIG_XOR_PROPERTIES = {
         config: {
           type: 'object',
-          description: 'Feed configuration hash with channel and selectors (XOR yaml)'
+          description: 'Feed configuration hash with channel and selectors (exactly one of config or yaml)'
         }.freeze,
         yaml: {
           type: 'string',
           pattern: '\\S',
-          description: 'Feed configuration YAML string (XOR config)'
+          description: 'Feed configuration YAML string (exactly one of config or yaml)'
         }.freeze
       }.freeze
 
       # Input schema for +validate+ (config XOR yaml).
       CONFIG_XOR_SCHEMA = {
         type: 'object',
-        properties: CONFIG_XOR_PROPERTIES,
-        oneOf: XOR_ONE_OF
+        properties: CONFIG_XOR_PROPERTIES
       }.freeze
 
       # JSON Schema property for the feeds directory feed id (+apply+ with +save+, and +remove+).
@@ -88,8 +82,7 @@ module Html2rss
                   description: 'Keep the config in the local feeds directory (needs HTML2RSS_FEEDS_DIR)' },
           id: FEED_ID_PROPERTY.merge(description: "Feed id when saving (default: #{FeedsDirectory::FeedId::DEFAULT_RULE})"),
           force: { type: 'boolean', default: false, description: 'Replace an existing saved feed with this id' }
-        }.freeze,
-        oneOf: XOR_ONE_OF
+        }.freeze
       }.freeze
 
       # Input schema for +feeds+ (no arguments).
@@ -117,8 +110,7 @@ module Html2rss
             default: false
           },
           strategy: STRATEGY_PROPERTY
-        }.freeze,
-        oneOf: XOR_ONE_OF
+        }.freeze
       }.freeze
 
       # Optional entry-resolution reach shared by +scrape+ and +batch_scrape+.
@@ -261,8 +253,7 @@ module Html2rss
       CATALOG_ENTRY_LINE = lambda do |entry|
         schema = entry.input_schema
         required = Array(schema[:required]).sort.join(',')
-        one_of = Array(schema[:oneOf]).map { |branch| Array(branch[:required]).sort.join('+') }.sort.join('|')
-        [entry.name, required, one_of].reject(&:empty?).join(':')
+        [entry.name, required].reject(&:empty?).join(':')
       end.freeze
 
       class << self
@@ -275,7 +266,7 @@ module Html2rss
         end
 
         ##
-        # Stable fingerprint of published tools, required keys, and +oneOf+ branches.
+        # Stable fingerprint of published tools, and required keys.
         # Clients compare against a cached +tools/list+ to detect stale catalogs.
         # Bump {MCP_CONTRACT_VERSION} for envelope or breaking wire semantics only.
         #

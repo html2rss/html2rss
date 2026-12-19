@@ -143,7 +143,7 @@ RSpec.describe Html2rss::MCP::Server do
 
           expect(result.dig(:result, :isError)).to be(true)
           expect(envelope).to include(ok: false, next_step: 'validate')
-          expect(envelope[:payload]).to include(class: 'Html2rss::MCP::Contract::InvalidArgumentsError')
+          expect(envelope[:payload]).to include(message: include('exactly one of config or yaml'))
         end
       end
 
@@ -475,10 +475,18 @@ RSpec.describe Html2rss::MCP::Server do
         expect(result.dig(:result, :isError)).to be(false)
       end
 
-      it 'marks XOR violations as isError' do
-        result = call_tool.call('validate', { config: valid_config, yaml: 'channel: {}' })
+      {
+        'both config and yaml' => { config: :valid, yaml: 'channel: {}' },
+        'neither config nor yaml' => {}
+      }.each do |label, arguments|
+        it "marks #{label} as an isError validate envelope", :aggregate_failures do
+          result = call_tool.call('validate', arguments.transform_values { |v| v == :valid ? valid_config : v })
+          envelope = JSON.parse(result.dig(:result, :content, 0, :text), symbolize_names: true)
 
-        expect(result.dig(:result, :isError)).to be(true)
+          expect(result.dig(:result, :isError)).to be(true)
+          expect(envelope).to include(ok: false, next_step: 'validate')
+          expect(envelope.dig(:payload, :message)).to include('exactly one of config or yaml')
+        end
       end
 
       it 'rejects local_file in the parsed config', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- unpublished-strategy envelope
