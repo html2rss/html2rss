@@ -82,6 +82,26 @@ RSpec.describe Html2rss::Url do
       end
     end
 
+    describe 'with a Url base' do
+      bases = %w[
+        https://bücher.example/a/b/ https://EXAMPLE.com/a/b/ https://example.com:443/a/b/
+        https://user:pw@example.com/a/b/ https://example.com./a/b/ https://example.com/a/b/?x=1#frag
+        https://example.com/a%20b/c%2Fd/ http://[2001:db8::1]/a/b/
+      ]
+      refs = ['c', '../c', '/c?q=1', '//other/c#f', 'c\\d', '']
+
+      bases.product(refs).each do |base_text, ref|
+        it "resolves #{ref.inspect} against #{base_text} as against its text, leaving the base unchanged" do
+          base = described_class.from_absolute(base_text)
+          text = base.to_s
+          outcome = ->(from) { attempt.call { described_class.from_relative(ref, from) } }
+          expected = outcome.call(text)
+
+          expect([outcome.call(base).to_s, base.to_s]).to eq([expected.to_s, text])
+        end
+      end
+    end
+
     {
       '/sprite.svg#play' => 'https://example.com/sprite.svg#play',
       '/search?q=term' => 'https://example.com/search?q=term'
