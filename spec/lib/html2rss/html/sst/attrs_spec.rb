@@ -11,6 +11,15 @@ RSpec.describe Html2rss::Html::SST::Attrs do
       expect(attrs.class_names).to be_frozen
     end
 
+    it 'keeps a datetime as written, without freezing the string it was given', :aggregate_failures do
+      value = +' 2019-07-01 '
+      attrs = described_class.build(datetime: value)
+
+      expect(attrs.datetime).to eq(' 2019-07-01 ')
+      expect(value).not_to be_frozen
+      expect(described_class.build(datetime: '  ').datetime).to be_nil
+    end
+
     it 'rejects Hash class_names, naming the class it got' do
       expect { described_class.build(class_names: { a: 1 }) }
         .to raise_error(Html2rss::Html::SST::InvalidError, 'class_names must be an Array, got Hash')

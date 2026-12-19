@@ -126,8 +126,17 @@ module Html2rss
         # @return [String, nil] published timestamp
         def extract_published_at(entry)
           node = entry.at_css('.dt-published')
-          timestamp = node&.attr('datetime')&.strip || node&.text&.strip
+          timestamp = (node && datetime_reading(node))&.strip
           timestamp unless timestamp.to_s.empty?
+        end
+
+        # @param node [Nokogiri::XML::Element] +.dt-published+ node
+        # @return [String, nil] the +datetime+ of a +time+, +ins+ or +del+ when it is a valid date, else the text
+        def datetime_reading(node)
+          attribute = node.attr('datetime')
+          return attribute&.strip || node.text unless attribute && Html2rss::Html::DatetimeValue.applies_to?(node)
+
+          Html2rss::Html::DatetimeValue.reading(attribute, node.text)
         end
 
         # @param entry [Nokogiri::XML::Element] entry DOM node

@@ -38,6 +38,35 @@ RSpec.describe Html2rss::Selectors do
     end
   end
 
+  describe 'a time element read through its datetime attribute' do
+    let(:selectors) do
+      { items: { selector: 'article', enhance: false }, title: { selector: 'h1' },
+        url: { selector: 'a', extractor: 'href' },
+        published_at: { selector: 'time', extractor: 'attribute', attribute: 'datetime',
+                        post_process: [{ name: 'parse_time' }] } }
+    end
+
+    def published_for(time)
+      Html2rss::Selectors.new(
+        Html2rss::RequestService::Response.new(
+          url: 'http://example.com', headers: { 'content-type': 'text/html' },
+          body: "<html><body><article><h1>T</h1><a href='/a'>More</a>#{time}</article></body></html>"
+        ), selectors:, time_zone: 'UTC', vocabulary: Html2rss::Vocabulary[nil]
+      ).articles.first.published_at
+    end
+
+    it 'parses a valid datetime and ignores the text' do
+      expect(published_for('<time datetime="2019-07-02T10:00:00Z">July 1, 2019</time>').to_s)
+        .to eq('2019-07-02T10:00:00+00:00')
+    end
+
+    it 'parses the element text when the datetime is invalid', :aggregate_failures do
+      ['garbage', '2019-7-1', '2019-02-30', ' 2019-07-02 '].each do |value|
+        expect(published_for(%(<time datetime="#{value}">July 1, 2019</time>)).to_date).to eq(Date.new(2019, 7, 1))
+      end
+    end
+  end
+
   describe 'a malformed link among valid items' do
     ['http://exa mple.com/x', 'http://[bad/x', 'http://a..b/x'].each do |bad|
       context "when one item links to #{bad.inspect}" do

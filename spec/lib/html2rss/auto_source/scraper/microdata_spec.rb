@@ -196,6 +196,48 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microdata do
       end
     end
 
+    context 'with a time element as the published date' do
+      let(:parsed_body) do
+        Nokogiri::HTML5(<<~HTML)
+          <article itemscope itemtype="https://schema.org/NewsArticle">
+            <time itemprop="datePublished" datetime="2024-03-09T10:30:00Z">March 8</time>
+            <span itemprop="headline">Valid</span><a itemprop="url" href="/valid">Open</a>
+          </article>
+          <article itemscope itemtype="https://schema.org/NewsArticle">
+            <time itemprop="datePublished" datetime="March 9 2024">2024-03-09</time>
+            <span itemprop="headline">Invalid</span><a itemprop="url" href="/invalid">Open</a>
+          </article>
+          <article itemscope itemtype="https://schema.org/NewsArticle">
+            <time itemprop="datePublished" datetime=" 2024-03-09 ">2024-03-10</time>
+            <span itemprop="headline">Padded</span><a itemprop="url" href="/padded">Open</a>
+          </article>
+        HTML
+      end
+
+      it 'reads a valid datetime, and the text of an invalid or padded one' do
+        expect(articles.map { _1[:published_at] }).to eq(['2024-03-09T10:30:00Z', '2024-03-09', '2024-03-10'])
+      end
+    end
+
+    context 'with a datetime attribute outside a date property or a time element' do
+      let(:root) do
+        Nokogiri::HTML5.fragment(<<~HTML).at_css('[itemscope]')
+          <div itemscope>
+            <time itemprop="cookTime" datetime="PT1H30M">1 hour 30 minutes</time>
+            <span itemprop="datePublished" datetime="March 9 2024">March 9</span>
+            <time itemprop="dateModified" datetime="soon">March 10</time>
+            <ins itemprop="uploadDate" datetime="soon">March 11</ins>
+          </div>
+        HTML
+      end
+
+      it 'reads the date properties of a time, ins or del only, and every other value as written' do
+        expect(described_class.const_get(:ItemParser).call(root)).to include(
+          cookTime: 'PT1H30M', datePublished: 'March 9 2024', dateModified: 'soon', uploadDate: 'March 11'
+        )
+      end
+    end
+
     context 'with competing image properties' do
       let(:parsed_body) do
         Nokogiri::HTML5(<<~HTML)

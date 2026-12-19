@@ -227,7 +227,7 @@ module Html2rss
 
       def extract_published_at(lines, root: @root)
         nodes = root.each_node.to_a
-        datetimes = nodes.map { |n| n.attrs.datetime }
+        datetimes = ArticleRules::Date.datetimes(nodes)
         data = nodes.flat_map { |n| ArticleRules::Date.data_values(n.attrs.raw) }
         ArticleRules::Date.earliest(datetimes, leftover_lines: lines, time_zone: @time_zone, data_strings: data) ||
           ArticleRules::Date.earliest(datetimes,
