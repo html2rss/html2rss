@@ -82,6 +82,13 @@ RSpec.describe Html2rss::Url do
       end
     end
 
+    it 'resolves against a Url base exactly as against its text' do
+      base = described_class.from_absolute('https://example.com/a/b/')
+      %w[c ../c /c?q=1 //other.example/c#f].each do |ref|
+        expect(described_class.from_relative(ref, base).to_s).to eq(described_class.from_relative(ref, base.to_s).to_s)
+      end
+    end
+
     {
       '/sprite.svg#play' => 'https://example.com/sprite.svg#play',
       '/search?q=term' => 'https://example.com/search?q=term'
