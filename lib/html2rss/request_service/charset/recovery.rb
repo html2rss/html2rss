@@ -121,10 +121,10 @@ module Html2rss
         def self.fits?(mess, text, declared_mess) = mess * 2 <= declared_mess && mess * DECENT <= text.size
 
         # @param passing [Array<Array(String, String)>] accepted [label, text] pairs in candidate order
+        # @param korean [Boolean] whether the same bytes also read as Korean
         # @return [Array(String, String), nil] the least messy; among CJK ones only a single one or a kana-heavy
         #   Japanese one
-        # @param [Boolean] korean
-        def self.choose(passing, korean: false)
+        def self.choose(passing, korean:)
           best = least_messy(passing)
           best && cjk?(best) ? choose_cjk(passing.select { cjk?(_1) }, korean:) : best
         end
@@ -186,12 +186,13 @@ module Html2rss
 
         # @return [Integer] mess that one pass of String#count measures
         def self.plain_mess(text, label)
-          text.count("\uFFFD\uFF61-\uFF9F") + (Labels[label] == 'windows-1252' ? runs(text) : 0)
-        end
+          mess = text.count("\uFFFD\uFF61-\uFF9F")
+          return mess unless Labels[label] == 'windows-1252'
 
-        # @return [Integer] characters in runs of two or more non-ASCII characters: all non-ASCII characters but the
-        #   lone ones between ASCII (counting those is several times faster than scanning for the runs)
-        def self.runs(text) = text.count("^\x00-\x7F") - tally(text, LONE)
+          # Characters in runs of two or more non-ASCII ones: all non-ASCII characters but the lone ones between
+          # ASCII (several times faster than scanning for the runs).
+          mess + text.count("^\x00-\x7F") - tally(text, LONE)
+        end
 
         # @return [Integer] matches of +pattern+, counted without building an array
         def self.tally(text, pattern)
@@ -200,7 +201,7 @@ module Html2rss
           total
         end
         private_class_method :suspect?, :legacy?, :sound?, :accept?, :fits?, :best_label, :plain_mess, :tally,
-                             :runs, :candidates, :mess, :choose, :kana?, :least_messy, :probe, :choose_cjk, :cjk?,
+                             :candidates, :mess, :choose, :kana?, :least_messy, :probe, :choose_cjk, :cjk?,
                              :cjk_japanese?, :euc_jp?, :accepted, :korean?
       end
     end
