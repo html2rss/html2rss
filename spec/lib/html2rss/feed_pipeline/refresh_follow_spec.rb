@@ -93,6 +93,42 @@ RSpec.describe Html2rss::FeedPipeline::RefreshFollow do
       end
     end
 
+    context 'when the page refreshes to a fragment of itself' do
+      let(:max_redirects) { 0 }
+
+      before { stub_refresh('/', '#top') }
+
+      it 'is not followed and spends no redirect hop', :aggregate_failures do
+        expect { result }.to raise_error(Html2rss::NoItemsError)
+        expect(requests.count("#{origin}/")).to eq(entry_fetches)
+      end
+    end
+
+    context 'when a page refreshes to its own path with a fragment' do
+      before do
+        stub_refresh('/page', '/page#x')
+        pages["#{origin}/"] = page_for("#{origin}/", '<html><body></body></html>')
+        raw_config[:channel][:url] = "#{origin}/page"
+      end
+
+      it 'is not followed', :aggregate_failures do
+        expect { result }.to raise_error(Html2rss::NoItemsError)
+        expect(requests).to all(eq("#{origin}/page"))
+      end
+    end
+
+    context 'when the refresh names a different path with a fragment' do
+      before do
+        stub_refresh('/', '/news/#latest')
+        stub_page('/news/', listing_html)
+      end
+
+      it 'is followed', :aggregate_failures do
+        expect(result.to_rss.items.size).to eq(8)
+        expect(requests.first(2)).to eq(["#{origin}/", "#{origin}/news/"])
+      end
+    end
+
     context 'when the refresh target is not http(s)' do
       before { stub_refresh('/', 'javascript:alert(1)') }
 
