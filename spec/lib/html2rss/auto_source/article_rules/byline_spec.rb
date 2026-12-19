@@ -70,11 +70,12 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Byline do
       end
     end
 
-    it 'reads the longest regexp inputs and 50_000 character lines in bounded time' do
-      texts = TextGenerators.adversarial_texts(prefix: 'By A', length: described_class::MAX_CHARS) +
-              TextGenerators.adversarial_texts(prefix: 'By A')
-      seconds = TextGenerators.slowest_seconds(texts) { |text| described_class.author_of(text) }
-      expect(seconds).to be < TextGenerators::TIME_BUDGET
+    it 'reads the longest regexp inputs and 50_000 character lines in linear time' do
+      growth = TextGenerators.adversarial_growth(prefix: 'By A', small: described_class::MAX_CHARS) do |text|
+        described_class.author_of(text)
+      end
+
+      expect(growth).to be < 2
     end
   end
 

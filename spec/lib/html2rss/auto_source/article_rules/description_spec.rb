@@ -82,11 +82,11 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Description do
       end
     end
 
-    it 'reads a 50_000 character adversarial text in bounded time' do
-      seconds = TextGenerators.slowest_seconds(TextGenerators.adversarial_texts) do |text|
+    it 'reads a 50_000 character adversarial text in linear time' do
+      growth = TextGenerators.adversarial_growth do |text|
         described_class.from_lines(described_class.lines_from(text), vocabulary:)
       end
-      expect(seconds).to be < TextGenerators::TIME_BUDGET
+      expect(growth).to be < 2
     end
   end
 

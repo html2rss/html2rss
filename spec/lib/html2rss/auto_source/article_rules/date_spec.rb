@@ -71,12 +71,12 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
       end
     end
 
-    it 'reads 50_000 character adversarial lines in bounded time' do
-      seconds = TextGenerators.slowest_seconds(TextGenerators.adversarial_texts(prefix: '1 Nov', suffix: '2026')) do |t|
+    it 'reads 50_000 character adversarial lines in linear time' do
+      growth = TextGenerators.adversarial_growth(prefix: '1 Nov', suffix: '2026') do |t|
         [described_class.date_shaped?(t), described_class.earliest([t], leftover_lines: [t]),
          described_class.without_dates([t, t])]
       end
-      expect(seconds).to be < TextGenerators::TIME_BUDGET
+      expect(growth).to be < 2
     end
   end
 
