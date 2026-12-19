@@ -55,6 +55,13 @@ RSpec.describe Html2rss::MimeType::Sniffer do
       expect(described_class).to be_feed(body)
     end
 
+    it 'ends each kind of markup at its own terminator', :aggregate_failures do
+      expect(described_class).to be_feed('<!-- a > b --><rss>')
+      expect(described_class).to be_feed('<?xml a > b ?><rss>')
+      expect(described_class).to be_feed('<!DOCTYPE a b><rss>')
+      expect(described_class).not_to be_feed('<!-- a > b ?> <rss>')
+    end
+
     it 'needs both RSS 1.0 namespaces on an rdf:RDF root', :aggregate_failures do
       rdf = 'xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"'
       rss = 'xmlns="http://purl.org/rss/1.0/"'

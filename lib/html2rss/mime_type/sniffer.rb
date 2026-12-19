@@ -74,10 +74,18 @@ module Html2rss
         # @return [Boolean, nil] whether a comment, processing instruction or declaration was skipped to its end;
         #   nil when the scanner is at an element
         def markup_skipped?(scanner)
-          if scanner.skip(/!--/) then !scanner.skip_until('-->').nil?
-          elsif scanner.skip(/\?/) then !scanner.skip_until('?>').nil?
-          elsif scanner.skip(/!/) then !scanner.skip_until('>').nil?
+          if scanner.skip(/!--/) then skip_past?(scanner, '-->')
+          elsif scanner.skip(/\?/) then skip_past?(scanner, '?>')
+          elsif scanner.skip(/!/) then skip_past?(scanner, '>')
           end
+        end
+
+        # A string search (+StringScanner#skip_until+ takes only a Regexp before strscan 3.1).
+        # @return [Boolean] whether +terminator+ was found; the scanner then sits after it
+        def skip_past?(scanner, terminator)
+          found = scanner.rest.index(terminator)
+          scanner.pos += found + terminator.bytesize if found
+          !found.nil?
         end
 
         def root_feed?(scanner)
