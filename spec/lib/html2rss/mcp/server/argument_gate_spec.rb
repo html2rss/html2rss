@@ -26,9 +26,10 @@ RSpec.describe Html2rss::MCP::Server::ArgumentGate do
     expect(guidance).not_to include('yaml or a config hash')
   end
 
-  it 'keeps the config wording for a config tool' do
-    expect(envelope.call(server.call_tool({ name: 'validate', arguments: {} }))[:guidance])
-      .to start_with('Call validate with yaml or a config hash')
+  it 'keeps the config wording for a config tool when neither config nor yaml is given' do
+    result = server.call_tool({ name: 'validate', arguments: {} }, instrumentation_data: {})
+
+    expect(envelope.call(result)[:guidance]).to start_with('Call validate with yaml or a config hash')
   end
 
   it 'lists every missing required argument', :aggregate_failures do

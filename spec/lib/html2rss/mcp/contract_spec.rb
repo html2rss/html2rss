@@ -57,10 +57,10 @@ RSpec.describe Html2rss::MCP::Contract do
   describe 'XOR input schema vs ConfigArgument' do
     let(:schema) { MCP::Tool::InputSchema.new(described_class::CONFIG_XOR_SCHEMA) }
 
-    # Shared table: published schema and runtime XOR must admit the same five cases.
+    # Exclusivity lives in ConfigArgument; the schema stays flat (no top-level oneOf) for Anthropic.
     {
-      'neither' => { kwargs: {}, parse: :raise, schema: :invalid },
-      'both' => { kwargs: { config: :hash, yaml: :yaml }, parse: :raise, schema: :invalid },
+      'neither' => { kwargs: {}, parse: :raise, schema: :valid },
+      'both' => { kwargs: { config: :hash, yaml: :yaml }, parse: :raise, schema: :valid },
       'config' => { kwargs: { config: :hash }, parse: :ok, schema: :valid },
       'yaml' => { kwargs: { yaml: :yaml }, parse: :ok, schema: :valid },
       'blank yaml' => { kwargs: { yaml: "  \n" }, parse: :raise, schema: :invalid }
@@ -89,6 +89,16 @@ RSpec.describe Html2rss::MCP::Contract do
     end
   end
 
+  describe 'tool input schemas' do
+    it 'keep a plain object at the top level (no oneOf/anyOf/allOf/not/enum)', :aggregate_failures do
+      Html2rss::MCP::Server::Tools::TOOLS.each do |tool|
+        schema = tool.input_schema
+        expect(schema[:type]).to eq('object')
+        expect(schema.keys.map(&:to_s) & %w[oneOf anyOf allOf not enum]).to be_empty, tool.name
+      end
+    end
+  end
+
   describe 'MCP_CONTRACT_VERSION' do
     it 'is independent of the gem version constant', :aggregate_failures do
       expect(described_class::MCP_CONTRACT_VERSION).to be_a(Integer)
@@ -112,7 +122,7 @@ RSpec.describe Html2rss::MCP::Contract do
     end
 
     it 'pins the digest of the published tool catalog so client caches notice drift' do
-      expect(described_class.catalog_fingerprint).to eq('ca43d7dfe4a4dc11')
+      expect(described_class.catalog_fingerprint).to eq('b59c4f167b9384f9')
     end
 
     it 'changes when the published tool set changes' do # rubocop:disable RSpec/ExampleLength -- Tool construction is the mutation
@@ -130,13 +140,13 @@ RSpec.describe Html2rss::MCP::Contract do
       expect(described_class.catalog_fingerprint).not_to eq(baseline)
     end
 
-    it 'changes when a tool oneOf branch changes' do # rubocop:disable RSpec/ExampleLength -- mutation setup encodes fingerprint sensitivity
+    it 'changes when a tool required key changes' do # rubocop:disable RSpec/ExampleLength -- mutation setup encodes fingerprint sensitivity
       baseline = described_class.catalog_fingerprint
       mutated = Html2rss::MCP::Server::Tools::TOOLS.map do |entry|
         next entry unless entry.name == 'validate'
 
         schema = Html2rss::HashUtil.deep_dup(entry.input_schema)
-        schema[:oneOf] = [{ required: %w[config yaml] }]
+        schema[:required] = %w[config]
         entry.with(input_schema: schema)
       end
       stub_const('Html2rss::MCP::Server::Tools::TOOLS', mutated)
