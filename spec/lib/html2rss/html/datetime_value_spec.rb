@@ -46,37 +46,48 @@ RSpec.describe Html2rss::Html::DatetimeValue do
     end
   end
 
-  describe '.applies_to?' do
-    it 'is true for the elements the HTML Standard gives a datetime attribute', :aggregate_failures do
-      doc = Nokogiri::HTML5('<time></time><ins></ins><del></del><div></div><span></span>')
-      expect(%w[time ins del div span].map { |name| described_class.applies_to?(doc.at_css(name)) })
-        .to eq([true, true, true, false, false])
-    end
-
-    it 'reads an SST node by its symbol name', :aggregate_failures do
-      html = '<article><time datetime="2019-07-01">x</time><div datetime="2019-07-01">y</div></article>'
-      root = document_for(html).root
-      expect(root.each_node.select { _1.attrs.datetime }.map { described_class.applies_to?(_1) }).to eq([true, false])
-    end
-  end
-
   describe '.reading' do
+    let(:time) { Nokogiri::HTML5('<time></time>').at_css('time') }
+
     it 'returns the attribute when it is a valid date, local date-time, global date-time or week',
        :aggregate_failures do
       %w[2019-07-01 2019-07-01T12:00 2019-07-01T12:00:00.123+05:30 2019-W27].each do |value|
-        expect(described_class.reading(value, 'July 2, 2019')).to eq(value)
+        expect(described_class.reading(time, value) { 'July 2, 2019' }).to eq(value)
       end
     end
 
     it 'returns the text when the attribute is invalid', :aggregate_failures do
       ['garbage', '2019-7-1', 'July 1 2019', '1561982400', ' 2019-07-01 ', '', nil].each do |value|
-        expect(described_class.reading(value, 'July 1, 2019')).to eq('July 1, 2019')
+        expect(described_class.reading(time, value) { 'July 1, 2019' }).to eq('July 1, 2019')
       end
     end
 
     it 'returns the text when the attribute names no day', :aggregate_failures do
       %w[2019-07 07-01 12:00 2019 PT1H].each do |value|
-        expect(described_class.reading(value, 'July 1, 2019')).to eq('July 1, 2019')
+        expect(described_class.reading(time, value) { 'July 1, 2019' }).to eq('July 1, 2019')
+      end
+    end
+
+    it 'reads ins and del like time', :aggregate_failures do
+      doc = Nokogiri::HTML5('<ins></ins><del></del>')
+      %w[ins del].each do |name|
+        expect(described_class.reading(doc.at_css(name), 'garbage') { 'text' }).to eq('text')
+        expect(described_class.reading(doc.at_css(name), '2019-07-01') { 'text' }).to eq('2019-07-01')
+      end
+    end
+
+    it 'reads an SST node by its symbol name', :aggregate_failures do
+      html = '<article><time datetime="2019-07-01">x</time><div datetime="garbage">y</div></article>'
+      nodes = document_for(html).root.each_node.select { _1.attrs.datetime }
+      expect(nodes.map { |node| described_class.reading(node, node.attrs.datetime) { 'text' } })
+        .to eq(%w[2019-07-01 garbage])
+    end
+
+    it 'returns the attribute as written on any other element, without asking for text', :aggregate_failures do
+      doc = Nokogiri::HTML5('<div></div><span></span>')
+      values = %w[2019-07-01 garbage 12:00]
+      %w[div span].product(values).each do |name, value|
+        expect(described_class.reading(doc.at_css(name), value) { raise 'text asked' }).to eq(value)
       end
     end
   end

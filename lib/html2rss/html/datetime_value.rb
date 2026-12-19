@@ -65,18 +65,17 @@ module Html2rss
         end
 
         ##
-        # @param node [#name] a Nokogiri or SST element
-        # @return [Boolean] whether +node+ is one of the {ELEMENTS} that define +datetime+
-        def applies_to?(node) = ELEMENTS.include?(node.name.to_s)
-
-        ##
-        # The one rule for a +datetime+ attribute: a valid date or date-time wins, anything else (invalid,
-        # or valid but naming no day, such as a time, a year or a duration) leaves the visible text.
+        # The one rule for a +datetime+ attribute. On one of the {ELEMENTS} a valid date or date-time wins and
+        # anything else (invalid, or valid but naming no day, such as a time, a year or a duration) leaves the
+        # visible text; on any other element the attribute is no date and is returned as written.
+        # @param node [#name] a Nokogiri or SST element carrying +attribute+
         # @param attribute [String, nil] the +datetime+ attribute value, as written
-        # @param text [String, nil] the element's visible text
-        # @return [String, nil] +attribute+ when it is a {DATED} kind, else +text+
-        def reading(attribute, text)
-          DATED.include?(kind(attribute)) ? attribute : text
+        # @yieldreturn [String, nil] the element's visible text, asked for only when +attribute+ is no date
+        # @return [String, nil] +attribute+ when +node+ is no {ELEMENTS} element or it is a {DATED} kind, else the text
+        def reading(node, attribute)
+          return attribute unless ELEMENTS.include?(node.name.to_s)
+
+          DATED.include?(kind(attribute)) ? attribute : yield
         end
 
         private

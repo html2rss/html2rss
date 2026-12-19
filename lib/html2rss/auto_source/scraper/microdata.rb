@@ -205,9 +205,9 @@ module Html2rss
             # @return [String, nil] the valid date, or the text, when +node+ is a +time+, +ins+ or +del+ read as a
             #   date property; else +value+
             def datetime_value(node, value)
-              return value unless Html2rss::Html::DatetimeValue.applies_to?(node) && date_property?(node)
+              return value unless date_property?(node)
 
-              Html2rss::Html::DatetimeValue.reading(value, text_value(node))
+              Html2rss::Html::DatetimeValue.reading(node, value) { text_value(node) }
             end
 
             # @param node [Nokogiri::XML::Element] itemprop node
