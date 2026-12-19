@@ -1,6 +1,12 @@
 # frozen_string_literal: true
 
+require 'support/linear_work'
+
 RSpec.describe Html2rss::AutoSource::ArticleRules::Category do
+  it 'keeps every regexp constant linear-time' do
+    expect { LinearWork.assert_linear_regexps(described_class) }.not_to raise_error
+  end
+
   describe 'constants' do
     it 'does not treat layout label/section words as category terms' do
       expect(described_class::CATEGORY_TERMS).not_to include('label', 'labels', 'section', 'sections')

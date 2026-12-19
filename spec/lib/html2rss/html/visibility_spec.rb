@@ -5,6 +5,10 @@ require 'support/linear_work'
 RSpec.describe Html2rss::Html::Visibility do
   let(:shown) { { style: nil, hidden: false } }
 
+  it 'keeps every regexp constant linear-time' do
+    expect { LinearWork.assert_linear_regexps(described_class) }.not_to raise_error
+  end
+
   describe '.unrendered?' do
     it 'reads the hidden attribute, display:none and hiding utility classes', :aggregate_failures do
       expect(described_class.unrendered?([], style: nil, hidden: true)).to be(true)

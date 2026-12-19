@@ -4,7 +4,13 @@ require 'benchmark'
 
 require 'spec_helper'
 
+require 'support/linear_work'
+
 RSpec.describe Html2rss::Article::Enclosure do
+  it 'keeps every regexp constant linear-time' do
+    expect { LinearWork.assert_linear_regexps(described_class) }.not_to raise_error
+  end
+
   describe '.guess_content_type_from_url' do
     {
       'https://example.com/image.jpg' => 'image/jpeg',

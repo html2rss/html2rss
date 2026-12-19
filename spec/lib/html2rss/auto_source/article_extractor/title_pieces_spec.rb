@@ -3,6 +3,10 @@
 require 'support/linear_work'
 
 RSpec.describe Html2rss::AutoSource::ArticleExtractor::TitlePieces do
+  it 'keeps every regexp constant linear-time' do
+    expect { LinearWork.assert_linear_regexps(described_class) }.not_to raise_error
+  end
+
   context 'with SST nodes' do
     let(:pieces_for) do
       lambda do |html|

@@ -3,6 +3,10 @@
 require 'support/linear_work'
 
 RSpec.describe Html2rss::Html::SST::Normalizer do
+  it 'keeps every regexp constant linear-time' do
+    expect { LinearWork.assert_linear_regexps(described_class) }.not_to raise_error
+  end
+
   describe '.call' do
     let(:simple_html) do
       <<~HTML

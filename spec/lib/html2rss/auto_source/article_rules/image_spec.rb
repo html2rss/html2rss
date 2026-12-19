@@ -3,6 +3,10 @@
 require 'support/linear_work'
 
 RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
+  it 'keeps every regexp constant linear-time' do
+    expect { LinearWork.assert_linear_regexps(described_class) }.not_to raise_error
+  end
+
   describe '.remote_src?' do
     it 'rejects a document even when image_url? is the only check', :aggregate_failures do
       expect(described_class.remote_src?('/files/report.pdf')).to be(false)

@@ -7,6 +7,10 @@ require 'timeout'
 require 'support/linear_work'
 
 RSpec.describe Html2rss::Html::JsonLdParser do
+  it 'keeps every regexp constant linear-time' do
+    expect { LinearWork.assert_linear_regexps(described_class) }.not_to raise_error
+  end
+
   describe '.parse' do
     let(:valid) { %({ "@type": "Article", "headline": "a,\\n b ]" , "x": ["//", "<!--"] }) }
 

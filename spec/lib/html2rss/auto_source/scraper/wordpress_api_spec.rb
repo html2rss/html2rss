@@ -7,12 +7,16 @@ require 'support/linear_work'
 RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
   subject(:instance) { described_class.new(parsed_body, url:, request_session:) }
 
-  let(:url) { Html2rss::Url.from_absolute('https://example.com/blog') }
-  let(:request_session) { instance_double(Html2rss::RequestSession) }
-  let(:fixture_root) { File.expand_path('../../../../fixtures/auto_source/wordpress_api', __dir__) }
-  let(:index_html) { File.read(File.join(fixture_root, 'index.html')) }
-  let(:posts_json) { File.read(File.join(fixture_root, 'posts.json')) }
   let(:parsed_body) { Nokogiri::HTML5(index_html) }
+  let(:posts_json) { File.read(File.join(fixture_root, 'posts.json')) }
+  let(:index_html) { File.read(File.join(fixture_root, 'index.html')) }
+  let(:fixture_root) { File.expand_path('../../../../fixtures/auto_source/wordpress_api', __dir__) }
+  let(:request_session) { instance_double(Html2rss::RequestSession) }
+  let(:url) { Html2rss::Url.from_absolute('https://example.com/blog') }
+
+  it 'keeps every regexp constant linear-time' do
+    expect { LinearWork.assert_linear_regexps(described_class) }.not_to raise_error
+  end
 
   describe '.articles?' do
     it 'returns true when the page exposes the WordPress API link' do
