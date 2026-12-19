@@ -45,7 +45,7 @@ module Html2rss
 
           # The twin's own srcset, or a kept one that names a fetchable image.
           def own_srcset_usable?(carried, twin)
-            !twin['srcset'].to_s.strip.empty? || AutoSource::ArticleRules::Image.best_from_srcsets(carried['srcset'])
+            !twin['srcset'].to_s.strip.empty? || Html::ImageSource.best_from_srcsets(carried['srcset'])
           end
         end
       end

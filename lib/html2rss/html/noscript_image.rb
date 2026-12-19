@@ -36,7 +36,7 @@ module Html2rss
         # swap for cards and descriptions: the twin's +src+ and +srcset+, each falling back to the placeholder's
         # own when the twin lacks it (a blank value is absent), and the twin's +width+ and +height+ only. A
         # placeholder's size (often 1x1) describes the placeholder, so it never carries over. Whether a
-        # fallback +srcset+ is a fetchable image is the reader's call ({AutoSource::ArticleRules::Image}).
+        # fallback +srcset+ is a fetchable image is the reader's call ({ImageSource}).
         #
         # @param img [Nokogiri::XML::Node] the placeholder
         # @param twin [Nokogiri::XML::Node, nil] its {of} twin
