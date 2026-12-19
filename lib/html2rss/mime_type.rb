@@ -17,18 +17,20 @@ module Html2rss
     VALUE = /\A[\t\u0020-\u007E\u0080-\u00FF]*\z/
     # Tab, line feed, carriage return and space.
     HTTP_WHITESPACE = /[\t\n\r ]+/
-    private_constant :TOKEN, :VALUE, :HTTP_WHITESPACE
+    # The bytes of {HTTP_WHITESPACE}.
+    HTTP_WHITESPACE_BYTES = [0x09, 0x0A, 0x0D, 0x20].freeze
+    private_constant :TOKEN, :VALUE, :HTTP_WHITESPACE, :HTTP_WHITESPACE_BYTES
 
     class << self
       ##
       # @param value [String, #to_s, nil] a Content-Type header or a +type+ attribute
       # @return [MimeType, nil] the parsed type; nil when the value is not a MIME type
       def parse(value)
-        scanner = StringScanner.new(wire(value).gsub(/\A[\t\n\r ]+|[\t\n\r ]+\z/, ''))
+        scanner = StringScanner.new(trim_end(wire(value)).sub(/\A[\t\n\r ]+/, ''))
         type = scanner.scan(%r{[^/]*})
         return unless scanner.skip(%r{/}) && type.match?(TOKEN)
 
-        subtype = scanner.scan(/[^;]*/).sub(/[\t\n\r ]+\z/, '')
+        subtype = trim_end(scanner.scan(/[^;]*/))
         return unless subtype.match?(TOKEN)
 
         new(type.downcase, subtype.downcase, read_parameters(scanner))
@@ -40,6 +42,13 @@ module Html2rss
       def essence(value) = parse(value)&.essence
 
       private
+
+      # Drops trailing HTTP whitespace by walking back from the end: linear however much whitespace there is.
+      def trim_end(string)
+        last = string.bytesize
+        last -= 1 while last.positive? && HTTP_WHITESPACE_BYTES.include?(string.getbyte(last - 1))
+        string.byteslice(0, last)
+      end
 
       # Header values are Latin-1 bytes; a string that is already valid UTF-8 keeps its characters.
       def wire(value)
@@ -71,7 +80,7 @@ module Html2rss
 
       # @return [String, nil] the value up to the next semicolon, without trailing whitespace; nil when empty
       def plain_value(scanner)
-        value = scanner.scan(/[^;]*/).sub(/[\t\n\r ]+\z/, '')
+        value = trim_end(scanner.scan(/[^;]*/))
         value unless value.empty?
       end
 

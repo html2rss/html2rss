@@ -16,14 +16,17 @@ module Html2rss
       GENERIC = %w[unknown/unknown application/unknown */*].freeze
       # The standard's resource header length.
       RESOURCE_HEADER_BYTES = 1445
-      # The standard's HTML patterns: each ends in a tag-terminating byte (space or +>+), case-insensitive.
-      HTML_PATTERN = /\A(?:<!DOCTYPE\x20HTML|<HTML|<HEAD|<SCRIPT|<IFRAME|<H1|<DIV|<FONT|<TABLE|<A|<STYLE|<TITLE|<B|
-                      <BODY|<BR|<P|<!--)[\x20>]/ix
-      # The whitespace bytes skipped before an HTML pattern.
-      LEADING = /\A[\t\n\f\r\x20]*/n
+      # The standard's HTML patterns, upper case: each matches ASCII case-insensitively and must be followed by a
+      # tag-terminating byte (space or +>+).
+      HTML_PATTERNS = ['<!DOCTYPE HTML', '<HTML', '<HEAD', '<SCRIPT', '<IFRAME', '<H1', '<DIV', '<FONT', '<TABLE', '<A',
+                       '<STYLE', '<TITLE', '<B', '<BODY', '<BR', '<P', '<!--'].map { |pattern| pattern.b.freeze }.freeze
+      # The tag-terminating bytes: space and +>+.
+      TAG_TERMINATORS = [0x20, 0x3E].freeze
+      # The whitespace bytes skipped before an HTML pattern: tab, line feed, form feed, carriage return, space.
+      LEADING_BYTES = [0x09, 0x0A, 0x0C, 0x0D, 0x20].freeze
       # RSS 1.0 namespaces both of which an +<rdf:RDF>+ root declares.
       RDF_NAMESPACES = %w[http://www.w3.org/1999/02/22-rdf-syntax-ns# http://purl.org/rss/1.0/].freeze
-      private_constant :HTML_PATTERN, :LEADING, :RDF_NAMESPACES, :RESOURCE_HEADER_BYTES
+      private_constant :HTML_PATTERNS, :TAG_TERMINATORS, :LEADING_BYTES, :RDF_NAMESPACES, :RESOURCE_HEADER_BYTES
 
       class << self
         ##
@@ -34,7 +37,12 @@ module Html2rss
         ##
         # @param body [String]
         # @return [Boolean] whether the body is HTML by the unknown-type patterns
-        def html?(body) = header(body).sub(LEADING, '').match?(HTML_PATTERN)
+        def html?(body)
+          data = header(body)
+          offset = 0
+          offset += 1 while LEADING_BYTES.include?(data.getbyte(offset))
+          HTML_PATTERNS.any? { |pattern| pattern_at?(data, offset, pattern) }
+        end
 
         ##
         # @param body [String]
@@ -42,7 +50,7 @@ module Html2rss
         #   instructions and +<!...>+ declarations, the root is +<rss+, +<feed+ or an +<rdf:RDF+ declaring both
         #   RSS 1.0 namespaces
         def feed?(body)
-          scanner = StringScanner.new(header(body).sub(/\A\xEF\xBB\xBF/n, ''))
+          scanner = StringScanner.new(header(body).delete_prefix("\xEF\xBB\xBF".b))
           loop do
             scanner.skip(/[\t\n\r\x20]+/)
             return false unless scanner.skip(/</)
@@ -55,14 +63,20 @@ module Html2rss
 
         private
 
+        # Byte comparison, ASCII case-insensitive, then the terminating byte.
+        def pattern_at?(data, offset, pattern)
+          data.byteslice(offset, pattern.bytesize).upcase == pattern &&
+            TAG_TERMINATORS.include?(data.getbyte(offset + pattern.bytesize))
+        end
+
         def header(body) = body.to_s.byteslice(0, RESOURCE_HEADER_BYTES).to_s.b
 
         # @return [Boolean, nil] whether a comment, processing instruction or declaration was skipped to its end;
         #   nil when the scanner is at an element
         def markup_skipped?(scanner)
-          if scanner.skip(/!--/) then !scanner.skip_until(/-->/).nil?
-          elsif scanner.skip(/\?/) then !scanner.skip_until(/\?>/).nil?
-          elsif scanner.skip(/!/) then !scanner.skip_until(/>/).nil?
+          if scanner.skip(/!--/) then !scanner.skip_until('-->').nil?
+          elsif scanner.skip(/\?/) then !scanner.skip_until('?>').nil?
+          elsif scanner.skip(/!/) then !scanner.skip_until('>').nil?
           end
         end
 

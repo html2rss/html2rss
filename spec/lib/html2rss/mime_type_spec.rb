@@ -5,7 +5,7 @@ require 'json'
 RSpec.describe Html2rss::MimeType do
   wpt = File.expand_path('../../fixtures/wpt/mimesniff', __dir__)
   cases = %w[mime-types generated-mime-types].to_h do |name|
-    [name, JSON.parse(File.read(File.join(wpt, "#{name}.json"))).grep(Hash)]
+    [name, JSON.parse(File.read(File.join(wpt, "#{name}.json"), encoding: Encoding::UTF_8)).grep(Hash)]
   end
 
   cases.each do |name, entries|
