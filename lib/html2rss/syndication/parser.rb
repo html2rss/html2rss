@@ -34,10 +34,11 @@ module Html2rss
         # @param base_url [String, Html2rss::Url, nil] fallback base for relative item links
         # @return [Feed] no articles and no channel facts when the document fails to parse
         def parse(body, base_url: nil)
-          return parse_json_feed(body, base_url:) if body.to_s.lstrip.start_with?('{')
+          return parse_json_feed(body, base_url:) if JsonFeed.object_body?(body)
 
           feed = RSS::Parser.parse(body.to_s, false)
           Feed.new(articles: articles_from(feed, body, base_url:), channel: ChannelFacts.from(feed))
+        # ArgumentError: JSON.parse and the RSS parser raise it on invalid UTF-8 (json_feed_spec "invalid UTF-8")
         rescue RSS::Error, JSON::ParserError, ArgumentError => error
           Log.event(
             :warn, 'syndication.parse_failed',

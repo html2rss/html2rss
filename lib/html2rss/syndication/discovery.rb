@@ -163,7 +163,7 @@ module Html2rss
         # The one hop of last resort: only when every candidate was probed and a probe is left under the cap.
         def refreshed_feed_response(candidates, doc:, page:, request_session:, max_probes:)
           return if max_probes && candidates.size >= max_probes
-          return unless (target = absolute_url(page, AlternateLinks.refresh_href(doc)))
+          return unless (target = absolute_url(page, Html::MetaRefresh.target_in(doc)))
 
           response = probe(target, request_session:, origin_url: page, advertisement: nil)
           response if feedish?(response)

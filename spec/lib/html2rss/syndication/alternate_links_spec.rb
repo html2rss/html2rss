@@ -162,28 +162,6 @@ RSpec.describe Html2rss::Syndication::AlternateLinks do
       )
     end
   end
-
-  describe '.refresh_href' do
-    {
-      '0; url=/a' => '/a', '5;URL=/a' => '/a', "0;url='/a'" => '/a', '0, /a' => '/a',
-      '0;url = /a b' => '/a b', '0;url=/a ' => '/a', '10;url=/a' => '/a', ';url=/a' => nil,
-      '0' => nil, '0;url=' => nil, '' => nil
-    }.each do |content, expected|
-      it "reads #{content.inspect} as #{expected.inspect}" do
-        expect(described_class.refresh_href(doc(%(<meta http-equiv="Refresh" content="#{content}">)))).to eq(expected)
-      end
-    end
-
-    it 'reads the first valid refresh of the document', :aggregate_failures do
-      html = '<meta http-equiv="content-type" content="0;url=/no"><meta http-equiv="refresh" content="abc">' \
-             '<meta http-equiv="REFRESH" content="0;url=/yes"><meta http-equiv="refresh" content="0;url=/later">'
-
-      expect(described_class.refresh_href(doc(html))).to eq('/yes')
-      expect(described_class.refresh_href(doc('<meta http-equiv="refresh" content="3"><meta http-equiv="refresh" ' \
-                                              'content="0;url=/later">'))).to be_nil
-      expect(described_class.refresh_href(doc('<meta name="refresh" content="0;url=/no">'))).to be_nil
-    end
-  end
 end
 
 # rubocop:enable RSpec/ExampleLength
