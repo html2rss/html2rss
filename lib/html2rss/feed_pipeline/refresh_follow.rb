@@ -6,7 +6,9 @@ module Html2rss
     # Follows +<meta http-equiv="refresh">+ from a page that yielded no articles: such a page is a redirect
     # stub, and the refresh names the page that holds the content. A page that yields articles is never
     # followed, and neither is a target that is not http(s) or that the chain already visited (a page
-    # refreshing itself is scraped as it is). Each hop is a redirect: it is charged against the policy's
+    # refreshing itself is scraped as it is). URLs are compared and followed without their fragment, which
+    # never reaches a server: a refresh to +#top+ is the same page, not a hop.
+    # Each hop is a redirect: it is charged against the policy's
     # +max_redirects+ ({RequestService::Policy#enforce_redirect_limit!}), spends a request slot, is checked like an
     # HTTP redirect hop ({RequestService::Policy#validate_redirect!}, so https never drops to http) and is a
     # fetch of the entry page ({RequestService.check_entry_status!}). The refresh value is parsed by
@@ -35,13 +37,13 @@ module Html2rss
       #   (the first page's when nothing was followed)
       # @raise [RequestService::RedirectLimitReached] when the chain is longer than +max_redirects+
       def call(response, extraction)
-        seen = Set[request_session.url, response.url]
+        seen = Set.new([request_session.url, response.url], &:without_fragment)
         hops = 0
         while extraction.articles.empty? && (target = target_for(response, seen))
           policy.enforce_redirect_limit!(hops += 1)
           break unless (followed = fetch(response, target))
 
-          seen << target << followed.url
+          seen << target << followed.url.without_fragment
           response = followed
           extraction = yield response
         end
@@ -56,7 +58,7 @@ module Html2rss
         return unless response.html_response?
         return unless (ref = Html::MetaRefresh.target_in(response.parsed_body))
 
-        url = Url.resolve_web(ref, response.base_url)
+        url = Url.resolve_web(ref, response.base_url)&.without_fragment
         url unless url.nil? || seen.include?(url)
       end
 
