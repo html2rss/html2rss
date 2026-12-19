@@ -1,6 +1,12 @@
 # frozen_string_literal: true
 
+require 'support/linear_work'
+
 RSpec.describe Html2rss::AutoSource::ArticleRules::Category do
+  it 'keeps every regexp constant linear-time' do
+    expect { LinearWork.assert_linear_regexps(described_class) }.not_to raise_error
+  end
+
   describe 'constants' do
     it 'does not treat layout label/section words as category terms' do
       expect(described_class::CATEGORY_TERMS).not_to include('label', 'labels', 'section', 'sections')
@@ -95,11 +101,12 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Category do
       end
     end
 
-    it 'reads 50_000 character adversarial values in bounded time' do
-      seconds = TextGenerators.slowest_seconds(TextGenerators.adversarial_texts(prefix: 'x', suffix: '1')) do |text|
+    it 'reads 50_000 character adversarial values in linear time' do
+      growth = TextGenerators.adversarial_growth(prefix: 'x', suffix: '1') do |text|
         described_class.junk?(text, title: text)
       end
-      expect(seconds).to be < TextGenerators::TIME_BUDGET
+
+      expect(growth).to be < 2
     end
   end
 

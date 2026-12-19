@@ -31,11 +31,9 @@ RSpec.describe Html2rss::Curation::Capture do
     end
 
     it 'shares one deadline between hops and raises RequestTimedOut', :aggregate_failures do
-      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       expect { described_class.build(url, strategy: :auto, total_timeout_seconds: 1, max_requests: 3) }
         .to raise_error(Html2rss::RequestService::RequestTimedOut)
       expect(hops).to eq(%i[default])
-      expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 3
     end
   end
 

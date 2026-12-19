@@ -1,7 +1,15 @@
 # frozen_string_literal: true
 
+require 'support/linear_work'
+
 RSpec.describe Html2rss::AutoSource::ArticleRules::Description do
   let(:vocabulary) { Html2rss::Vocabulary[nil] }
+
+  it 'keeps every regexp constant linear-time' do
+    bounded = { CREDIT_HOST: 'counted repeats of at most 30 characters bound the scan' }
+
+    expect { LinearWork.assert_linear_regexps(described_class, except: bounded) }.not_to raise_error
+  end
 
   describe '.keep?' do
     let(:date_rules) { Html2rss::AutoSource::ArticleRules::Date }
@@ -82,11 +90,11 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Description do
       end
     end
 
-    it 'reads a 50_000 character adversarial text in bounded time' do
-      seconds = TextGenerators.slowest_seconds(TextGenerators.adversarial_texts) do |text|
+    it 'reads a 50_000 character adversarial text in linear time' do
+      growth = TextGenerators.adversarial_growth do |text|
         described_class.from_lines(described_class.lines_from(text), vocabulary:)
       end
-      expect(seconds).to be < TextGenerators::TIME_BUDGET
+      expect(growth).to be < 2
     end
   end
 

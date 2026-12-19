@@ -1,6 +1,12 @@
 # frozen_string_literal: true
 
+require 'support/linear_work'
+
 RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
+  it 'keeps every regexp constant linear-time' do
+    expect { LinearWork.assert_linear_regexps(described_class) }.not_to raise_error
+  end
+
   describe '.remote_src?' do
     it 'rejects a document even when image_url? is the only check', :aggregate_failures do
       expect(described_class.remote_src?('/files/report.pdf')).to be(false)
@@ -474,16 +480,13 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Image do
     end
 
     it 'scans hostile values in linear time' do # rubocop:disable RSpec/ExampleLength
-      cpu = -> { Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) }
-      time_of = lambda { |value|
-        started = cpu.call
-        20.times { lazy({ 'data-foo' => value }) }
-        cpu.call - started
-      }
       [->(n) { "/a.jpg#{' ' * n}1x" }, ->(n) { ('/a.jpg 1x, ' * n)[0, n] }, ->(n) { "/#{'.' * n}jpg" }].each do |gen|
-        small = time_of.call(gen.call(300))
-        large = time_of.call(gen.call(3_000))
-        expect(large).to be < [small * 20, 0.25].max
+        growth = LinearWork.growth(300, 3_000) do |n|
+          value = gen.call(n)
+          -> { lazy({ 'data-foo' => value }) }
+        end
+
+        expect(growth).to be < 2
       end
     end
 

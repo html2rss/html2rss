@@ -4,7 +4,13 @@ require 'benchmark'
 
 require 'spec_helper'
 
+require 'support/linear_work'
+
 RSpec.describe Html2rss::Article::Enclosure do
+  it 'keeps every regexp constant linear-time' do
+    expect { LinearWork.assert_linear_regexps(described_class) }.not_to raise_error
+  end
+
   describe '.guess_content_type_from_url' do
     {
       'https://example.com/image.jpg' => 'image/jpeg',
@@ -75,9 +81,13 @@ RSpec.describe Html2rss::Article::Enclosure do
       end
     end
 
-    it 'rejects a long whitespace run without backtracking', :aggregate_failures do
-      elapsed = Benchmark.realtime { expect(described_class.parse_size("9#{' ' * 50_000}x")).to be_nil }
-      expect(elapsed).to be < 0.5
+    it 'rejects a long whitespace run without backtracking', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+      growth = LinearWork.growth(12_500, 50_000) do |count|
+        input = "9#{' ' * count}x"
+        -> { expect(described_class.parse_size(input)).to be_nil }
+      end
+
+      expect(growth).to be < 2
       expect(described_class.parse_size("  12 \t MB #{' ' * 50_000}")).to eq(12_000_000)
     end
   end

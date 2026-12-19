@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require 'benchmark'
+require_relative 'linear_work'
 require 'prop_check'
 
 # Text generators for +:property+ examples: tag soup, URL-like strings and regexp-like strings.
@@ -115,21 +115,21 @@ module TextGenerators
 
   ADVERSARIAL_UNITS = [' ', ', ', ' and ', 'und ', '1,', 'a.', '- ', ' / '].freeze
 
-  # Generous wall budget in seconds for one adversarial input; a superlinear regexp takes minutes at 50_000.
-  TIME_BUDGET = 5
-
+  # Worst work growth of +work+ over {ADVERSARIAL_UNITS} texts, measured as {LinearWork.growth} on a text of
+  # +small+ and one of +large+ characters; about 1 is linear, a quadratic scan approaches large / small.
+  #
   # @param prefix [String] text before the repeated unit
   # @param suffix [String] text after it
-  # @param length [Integer] total length of the repeated part, in characters
-  # @return [Array<String>] one string per {ADVERSARIAL_UNITS} entry, cut to +length+
-  def adversarial_texts(prefix: '', suffix: '', length: 50_000)
-    ADVERSARIAL_UNITS.map { |unit| "#{prefix}#{(unit * ((length / unit.length) + 1))[0, length]}#{suffix}" }
-  end
-
-  # @param texts [Array<String>]
+  # @param small [Integer] length of the repeated part in the baseline run
+  # @param large [Integer] length of the repeated part in the grown run
   # @yieldparam text [String]
-  # @return [Float] the longest wall time of the block over +texts+
-  def slowest_seconds(texts)
-    texts.map { |text| Benchmark.realtime { yield text } }.max
+  # @return [Float]
+  def adversarial_growth(prefix: '', suffix: '', small: 12_500, large: 50_000)
+    ADVERSARIAL_UNITS.map do |unit|
+      LinearWork.growth(small, large) do |length|
+        text = "#{prefix}#{(unit * ((length / unit.length) + 1))[0, length]}#{suffix}"
+        -> { yield text }
+      end
+    end.max
   end
 end

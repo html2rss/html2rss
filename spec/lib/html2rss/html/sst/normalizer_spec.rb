@@ -1,6 +1,12 @@
 # frozen_string_literal: true
 
+require 'support/linear_work'
+
 RSpec.describe Html2rss::Html::SST::Normalizer do
+  it 'keeps every regexp constant linear-time' do
+    expect { LinearWork.assert_linear_regexps(described_class) }.not_to raise_error
+  end
+
   describe '.call' do
     let(:simple_html) do
       <<~HTML
@@ -122,16 +128,13 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
         expect([bare.attrs.src, bare.attrs.srcset]).to eq(['/a.jpg', '/a2.jpg 2x'])
       end
 
-      it 'scales linearly with the images of one parent' do # rubocop:disable RSpec/ExampleLength
-        time_of = lambda do |count|
+      it 'scales linearly with the images of one parent' do
+        growth = LinearWork.growth(500, 2000) do |count|
           html = '<img src="/a.jpg" width="640" height="480">' * count
-          started = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
-          images(html)
-          Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - started
+          -> { images(html) }
         end
-        small = time_of.call(500)
 
-        expect(time_of.call(2000)).to be < [small * 8, 0.25].max
+        expect(growth).to be < 2
       end
 
       it 'reaches through single-image wrappers on both sides', :aggregate_failures do

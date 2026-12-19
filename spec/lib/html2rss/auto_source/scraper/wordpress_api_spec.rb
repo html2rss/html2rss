@@ -2,15 +2,21 @@
 
 # rubocop:disable RSpec/MultipleMemoizedHelpers
 
+require 'support/linear_work'
+
 RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
   subject(:instance) { described_class.new(parsed_body, url:, request_session:) }
 
-  let(:url) { Html2rss::Url.from_absolute('https://example.com/blog') }
-  let(:request_session) { instance_double(Html2rss::RequestSession) }
-  let(:fixture_root) { File.expand_path('../../../../fixtures/auto_source/wordpress_api', __dir__) }
-  let(:index_html) { File.read(File.join(fixture_root, 'index.html')) }
-  let(:posts_json) { File.read(File.join(fixture_root, 'posts.json')) }
   let(:parsed_body) { Nokogiri::HTML5(index_html) }
+  let(:posts_json) { File.read(File.join(fixture_root, 'posts.json')) }
+  let(:index_html) { File.read(File.join(fixture_root, 'index.html')) }
+  let(:fixture_root) { File.expand_path('../../../../fixtures/auto_source/wordpress_api', __dir__) }
+  let(:request_session) { instance_double(Html2rss::RequestSession) }
+  let(:url) { Html2rss::Url.from_absolute('https://example.com/blog') }
+
+  it 'keeps every regexp constant linear-time' do
+    expect { LinearWork.assert_linear_regexps(described_class) }.not_to raise_error
+  end
 
   describe '.articles?' do
     it 'returns true when the page exposes the WordPress API link' do
@@ -183,11 +189,22 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
     context 'when the title is a long run of unterminated tag openers' do
       let(:post) { { 'link' => 'https://example.com/hello/', 'title' => { 'rendered' => "#{'<' * 50_000}x" } } }
 
-      it 'finishes quickly and keeps the text', :aggregate_failures do
-        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-        title = articles.first[:title]
-        expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 0.5
-        expect(title).to end_with('x')
+      it 'keeps the text' do
+        expect(articles.first[:title]).to end_with('x')
+      end
+
+      it 'strips them in linear time' do # rubocop:disable RSpec/ExampleLength
+        growth = LinearWork.growth(12_500, 50_000) do |count|
+          allow(request_session).to receive(:follow_up).and_return(
+            Html2rss::RequestService::Response.new(
+              body: [post.merge('title' => { 'rendered' => "#{'<' * count}x" })].to_json, url: api_response.url,
+              headers: { 'content-type' => content_type }
+            )
+          )
+          -> { described_class.new(parsed_body, url:, request_session:).each.to_a }
+        end
+
+        expect(growth).to be < 2
       end
     end
 

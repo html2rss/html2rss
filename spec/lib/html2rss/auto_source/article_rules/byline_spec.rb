@@ -1,6 +1,14 @@
 # frozen_string_literal: true
 
+require 'support/linear_work'
+
 RSpec.describe Html2rss::AutoSource::ArticleRules::Byline do
+  it 'keeps every regexp constant linear-time' do
+    capped = { PATTERN: 'lines over MAX_CHARS return before the match (see .read)' }
+
+    expect { LinearWork.assert_linear_regexps(described_class, except: capped) }.not_to raise_error
+  end
+
   describe '.author_of' do
     it 'reads a byline as an author name only when it is name-shaped', :aggregate_failures do
       expect(described_class.author_of('Von Anna Beispiel')).to eq('Anna Beispiel')
@@ -70,11 +78,22 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Byline do
       end
     end
 
-    it 'reads the longest regexp inputs and 50_000 character lines in bounded time' do
-      texts = TextGenerators.adversarial_texts(prefix: 'By A', length: described_class::MAX_CHARS) +
-              TextGenerators.adversarial_texts(prefix: 'By A')
-      seconds = TextGenerators.slowest_seconds(texts) { |text| described_class.author_of(text) }
-      expect(seconds).to be < TextGenerators::TIME_BUDGET
+    it 'reads lines up to the cap in linear time' do
+      growth = TextGenerators.adversarial_growth(prefix: 'By A', small: 15, large: described_class::MAX_CHARS) do |text|
+        described_class.author_of(text)
+      end
+
+      expect(growth).to be < 2
+    end
+
+    it 'returns early on lines over the cap, doing no more work than a line at the cap' do # rubocop:disable RSpec/ExampleLength
+      extra_steps = TextGenerators::ADVERSARIAL_UNITS.map do |unit|
+        line = ->(length) { "By A#{(unit * ((length / unit.length) + 1))[0, length]}" }
+        steps = ->(length) { LinearWork.steps(-> { described_class.author_of(line.call(length)) }) }
+        steps.call(50_000) - steps.call(described_class::MAX_CHARS)
+      end
+
+      expect(extra_steps.max).to be <= 25
     end
   end
 

@@ -1,6 +1,16 @@
 # frozen_string_literal: true
 
+require 'support/linear_work'
+
 RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
+  it 'keeps every regexp constant linear-time' do
+    # DATE_SHAPES use bounded counted repeats, which Regexp.linear_time? rejects; they only ever see
+    # at most Article::PublishedAt::MAX_CHARS characters (see .date_shaped?).
+    capped = { DATE_SHAPES: 'bounded repeats on input capped at PublishedAt::MAX_CHARS' }
+
+    expect { LinearWork.assert_linear_regexps(described_class, except: capped) }.not_to raise_error
+  end
+
   it 'reads a date scattered over fragment lines and strips it from the lines', :aggregate_failures do
     lines = ['November', '25', ',', '2026', '| 20:15 PM', 'Body text stays.']
 
@@ -71,12 +81,12 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::Date do
       end
     end
 
-    it 'reads 50_000 character adversarial lines in bounded time' do
-      seconds = TextGenerators.slowest_seconds(TextGenerators.adversarial_texts(prefix: '1 Nov', suffix: '2026')) do |t|
+    it 'reads 50_000 character adversarial lines in linear time' do
+      growth = TextGenerators.adversarial_growth(prefix: '1 Nov', suffix: '2026') do |t|
         [described_class.date_shaped?(t), described_class.earliest([t], leftover_lines: [t]),
          described_class.without_dates([t, t])]
       end
-      expect(seconds).to be < TextGenerators::TIME_BUDGET
+      expect(growth).to be < 2
     end
   end
 
