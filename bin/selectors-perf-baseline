@@ -43,7 +43,7 @@ CASES = [
 ].freeze
 
 def build_response(body, url)
-  parsed_body = Nokogiri::HTML(body)
+  parsed_body = Nokogiri::HTML5(body)
   response = Html2rss::RequestService::Response.new(
     body:,
     headers: { 'content-type' => 'text/html' },

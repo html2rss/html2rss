@@ -67,7 +67,7 @@ module Html2rss
 
         class << self
           ##
-          # @param input [String, Nokogiri::HTML::Document, Nokogiri::XML::Node]
+          # @param input [String, Nokogiri::HTML5::Document, Nokogiri::XML::Node]
           #   HTML string or already-parsed node (String is parsed once here)
           # @param vocabulary [Vocabulary::Scope] the page language's scope, read for the pager words that make a
           #   list or nav chrome
@@ -97,7 +97,7 @@ module Html2rss
           # @return [Nokogiri::XML::Node]
           def coerce(input)
             case input
-            when String then Nokogiri::HTML(input)
+            when String then Nokogiri::HTML5(input)
             when Nokogiri::XML::Node then input
             else
               raise InvalidError, "expected String or Nokogiri::XML::Node, got #{input.class}"
@@ -105,7 +105,7 @@ module Html2rss
           end
         end
 
-        # @param parsed_body [Nokogiri::HTML::Document, Nokogiri::XML::Node]
+        # @param parsed_body [Nokogiri::HTML5::Document, Nokogiri::XML::Node]
         # @param vocabulary [Vocabulary::Scope]
         # @param items [Boolean] see {.call}
         # @param within [Symbol, nil] see {.call}
@@ -226,58 +226,24 @@ module Html2rss
 
         def extract_attrs(nk_node) # rubocop:disable Metrics/MethodLength, Metrics/AbcSize
           attr_nodes = nk_node.attribute_nodes
-          twin = noscript_image(nk_node)
-          return Attrs.empty if attr_nodes.empty? && !twin
+          twin = Html::NoscriptImage.of(nk_node)
+          carried = Html::NoscriptImage.carried(nk_node, twin)
+          return Attrs.empty if attr_nodes.empty? && !carried
 
-          image = twin || nk_node
+          image = carried || nk_node
           Attrs.build(
             href: nk_node['href'],
-            src: image['src'] || nk_node['src'],
+            src: image['src'],
             id: nk_node['id'],
             class_names: class_tokens(nk_node['class']),
             datetime: nk_node['datetime'],
             itemprop: nk_node['itemprop'],
             style: nk_node['style'],
-            srcset: image['srcset'] || nk_node['srcset'],
+            srcset: image['srcset'],
             type: nk_node['type'],
-            raw: raw_attrs(attr_nodes, twin)
+            raw: raw_attrs(attr_nodes, carried, Html::NoscriptImage.replaced(twin))
           )
         end
-
-        # The real +img+ a lazy-loading placeholder +img+ falls back to, after Mozilla Readability's
-        # +_unwrapNoscriptImages+ (Apache-2.0): a +noscript+ that directly follows the placeholder (or the
-        # single-image wrapper around it) and holds nothing but one image. The placeholder's own source,
-        # srcset and size give way to the noscript image's. Nothing is requested.
-        #
-        # @return [Nokogiri::XML::Node, nil] the noscript +img+
-        def noscript_image(nk_node)
-          return unless nk_node.name == 'img'
-
-          top = nk_node
-          top = top.parent while sole_wrapped?(top)
-          noscript = top.next_element
-          return unless noscript&.name == 'noscript'
-
-          single_image(noscript)
-        end
-
-        # The sole image inside +element+ when it holds nothing else: elements with one element child and
-        # no text, down to an +img+ (Readability's +_isSingleImage+).
-        def single_image(element)
-          node = element
-          node = node.element_children.first while single_element_child?(node)
-          node if node.name == 'img'
-        end
-
-        # Whether +node+ is the only element in a text-free parent. Sibling checks come first and are O(1), so
-        # a parent of many images never counts its children per image.
-        def sole_wrapped?(node)
-          parent = node.parent
-          parent.is_a?(Nokogiri::XML::Element) && parent.name != 'body' && node.previous_element.nil? &&
-            node.next_element.nil? && parent.text.strip.empty?
-        end
-
-        def single_element_child?(element) = element.element_children.size == 1 && element.text.strip.empty?
 
         # Repeated card classes share one token list, frozen by {Attrs.build}. The cache lives and dies with this
         # normalizer and holds one entry per distinct class attribute of its kept nodes.
@@ -290,22 +256,22 @@ module Html2rss
         end
 
         # @return [Hash{String => String}, nil] kept attributes, +nil+ when none
-        def raw_attrs(attr_nodes, twin = nil)
+        def raw_attrs(attr_nodes, carried = nil, replaced = [])
           raw = nil
+          skipped = carried ? [*TYPED_ATTR_NAMES, *replaced] : TYPED_ATTR_NAMES
           attr_nodes.each do |attr|
             name = attr.name
-            next if TYPED_ATTR_NAMES.include?(name)
+            next if skipped.include?(name)
 
             (raw ||= {})[name] = attr.value if name.match?(RAW_ATTR_KEEP)
           end
-          twin ? swap_size(raw, twin) : raw
+          carried ? swap_size(raw, carried) : raw
         end
 
-        # The noscript image's declared size replaces the placeholder's (often 1x1).
-        def swap_size(raw, twin)
-          raw = (raw || {}).except('width', 'height')
-          %w[width height].each { |name| raw[name] = twin[name] if twin[name] }
-          raw
+        # The noscript image's declared size replaces the placeholder's (often 1x1); without one the
+        # placeholder's is dropped ({Html::NoscriptImage.carried}).
+        def swap_size(raw, carried)
+          (raw || {}).except('width', 'height').merge(carried.slice('width', 'height'))
         end
 
         # Walks child nodes once, keeping direct text in the slot of the preceding kept child

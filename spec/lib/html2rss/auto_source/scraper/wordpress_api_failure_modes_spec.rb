@@ -9,7 +9,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
   let(:request_session) { instance_double(Html2rss::RequestSession) }
   let(:fixture_root) { File.expand_path('../../../../fixtures/auto_source/wordpress_api', __dir__) }
   let(:index_html) { File.read(File.join(fixture_root, 'index.html')) }
-  let(:parsed_body) { Nokogiri::HTML(index_html) }
+  let(:parsed_body) { Nokogiri::HTML5(index_html) }
 
   before do
     allow(request_session).to receive(:follow_up)
@@ -17,7 +17,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
 
   context 'when the canonical date archive is invalid' do
     let(:parsed_body) do
-      Nokogiri::HTML(
+      Nokogiri::HTML5(
         '<html><head>' \
         '<link rel="canonical" href="https://example.com/2023/02/29/" />' \
         '<link rel="https://api.w.org/" href="https://example.com/wp-json/" />' \
@@ -39,7 +39,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
   context 'when the page is an archive without a safe scope signal' do
     let(:url) { Html2rss::Url.from_absolute('https://example.com/category/news/') }
     let(:parsed_body) do
-      Nokogiri::HTML(
+      Nokogiri::HTML5(
         '<html><head><link rel="https://api.w.org/" href="https://example.com/wp-json/" /></head>' \
         '<body class="archive category category-news"></body></html>'
       )
@@ -59,7 +59,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
   context 'when the page is not an archive' do
     let(:url) { Html2rss::Url.from_absolute('https://example.com/about/') }
     let(:parsed_body) do
-      Nokogiri::HTML(
+      Nokogiri::HTML5(
         '<html><head><link rel="https://api.w.org/" href="https://example.com/wp-json/" /></head>' \
         '<body class="page page-id-2"></body></html>'
       )
@@ -79,7 +79,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
   context 'when the archive is only detectable from the URL path' do
     let(:url) { Html2rss::Url.from_absolute('https://example.com/category/news/') }
     let(:parsed_body) do
-      Nokogiri::HTML(
+      Nokogiri::HTML5(
         '<html><head><link rel="https://api.w.org/" href="https://example.com/wp-json/" /></head>' \
         '<body></body></html>'
       )

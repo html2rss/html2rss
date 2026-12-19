@@ -17,11 +17,11 @@ module Html2rss
 
         # Not detectable from HTML alone; instance {#extractable?} uses captures.
         #
-        # @param _parsed_body [Nokogiri::HTML::Document, nil]
+        # @param _parsed_body [Nokogiri::HTML5::Document, nil]
         # @return [Boolean]
         def self.articles?(_parsed_body) = false
 
-        # @param _parsed_body [Nokogiri::HTML::Document, nil] unused HTML document
+        # @param _parsed_body [Nokogiri::HTML5::Document, nil] unused HTML document
         # @param url [String, Html2rss::Url] page URL used to resolve relative links
         # @param captured_responses [Array<Hash>] JSON bodies from Response#captured_responses
         def initialize(_parsed_body, url:, captured_responses: [])

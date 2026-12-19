@@ -216,7 +216,7 @@ RSpec.describe Html2rss::RequestSession do
       let(:context) { Html2rss::RequestService::Context.new(url: page_url, policy:, budget:) }
       let(:advertisement) do
         Html2rss::RequestService::FeedAdvertisement.from_document(
-          Nokogiri::HTML('<head><link rel="alternate" type="application/rss+xml" href="http://feeds.example.net/show.xml"></head>'),
+          Nokogiri::HTML5('<head><link rel="alternate" type="application/rss+xml" href="http://feeds.example.net/show.xml"></head>'),
           page_url:
         )
       end
@@ -230,7 +230,7 @@ RSpec.describe Html2rss::RequestSession do
       end
       let(:own_advertisement) do
         Html2rss::RequestService::FeedAdvertisement.from_document(
-          Nokogiri::HTML('<head><link rel="alternate" type="application/rss+xml" href="/feed.xml"></head>'),
+          Nokogiri::HTML5('<head><link rel="alternate" type="application/rss+xml" href="/feed.xml"></head>'),
           page_url:
         )
       end

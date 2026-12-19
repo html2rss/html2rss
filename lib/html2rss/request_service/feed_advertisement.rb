@@ -22,7 +22,7 @@ module Html2rss
       private_class_method :new, :allocate
 
       ##
-      # @param doc [Nokogiri::HTML::Document] parsed page
+      # @param doc [Nokogiri::HTML5::Document] parsed page
       # @param page_url [String, Html2rss::Url] URL the page was fetched from
       # @return [FeedAdvertisement] the page's advertised feeds (possibly none)
       def self.from_document(doc, page_url:)

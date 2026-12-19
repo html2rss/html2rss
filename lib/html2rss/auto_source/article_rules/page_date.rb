@@ -31,7 +31,7 @@ module Html2rss
 
         class << self
           ##
-          # @param document [Nokogiri::HTML::Document] parsed article page
+          # @param document [Nokogiri::HTML5::Document] parsed article page
           # @return [Array<String>] raw published-date texts, best first: meta names by {PUBLISHED_META_NAMES}
           #   order, then {ELEMENT_SELECTORS} (+content+, +datetime+ or text)
           def candidates(document)

@@ -5,7 +5,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi::PageScope do
 
   let(:url) { Html2rss::Url.from_absolute('https://example.com/blog/') }
   let(:html) { '<html><body></body></html>' }
-  let(:parsed_body) { Nokogiri::HTML(html) }
+  let(:parsed_body) { Nokogiri::HTML5(html) }
 
   describe Html2rss::AutoSource::Scraper::WordpressApi::PageScope::DateArchiveRange do
     describe '.from_segments' do

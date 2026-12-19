@@ -529,7 +529,7 @@ RSpec.describe Html2rss::RequestService::Policy do
       HTML
     end
     let(:advertisement) do
-      Html2rss::RequestService::FeedAdvertisement.from_document(Nokogiri::HTML(head), page_url:)
+      Html2rss::RequestService::FeedAdvertisement.from_document(Nokogiri::HTML5(head), page_url:)
     end
     let(:resolved_ip) { '8.8.8.8' }
 
@@ -592,7 +592,7 @@ RSpec.describe Html2rss::RequestService::Policy do
 
     context 'when the proof was copied around its builder (unfrozen)' do
       let(:advertisement) do
-        proof = Html2rss::RequestService::FeedAdvertisement.from_document(Nokogiri::HTML(head), page_url:)
+        proof = Html2rss::RequestService::FeedAdvertisement.from_document(Nokogiri::HTML5(head), page_url:)
         Marshal.load(Marshal.dump(proof))
       end
 

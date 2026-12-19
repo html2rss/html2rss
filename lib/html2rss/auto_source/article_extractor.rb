@@ -136,7 +136,7 @@ module Html2rss
 
       def leftover_lines_from(node)
         times = node.find_all { |n| n.name == :time }
-        exclude = [heading, @selected_anchor, title_pieces.kicker, *times].compact
+        exclude = [heading, @selected_anchor, title_pieces.kicker, *times, *title_pieces.concealed_within(node)].compact
         lines = ArticleRules::Description.lines_from(node.visible_text(exclude:))
         lines + anchor_paragraphs(node, exclude - [@selected_anchor])
       end
@@ -149,9 +149,16 @@ module Html2rss
         return [] if @selected_anchor.nil? || node.equal?(@selected_anchor)
 
         headline = title_from_in_card_sources.to_s
-        paragraphs = @selected_anchor.find_all { |n| n.name == :p }
-        lines = paragraphs.flat_map { |p| ArticleRules::Description.lines_from(p.visible_text(exclude:)) }
+        concealed = title_pieces.concealed_within(@selected_anchor)
+        lines = seen_paragraphs(concealed).flat_map { |p| ArticleRules::Description.lines_from(p.visible_text(exclude: exclude + concealed)) }
         lines.reject { |line| headline.include?(line) }
+      end
+
+      # Paragraphs of the selected anchor outside every concealed element.
+      def seen_paragraphs(concealed)
+        @selected_anchor.find_all do |n|
+          n.name == :p && concealed.none? { Html::SST::Index.descendant_or_self?(n, _1) }
+        end
       end
 
       def heading_or_anchor_miss?(title, lines, published_at)
@@ -219,11 +226,13 @@ module Html2rss
       def extract_image = Url.resolve_web(ArticleRules::Image.from_card(@root), @base_url)
 
       def extract_published_at(lines, root: @root)
-        datetimes = root.each_node.map { |n| n.attrs.datetime }
-        ArticleRules::Date.earliest(datetimes, leftover_lines: lines, time_zone: @time_zone) ||
+        nodes = root.each_node.to_a
+        datetimes = nodes.map { |n| n.attrs.datetime }
+        data = nodes.flat_map { |n| ArticleRules::Date.data_values(n.attrs.raw) }
+        ArticleRules::Date.earliest(datetimes, leftover_lines: lines, time_zone: @time_zone, data_strings: data) ||
           ArticleRules::Date.earliest(datetimes,
                                       leftover_lines: lines.filter_map { ArticleRules::Byline.date_head(_1) },
-                                      time_zone: @time_zone)
+                                      time_zone: @time_zone, data_strings: data)
       end
 
       # The date of a chip the headline title left out, when nothing else in the card dates it.

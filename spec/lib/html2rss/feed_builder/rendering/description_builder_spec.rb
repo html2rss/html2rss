@@ -63,7 +63,7 @@ RSpec.describe Html2rss::FeedBuilder::Rendering::DescriptionBuilder do
   end
 
   describe '#call media element' do
-    subject(:doc) { Nokogiri::HTML.fragment(html) }
+    subject(:doc) { Nokogiri::HTML5.fragment(html) }
 
     let(:enclosure_for) do
       ->(file, type = nil) { Html2rss::Article::Enclosure.new(url: Html2rss::Url.from_absolute("http://example.com/#{file}"), type:) }
@@ -138,7 +138,7 @@ RSpec.describe Html2rss::FeedBuilder::Rendering::DescriptionBuilder do
           html = described_class.new(base: markup, title: 'Harbor', url: 'http://example.com/a/post', enclosure:,
                                      image:)
 
-          expect(Nokogiri::HTML.fragment(html.call).css('img[alt="Harbor"]')).to be_empty
+          expect(Nokogiri::HTML5.fragment(html.call).css('img[alt="Harbor"]')).to be_empty
         end
       end
     end
@@ -147,11 +147,12 @@ RSpec.describe Html2rss::FeedBuilder::Rendering::DescriptionBuilder do
       let(:image) { 'http://example.com/a/hero.jpg' }
       let(:base) { '<p><a href="http://example.com/a/">Section</a> img <img src="/a/other.jpg"></p>' }
 
-      before { allow(Nokogiri::HTML).to receive(:fragment).and_call_original }
+      before { allow(Nokogiri::HTML5).to receive(:fragment).and_call_original }
 
       it 'renders the image without parsing the description', :aggregate_failures do
         expect(doc.css('img').map { _1['src'] }).to eq(['http://example.com/a/hero.jpg', 'http://example.com/a/other.jpg'])
-        expect(Nokogiri::HTML).to have_received(:fragment).once
+        # Sanitize parses with HTML5 too: one parse for it, one for `doc`, none for the shown-check.
+        expect(Nokogiri::HTML5).to have_received(:fragment).twice
       end
     end
 
@@ -193,7 +194,7 @@ RSpec.describe Html2rss::FeedBuilder::Rendering::DescriptionBuilder do
       }.each_pair do |reference, markup|
         it "keeps that one player with #{reference}", :aggregate_failures do
           html = described_class.new(base: markup, title: 'Clip', url: 'http://example.com/post', enclosure:, image:)
-          players = Nokogiri::HTML.fragment(html.call).css('img, audio, video')
+          players = Nokogiri::HTML5.fragment(html.call).css('img, audio, video')
 
           expect(players.map(&:name)).to eq(['video'])
           expect(players.first.at_xpath('.//@src').value).to eq('http://example.com/clip.mp4')

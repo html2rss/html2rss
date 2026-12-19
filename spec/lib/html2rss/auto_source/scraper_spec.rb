@@ -77,7 +77,7 @@ RSpec.describe Html2rss::AutoSource::Scraper do
   describe '.from(parsed_body, opts)' do
     context 'when suitable scraper is found' do
       let(:parsed_body) do
-        Nokogiri::HTML('<html><body><article><a href="/article-1">Article 1</a></article></body></html>')
+        Nokogiri::HTML5('<html><body><article><a href="/article-1">Article 1</a></article></body></html>')
       end
 
       it 'returns an array of scrapers' do
@@ -87,7 +87,7 @@ RSpec.describe Html2rss::AutoSource::Scraper do
 
     context 'when fallback html detection depends on relative links' do
       let(:parsed_body) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html>
             <body>
               <section class="cards">
@@ -111,7 +111,7 @@ RSpec.describe Html2rss::AutoSource::Scraper do
     end
 
     context 'when no suitable scraper is found' do
-      let(:parsed_body) { Nokogiri::HTML('<html><body></body></html>') }
+      let(:parsed_body) { Nokogiri::HTML5('<html><body></body></html>') }
 
       it 'raises NoItemsError error' do
         expect { described_class.from(parsed_body) }
@@ -121,7 +121,7 @@ RSpec.describe Html2rss::AutoSource::Scraper do
 
     context 'when the document looks like an anti-bot interstitial' do
       let(:parsed_body) do
-        Nokogiri::HTML(
+        Nokogiri::HTML5(
           '<html><head><title>Just a moment...</title></head>' \
           '<body>Checking your browser before accessing example.com.</body></html>'
         )
@@ -138,7 +138,7 @@ RSpec.describe Html2rss::AutoSource::Scraper do
 
     context 'when the document looks like a client-rendered app shell' do
       let(:parsed_body) do
-        Nokogiri::HTML(
+        Nokogiri::HTML5(
           '<html><body><div id="root"></div><script src="/assets/app.js"></script></body></html>'
         )
       end
@@ -157,7 +157,7 @@ RSpec.describe Html2rss::AutoSource::Scraper do
         links = Array.new(Html2rss::AutoSource::SurfaceCategory::HIGH_ENTROPY_MIN_ANCHORS) do |index|
           %(<a href="/dating/pad-#{index}">Pad #{index}</a>)
         end.join
-        Nokogiri::HTML("<html><body>#{links}</body></html>")
+        Nokogiri::HTML5("<html><body>#{links}</body></html>")
       end
 
       it 'classifies the surface as high_entropy_surface', :aggregate_failures do
@@ -174,7 +174,7 @@ RSpec.describe Html2rss::AutoSource::Scraper do
         html = '<html><body><div id="root"></div>' \
                "<script>#{'x' * 1_000}</script>" \
                "<style>#{'y' * 1_000}</style></body></html>"
-        Nokogiri::HTML(
+        Nokogiri::HTML5(
           html
         )
       end
@@ -191,7 +191,7 @@ RSpec.describe Html2rss::AutoSource::Scraper do
 
   describe '.build_instance' do
     let(:parsed_body) do
-      Nokogiri::HTML('<html><body><article><a href="/article-1">Article 1</a></article></body></html>')
+      Nokogiri::HTML5('<html><body><article><a href="/article-1">Article 1</a></article></body></html>')
     end
     let(:url) { Html2rss::Url.from_absolute('https://example.com') }
     let(:opts) do
@@ -248,7 +248,7 @@ RSpec.describe Html2rss::AutoSource::Scraper do
 
   describe '.from(parsed_body, opts) enablement' do
     let(:parsed_body) do
-      Nokogiri::HTML(<<~HTML)
+      Nokogiri::HTML5(<<~HTML)
         <html><body><section class="cards">
           <div class="card"><h2><a href="/news/launch-update">Launch update</a></h2></div>
           <div class="card"><h2><a href="/news/api-rollout">API rollout</a></h2></div>
@@ -271,7 +271,7 @@ RSpec.describe Html2rss::AutoSource::Scraper do
 
   describe '.build_instance enablement and construction' do
     let(:parsed_body) do
-      Nokogiri::HTML('<html><body><article><a href="/article-1">Article 1</a></article></body></html>')
+      Nokogiri::HTML5('<html><body><article><a href="/article-1">Article 1</a></article></body></html>')
     end
     let(:url) { Html2rss::Url.from_absolute('https://example.com') }
     let(:document) { Html2rss::Html::SST::Normalizer.call(parsed_body, vocabulary: all_scope) }
@@ -370,7 +370,7 @@ RSpec.describe Html2rss::AutoSource::Scraper do
 
   describe '.no_scraper_found_for' do
     it 'builds a NoItemsError carrying the classified category', :aggregate_failures do
-      error = described_class.no_scraper_found_for(Nokogiri::HTML('<html><body></body></html>'))
+      error = described_class.no_scraper_found_for(Nokogiri::HTML5('<html><body></body></html>'))
 
       expect(error).to be_a(Html2rss::NoItemsError)
       expect(error.surface_category).to eq(:unsupported_surface)
@@ -379,7 +379,7 @@ RSpec.describe Html2rss::AutoSource::Scraper do
     it 'uses the raw body for blocked-surface classification' do
       interstitial = '<html><head><title>Just a moment...</title></head>' \
                      '<body>Checking your browser before accessing example.com.</body></html>'
-      error = described_class.no_scraper_found_for(Nokogiri::HTML('<html><body></body></html>'), body: interstitial)
+      error = described_class.no_scraper_found_for(Nokogiri::HTML5('<html><body></body></html>'), body: interstitial)
 
       expect(error.surface_category).to eq(:blocked_surface)
     end

@@ -22,17 +22,17 @@ module Html2rss
         # Shallow claim: the page advertises a syndication alternate anywhere in the document, or looks feed-capable
         # enough that path discovery is worth a follow-up slot.
         #
-        # @param parsed_body [Nokogiri::HTML::Document, nil]
+        # @param parsed_body [Nokogiri::HTML5::Document, nil]
         # @return [Boolean]
         def self.articles?(parsed_body)
-          return false unless parsed_body.is_a?(Nokogiri::HTML::Document)
+          return false unless parsed_body.is_a?(Nokogiri::HTML5::Document)
 
           links = Syndication::AlternateLinks
           links.from_document(parsed_body).any? || links.loose_hrefs(parsed_body).any?
         end
 
         ##
-        # @param parsed_body [Nokogiri::HTML::Document]
+        # @param parsed_body [Nokogiri::HTML5::Document]
         # @param url [String, Html2rss::Url]
         # @param request_session [Html2rss::RequestSession, nil]
         def initialize(parsed_body, url:, request_session: nil)

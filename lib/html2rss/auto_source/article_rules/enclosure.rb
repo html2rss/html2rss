@@ -29,8 +29,7 @@ module Html2rss
           # @param href [String, nil] the element's +href+ attribute
           # @param type [String, nil] the element's +type+ attribute
           # @yieldreturn [String, nil] the name of the nearest {MEDIA_ELEMENTS} player around the element (an
-          #   ancestor, not only the parent: the HTML4 parser nests sibling +source+ elements), or nil; asked
-          #   only for a +source+
+          #   ancestor, not only the parent: a +source+ may sit in a wrapper), or nil; asked only for a +source+
           # @return [Hash{Symbol => Object}, nil]
           def from_element(name, base_url, src:, href:, type:)
             case name

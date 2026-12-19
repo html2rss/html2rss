@@ -17,7 +17,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::Schema do
     "<script type=\"application/ld+json\">#{json}</script>"
   end
   let(:attributes) do
-    described_class.new(Nokogiri::HTML(html), url: 'https://example.com').first.merge(scraper: described_class)
+    described_class.new(Nokogiri::HTML5(html), url: 'https://example.com').first.merge(scraper: described_class)
   end
 
   it 'renders a JSON-LD video in RSS and JSON Feed', :aggregate_failures do

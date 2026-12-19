@@ -54,7 +54,7 @@ module Html2rss
         def self.request_slots(_opts = {}) = 0
 
         class << self
-          # @param parsed_body [Nokogiri::HTML::Document] parsed HTML document
+          # @param parsed_body [Nokogiri::HTML5::Document] parsed HTML document
           # @return [Boolean] whether the page includes supported schema types
           def articles?(parsed_body)
             ::Html2rss::Html::Probe.scripts(parsed_body, ::Html2rss::Html::Probe::APPLICATION_LD_JSON)

@@ -11,7 +11,7 @@ RSpec.describe Html2rss::Html::Probe do
 
   describe '.tag' do
     it 'returns the folded element name' do
-      node = Nokogiri::HTML('<DIV></DIV>').at_css('div')
+      node = Nokogiri::HTML5('<DIV></DIV>').at_css('div')
 
       expect(described_class.tag(node)).to eq('div')
     end
@@ -39,7 +39,7 @@ RSpec.describe Html2rss::Html::Probe do
 
   describe '.scripts' do
     let(:document) do
-      Nokogiri::HTML(<<~HTML)
+      Nokogiri::HTML5(<<~HTML)
         <html>
           <head>
             <script type="text/javascript">console.log('skip')</script>
@@ -63,7 +63,7 @@ RSpec.describe Html2rss::Html::Probe do
 
   describe '.alternate_links' do
     let(:document) do
-      Nokogiri::HTML(<<~HTML)
+      Nokogiri::HTML5(<<~HTML)
         <html>
           <head>
             <link rel="alternate" type="APPLICATION/JSON+OEMBED" href="/oembed.json">

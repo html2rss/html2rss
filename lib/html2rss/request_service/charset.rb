@@ -52,7 +52,10 @@ module Html2rss
       end
       # Encoding name => fallback for the bytes its Ruby encoding leaves undefined.
       FALLBACKS = RUBY_ENCODINGS.keys.grep(/\Awindows-/).to_h { |name| [name, WINDOWS_FALLBACK] }.freeze
-      private_constant :BOMS, :RUBY_ENCODINGS, :LABEL_RUBY_ENCODINGS, :REPLACEMENT, :WINDOWS_FALLBACK, :FALLBACKS
+      # Fallback of a lenient decode for the bytes a non-windows encoding leaves undefined.
+      REPLACE = ->(_char) { REPLACEMENT }
+      private_constant :REPLACE, :BOMS, :RUBY_ENCODINGS, :LABEL_RUBY_ENCODINGS, :REPLACEMENT, :WINDOWS_FALLBACK,
+                       :FALLBACKS
 
       ##
       # @param bytes [String] the response body (any encoding; read as bytes)
@@ -83,18 +86,55 @@ module Html2rss
       ##
       # @param bytes [String] binary body the caller owns (its encoding tag is changed)
       # @param label [String, nil] a normalized label, or nil for UTF-8
-      # @return [String] the first strict decode that succeeds, else the bytes as UTF-8 with invalid bytes replaced
+      # @return [String] the first strict decode that succeeds, else the bytes when they are valid UTF-8, else {recover}
       def self.strict_or_scrub(bytes, label)
         name = Labels[label]
-        LABEL_RUBY_ENCODINGS.fetch(label) { name ? RUBY_ENCODINGS.fetch(name) : [] }.each do |encoding|
+        ruby_encodings(label, name).each do |encoding|
           return bytes.force_encoding(encoding).encode(Encoding::UTF_8, fallback: FALLBACKS[name])
         rescue Encoding::UndefinedConversionError, Encoding::InvalidByteSequenceError,
                Encoding::ConverterNotFoundError
           # try the next candidate
         end
-        bytes.force_encoding(Encoding::UTF_8).scrub
+        utf8 = bytes.force_encoding(Encoding::UTF_8)
+        utf8.valid_encoding? ? utf8 : recover(bytes, label || 'utf-8')
       end
-      private_class_method :transcode, :strict_or_scrub
+
+      ##
+      # Decodes a body no strict decode accepted: per character with U+FFFD, then {Recovery} when that leaves
+      # visible mess (a candidate must also beat the declared decode on the whole body). A decode that is still
+      # more than one U+FFFD in twenty characters falls back to UTF-8 scrubbed.
+      # @return [String] the body decoded to UTF-8
+      def self.recover(bytes, label)
+        declared = lenient(bytes, label)
+        best = Recovery.suspect?(declared, legacy: Recovery.legacy?(Labels[label])) ? best_label(bytes, label) : label
+        unless best == label
+          candidate = lenient(bytes, best)
+          return candidate if Recovery.accept?(candidate, best, declared, label)
+        end
+
+        Recovery.sound?(declared) ? declared : bytes.force_encoding(Encoding::UTF_8).scrub
+      end
+
+      def self.best_label(bytes, label)
+        Recovery.best_label(bytes, label) { |candidate, sample| lenient(sample, candidate) }
+      end
+
+      # @return [String] +bytes+ decoded per character, each invalid or undefined sequence as U+FFFD; UTF-8, ISO-2022
+      #   and UTF-16 labels decode as UTF-8 scrubbed
+      def self.lenient(bytes, label)
+        name = Labels[label]
+        encoding = Recovery.guessable?(name) && ruby_encodings(label, name).last
+        return bytes.force_encoding(Encoding::UTF_8).scrub unless encoding
+
+        fallback = FALLBACKS.fetch(name, REPLACE)
+        bytes.force_encoding(encoding).encode(Encoding::UTF_8, invalid: :replace, replace: REPLACEMENT, fallback:)
+      end
+
+      # @return [Array<Encoding>] the Ruby encodings of a label, none for UTF-8
+      def self.ruby_encodings(label, name)
+        LABEL_RUBY_ENCODINGS.fetch(label) { name ? RUBY_ENCODINGS.fetch(name) : [] }
+      end
+      private_class_method :transcode, :strict_or_scrub, :recover, :best_label, :lenient, :ruby_encodings
     end
   end
 end

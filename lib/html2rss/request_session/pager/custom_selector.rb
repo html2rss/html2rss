@@ -22,7 +22,7 @@ module Html2rss
           Html2rss::Url.resolve_web(href, page_response.url)
         end
 
-        # @param parsed_body [Nokogiri::HTML::Document]
+        # @param parsed_body [Nokogiri::HTML5::Document]
         # @param selector [String]
         # @return [Nokogiri::XML::Node, nil]
         def extract_node(parsed_body, selector)

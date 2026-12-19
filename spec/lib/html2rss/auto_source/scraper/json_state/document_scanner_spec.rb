@@ -3,7 +3,7 @@
 RSpec.describe Html2rss::AutoSource::Scraper::JsonState::DocumentScanner do
   describe '.json_documents' do
     it 'combines JSON script payloads with global assignment payloads', :aggregate_failures do
-      doc = Nokogiri::HTML(<<~HTML)
+      doc = Nokogiri::HTML5(<<~HTML)
         <script type="application/json">{"a":1}</script>
         <script>window.STATE = {"b":2};</script>
       HTML
@@ -14,13 +14,13 @@ RSpec.describe Html2rss::AutoSource::Scraper::JsonState::DocumentScanner do
 
   describe '.script_documents' do
     it 'parses only application/json scripts' do
-      doc = Nokogiri::HTML('<script type="application/json">{"a":1}</script><script>{"c":3}</script>')
+      doc = Nokogiri::HTML5('<script type="application/json">{"a":1}</script><script>{"c":3}</script>')
 
       expect(described_class.script_documents(doc)).to eq([{ a: 1 }])
     end
 
     it 'skips unparseable application/json payloads' do
-      doc = Nokogiri::HTML('<script type="application/json">{broken</script>')
+      doc = Nokogiri::HTML5('<script type="application/json">{broken</script>')
 
       expect(described_class.script_documents(doc)).to eq([])
     end
@@ -28,7 +28,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::JsonState::DocumentScanner do
 
   describe '.assignment_documents' do
     it 'parses global assignments and ignores other scripts' do
-      doc = Nokogiri::HTML(<<~HTML)
+      doc = Nokogiri::HTML5(<<~HTML)
         <script>window.STATE = {"b":2}</script>
         <script>console.log(1)</script>
       HTML

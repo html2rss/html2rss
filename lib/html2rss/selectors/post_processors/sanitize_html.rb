@@ -159,6 +159,7 @@ module Html2rss
               attributes: { all: %w[dir lang alt title translate], **MEDIA_ATTRIBUTES },
               add_attributes: TAG_ATTRIBUTES,
               transformers: [
+                ->(env) { HtmlTransformers::UnwrapNoscriptImage.new.call(**env) },
                 lambda { |env|
                   HtmlTransformers::TransformUrlsToAbsoluteOnes.new(base_url).call(**env)
                 },

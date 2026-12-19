@@ -34,7 +34,40 @@ RSpec.describe Html2rss::Article::PublishedAt do
     end
   end
 
+  describe '.components' do
+    it 'stays linear on a long run of letters' do
+      expect { Timeout.timeout(1) { described_class::WORD_MONTH.match?("#{'a' * 100_000} 2026") } }.not_to raise_error
+    end
+
+    it 'rejects a word between day and year that is no month', :aggregate_failures do
+      expect(described_class.components('30. Foobar 2026')).to be_nil
+      expect(described_class.components('Foobar 30, 2026')).to be_nil
+      expect(described_class.components('30. October 2026')).to include(mon: 10, mday: 30, year: 2026)
+    end
+
+    it 'keeps numeric dates and times with words', :aggregate_failures do
+      expect(described_class.components('30.10.2026 14:30 Uhr')).to include(mon: 10)
+      expect(described_class.components('10:00')).to eq(hour: 10, min: 0)
+    end
+  end
+
+  describe '.parse with an unknown month word' do
+    it 'is no date, rather than today at 00:00:30', :aggregate_failures do
+      expect(described_class.parse('30. Foobar 2026', guessed: false)).to be_nil
+      expect(described_class.parse('Foobar 30, 2026', guessed: true)).to be_nil
+    end
+
+    it 'reads a translated month in the channel zone' do
+      expect(described_class.parse('30. Oktober 2026 14:30', guessed: false, time_zone: 'Europe/Berlin').iso8601)
+        .to eq('2026-10-30T14:30:00+01:00')
+    end
+  end
+
   describe '.segment' do
+    it 'translates month words before the gate' do
+      expect(described_class.segment('15. Oktober 2026')).to eq('15. October 2026')
+    end
+
     it 'passes a strict ISO timestamp whole, past the phone-number rule' do
       expect(described_class.segment('2024-05-10T08:30:00.000+02:00')).to eq('2024-05-10T08:30:00.000+02:00')
     end
@@ -65,6 +98,11 @@ RSpec.describe Html2rss::Article::PublishedAt do
   end
 
   describe '.read' do
+    it 'is no date for an unknown month word or no segment', :aggregate_failures do
+      expect(described_class.read('30. Foobar 2026')).to be_nil
+      expect(described_class.read(nil)).to be_nil
+    end
+
     it 'swaps a month above 12 with the day, keeping the time and offset', :aggregate_failures do
       expect(described_class.read('05/13/2024 10:30:15 +1400')).to eq(DateTime.new(2024, 5, 13, 10, 30, 15, '+14:00'))
       expect(described_class.read('05/13/2024 10:30:15 -0530')).to eq(DateTime.new(2024, 5, 13, 10, 30, 15, '-05:30'))

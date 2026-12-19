@@ -90,7 +90,7 @@ RSpec.describe Html2rss do
         json_item = described_class.feed_result(config).to_json_feed[:items].first
 
         expect(item.css('enclosure')).to be_empty
-        expect(Nokogiri::HTML.fragment(item.at_css('description').text).at_css('img')['src'])
+        expect(Nokogiri::HTML5.fragment(item.at_css('description').text).at_css('img')['src'])
           .to eq('https://example.com/i/harbor.jpg')
         expect(json_item[:image]).to eq('https://example.com/i/harbor.jpg')
       end

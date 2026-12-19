@@ -29,6 +29,54 @@ RSpec.describe Html2rss::AutoSource::ArticleExtractor do
 
     it_behaves_like 'article extractor leftover hygiene'
 
+    describe 'text a sighted reader does not see' do
+      let(:body) { 'Plenty of useful words describing the story in detail.' }
+      let(:card) do
+        lambda do |extra, title: 'Story Title'|
+          leftover_fields.call(%(<article><h2><a href="/news/story">#{title}</a></h2><p>#{body}</p>#{extra}</article>))
+        end
+      end
+
+      [
+        '<span style="display:none">Hidden unrendered words</span>',
+        '<span hidden>Hidden attribute words</span>',
+        '<span class="sr-only">Opens in new window</span>',
+        '<span style="position:absolute;left:-9999px">Off screen words</span>',
+        '<p><span class="visually-hidden">Advertisement</span></p>'
+      ].each do |extra|
+        it "drops #{extra}" do
+          expect(card.call(extra)[:description]).to eq(body)
+        end
+      end
+
+      it 'keeps a description a responsive display utility shows', :aggregate_failures do
+        ['<p class="d-none d-md-block">Wide screen words</p>',
+         '<p class="hidden md:block">Wide screen words</p>'].each do |extra|
+          expect(card.call(extra)[:description]).to include('Wide screen words')
+        end
+      end
+
+      it 'drops a plain hidden paragraph' do
+        expect(card.call('<p class="hidden">Never shown words</p>')[:description]).to eq(body)
+      end
+
+      it 'keeps aria-hidden text, which is seen' do
+        expect(card.call('<span aria-hidden="true">Seen decoration words</span>')[:description])
+          .to include('Seen decoration words')
+      end
+
+      it 'drops a concealed paragraph inside the anchor' do
+        html = %(<article><a href="/news/story"><h2>Story Title</h2><p>#{body}</p>
+                 <p class="sr-only">Screen reader only paragraph</p></a></article>)
+        expect(leftover_fields.call(html)[:description].to_s).not_to include('Screen reader')
+      end
+
+      it 'keeps a concealed title word when it holds the only words' do
+        html = '<article><h2><a href="/news/story"><span class="sr-only">Story Title</span></a></h2></article>'
+        expect(leftover_fields.call(html)[:title]).to eq('Story Title')
+      end
+    end
+
     context 'with text a card rule already used' do
       let(:body) { '<p>Real description here that is long enough to matter for readers.</p>' }
       let(:head) { '<h3><a href="/news/story">Tram depot reopens</a></h3>' }
@@ -730,5 +778,59 @@ RSpec.describe Html2rss::AutoSource::ArticleExtractor do
     expect(described_class.call(segment_for(html, href: '/news/clip'), base_url: 'https://example.com',
                                                                        link_resolver: page_resolver,
                                                                        time_zone: 'UTC').image).to be_nil
+  end
+
+  describe 'published_at from item-level data attributes' do
+    def published_for(attrs, wrapper_attrs: '', inner: '', link_inner: '')
+      html = %(<div #{wrapper_attrs}><article><h3><a href="/news/story">Tram depot reopens</a>#{link_inner}</h3>) +
+             %(<span #{attrs}>x</span>#{inner}</article></div>)
+      described_class.call(segment_for(html), base_url: 'https://example.com', time_zone: 'UTC',
+                                              link_resolver: page_resolver)&.published_at
+    end
+
+    it 'reads an ISO 8601 value with its offset' do
+      expect(published_for('data-date-published="2026-11-12T14:30:00+02:00"').to_s)
+        .to eq('2026-11-12T14:30:00+02:00')
+    end
+
+    it 'reads epoch milliseconds and seconds as UTC', :aggregate_failures do
+      expect(published_for('data-published-at="1763000000000"').to_s).to eq('2025-11-13T02:13:20+00:00')
+      expect(published_for('data-date-published="1763000000"').to_s).to eq('2025-11-13T02:13:20+00:00')
+    end
+
+    it 'reads the generic data-date only as ISO 8601', :aggregate_failures do
+      expect(published_for('data-date="2026-11-12T14:30:00+02:00"').to_s).to eq('2026-11-12T14:30:00+02:00')
+      expect(published_for('data-date="1234567890"')).to be_nil
+      expect(published_for('data-date="1763000000000"')).to be_nil
+      expect(published_for('data-date="20260101"')).to be_nil
+    end
+
+    it 'ignores a value that is no plausible instant', :aggregate_failures do
+      expect(published_for('data-date="soon"')).to be_nil
+      expect(published_for('data-date="12"')).to be_nil
+      expect(published_for('data-date="1000000000000000"')).to be_nil
+    end
+
+    it 'ignores an attribute outside the card' do
+      expect(published_for('', wrapper_attrs: 'data-date-published="2026-11-12T14:30:00Z"')).to be_nil
+    end
+
+    it 'lets the earliest of several machine dates win' do
+      expect(published_for('data-date="2026-11-12T10:00:00Z" data-published-at="2026-11-10T10:00:00Z"').to_s)
+        .to eq('2026-11-10T10:00:00+00:00')
+    end
+
+    it 'ranks a data date with the text dates when no datetime attribute parses' do
+      expect(published_for('data-date-published="2026-11-01T10:00:00Z"',
+                           link_inner: ' <span class="date">12 November 2026</span>').to_s)
+        .to eq('2026-11-01T10:00:00+00:00')
+    end
+
+    it 'falls back to the data attributes only when no datetime attribute parses', :aggregate_failures do
+      time = '<time datetime="2026-11-12T14:30:00Z">x</time>'
+      expect(published_for('data-date="2026-11-01"', inner: time).to_s).to eq('2026-11-12T14:30:00+00:00')
+      expect(published_for('data-date="2026-11-01"', inner: '<time datetime="soon">x</time>').to_s)
+        .to start_with('2026-11-01T00:00:00')
+    end
   end
 end

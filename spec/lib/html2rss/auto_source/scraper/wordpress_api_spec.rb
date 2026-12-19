@@ -10,7 +10,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
   let(:fixture_root) { File.expand_path('../../../../fixtures/auto_source/wordpress_api', __dir__) }
   let(:index_html) { File.read(File.join(fixture_root, 'index.html')) }
   let(:posts_json) { File.read(File.join(fixture_root, 'posts.json')) }
-  let(:parsed_body) { Nokogiri::HTML(index_html) }
+  let(:parsed_body) { Nokogiri::HTML5(index_html) }
 
   describe '.articles?' do
     it 'returns true when the page exposes the WordPress API link' do
@@ -18,7 +18,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
     end
 
     it 'returns false when the page does not expose the WordPress API link' do
-      html = Nokogiri::HTML('<html><head></head><body></body></html>')
+      html = Nokogiri::HTML5('<html><head></head><body></body></html>')
 
       expect(described_class.articles?(html)).to be(false)
     end
@@ -46,7 +46,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
     end
 
     it 'is false when the page does not advertise the API link' do
-      html = Nokogiri::HTML('<html><head></head><body></body></html>')
+      html = Nokogiri::HTML5('<html><head></head><body></body></html>')
 
       expect(described_class.new(html, url:, request_session:).extractable?).to be(false)
     end
@@ -62,7 +62,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
     subject(:articles) { described_class.new(parsed_body, url:, request_session:).each.to_a }
 
     let(:parsed_body) do
-      Nokogiri::HTML('<html><head><link rel="https://api.w.org/" href="https://example.com/wp-json/" /></head></html>')
+      Nokogiri::HTML5('<html><head><link rel="https://api.w.org/" href="https://example.com/wp-json/" /></head></html>')
     end
     let(:posts) { [post] }
     let(:post) do

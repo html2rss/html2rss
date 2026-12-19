@@ -7,7 +7,7 @@ require 'spec_helper'
 RSpec.describe Html2rss::AutoSource::Scraper::NativeFeed do
   let(:page_url) { Html2rss::Url.from_absolute('https://example.com/blog/') }
   let(:parsed_body) do
-    Nokogiri::HTML(<<~HTML)
+    Nokogiri::HTML5(<<~HTML)
       <html><head>
         <link rel="alternate" type="application/rss+xml" href="/feed.xml" title="Blog">
       </head>
@@ -39,7 +39,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::NativeFeed do
     end
 
     it 'claims href-shaped alternates whose type is not a feed MIME type' do
-      doc = Nokogiri::HTML(<<~HTML)
+      doc = Nokogiri::HTML5(<<~HTML)
         <html><head>
           <link rel="alternate" type="text/xml" href="/blog/feed.xml">
         </head></html>
@@ -55,18 +55,18 @@ RSpec.describe Html2rss::AutoSource::Scraper::NativeFeed do
         '<head><link rel="alternate" type="application/json" href="/posts.json"></head>'
     }.each do |name, html|
       it "claims a page whose only alternate is #{name}" do
-        expect(described_class.articles?(Nokogiri::HTML(html))).to be true
+        expect(described_class.articles?(Nokogiri::HTML5(html))).to be true
       end
     end
 
     it 'claims pages that advertise an RSS 1.0 (RDF) alternate' do
-      doc = Nokogiri::HTML('<html><head><link rel="alternate" type="application/rdf+xml" href="/x"></head></html>')
+      doc = Nokogiri::HTML5('<html><head><link rel="alternate" type="application/rdf+xml" href="/x"></head></html>')
 
       expect(described_class.articles?(doc)).to be true
     end
 
     it 'does not claim pages without feed hints' do
-      doc = Nokogiri::HTML('<html><body><p>No feeds</p></body></html>')
+      doc = Nokogiri::HTML5('<html><body><p>No feeds</p></body></html>')
       expect(described_class.articles?(doc)).to be false
     end
 
@@ -81,7 +81,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::NativeFeed do
     end
 
     it 'does not claim alternates that are neither feed-typed nor feed-shaped' do
-      doc = Nokogiri::HTML('<html><head><link rel="alternate" type="text/html" href="/about"></head></html>')
+      doc = Nokogiri::HTML5('<html><head><link rel="alternate" type="text/html" href="/about"></head></html>')
 
       expect(described_class.articles?(doc)).to be false
     end
@@ -93,7 +93,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::NativeFeed do
     end
 
     it 'is false for a body without feed hints' do
-      doc = Nokogiri::HTML('<html><body><p>No feeds</p></body></html>')
+      doc = Nokogiri::HTML5('<html><body><p>No feeds</p></body></html>')
 
       expect(described_class.new(doc, url: page_url)).not_to be_extractable
     end
@@ -244,7 +244,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::NativeFeed do
     end
 
     it 'yields articles from an RSS 1.0 (RDF) feed advertised by the page', :aggregate_failures do
-      page = Nokogiri::HTML(<<~HTML)
+      page = Nokogiri::HTML5(<<~HTML)
         <html><head><link rel="alternate" type="application/rdf+xml" href="/feed.rdf"></head><body></body></html>
       HTML
       rdf_response = Html2rss::RequestService::Response.new(

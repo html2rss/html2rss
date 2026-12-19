@@ -32,7 +32,7 @@ RSpec.describe Html2rss::Syndication::Discovery do
 
   describe '.candidate_urls' do
     it 'prefers head alternate links from a parsed document before path guesses', :aggregate_failures do
-      doc = Nokogiri::HTML(<<~HTML)
+      doc = Nokogiri::HTML5(<<~HTML)
         <html><head>
           <link rel="alternate" type="application/rss+xml" href="/custom.xml">
         </head></html>
@@ -48,7 +48,7 @@ RSpec.describe Html2rss::Syndication::Discovery do
     end
 
     it 'prefers an alternate whose title or URL hints audio on a podcast page', :aggregate_failures do
-      doc = Nokogiri::HTML(<<~HTML)
+      doc = Nokogiri::HTML5(<<~HTML)
         <html><head>
           <title>Example Show Podcast</title>
           <link rel="alternate" type="application/rss+xml" title="Example &raquo; Feed" href="/feed/">
@@ -66,7 +66,7 @@ RSpec.describe Html2rss::Syndication::Discovery do
     end
 
     it 'ranks the podcast alternate after the guesses on a news page', :aggregate_failures do
-      doc = Nokogiri::HTML(<<~HTML)
+      doc = Nokogiri::HTML5(<<~HTML)
         <html><head>
           <title>Example Daily: local news</title>
           <meta property="og:type" content="website">
@@ -92,13 +92,13 @@ RSpec.describe Html2rss::Syndication::Discovery do
         HTML
       end
       let(:guesses) do
-        described_class.candidate_urls(page_url: 'https://example.com/', parsed_body: Nokogiri::HTML('')).map(&:to_s)
+        described_class.candidate_urls(page_url: 'https://example.com/', parsed_body: Nokogiri::HTML5('')).map(&:to_s)
       end
       let(:podcast_urls) { %w[https://feeds.example.net/tide-talk/rss https://example.com/feed/mp3/] }
       let(:other_urls) { %w[https://example.com/feed.xml https://example.com/events.xml] }
 
       def ranked(title)
-        doc = Nokogiri::HTML("<html><head><title>#{title}</title>#{alternates}</head></html>")
+        doc = Nokogiri::HTML5("<html><head><title>#{title}</title>#{alternates}</head></html>")
         described_class.candidate_urls(page_url: 'https://example.com/', parsed_body: doc).map(&:to_s)
       end
 
@@ -125,7 +125,7 @@ RSpec.describe Html2rss::Syndication::Discovery do
         ['https://example.com/', '<script type="application/ld+json">{"@type":"audioobject"}</script>']
     }.each do |signal, (page_url, head)|
       it "prefers the audio-hinted alternate on a podcast page shown by #{signal}" do
-        doc = Nokogiri::HTML(<<~HTML)
+        doc = Nokogiri::HTML5(<<~HTML)
           <html><head>#{head}
             <link rel="alternate" type="application/rss+xml" title="News" href="/news.xml">
             <link rel="alternate" type="application/rss+xml" title="Show" href="/feed/mp3/">
@@ -139,7 +139,7 @@ RSpec.describe Html2rss::Syndication::Discovery do
     end
 
     it 'keeps the alternates ahead of the guesses on a page whose host carries a podcast word' do
-      doc = Nokogiri::HTML(<<~HTML)
+      doc = Nokogiri::HTML5(<<~HTML)
         <html><head>
           <link rel="alternate" type="application/rss+xml" title="News" href="/news.xml">
           <link rel="alternate" type="application/rss+xml" title="Show" href="/feed/mp3/">
@@ -152,7 +152,7 @@ RSpec.describe Html2rss::Syndication::Discovery do
     end
 
     it 'ignores podcast words outside the page path and non-media og:types', :aggregate_failures do
-      doc = Nokogiri::HTML(<<~HTML)
+      doc = Nokogiri::HTML5(<<~HTML)
         <html><head>
           <meta property="og:type" content="article.music">
           <script type="text/plain">{"@type": "PodcastSeries"}</script>
@@ -202,7 +202,7 @@ RSpec.describe Html2rss::Syndication::Discovery do
     end
 
     it 'keeps document order when no alternate hints audio' do
-      doc = Nokogiri::HTML(<<~HTML)
+      doc = Nokogiri::HTML5(<<~HTML)
         <html><head>
           <link rel="alternate" type="application/rss+xml" title="News" href="/news.xml">
           <link rel="alternate" type="application/atom+xml" title="Events" href="/events.xml">
@@ -271,7 +271,7 @@ RSpec.describe Html2rss::Syndication::Discovery do
     end
 
     it 'falls back to string HTML alternates when the parsed document has none' do
-      doc = Nokogiri::HTML('<html><head></head><body>no feeds</body></html>')
+      doc = Nokogiri::HTML5('<html><head></head><body>no feeds</body></html>')
       html = '<link rel="alternate" type="application/rss+xml" href="/from-html.xml">'
 
       urls = described_class.candidate_urls(page_url: 'https://example.com/', parsed_body: doc, html:)
@@ -491,7 +491,7 @@ RSpec.describe Html2rss::Syndication::Discovery do
 
     it 'fetches parsed-document alternates first, as advertised feeds carrying the page proof' do
       allow(session).to receive(:follow_up).and_return(hit)
-      doc = Nokogiri::HTML('<head><link rel="alternate" type="application/rss+xml" href="/doc.xml"></head>')
+      doc = Nokogiri::HTML5('<head><link rel="alternate" type="application/rss+xml" href="/doc.xml"></head>')
 
       described_class.best_feed_url(page_url:, request_session: session, parsed_body: doc)
 
@@ -506,7 +506,7 @@ RSpec.describe Html2rss::Syndication::Discovery do
 
     it 'fetches an advertised feed on another host as an advertised feed of the page' do
       allow(session).to receive(:follow_up).and_return(hit)
-      doc = Nokogiri::HTML(
+      doc = Nokogiri::HTML5(
         '<head><link rel="alternate" type="application/rss+xml" href="https://feeds.example.net/show.xml"></head>'
       )
 
@@ -520,7 +520,7 @@ RSpec.describe Html2rss::Syndication::Discovery do
 
     it 'fetches an advertised http feed on another host as https only', :aggregate_failures do
       allow(session).to receive(:follow_up).and_raise(Html2rss::RequestService::ConnectionFailed, 'refused')
-      doc = Nokogiri::HTML(
+      doc = Nokogiri::HTML5(
         '<head><link rel="alternate" type="application/rss+xml" href="http://feeds.example.net/show.xml"></head>'
       )
 
@@ -533,7 +533,7 @@ RSpec.describe Html2rss::Syndication::Discovery do
 
     it 'probes path guesses as same-origin auto-source follow-ups even when the page advertises feeds' do
       allow(session).to receive(:follow_up).and_invoke(->(**) { miss }, ->(**) { miss })
-      doc = Nokogiri::HTML('<head><link rel="alternate" type="application/rss+xml" href="/doc.xml"></head>')
+      doc = Nokogiri::HTML5('<head><link rel="alternate" type="application/rss+xml" href="/doc.xml"></head>')
 
       described_class.best_feed_url(page_url:, request_session: session, parsed_body: doc, max_probes: 2)
 
@@ -613,7 +613,7 @@ RSpec.describe Html2rss::Syndication::Discovery do
 
   describe 'alternate hardening' do
     def urls_for(html, page_url: 'https://example.com/')
-      described_class.candidate_urls(page_url:, parsed_body: Nokogiri::HTML(html)).map(&:to_s)
+      described_class.candidate_urls(page_url:, parsed_body: Nokogiri::HTML5(html)).map(&:to_s)
     end
 
     it 'reads rel and type as case-insensitive tokens without type parameters', :aggregate_failures do
@@ -701,11 +701,11 @@ RSpec.describe Html2rss::Syndication::Discovery do
 
     it 'ranks head alternates before body ones and keeps a comments host as a candidate', :aggregate_failures do
       urls = urls_for(<<~HTML)
-        <body><link rel="alternate" type="application/rss+xml" href="/body.xml"></body>
         <head>
           <link rel="alternate" type="application/rss+xml" href="https://comments.example.com/feed">
           <link rel="alternate" type="application/rss+xml" href="/head.xml">
         </head>
+        <body><link rel="alternate" type="application/rss+xml" href="/body.xml"></body>
       HTML
 
       expect(urls.first(3)).to eq(%w[https://comments.example.com/feed https://example.com/head.xml
@@ -726,7 +726,7 @@ RSpec.describe Html2rss::Syndication::Discovery do
     end
 
     it 'keeps the scheme of a same-origin alternate and skips non-web feed-shaped anchors', :aggregate_failures do
-      doc = Nokogiri::HTML(
+      doc = Nokogiri::HTML5(
         '<link rel="alternate" type="application/rss+xml" href="/a.xml"><a href="data:text/b.xml">b</a>'
       )
       urls = described_class.candidate_urls(page_url: 'http://example.com/', parsed_body: doc).map(&:to_s)
@@ -782,7 +782,7 @@ RSpec.describe Html2rss::Syndication::Discovery do
     end
 
     def discover(html, **)
-      described_class.best_feed_response(page_url:, request_session: session, parsed_body: Nokogiri::HTML(html), **)
+      described_class.best_feed_response(page_url:, request_session: session, parsed_body: Nokogiri::HTML5(html), **)
     end
 
     it 'follows a meta refresh only after every other candidate was probed', :aggregate_failures do

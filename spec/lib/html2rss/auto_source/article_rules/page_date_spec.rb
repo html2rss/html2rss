@@ -2,7 +2,7 @@
 
 RSpec.describe Html2rss::AutoSource::ArticleRules::PageDate do
   describe '.candidates' do
-    let(:page) { ->(head, body = '') { Nokogiri::HTML("<html><head>#{head}</head><body>#{body}</body></html>") } }
+    let(:page) { ->(head, body = '') { Nokogiri::HTML5("<html><head>#{head}</head><body>#{body}</body></html>") } }
 
     it 'reads published meta names by precedence, whatever their case or attribute', :aggregate_failures do
       head = '<meta name="DC.date" content="2024-01-03"><meta itemprop="datePublished" content=" 2024-01-02 ">' \

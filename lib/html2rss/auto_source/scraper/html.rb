@@ -23,7 +23,7 @@ module Html2rss
         # @return [Integer]
         def self.request_slots(_opts = {}) = 0
 
-        # @param parsed_body [Nokogiri::HTML::Document, nil] parsed HTML (when +document:+ omitted)
+        # @param parsed_body [Nokogiri::HTML5::Document, nil] parsed HTML (when +document:+ omitted)
         # @param url [String, Html2rss::Url] page URL used to resolve relative links
         # @param document [Html2rss::Html::SST::Document, nil] memoized SST document from AutoSource
         # @param link_resolver [Scoring::LinkResolver, nil] shared page-scoped resolver

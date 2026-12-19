@@ -889,7 +889,11 @@ RSpec.describe Html2rss::RequestService::Response do
       'several bases (an unusable first one is not skipped)' =>
         ['<base href="javascript:x"><base href="/second/">', nil],
       'a base inside template' => ['<template><base href="https://t.example.net/"></template>', nil],
-      'a base inside noscript' => ['<noscript><base href="https://n.example.net/"></noscript>', nil],
+      'a base inside a body noscript' =>
+        ['</head><body><noscript><base href="https://n.example.net/"></noscript>', nil],
+      # The HTML Standard closes a head noscript before a base, so the base is a head child.
+      'a base after a head noscript opens' =>
+        ['<noscript><base href="https://n.example.net/"></noscript>', 'https://n.example.net/'],
       'a base inside iframe' => ['<iframe><base href="https://i.example.net/"></iframe>', nil],
       'a base inside textarea' => ['<textarea><base href="https://ta.example.net/"></textarea>', nil],
       'a base inside title' => ['<title><base href="https://ti.example.net/"></title>', nil],

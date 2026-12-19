@@ -43,7 +43,7 @@ RSpec.describe Html2rss::AutoSource::SurfaceCategory do
   end
 
   describe '.classify' do
-    let(:classify) { ->(html) { described_class.classify(Nokogiri::HTML(html)) } }
+    let(:classify) { ->(html) { described_class.classify(Nokogiri::HTML5(html)) } }
     let(:interstitial_html) do
       '<html><head><title>Just a moment...</title></head>' \
         '<body>Checking your browser before accessing example.com.</body></html>'
@@ -51,9 +51,9 @@ RSpec.describe Html2rss::AutoSource::SurfaceCategory do
     let(:benign_html) { '<html><body><p>Plain page</p></body></html>' }
 
     it 'prefers the raw body over the parsed document for blocked detection', :aggregate_failures do
-      expect(described_class.classify(Nokogiri::HTML(benign_html), body: interstitial_html))
+      expect(described_class.classify(Nokogiri::HTML5(benign_html), body: interstitial_html))
         .to eq(:blocked_surface)
-      expect(described_class.classify(Nokogiri::HTML(interstitial_html), body: benign_html))
+      expect(described_class.classify(Nokogiri::HTML5(interstitial_html), body: benign_html))
         .to eq(:unsupported_surface)
     end
 
@@ -83,7 +83,7 @@ RSpec.describe Html2rss::AutoSource::SurfaceCategory do
   end
 
   describe '.classify app-shell' do
-    let(:classify) { ->(html) { described_class.classify(Nokogiri::HTML(html)) } }
+    let(:classify) { ->(html) { described_class.classify(Nokogiri::HTML5(html)) } }
 
     it 'detects app shells for every root marker', :aggregate_failures do
       markers = [
@@ -130,7 +130,7 @@ RSpec.describe Html2rss::AutoSource::SurfaceCategory do
   end
 
   describe '.classify visible text' do
-    let(:classify) { ->(html) { described_class.classify(Nokogiri::HTML(html)) } }
+    let(:classify) { ->(html) { described_class.classify(Nokogiri::HTML5(html)) } }
 
     it 'ignores script, style and noscript content', :aggregate_failures do
       html = '<html><body><div id="root"></div>' \
@@ -177,7 +177,7 @@ RSpec.describe Html2rss::AutoSource::SurfaceCategory do
     end
 
     it 'returns zero for a document without a body element' do
-      document = Nokogiri::HTML::Document.new
+      document = Nokogiri::HTML5::Document.new
       html_node = document.add_child(Nokogiri::XML::Node.new('html', document))
       html_node.add_child(Nokogiri::XML::Node.new('div', document).tap { |node| node['id'] = 'root' })
 
@@ -186,7 +186,7 @@ RSpec.describe Html2rss::AutoSource::SurfaceCategory do
   end
 
   describe '.classify high-entropy' do
-    let(:classify) { ->(html) { described_class.classify(Nokogiri::HTML(html)) } }
+    let(:classify) { ->(html) { described_class.classify(Nokogiri::HTML5(html)) } }
 
     it 'holds for hubs well beyond HIGH_ENTROPY_MIN_ANCHORS' do
       links = Array.new(described_class::HIGH_ENTROPY_MIN_ANCHORS + 5) do |index|

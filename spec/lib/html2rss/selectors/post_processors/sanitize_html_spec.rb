@@ -40,8 +40,8 @@ RSpec.describe Html2rss::Selectors::PostProcessors::SanitizeHtml do
     end
 
     it do
-      result = Nokogiri::HTML.fragment(subject).to_html.chomp.gsub(/\s+/, ' ')
-      expected_html = Nokogiri::HTML.fragment(sanitized_html).to_html.chomp.gsub(/\s+/, ' ')
+      result = Nokogiri::HTML5.fragment(subject).to_html.chomp.gsub(/\s+/, ' ')
+      expected_html = Nokogiri::HTML5.fragment(sanitized_html).to_html.chomp.gsub(/\s+/, ' ')
 
       expect(result).to eq(expected_html)
     end
@@ -80,6 +80,18 @@ RSpec.describe Html2rss::Selectors::PostProcessors::SanitizeHtml do
       it "keeps #{dirty} with an absolute http(s) src and adds its safe defaults" do
         expect(described_class.call(dirty, 'http://example.com/list/')).to eq(clean)
       end
+    end
+
+    it 'keeps only http(s) and relative srcset candidates' do
+      dirty = '<img src="/a.jpg" srcset="javascript:alert(1) 1x, /b.jpg 2x, data:image/png;base64,AAA 3x">'
+
+      expect(described_class.call(dirty, 'https://example.com/')).to include('srcset="https://example.com/b.jpg 2x"')
+    end
+
+    it 'drops the srcset when no candidate is http(s) or relative' do
+      dirty = '<img src="/a.jpg" srcset="javascript:alert(1) 1x, ftp://x.test/c.jpg 2x">'
+
+      expect(described_class.call(dirty, 'https://example.com/')).not_to include('srcset')
     end
 
     it 'keeps playable source children with their type and drops the others' do
@@ -171,6 +183,42 @@ RSpec.describe Html2rss::Selectors::PostProcessors::SanitizeHtml do
       it 'returns nil' do
         expect(subject).to be_nil
       end
+    end
+  end
+
+  describe 'noscript images and lazy attributes in descriptions', :aggregate_failures do
+    def sanitize(html) = described_class.sanitize(html, Html2rss::Url.from_absolute('https://example.com/'))
+
+    it 'shows the noscript image once in place of its placeholder' do # rubocop:disable RSpec/ExampleLength
+      html = sanitize('<p><img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" ' \
+                      'width="1" height="1" data-src="/ph.jpg">' \
+                      '<noscript><img src="/real.jpg" width="600"></noscript></p>')
+      images = Nokogiri::HTML5.fragment(html).css('img')
+      expect(images.map { _1['src'] }).to eq(['https://example.com/real.jpg'])
+      expect(images.first['width']).to eq('600')
+      expect(images.first['height']).to be_nil
+    end
+
+    it 'unwraps through a sole wrapper and swaps srcset' do
+      html = sanitize('<div><img src="p.gif" srcset="/p.gif 1x"></div><noscript>' \
+                      '<img src="/r.jpg" srcset="/r2.jpg 2x"></noscript>')
+      img = Nokogiri::HTML5.fragment(html).at('img')
+      expect([img['src'], img['srcset']]).to eq(['https://example.com/r.jpg', 'https://example.com/r2.jpg 2x'])
+    end
+
+    it 'drops a noscript that has no placeholder, with its content, without hanging' do
+      expect(sanitize('<p>a</p><noscript><img src="/r.jpg"> hi</noscript><p>b</p>')).to eq('<p>a</p><p>b</p>')
+    end
+
+    it 'leaves a lone image with no noscript alone' do
+      html = sanitize('<img src="/a.jpg">')
+      expect(Nokogiri::HTML5.fragment(html).css('img').map { _1['src'] }).to eq(['https://example.com/a.jpg'])
+    end
+
+    it 'takes an image-extension attribute only when src is missing or a placeholder' do
+      html = sanitize('<img data-foo="/lazy.png"><img data-foo="/other.png" src="/real.jpg"><img data-foo="/x.pdf">')
+      expect(Nokogiri::HTML5.fragment(html).css('img').filter_map { _1['src'] })
+        .to eq(%w[https://example.com/lazy.png https://example.com/real.jpg])
     end
   end
 

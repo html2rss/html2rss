@@ -5,8 +5,12 @@ Mozilla Readability (https://github.com/mozilla/readability)
   Copyright (c) Mozilla Foundation. Licensed under the Apache License, Version 2.0.
   Ported rules, each named in a code comment where it is applied:
     - lazy-image attribute handling (_fixLazyImages): lib/html2rss/auto_source/article_rules/image.rb
-    - noscript image unwrapping (_unwrapNoscriptImages): lib/html2rss/html/sst/normalizer.rb
+    - noscript image unwrapping (_unwrapNoscriptImages): lib/html2rss/html/noscript_image.rb, applied by
+      lib/html2rss/html/sst/normalizer.rb (cards) and
+      lib/html2rss/selectors/post_processors/html_transformers/unwrap_noscript_image.rb (descriptions)
     - image aspect-ratio bounds: lib/html2rss/auto_source/article_rules/image.rb
+  Test pages lazy-image-1, -2 and -3 (test/test-pages), trimmed:
+    spec/fixtures/auto_source/readability_lazy_images/
 
 lychee (https://github.com/lycheeverse/lychee)
   Licensed under MIT OR Apache-2.0.
@@ -18,3 +22,8 @@ extruct (https://github.com/scrapinghub/extruct)
 
 WHATWG HTML Standard, "parse a srcset attribute" (https://html.spec.whatwg.org/multipage/images.html)
   Implemented in lib/html2rss/html/srcset.rb.
+
+charset_normalizer (https://github.com/jawah/charset_normalizer)
+  Licensed under the MIT License.
+  Mess heuristic idea (replacement characters, control characters and implausible runs count against a decode),
+  reimplemented for the charset re-check in lib/html2rss/request_service/charset.rb.

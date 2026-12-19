@@ -50,7 +50,7 @@ RSpec.describe SavedResponses do
 
   it 'serves a saved feed on another host that the page advertises' do # rubocop:disable RSpec/ExampleLength -- tmp manifest + proof setup
     advertisement = Html2rss::RequestService::FeedAdvertisement.from_document(
-      Nokogiri::HTML('<head><link rel="alternate" type="application/rss+xml" href="https://feeds.example.net/show.xml"></head>'),
+      Nokogiri::HTML5('<head><link rel="alternate" type="application/rss+xml" href="https://feeds.example.net/show.xml"></head>'),
       page_url:
     )
     Dir.mktmpdir do |other|

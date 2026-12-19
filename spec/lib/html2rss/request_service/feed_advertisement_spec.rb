@@ -6,7 +6,7 @@ RSpec.describe Html2rss::RequestService::FeedAdvertisement do
   let(:url) { Html2rss::Url.method(:from_absolute) }
 
   describe '.from_document' do
-    subject(:advertisement) { described_class.from_document(Nokogiri::HTML(html), page_url:) }
+    subject(:advertisement) { described_class.from_document(Nokogiri::HTML5(html), page_url:) }
 
     let(:page_url) { 'https://example.com/news/' }
     let(:html) do
@@ -71,7 +71,7 @@ RSpec.describe Html2rss::RequestService::FeedAdvertisement do
     let(:page) { Html2rss::Url.from_absolute('https://example.com/') }
     let(:policy) { Html2rss::RequestService::Policy.new(allow_private_networks: true) }
     let(:advertisement) do
-      described_class.from_document(Nokogiri::HTML(<<~HTML), page_url: page)
+      described_class.from_document(Nokogiri::HTML5(<<~HTML), page_url: page)
         <body>
           <link rel="alternate" type="application/feed+json" href="https://feeds.example.net/body.json">
           <a href="https://feeds.example.net/anchor.xml">anchor</a>
@@ -98,7 +98,7 @@ RSpec.describe Html2rss::RequestService::FeedAdvertisement do
   end
 
   describe 'minting' do
-    subject(:advertisement) { described_class.from_document(Nokogiri::HTML(head), page_url: 'https://example.com/') }
+    subject(:advertisement) { described_class.from_document(Nokogiri::HTML5(head), page_url: 'https://example.com/') }
 
     let(:head) { '<head><link rel="alternate" type="application/rss+xml" href="https://feeds.example.net/a.xml"></head>' }
     let(:evil) { url['https://evil.example.net/x.xml'] }

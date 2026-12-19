@@ -27,14 +27,14 @@ RSpec.describe Html2rss::Html::SST::Tags do
       %w[<svg> sectioned] => :chrome
     }.each do |(markup, scope), expected|
       it "maps #{markup} under #{scope} to #{expected}" do
-        element = Nokogiri::HTML::DocumentFragment.parse(markup).child
+        element = Nokogiri::HTML5::DocumentFragment.parse(markup).child
 
         expect(described_class.chrome_scope(element, scope.to_sym, all_scope)).to eq(expected)
       end
     end
 
     it 'reads the tag it is handed instead of re-deriving it from the element', :aggregate_failures do
-      element = Nokogiri::HTML::DocumentFragment.parse('<div></div>').child
+      element = Nokogiri::HTML5::DocumentFragment.parse('<div></div>').child
 
       expect(described_class.chrome_scope(element, :page, all_scope, 'header')).to eq(:chrome)
       expect(described_class.chrome_scope(element, :page, all_scope)).to eq(:page)
@@ -49,7 +49,7 @@ RSpec.describe Html2rss::Html::SST::Tags do
       end
       let(:chrome_under) do
         lambda do |markup, scope|
-          element = Nokogiri::HTML::DocumentFragment.parse(markup).child
+          element = Nokogiri::HTML5::DocumentFragment.parse(markup).child
           described_class.chrome_scope(element, :sectioned, scope)
         end
       end

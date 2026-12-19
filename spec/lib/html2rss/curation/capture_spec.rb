@@ -237,7 +237,7 @@ RSpec.describe Html2rss::Curation::Capture do
       page_url = 'https://www.example.com/news/'
       html = File.read(File.expand_path('../../../fixtures/capture/tracked_feed_links.html', __dir__),
                        encoding: Encoding::UTF_8)
-      hrefs = Nokogiri::HTML(html).css('article a[href]').map { _1['href'] }.uniq
+      hrefs = Nokogiri::HTML5(html).css('article a[href]').map { _1['href'] }.uniq
       articles = hrefs.each_with_index.map do |href, index|
         Html2rss::Article.new(id: index.to_s, url: "#{Html2rss::Url.resolve_web(href, page_url)}?wt_mc=feed.atom.item7")
       end
@@ -247,7 +247,7 @@ RSpec.describe Html2rss::Curation::Capture do
       selector = result.candidates[:items].first[:selector]
 
       expect(result.segment_strategy).not_to eq(:default)
-      expect(Nokogiri::HTML(html).css(selector).size).to eq(Nokogiri::HTML(html).css('article').size)
+      expect(Nokogiri::HTML5(html).css(selector).size).to eq(Nokogiri::HTML5(html).css('article').size)
     end
 
     it 'needs two matched segments', :aggregate_failures do
@@ -592,7 +592,7 @@ RSpec.describe Html2rss::Curation::Capture do
 
         expect(Html2rss::Syndication::Discovery).to have_received(:best_feed_url).with(
           page_url: Html2rss::Url.from_absolute(url), request_session: kind_of(Html2rss::RequestSession),
-          parsed_body: kind_of(Nokogiri::HTML::Document), html: a_string_including('Page Title')
+          parsed_body: kind_of(Nokogiri::HTML5::Document), html: a_string_including('Page Title')
         )
       end
 

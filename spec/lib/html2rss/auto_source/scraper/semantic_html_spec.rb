@@ -9,7 +9,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
 
   describe '.articles?' do
     let(:parsed_body) do
-      Nokogiri::HTML.parse <<~HTML
+      Nokogiri::HTML5.parse <<~HTML
         <html><body><article><a href="/article-1">Article 1</a></article></body></html>
       HTML
     end
@@ -23,7 +23,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
     end
 
     it 'returns false for a parsed document without semantic containers' do
-      expect(described_class.articles?(Nokogiri::HTML(''))).to be false
+      expect(described_class.articles?(Nokogiri::HTML5(''))).to be false
     end
   end
 
@@ -35,7 +35,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
   end
 
   describe 'with an empty document' do
-    let(:parsed_body) { Nokogiri::HTML('') }
+    let(:parsed_body) { Nokogiri::HTML5('') }
 
     it 'is not extractable and yields no articles', :aggregate_failures do
       expect(described_class.articles?(parsed_body)).to be false
@@ -45,7 +45,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
 
   describe '#initialize' do
     let(:parsed_body) do
-      Nokogiri::HTML.parse <<~HTML
+      Nokogiri::HTML5.parse <<~HTML
         <html><body><article><a href="/article-1">Article 1</a></article></body></html>
       HTML
     end
@@ -55,7 +55,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
     end
 
     it 'reads a naive leftover date in the channel time zone', :aggregate_failures do
-      dated = Nokogiri::HTML.parse <<~HTML
+      dated = Nokogiri::HTML5.parse <<~HTML
         <html><body><article><h2><a href="/news/dated">Dated story headline</a></h2>
         <p>12 July 2024</p></article></body></html>
       HTML
@@ -67,7 +67,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
     end
 
     it 'emits no page-fragment items for containers without a link' do
-      anchorless = Nokogiri::HTML.parse <<~HTML
+      anchorless = Nokogiri::HTML5.parse <<~HTML
         <html><body><article><h2>No Link Article</h2><p>Description text</p></article></body></html>
       HTML
 
@@ -81,10 +81,10 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
           <p>Useful context paragraph for readers this week.</p></article></body></html>
         HTML
       end
-      let(:provided_document) { Html2rss::Html::SST::Normalizer.call(Nokogiri::HTML.parse(story_html), vocabulary: all_scope) }
+      let(:provided_document) { Html2rss::Html::SST::Normalizer.call(Nokogiri::HTML5.parse(story_html), vocabulary: all_scope) }
 
       it 'resolves relative links against the given url' do
-        articles = described_class.new(Nokogiri::HTML.parse(story_html), url: 'https://example.net/').to_a
+        articles = described_class.new(Nokogiri::HTML5.parse(story_html), url: 'https://example.net/').to_a
 
         expect(articles.map { _1.url.to_s }).to eq(['https://example.net/news/relative'])
       end
@@ -99,7 +99,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
         resolver = Html2rss::AutoSource::Scoring::LinkResolver.new('https://example.com')
         allow(resolver).to receive(:destination_facts).and_call_original
 
-        described_class.new(Nokogiri::HTML.parse(story_html), url: 'https://example.com', link_resolver: resolver).to_a
+        described_class.new(Nokogiri::HTML5.parse(story_html), url: 'https://example.com', link_resolver: resolver).to_a
 
         expect(resolver).to have_received(:destination_facts).at_least(:once)
       end
@@ -108,7 +108,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
 
   describe '#document' do
     let(:provided_document) do
-      Html2rss::Html::SST::Normalizer.call(Nokogiri::HTML.parse(<<~HTML), vocabulary: all_scope)
+      Html2rss::Html::SST::Normalizer.call(Nokogiri::HTML5.parse(<<~HTML), vocabulary: all_scope)
         <html><body><article><h2><a href="/news/provided">Provided story</a></h2>
         <p>Useful context paragraph for readers this week.</p></article></body></html>
       HTML
@@ -121,7 +121,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
     end
 
     it 'normalizes the parsed body when no document is provided' do
-      parsed_body = Nokogiri::HTML.parse(<<~HTML)
+      parsed_body = Nokogiri::HTML5.parse(<<~HTML)
         <html><body><article><h2><a href="/news/parsed">Parsed story</a></h2>
         <p>Useful context paragraph for readers this week.</p></article></body></html>
       HTML
@@ -134,7 +134,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
 
   describe '#articles' do
     let(:parsed_body) do
-      Nokogiri::HTML.parse <<~HTML
+      Nokogiri::HTML5.parse <<~HTML
         <html><body><article><h2><a href="/news/tagged">Tagged story</a></h2>
         <p>Useful context paragraph for readers this week.</p></article></body></html>
       HTML
@@ -148,7 +148,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
     end
 
     it 'collapses containers that point at the same destination' do
-      duplicated = Nokogiri::HTML.parse <<~HTML
+      duplicated = Nokogiri::HTML5.parse <<~HTML
         <html><body>
           <article><h2><a href="/news/dup">Duplicate story</a></h2><p>Useful context paragraph for readers.</p></article>
           <article><h2><a href="/news/dup">Duplicate story</a></h2></article>
@@ -161,7 +161,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
     end
 
     it 'ships each card its own episode file links, in noscript too, and never the navigation livestream' do
-      episodes = Nokogiri::HTML.parse <<~HTML
+      episodes = Nokogiri::HTML5.parse <<~HTML
         <html><body>
           <header><nav><a href="/live/radio.mp3">Listen live</a><a href="/podcasts/">All podcasts</a></nav></header>
           <main>
@@ -185,7 +185,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::SemanticHtml do
   end
 
   describe '#each' do
-    subject(:new) { described_class.new(Nokogiri::HTML.parse(html), url: 'https://example.com') }
+    subject(:new) { described_class.new(Nokogiri::HTML5.parse(html), url: 'https://example.com') }
 
     let(:html) do
       cards = (1..60).map do |n|

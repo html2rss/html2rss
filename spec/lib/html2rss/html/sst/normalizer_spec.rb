@@ -35,6 +35,33 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
         expect(plain.attrs.raw).to eq({ 'data-x' => '1', 'width' => '5' })
       end
 
+      it 'keeps the image when its noscript twin has no source or srcset', :aggregate_failures do
+        image = images('<img src="/real.jpg" width="7"><noscript><img data-x="1" width="3"></noscript>').first
+
+        expect([image.attrs.src, image.attrs.raw]).to eq(['/real.jpg', { 'width' => '7' }])
+      end
+
+      it 'keeps the image when its noscript twin has a blank src' do
+        image = images('<img src="/real.jpg"><noscript><img src=""></noscript>').first
+
+        expect(image.attrs.src).to eq('/real.jpg')
+      end
+
+      it 'drops the lazy attributes the twin replaces from raw', :aggregate_failures do
+        image = images('<img src="/spacer.gif" data-src="/ph.jpg" data-srcset="/p.jpg 2x" data-x="1">' \
+                       '<noscript><img src="/r.jpg"></noscript>').first
+        kept = images('<img src="/spacer.gif" data-src="/ph.jpg"><noscript><img data-x="1"></noscript>').first
+
+        expect(image.attrs.raw).to eq({ 'data-srcset' => '/p.jpg 2x', 'data-x' => '1' })
+        expect(kept.attrs.raw).to eq({ 'data-src' => '/ph.jpg' })
+      end
+
+      it 'keeps its own srcset when the twin has only a src' do
+        image = images('<img srcset="/o.jpg 2x"><noscript><img src="/r.jpg"></noscript>').first
+
+        expect([image.attrs.src, image.attrs.srcset]).to eq(['/r.jpg', '/o.jpg 2x'])
+      end
+
       it 'adopts a noscript image for an img without attributes and leaves other nodes plain', :aggregate_failures do
         bare = images('<img><noscript><img src="/b.jpg"></noscript>').first
         div = described_class.call('<html><body><article><div></div></article></body></html>', vocabulary: all_scope)
@@ -44,7 +71,7 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
       end
 
       it 'reads a lone image in a document fragment', :aggregate_failures do
-        fragment = Nokogiri::HTML::DocumentFragment.parse('<img src="/a.jpg">')
+        fragment = Nokogiri::HTML5::DocumentFragment.parse('<img src="/a.jpg">')
         doc = described_class.call(fragment, vocabulary: all_scope)
 
         expect(doc.root.each_node.find(&:image?).attrs.src).to eq('/a.jpg')
@@ -125,18 +152,6 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
 
     # Mutant picks specs by method name: these groups run the unwrapping examples for each private method.
     # rubocop:disable RSpec/RepeatedExampleGroupBody
-    describe '#noscript_image' do
-      it_behaves_like 'noscript image unwrapping'
-    end
-
-    describe '#sole_wrapped?' do
-      it_behaves_like 'noscript image unwrapping'
-    end
-
-    describe '#single_image' do
-      it_behaves_like 'noscript image unwrapping'
-    end
-
     describe '#swap_size' do
       it_behaves_like 'noscript image unwrapping'
     end
@@ -170,7 +185,9 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
       doc = described_class.call('<html><body><p>x</p><template><a href="/t.mp3">T</a></template>' \
                                  '<svg><a href="/s.mp3">S</a></svg></body></html>', vocabulary: all_scope)
 
-      expect(doc.root.find_all { |n| n.name != :html && n.name != :body && n.name != :p }).to be_empty
+      # The HTML5 tree always has a (here empty) head.
+      expected = %i[html head body p]
+      expect(doc.root.find_all { |n| !expected.include?(n.name) }).to be_empty
     end
 
     it 'strips a noscript without file links', :aggregate_failures do
@@ -178,7 +195,7 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
                                  '</noscript></body></html>', vocabulary: all_scope)
 
       expect(doc.root.find { |n| n.name == :noscript }).to be_nil
-      expect(doc.node_count).to eq(3)
+      expect(doc.node_count).to eq(4) # html, head, body, p
     end
 
     it 'builds typed Attrs on nodes', :aggregate_failures do
@@ -321,12 +338,12 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
     end
 
     it 'accepts an already-parsed Nokogiri node without re-wrapping' do
-      node = Nokogiri::HTML(simple_html)
+      node = Nokogiri::HTML5(simple_html)
       expect(described_class.call(node, vocabulary: all_scope).root.find { |n| n.name == :article }).not_to be_nil
     end
 
     it 'normalizes HTML fragments from the first element child', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
-      fragment = Nokogiri::HTML.fragment('<article><a href="/p">Post</a></article>')
+      fragment = Nokogiri::HTML5.fragment('<article><a href="/p">Post</a></article>')
       allow(Html2rss::Log).to receive(:warn)
 
       doc = described_class.call(fragment, vocabulary: all_scope)
@@ -337,7 +354,7 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
     end
 
     it 'normalizes script-only body nodes from the body root', :aggregate_failures do
-      body = Nokogiri::HTML('<html><body><script>evil()</script></body></html>').at_css('body')
+      body = Nokogiri::HTML5('<html><body><script>evil()</script></body></html>').at_css('body')
       allow(Html2rss::Log).to receive(:warn)
 
       doc = described_class.call(body, vocabulary: all_scope)
@@ -384,7 +401,7 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
 
     context 'when normalizing for items' do
       let(:parsed) do
-        Nokogiri::HTML(<<~HTML)
+        Nokogiri::HTML5(<<~HTML)
           <html><body><article><a href="/p">Post</a><script>x()</script>
           <noscript><img src="/p.png"></noscript></article></body></html>
         HTML
@@ -441,7 +458,7 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
 
     context 'when normalizing a region of the page' do
       let(:parsed) do
-        Nokogiri::HTML('<html><body><nav><div id="r"><a href="/p">Post</a></div></nav><p>after</p></body></html>')
+        Nokogiri::HTML5('<html><body><nav><div id="r"><a href="/p">Post</a></div></nav><p>after</p></body></html>')
       end
       let(:region) { parsed.at_css('#r') }
 
@@ -463,7 +480,7 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
     end
 
     context 'when the region root is a template' do
-      let(:parsed) { Nokogiri::HTML('<html><body><template id="t"><a href="/t">T</a></template></body></html>') }
+      let(:parsed) { Nokogiri::HTML5('<html><body><template id="t"><a href="/t">T</a></template></body></html>') }
 
       it 'keeps it as the item whose content is read, and strips it elsewhere', :aggregate_failures do
         region = described_class.call(parsed.at_css('#t'), vocabulary: all_scope, items: true, within: :page)
@@ -475,7 +492,7 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
       end
 
       it 'strips a template inside the region' do
-        parsed = Nokogiri::HTML('<div id="r"><template><a href="/t">T</a></template><p>x</p></div>')
+        parsed = Nokogiri::HTML5('<div id="r"><template><a href="/t">T</a></template><p>x</p></div>')
         region = described_class.call(parsed.at_css('#r'), vocabulary: all_scope, items: true, within: :page)
 
         expect(region.root.find_all { _1.name == :template }).to be_empty
@@ -485,13 +502,13 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
          :aggregate_failures do
         normalize = ->(root, within) { described_class.call(root, vocabulary: all_scope, items: true, within:) }
 
-        expect(normalize.call(Nokogiri::HTML('<script id="s">x()</script>').at_css('#s'), :page)).to be_nil
+        expect(normalize.call(Nokogiri::HTML5('<script id="s">x()</script>').at_css('#s'), :page)).to be_nil
         expect(normalize.call(Nokogiri::HTML5.fragment('<template><a href="/t">T</a></template>'), nil)).to be_nil
-        expect(normalize.call(Nokogiri::HTML('<template id="t">x</template>').at_css('#t'), nil)).to be_nil
+        expect(normalize.call(Nokogiri::HTML5('<template id="t">x</template>').at_css('#t'), nil)).to be_nil
       end
 
       it 'does not keep a template as the root of a page' do
-        parsed = Nokogiri::HTML('<template id="t"><a href="/t">T</a></template>')
+        parsed = Nokogiri::HTML5('<template id="t"><a href="/t">T</a></template>')
 
         expect(described_class.call(parsed.at_css('#t'), vocabulary: all_scope, items: true).root.name).to eq(:a)
       end
@@ -507,7 +524,7 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
     end
 
     it 'allocates no node map unless normalizing for items', :aggregate_failures do
-      parsed = Nokogiri::HTML('<html><body><a href="/p">Post</a></body></html>')
+      parsed = Nokogiri::HTML5('<html><body><a href="/p">Post</a></body></html>')
       doc = described_class.call(parsed, vocabulary: all_scope)
 
       expect(doc.index.node_for(parsed.at_css('a'))).to be_nil
@@ -521,7 +538,7 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
       article = doc.root.find { |node| node.name == :article }
       paragraph = article.children.first
 
-      expect(doc.node_count).to eq(6)
+      expect(doc.node_count).to eq(7) # html, head, body, header, a, article, p
       expect(doc.index.depth_of(doc.root)).to eq(0)
       expect(doc.index.parent_of(doc.root)).to be_nil
       expect(doc.index.depth_of(paragraph)).to eq(3)
@@ -532,7 +549,7 @@ RSpec.describe Html2rss::Html::SST::Normalizer do
       expect(doc.index.ignored_chrome?(header.children.first)).to be(true)
       expect(doc.index.ignored_chrome?(article)).to be(false)
 
-      text = Nokogiri::HTML.fragment('just text').child
+      text = Nokogiri::HTML5.fragment('just text').child
       expect(described_class.call(text, vocabulary: all_scope)).to be_nil
     end
 

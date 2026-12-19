@@ -14,7 +14,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi::PostsEndpoint do
 
   let(:page_url) { Html2rss::Url.from_absolute('https://example.com/blog/') }
   let(:parsed_body) do
-    Nokogiri::HTML('<html><head><link rel="https://api.w.org/" href="https://example.com/wp-json/" /></head></html>')
+    Nokogiri::HTML5('<html><head><link rel="https://api.w.org/" href="https://example.com/wp-json/" /></head></html>')
   end
   let(:page_scope) do
     instance_double(Html2rss::AutoSource::Scraper::WordpressApi::PageScope, fetchable?: true, reason: :unscoped)
@@ -38,7 +38,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi::PostsEndpoint do
 
     context 'when the page advertises a query-style API root' do
       let(:parsed_body) do
-        Nokogiri::HTML(
+        Nokogiri::HTML5(
           '<html><head>' \
           '<link rel="https://api.w.org/" href="https://example.com/index.php?rest_route=/" />' \
           '</head></html>'
@@ -64,7 +64,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi::PostsEndpoint do
 
     context 'when query-style API roots receive paginated archive queries' do
       let(:parsed_body) do
-        Nokogiri::HTML(
+        Nokogiri::HTML5(
           '<html><head>' \
           '<link rel="https://api.w.org/" href="https://example.com/index.php?rest_route=/" />' \
           '</head></html>'
@@ -80,7 +80,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi::PostsEndpoint do
 
     context 'when the API root carries additional query params' do
       let(:parsed_body) do
-        Nokogiri::HTML(
+        Nokogiri::HTML5(
           '<html><head><link rel="https://api.w.org/" href="https://example.com/wp-json?lang=de" /></head></html>'
         )
       end
@@ -96,7 +96,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi::PostsEndpoint do
 
     context 'when another query param value mentions rest_route' do
       let(:parsed_body) do
-        Nokogiri::HTML(
+        Nokogiri::HTML5(
           '<html><head>' \
           '<link rel="https://api.w.org/" href="https://example.com/wp-json?redirect=rest_route=/wp/v2/posts" />' \
           '</head></html>'
@@ -144,7 +144,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi::PostsEndpoint do
 
     context 'when the API href is blank' do
       let(:parsed_body) do
-        Nokogiri::HTML('<html><head><link rel="https://api.w.org/" href="" /></head></html>')
+        Nokogiri::HTML5('<html><head><link rel="https://api.w.org/" href="" /></head></html>')
       end
 
       it 'returns nil and logs the missing API root', :aggregate_failures do
@@ -155,7 +155,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi::PostsEndpoint do
 
     context 'when the API href is invalid' do
       let(:parsed_body) do
-        Nokogiri::HTML('<html><head><link rel="https://api.w.org/" href="://bad url" /></head></html>')
+        Nokogiri::HTML5('<html><head><link rel="https://api.w.org/" href="://bad url" /></head></html>')
       end
 
       it 'returns nil and logs the invalid API root', :aggregate_failures do
@@ -168,7 +168,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi::PostsEndpoint do
   describe '.resolve with no injected logger' do
     it 'logs through the shared Html2rss logger', :aggregate_failures do
       allow(Html2rss::Log).to receive(:debug)
-      body = Nokogiri::HTML('<html></html>')
+      body = Nokogiri::HTML5('<html></html>')
       result = described_class.resolve(parsed_body: body, page_url:, page_scope:, posts_query:)
 
       expect(result).to be_nil
@@ -178,7 +178,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi::PostsEndpoint do
 
   describe '#api_root_url' do
     let(:parsed_body) do
-      Nokogiri::HTML(%(<html><head><link rel="https://api.w.org/" href="#{api_href}" /></head></html>))
+      Nokogiri::HTML5(%(<html><head><link rel="https://api.w.org/" href="#{api_href}" /></head></html>))
     end
     let(:collection_url) do
       Html2rss::Url.from_absolute('https://example.com/wp-json/wp/v2/posts?_fields=id%2Ctitle&per_page=100')
@@ -223,7 +223,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi::PostsEndpoint do
   end
 
   describe '#log_missing_api_root' do
-    let(:parsed_body) { Nokogiri::HTML('<html><head><link rel="https://api.w.org/" href="" /></head></html>') }
+    let(:parsed_body) { Nokogiri::HTML5('<html><head><link rel="https://api.w.org/" href="" /></head></html>') }
 
     it 'logs the missing API root at debug level', :aggregate_failures do
       expect(posts_endpoint).to be_nil
@@ -284,7 +284,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi::PostsEndpoint do
 
   describe '#query_root_posts_url' do
     let(:parsed_body) do
-      Nokogiri::HTML(%(<html><head><link rel="https://api.w.org/" href="#{api_href}" /></head></html>))
+      Nokogiri::HTML5(%(<html><head><link rel="https://api.w.org/" href="#{api_href}" /></head></html>))
     end
 
     context 'when the query-style route is nested' do
@@ -318,7 +318,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi::PostsEndpoint do
 
   describe '#normalized_api_path' do
     let(:parsed_body) do
-      Nokogiri::HTML(%(<html><head><link rel="https://api.w.org/" href="#{api_href}" /></head></html>))
+      Nokogiri::HTML5(%(<html><head><link rel="https://api.w.org/" href="#{api_href}" /></head></html>))
     end
 
     context 'when the collection API root is nested without a trailing slash' do
