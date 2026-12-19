@@ -145,9 +145,10 @@ module Html2rss
       end
 
       def contract(stored, overrides)
-        BotasaurusContract.new(
-          url: ctx.url, headers: ctx.headers, options: botasaurus_options.merge(overrides), stored_cookies: stored
-        )
+        options = botasaurus_options.merge(overrides)
+        options = options.except(:cookies, :headers) unless ctx.caller_credentials?
+        headers = RedirectHeaderFilter::Scope.new(ctx.credential_origin).headers_for(ctx.url, ctx.headers)
+        BotasaurusContract.new(url: ctx.url, headers:, options:, stored_cookies: stored)
       end
 
       def client

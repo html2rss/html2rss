@@ -42,9 +42,12 @@ module Html2rss
       # @param config [Html2rss::Config]
       # @param articles [Array<Html2rss::Article>] what the entry page extracted
       # @param slots [Integer] request slots the tournament may spend (caps the configured probes)
+      # @param entry_url [String, Html2rss::Url, nil] the page +response+ is, when it is not +config.url+ (a
+      #   followed meta refresh); candidates and probes stay on its origin and scope
       # @return [Result, nil] nil when no tournament ran (feed response, policy, or no slots)
-      def self.call(response:, session:, config:, articles:, slots:)
-        Runner.new(response:, session:, config:, articles:, slots:).call
+      # rubocop:disable-next Metrics/ParameterLists -- the entry URL override stays beside the other inputs
+      def self.call(response:, session:, config:, articles:, slots:, entry_url: nil)
+        Runner.new(response:, session:, config:, articles:, slots:, entry_url:).call
       end
 
       # Internal tournament runner (keeps {EntryResolution} a Zeitwerk namespace module).
@@ -55,8 +58,10 @@ module Html2rss
         # @param config [Html2rss::Config]
         # @param articles [Array<Html2rss::Article>]
         # @param slots [Integer] request slots the tournament may spend
-        def initialize(response:, session:, config:, articles:, slots:)
-          @entry_url = Url.from_absolute(config.url)
+        # @param entry_url [String, Html2rss::Url, nil] the entry page, +config.url+ by default
+        # rubocop:disable-next Metrics/ParameterLists -- the entry URL override stays beside the other inputs
+        def initialize(response:, session:, config:, articles:, slots:, entry_url: nil)
+          @entry_url = Url.from_absolute(entry_url || config.url)
           @response = response
           @session = session
           @config = config

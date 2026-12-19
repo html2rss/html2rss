@@ -5,7 +5,7 @@ module Html2rss
     ##
     # Planner for the runtime request policy and budgets of a feed run.
     #
-    # HTTP request slots (pagination, document GETs, next-strategy hops) are planned
+    # HTTP request slots (pagination, document GETs, a followed meta refresh, next-strategy hops) are planned
     # from configuration options.
     class RuntimePolicy
       # Policy plus Budget from one config expansion (shared meters for a feed run).
@@ -47,6 +47,7 @@ module Html2rss
       # @return [Integer] number of reserved baseline request slots
       def self.baseline_request_budget_for(config)
         1 +
+          RefreshFollow::REQUEST_SLOTS +
           pager_request_slots_for(config) +
           AutoSource.request_slots_for(config.auto_source) +
           AutoSource::EntryResolution.request_slots_for(config.auto_source) +

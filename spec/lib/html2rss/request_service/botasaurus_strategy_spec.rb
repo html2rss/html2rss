@@ -91,6 +91,38 @@ RSpec.describe Html2rss::RequestService::BotasaurusStrategy do
     ClimateControl.modify(BOTASAURUS_SCRAPER_URL: 'http://localhost:4010') { example.run }
   end
 
+  describe 'caller credentials' do
+    let(:request_config) do
+      { botasaurus: { cookies: { 'session' => 'secret' }, headers: { 'X-Api-Key' => 'secret' } } }
+    end
+    let(:target) { 'https://example.com' }
+    let(:ctx) do
+      Html2rss::RequestService::Context.new(
+        url: target, credential_origin: 'https://example.com', request: request_config,
+        headers: { 'Authorization' => 'Bearer secret', 'Cookie' => 'sid=secret' }, policy:, budget:
+      )
+    end
+    let(:sent) { JSON.parse(captured_post_args.first[1]) }
+
+    it 'sends them to the configured origin', :aggregate_failures do
+      execute
+
+      expect(sent['headers']).to include('Authorization' => 'Bearer secret', 'X-Api-Key' => 'secret')
+      expect(sent['cookies']).to eq('session' => 'secret')
+    end
+
+    context 'when the target is another origin (a followed meta refresh)' do
+      let(:target) { 'https://hostile.example.net/x' }
+
+      it 'sends no caller headers, configured headers or cookies', :aggregate_failures do
+        execute
+
+        expect(sent.fetch('headers', {}).keys.map(&:downcase)).not_to include('authorization', 'cookie', 'x-api-key')
+        expect(sent).not_to have_key('cookies')
+      end
+    end
+  end
+
   describe 'request contract' do
     it 'posts the target URL and validates request policy', :aggregate_failures do
       execute

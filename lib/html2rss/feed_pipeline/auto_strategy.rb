@@ -131,16 +131,20 @@ module Html2rss
         raise
       end
 
-      # rubocop:disable-next Metrics/AbcSize -- extract + resolution delegate
+      # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- extract + resolution delegate
       def process_response(hop, response, elapsed_ms)
-        extraction = pipeline.extract(config:, response:, request_session: hop.request_session)
+        fetched = response
+        response, extraction = pipeline.extract_following_refresh(
+          config:, response:, request_session: hop.request_session, strategy: hop.strategy, resources:
+        )
+        target = scrape_target.followed(fetched, response)
         record_extraction(hop, response, extraction, elapsed_ms)
         Log.debug("#{self.class}: strategy=#{hop.strategy} items=#{extraction.articles.size} " \
                   "host=#{response.url.host} elapsed=#{format('%.3f', budget.elapsed_seconds)}s " \
                   "budget_remaining=#{budget_remaining_label}")
 
-        return if resolve_entry(hop, response, extraction)
-        return record_success(hop, response, extraction) if extraction.articles.any?
+        return if resolve_entry(hop, response, extraction, target)
+        return record_success(hop, response, extraction, scrape_target: target) if extraction.articles.any?
 
         log_info_hop_zero_items(hop, response) if hop.next_strategy
       end
@@ -157,10 +161,10 @@ module Html2rss
       #
       # @return [Boolean] true when the retry extraction yielded items and ended the chain
       # rubocop:disable-next Metrics/MethodLength -- eligibility, record, retry, error policy
-      def resolve_entry(hop, response, extraction)
+      def resolve_entry(hop, response, extraction, target)
         return false if hop.state.resolution_tried?
 
-        return false unless (resolution = run_tournament(hop, response, extraction))
+        return false unless (resolution = run_tournament(hop, response, extraction, target))
 
         hop.state.remember_entry_resolution(resolution)
         resolution.applied && retry_succeeded?(hop, resolution)
@@ -175,10 +179,10 @@ module Html2rss
         false
       end
 
-      def run_tournament(hop, response, extraction)
+      def run_tournament(hop, response, extraction, target)
         AutoSource::EntryResolution.call(
           response:, session: hop.request_session, config:, articles: extraction.articles,
-          slots: budget.remaining_requests
+          slots: budget.remaining_requests, entry_url: target.effective_url
         )
       end
 
@@ -194,9 +198,7 @@ module Html2rss
       end
 
       def extract_resolved(resolution:, strategy:, target:)
-        retry_session = pipeline.request_session_for(config, strategy:, resources:, scrape_url: target.effective_url)
-        retry_session.remember!(resolution.response.url)
-        pipeline.extract(config:, response: resolution.response, request_session: retry_session)
+        pipeline.extract_at(config:, response: resolution.response, strategy:, resources:, url: target.effective_url)
       end
 
       # Logs an +entry_resolution.*+ warning. It lives here because this class runs the entry-resolution

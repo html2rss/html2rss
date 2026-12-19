@@ -14,7 +14,7 @@ module Html2rss
     # +:advertised_feed+ and the URL is listed in the page's {FeedAdvertisement}; redirects
     # of such a request may change host over +https+. Budget, scheme, public-network
     # and response-size guards apply to every request and hop either way.
-    class Policy
+    class Policy # rubocop:disable Metrics/ClassLength -- request envelope rules stay co-located
       # Hard ceiling for configured max_requests during a feed build.
       MAX_REQUESTS_CEILING = 10
 
@@ -166,6 +166,16 @@ module Html2rss
       # @raise [PrivateNetworkDenied] if the target resolves to a private address
       def enforce_public_network!(url)
         network_guard.enforce_public_network!(url)
+      end
+
+      ##
+      # Charges one more redirect of a chain (an HTTP redirect or a followed meta refresh) against the limit.
+      #
+      # @param hops [Integer] redirects the chain has made, this one included
+      # @return [void]
+      # @raise [RedirectLimitReached] if the chain is longer than +max_redirects+
+      def enforce_redirect_limit!(hops)
+        raise RedirectLimitReached, "Too many redirects (limit #{max_redirects})" if hops > max_redirects
       end
 
       ##

@@ -27,6 +27,18 @@ RSpec.describe Html2rss::FeedPipeline::RuntimePolicy do
   # on top of wordpress_api/sitemap/pagination; that baseline exceeds Policy::MAX_REQUESTS_CEILING.
   let(:request_ceiling) { Html2rss::RequestService::Policy::MAX_REQUESTS_CEILING }
 
+  describe '.baseline_request_budget_for' do
+    it 'plans one request slot for a followed meta refresh on top of the entry fetch' do # rubocop:disable RSpec/ExampleLength
+      config = Html2rss::Config.from_hash({
+                                            strategy: :default, channel: { url: 'https://example.com/' },
+                                            selectors: { items: { selector: 'article' }, title: { selector: 'h2' } }
+                                          })
+
+      expect(described_class.baseline_request_budget_for(config))
+        .to eq(1 + Html2rss::FeedPipeline::RefreshFollow::REQUEST_SLOTS)
+    end
+  end
+
   describe '.from_config' do
     context 'when max_requests is explicitly configured' do
       let(:config) { Html2rss::Config.from_hash(raw_config.merge(request: raw_config[:request].merge(max_requests: 1))) }
