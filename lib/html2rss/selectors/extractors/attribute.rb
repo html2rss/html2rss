@@ -62,14 +62,14 @@ module Html2rss
           value = @element&.[](@attribute).to_s
           return value unless @attribute == 'datetime' && datetime_element?
 
-          Html2rss::Html::DatetimeValue.reading(value, StringUtil.squish(@element.text)).to_s
+          Html2rss::Html::DatetimeValue.reading(@element, value) { StringUtil.squish(@element.text) }.to_s
         end
 
         private
 
-        # A +time+, +ins+ or +del+ carrying the attribute; +datetime+ on any other element is no date.
+        # An element carrying the attribute; {Html2rss::Html::DatetimeValue} decides whether it is a date.
         def datetime_element?
-          @element.is_a?(Nokogiri::XML::Element) && @element.key?('datetime') && Html2rss::Html::DatetimeValue.applies_to?(@element)
+          @element.is_a?(Nokogiri::XML::Element) && @element.key?('datetime')
         end
       end
     end

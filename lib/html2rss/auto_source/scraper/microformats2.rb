@@ -134,9 +134,9 @@ module Html2rss
         # @return [String, nil] the +datetime+ of a +time+, +ins+ or +del+ when it is a valid date, else the text
         def datetime_reading(node)
           attribute = node.attr('datetime')
-          return attribute&.strip || node.text unless attribute && Html2rss::Html::DatetimeValue.applies_to?(node)
+          return node.text unless attribute
 
-          Html2rss::Html::DatetimeValue.reading(attribute, node.text)
+          Html2rss::Html::DatetimeValue.reading(node, attribute) { node.text }
         end
 
         # @param entry [Nokogiri::XML::Element] entry DOM node

@@ -59,9 +59,9 @@ module Html2rss
 
           def datetime_value(node)
             attribute = node['datetime']
-            return attribute unless attribute && Html::DatetimeValue.applies_to?(node)
+            return attribute unless attribute
 
-            Html::DatetimeValue.reading(attribute, node.text)
+            Html::DatetimeValue.reading(node, attribute) { node.text }
           end
 
           def element_values(document)

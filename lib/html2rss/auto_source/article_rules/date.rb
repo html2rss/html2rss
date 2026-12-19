@@ -53,9 +53,9 @@ module Html2rss
           def datetimes(nodes)
             nodes.filter_map do |node|
               attribute = node.attrs.datetime
-              next attribute if attribute.nil? || !Html::DatetimeValue.applies_to?(node)
+              next attribute if attribute.nil?
 
-              Html::DatetimeValue.reading(attribute, (node.visible_text if node.name == :time))
+              Html::DatetimeValue.reading(node, attribute) { node.visible_text if node.name == :time }
             end
           end
 
