@@ -76,24 +76,10 @@ module Html2rss
 
         ##
         # @param doc [Nokogiri::XML::Node] parsed HTML document
-        # @return [String, nil] the target of the first +<meta http-equiv=refresh>+ naming one
-        def refresh_href(doc)
-          doc.css('meta[http-equiv][content]').each do |node|
-            next unless node['http-equiv'].strip.casecmp?('refresh')
-
-            target = refresh_target(node['content'])
-            return target if target
-          end
-          nil
-        end
+        # @return [String, nil] the target of the first +<meta http-equiv=refresh>+ naming one ({Html::MetaRefresh})
+        def refresh_href(doc) = Html::MetaRefresh.target_in(doc)
 
         private
-
-        # "5; url=/x", "0;URL='/x'" and "0, /x" all name /x.
-        def refresh_target(content)
-          target = content[/\A[^;,]*[;,]\s*(?:url\s*=\s*)?["']?([^"']*)/i, 1].to_s.rstrip
-          target unless target.empty?
-        end
 
         def feed_shaped_hrefs(doc)
           hrefs = doc.css('a[href]').map { |node| node['href'].strip.sub(/#.*/m, '') }

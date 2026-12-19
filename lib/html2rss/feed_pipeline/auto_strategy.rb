@@ -133,7 +133,9 @@ module Html2rss
 
       # rubocop:disable-next Metrics/AbcSize -- extract + resolution delegate
       def process_response(hop, response, elapsed_ms)
-        extraction = pipeline.extract(config:, response:, request_session: hop.request_session)
+        response, extraction = pipeline.extract_following_refresh(
+          config:, response:, request_session: hop.request_session, policy: resources.policy
+        )
         record_extraction(hop, response, extraction, elapsed_ms)
         Log.debug("#{self.class}: strategy=#{hop.strategy} items=#{extraction.articles.size} " \
                   "host=#{response.url.host} elapsed=#{format('%.3f', budget.elapsed_seconds)}s " \

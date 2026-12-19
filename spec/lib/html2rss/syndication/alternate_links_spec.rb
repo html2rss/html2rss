@@ -166,7 +166,7 @@ RSpec.describe Html2rss::Syndication::AlternateLinks do
   describe '.refresh_href' do
     {
       '0; url=/a' => '/a', '5;URL=/a' => '/a', "0;url='/a'" => '/a', '0, /a' => '/a',
-      '0;url = /a b' => '/a b', '0;url=/a ' => '/a', '10;url=/a' => '/a', ';url=/a' => '/a',
+      '0;url = /a b' => '/a b', '0;url=/a ' => '/a', '10;url=/a' => '/a', ';url=/a' => nil,
       '0' => nil, '0;url=' => nil, '' => nil
     }.each do |content, expected|
       it "reads #{content.inspect} as #{expected.inspect}" do

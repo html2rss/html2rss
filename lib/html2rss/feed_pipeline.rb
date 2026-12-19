@@ -139,6 +139,21 @@ module Html2rss
                      enrichment:, pages_read:)
     end
 
+    # @api private Host seam for {AutoStrategy} (and single-strategy path): {#extract}, then {RefreshFollow} when
+    # the page yielded no articles.
+    # @param config [Html2rss::Config]
+    # @param response [Html2rss::RequestService::Response]
+    # @param request_session [Html2rss::RequestSession]
+    # @param policy [Html2rss::RequestService::Policy]
+    # @return [Array(Html2rss::RequestService::Response, Extraction)] the page the articles came from (or the last
+    #   one read) and its extraction
+    def extract_following_refresh(config:, response:, request_session:, policy:)
+      extraction = extract(config:, response:, request_session:)
+      RefreshFollow.new(request_session:, policy:).call(response, extraction) do |followed|
+        extract(config:, response: followed, request_session:)
+      end
+    end
+
     private
 
     attr_reader :raw_config
@@ -206,7 +221,7 @@ module Html2rss
       request_session = request_session_for(config, strategy:, resources:)
       response = request_session.fetch_initial_response
       RequestService.check_entry_status!(response)
-      extraction = extract(config:, response:, request_session:)
+      response, extraction = extract_following_refresh(config:, response:, request_session:, policy: resources.policy)
       raise_empty_auto_source!(strategy:, response:) if config.auto_source && extraction.articles.empty?
 
       PipelineOutcome.new(

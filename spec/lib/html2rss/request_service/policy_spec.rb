@@ -714,6 +714,18 @@ RSpec.describe Html2rss::RequestService::Policy do
     end
   end
 
+  describe '#enforce_redirect_limit!' do
+    subject(:policy) { described_class.new(max_redirects: 2) }
+
+    it 'admits a chain up to max_redirects and rejects a longer one as a budget error', :aggregate_failures do
+      expect { policy.enforce_redirect_limit!(2) }.not_to raise_error
+      expect { policy.enforce_redirect_limit!(3) }
+        .to raise_error(Html2rss::RequestService::RedirectLimitReached, /limit 2/) { |error|
+          expect(error.kind).to eq(:budget)
+        }
+    end
+  end
+
   describe '#attempt_timeout_seconds' do
     it 'adds the connect and read timeouts as a float' do
       expect(described_class.new(connect_timeout_seconds: 2,
