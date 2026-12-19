@@ -42,8 +42,7 @@ module Html2rss
               src: blank_to_nil(src),
               id: blank_to_nil(id),
               class_names: normalize_class_names(class_names),
-              datetime: ( # as written: {Html::DatetimeValue} is strict
-                         datetime.to_s unless datetime.to_s.strip.empty?)&.freeze,
+              datetime: as_written(datetime),
               itemprop: blank_to_nil(itemprop),
               style: blank_to_nil(style),
               srcset: blank_to_nil(srcset),
@@ -57,6 +56,11 @@ module Html2rss
           def empty = EMPTY_ATTRS
 
           private
+
+          # The +datetime+ attribute keeps its whitespace: {Html::DatetimeValue} reads it as written.
+          def as_written(value)
+            -value.to_s unless value.to_s.strip.empty?
+          end
 
           def blank_to_nil(value)
             return if value.nil?

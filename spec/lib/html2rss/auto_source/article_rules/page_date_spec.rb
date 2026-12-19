@@ -51,6 +51,14 @@ RSpec.describe Html2rss::AutoSource::ArticleRules::PageDate do
       expect(bodies.map { described_class.candidates(page.call('', _1)) }).to all(eq(['July 1, 2019']))
     end
 
+    it 'reads an invalid datetime of an ins or a del like a time\'s, and any other element\'s as written',
+       :aggregate_failures do
+      expect(described_class.candidates(page.call('', '<ins class="entry-date" datetime="soon">July 1, 2019</ins>')))
+        .to eq(['July 1, 2019'])
+      expect(described_class.candidates(page.call('', '<div class="entry-date" datetime="soon">July 1, 2019</div>')))
+        .to eq(['soon'])
+    end
+
     it 'prefers a valid datetime over the text of the time' do
       body = '<time pubdate datetime="2019-07-02T10:00:00Z">July 1, 2019</time>'
 

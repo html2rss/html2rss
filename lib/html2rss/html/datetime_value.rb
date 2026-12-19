@@ -6,9 +6,10 @@ module Html2rss
   module Html
     ##
     # Sole owner of the HTML Standard's date and time microsyntaxes (section 2.3.5, "Dates and times"), the
-    # grammar of a +<time>+ element's +datetime+ attribute. A value is read as written: no surrounding whitespace,
-    # no lenient guess ("2019-7-1", "July 1 2019", an epoch and a padded value are invalid). When the attribute is
-    # invalid, the element's visible text is the date source ({.reading}); the text is parsed by its consumer.
+    # grammar of the +datetime+ attribute of +<time>+, +<ins>+ and +<del>+ ({ELEMENTS}). A value is read as
+    # written: no surrounding whitespace, no lenient guess ("2019-7-1", "July 1 2019", an epoch and a padded value
+    # are invalid). When the attribute is invalid, the element's visible text is the date source ({.reading}); the
+    # text is parsed by its consumer.
     module DatetimeValue
       # ASCII whitespace of the HTML spec, as allowed around the components of a human-readable duration.
       SPACE = "[ \t\n\f\r]"
@@ -30,6 +31,9 @@ module Html2rss
       ISO_DURATION = /\AP(?=\d|T\d)(?:\d+D)?(?:T(?=\d)(?:\d+H)?(?:\d+M)?(?:\d+(?:\.\d{1,3})?S)?)?\z/
       # One component of a human-readable duration: an amount and a unit, ASCII whitespace around.
       DURATION_COMPONENT = /\G#{SPACE}*(?<amount>\d+)(?:\.(?<fraction>\d{1,3}))?#{SPACE}*(?<unit>[wdhms])#{SPACE}*/i
+
+      # The elements whose +datetime+ attribute the HTML Standard defines; on any other element it is no date.
+      ELEMENTS = %w[time ins del].freeze
 
       # Microsyntaxes that name one calendar day or instant: the only kinds read as a publication date.
       DATED = %i[date local_datetime global_datetime week].freeze
@@ -61,6 +65,11 @@ module Html2rss
         end
 
         ##
+        # @param node [#name] a Nokogiri or SST element
+        # @return [Boolean] whether +node+ is one of the {ELEMENTS} that define +datetime+
+        def applies_to?(node) = ELEMENTS.include?(node.name.to_s)
+
+        ##
         # The one rule for a +datetime+ attribute: a valid date or date-time wins, anything else (invalid,
         # or valid but naming no day, such as a time, a year or a duration) leaves the visible text.
         # @param attribute [String, nil] the +datetime+ attribute value, as written
@@ -75,11 +84,15 @@ module Html2rss
         def in_range?(match)
           names = match.names
           values = names.to_h { [_1.to_sym, match[_1].to_i] }
-          valid_year?(values) && valid_day?(values) && valid_clock?(values)
+          valid_year?(values) && valid_month?(values) && valid_day?(values) && valid_clock?(values)
         end
 
         def valid_year?(values)
           values.fetch(:year, 1).positive? && (values[:week].nil? || (1..weeks_in(values[:year])).cover?(values[:week]))
+        end
+
+        def valid_month?(values)
+          (1..12).cover?(values.fetch(:month, 1))
         end
 
         def valid_day?(values)

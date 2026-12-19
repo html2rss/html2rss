@@ -25,8 +25,8 @@ RSpec.describe Html2rss::Selectors::Extractors::Attribute do
   end
 
   describe 'the datetime attribute' do
-    def extract(html, attribute: 'datetime')
-      described_class.new(Nokogiri.HTML(html), selector: 'time', attribute:).call
+    def extract(html, attribute: 'datetime', selector: 'time')
+      described_class.new(Nokogiri.HTML(html), selector:, attribute:).call
     end
 
     it 'returns a valid date-time as written' do
@@ -44,6 +44,18 @@ RSpec.describe Html2rss::Selectors::Extractors::Attribute do
       %w[12:00 2019-07 07-01].each do |value|
         expect(extract(%(<time datetime="#{value}">July 1, 2019</time>))).to eq 'July 1, 2019'
       end
+    end
+
+    it 'reads the datetime of an ins and a del as it does a time\'s', :aggregate_failures do
+      %w[ins del].each do |name|
+        expect(extract("<#{name} datetime=\"garbage\">July 1, 2019</#{name}>", selector: name)).to eq 'July 1, 2019'
+        expect(extract("<#{name} datetime=\"2019-07-01\">July 1</#{name}>", selector: name)).to eq '2019-07-01'
+      end
+    end
+
+    it 'leaves the datetime of any other element as written', :aggregate_failures do
+      expect(extract('<div datetime="garbage">July 1, 2019</div>', selector: 'div')).to eq 'garbage'
+      expect(extract('<span datetime=" 2019-07-01 ">July 1</span>', selector: 'span')).to eq ' 2019-07-01 '
     end
 
     it 'leaves any other attribute as written' do

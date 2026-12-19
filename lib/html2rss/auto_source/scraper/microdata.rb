@@ -13,6 +13,9 @@ module Html2rss
         VALUE_ATTRIBUTES = %w[content datetime href src data value].freeze
         # Text properties handed to {Schema::Thing} as one string; its own precedence picks among them.
         TEXT_KEYS = %i[description abstract datePublished dateCreated uploadDate].freeze
+        # The text properties that hold a date, the only ones whose +datetime+ attribute reads as one (+cookTime+ holds
+        # a duration).
+        DATE_KEYS = %w[datePublished dateCreated uploadDate].freeze
         # Properties handed to {Schema::Thing} unchanged.
         PASS_KEYS = %i[author publisher video audio associatedMedia].freeze
         # Image properties, in precedence order; the first present one is the only candidate.
@@ -191,11 +194,25 @@ module Html2rss
                 value = node[attribute]
                 next unless present?(value)
 
-                return attribute == 'datetime' ? Html2rss::Html::DatetimeValue.reading(value, text_value(node)) : value
+                return attribute == 'datetime' ? datetime_value(node, value) : value
               end
 
               nil
             end
+
+            # @param node [Nokogiri::XML::Element] itemprop node
+            # @param value [String] its +datetime+ attribute
+            # @return [String, nil] the valid date, or the text, when +node+ is a +time+, +ins+ or +del+ read as a
+            #   date property; else +value+
+            def datetime_value(node, value)
+              return value unless Html2rss::Html::DatetimeValue.applies_to?(node) && date_property?(node)
+
+              Html2rss::Html::DatetimeValue.reading(value, text_value(node))
+            end
+
+            # @param node [Nokogiri::XML::Element] itemprop node
+            # @return [Boolean] whether the scraper reads one of its properties as a date ({DATE_KEYS})
+            def date_property?(node) = property_names(node).intersect?(DATE_KEYS)
 
             # @param node [Nokogiri::XML::Element] itemprop node
             # @return [String, nil] normalized text content

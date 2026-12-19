@@ -46,13 +46,16 @@ module Html2rss
 
           ##
           # @param nodes [Array<Html::SST::Node>] every node of one card, +<time>+ elements included
-          # @return [Array<String>] the +datetime+ attribute of each node that has one, read as the HTML Standard
-          #   defines it ({Html::DatetimeValue}): a valid date as written; otherwise a +<time>+'s visible text (a
-          #   +<time>+'s text is kept out of the leftover lines), and nothing for any other node
+          # @return [Array<String>] the +datetime+ attribute of each node that has one. On a +time+, +ins+ or +del+
+          #   it is read as the HTML Standard defines it ({Html::DatetimeValue}): a valid date as written; otherwise
+          #   a +<time>+'s visible text (a +<time>+'s text is kept out of the leftover lines), else nothing. On any
+          #   other element it is the raw value.
           def datetimes(nodes)
             nodes.filter_map do |node|
               attribute = node.attrs.datetime
-              Html::DatetimeValue.reading(attribute, (node.visible_text if node.name == :time)) if attribute
+              next attribute if attribute.nil? || !Html::DatetimeValue.applies_to?(node)
+
+              Html::DatetimeValue.reading(attribute, (node.visible_text if node.name == :time))
             end
           end
 

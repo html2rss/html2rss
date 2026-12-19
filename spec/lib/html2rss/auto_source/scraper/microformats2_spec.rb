@@ -301,6 +301,16 @@ RSpec.describe Html2rss::AutoSource::Scraper::Microformats2 do
       it { expect(scraper.first[:published_at]).to eq('August 10, 2026') }
     end
 
+    context 'when published datetime attribute is on an element that defines none' do
+      let(:parsed_body) do
+        Nokogiri::HTML5(<<~HTML)
+          <html><body><div class="h-entry"><span class="p-name">T</span><span class="dt-published" datetime=" soon ">August 10, 2026</span></div></body></html>
+        HTML
+      end
+
+      it { expect(scraper.first[:published_at]).to eq('soon') }
+    end
+
     context 'when published date is blank' do
       let(:parsed_body) do
         Nokogiri::HTML5(<<~HTML)

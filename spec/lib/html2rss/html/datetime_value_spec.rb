@@ -23,7 +23,8 @@ RSpec.describe Html2rss::Html::DatetimeValue do
     end
 
     [
-      '2019-7-1', 'July 1 2019', '2019-02-30', '2019-02-29', '2019-13-01', '2019-00-10', '2019-07-32', '0000-01-01',
+      '2019-7-1', 'July 1 2019', '2019-02-30', '2019-02-29', '2019-13', '2019-00',
+      '2019-13-01', '2019-00-10', '2019-07-32', '0000-01-01',
       '24:00', '12:60', '12:00:60', '12:00.5', '1:00', '12:00:00.1234x', '2019-07-01T24:00', '2019-07-01T12:00+24:00',
       '2019-07-01T12:00+05', '2019-07-01T12:00+05:60', '2019-07-01t12:00', '2019-07-01T12:00z',
       '2019-07-01T12:00 +0200', '2019-07-01T', '2019-W00', '2019-W53', '2019-W54', '2019-w27', '--02-30', '2019/07/01',
@@ -42,6 +43,20 @@ RSpec.describe Html2rss::Html::DatetimeValue do
     it 'counts a leap day only in leap years' do
       expect(%w[2000-02-29 1900-02-29 2100-02-29 2024-02-29].map { described_class.kind(_1) })
         .to eq([:date, nil, nil, :date])
+    end
+  end
+
+  describe '.applies_to?' do
+    it 'is true for the elements the HTML Standard gives a datetime attribute', :aggregate_failures do
+      doc = Nokogiri::HTML5('<time></time><ins></ins><del></del><div></div><span></span>')
+      expect(%w[time ins del div span].map { |name| described_class.applies_to?(doc.at_css(name)) })
+        .to eq([true, true, true, false, false])
+    end
+
+    it 'reads an SST node by its symbol name', :aggregate_failures do
+      html = '<article><time datetime="2019-07-01">x</time><div datetime="2019-07-01">y</div></article>'
+      root = document_for(html).root
+      expect(root.each_node.select { _1.attrs.datetime }.map { described_class.applies_to?(_1) }).to eq([true, false])
     end
   end
 

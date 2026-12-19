@@ -51,9 +51,17 @@ module Html2rss
             (meta['property'] || meta['name'] || meta['itemprop']).to_s.strip.downcase
           end
 
-          # An itemprop +content+ is written by the publisher; +datetime+ is a date only when valid ({Html::DatetimeValue}).
+          # An itemprop +content+ is written by the publisher; the +datetime+ of a +time+, +ins+ or +del+ is a date
+          # only when valid ({Html::DatetimeValue}).
           def node_value(node)
-            node['content'] || Html::DatetimeValue.reading(node['datetime'], node.text)
+            node['content'] || datetime_value(node) || node.text
+          end
+
+          def datetime_value(node)
+            attribute = node['datetime']
+            return attribute unless attribute && Html::DatetimeValue.applies_to?(node)
+
+            Html::DatetimeValue.reading(attribute, node.text)
           end
 
           def element_values(document)
