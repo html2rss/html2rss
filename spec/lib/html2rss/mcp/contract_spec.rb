@@ -114,6 +114,12 @@ RSpec.describe Html2rss::MCP::Contract do
     end
   end
 
+  describe '.config_tools' do
+    it 'lists the tools that take the config/yaml pair' do
+      expect(described_class.config_tools).to eq(%w[apply test validate])
+    end
+  end
+
   describe '.catalog_fingerprint' do
     it 'is a stable 16-char hex digest for the published registry', :aggregate_failures do
       fingerprint = described_class.catalog_fingerprint

@@ -71,8 +71,10 @@ module Html2rss
                                  "#{ERROR_DIAGNOSTICS_HINT}".freeze
 
         # Appended to the validate guidance of a {ConfigError}: the message names the key path of the bad input.
-        ERROR_CONFIG_GUIDANCE = 'The input is invalid: payload.message names the offending key or value. ' \
-                                'Fix it and call the tool again.'
+        # Template rendered by {config_guidance}.
+        CONFIG_GUIDANCE_TEMPLATE = 'The input is invalid: payload.%<message_key>s names the offending key or value. ' \
+                                   'Fix it and call %<tool>s again.'
+        private_constant :CONFIG_GUIDANCE_TEMPLATE
 
         # Appended when the request budget ran out: +max_requests+ is a published input of capture.
         ERROR_BUDGET_GUIDANCE = 'The request budget ran out: raise max_requests (capture) or lower max_pages, ' \
@@ -167,13 +169,23 @@ module Html2rss
           end
 
           ##
+          # The one renderer of config-error guidance.
+          #
+          # @param message_key [String, Symbol] payload key holding the message (+message+ or +error_message+)
+          # @param tool [String] tool to call again
+          # @return [String]
+          def config_guidance(message_key: 'message', tool: 'the tool')
+            format(CONFIG_GUIDANCE_TEMPLATE, message_key:, tool:)
+          end
+
+          ##
           # Validate-step guidance of a failed tool that takes no config (scrape, inspect, recon, capture):
           # there is no config to validate, so it names the input and the tool to call again.
           #
           # @param tool [String]
           # @return [String]
           def input_error_guidance(tool)
-            "#{ERROR_CONFIG_GUIDANCE.sub('the tool', tool)} #{REVISION_CAP}"
+            "#{config_guidance(tool:)} #{REVISION_CAP}"
           end
 
           ##

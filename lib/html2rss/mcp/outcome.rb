@@ -20,10 +20,8 @@ module Html2rss
       private_constant :SCRAPE_PAGES_HINT, :CAPTURE_PAGES_HINT
 
       # Attempt kinds that never fetched the page: the service was down or Botasaurus was not configured.
-      BOTASAURUS_NOT_RUN_KINDS = %w[scraper_unavailable environment].freeze
-      # Tools that take a config, so a failed one is repaired by validate; the others take a URL.
-      CONFIG_TOOLS = %w[validate test apply].freeze
-      private_constant :BOTASAURUS_NOT_RUN_KINDS, :CONFIG_TOOLS
+      BOTASAURUS_NOT_RUN_KINDS = %i[scraper_unavailable environment].map { |kind| ErrorKind[kind].name.to_s }.freeze
+      private_constant :BOTASAURUS_NOT_RUN_KINDS
 
       NextStep = Data.define(:name, :guidance)
 
@@ -444,7 +442,7 @@ module Html2rss
         end
 
         def validate_guidance(next_step, error, payload, tool)
-          lead = if tool.nil? || CONFIG_TOOLS.include?(tool)
+          lead = if tool.nil? || Contract.config_tools.include?(tool)
                    "#{next_step.guidance} #{config_error_guidance(payload)}"
                  else
                    Playbook.input_error_guidance(tool)
@@ -506,9 +504,7 @@ module Html2rss
 
         # A test names its message as +error_message+; an error envelope as +message+.
         def config_error_guidance(payload)
-          return Playbook::ERROR_CONFIG_GUIDANCE if payload.key?(:message)
-
-          Playbook::ERROR_CONFIG_GUIDANCE.sub('payload.message', 'payload.error_message')
+          Playbook.config_guidance(message_key: payload.key?(:message) ? 'message' : 'error_message')
         end
 
         # The caller can repair it by changing the input: a config error, or a request budget its +max_requests+ raises.
