@@ -268,6 +268,16 @@ module Html2rss
         end
 
         ##
+        # Tools that take a config (the config/yaml pair), so a failed one is repaired by +validate+.
+        #
+        # @return [Array<String>]
+        def config_tools
+          config_keys = CONFIG_XOR_PROPERTIES.keys
+          Server::Tools::TOOLS.select { |tool| (config_keys - tool.input_schema[:properties].keys).empty? }
+                              .map(&:name).sort
+        end
+
+        ##
         # Stable fingerprint of published tools, and required keys.
         # Clients compare against a cached +tools/list+ to detect stale catalogs.
         # Bump {MCP_CONTRACT_VERSION} for envelope or breaking wire semantics only.

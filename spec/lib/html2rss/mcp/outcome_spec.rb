@@ -979,6 +979,12 @@ RSpec.describe Html2rss::MCP::Outcome do
       expect(described_class.from_error(error, tool: 'inspect').next_step.name).to eq(:stop)
     end
 
+    it 'renders config guidance from its parameters' do
+      expect(described_class::Playbook.config_guidance(message_key: 'error_message', tool: 'scrape')).to eq(
+        'The input is invalid: payload.error_message names the offending key or value. Fix it and call scrape again.'
+      )
+    end
+
     it 'lets a failed validate call point at validate again' do
       error = Html2rss::MCP::Contract::InvalidArgumentsError.new('Missing required arguments: yaml')
 
