@@ -5,6 +5,12 @@ require 'support/linear_work'
 RSpec.describe Html2rss::Html::Visibility do
   let(:shown) { { style: nil, hidden: false } }
 
+  # Concealed for screen readers only: a sighted reader still sees nothing, though the element is rendered.
+  def screen_reader_only?(class_names, style: nil, leaf: false)
+    described_class.concealed?(class_names, style:, hidden: false, leaf:) &&
+      !described_class.unrendered?(class_names, style:, hidden: false)
+  end
+
   it 'keeps every regexp constant linear-time' do
     expect { LinearWork.assert_linear_regexps(described_class) }.not_to raise_error
   end
@@ -76,9 +82,9 @@ RSpec.describe Html2rss::Html::Visibility do
 
     it 'keeps a tiny font on a container, a spacer hack whose children set their own size', :aggregate_failures do
       expect(described_class.concealed?([], style: 'font-size:1px', hidden: false)).to be(false)
-      expect(described_class.screen_reader_only?([], style: 'font-size:1px')).to be(false)
-      expect(described_class.visually_hidden_style?('font-size:1px')).to be(false)
-      expect(described_class.visually_hidden_style?('font-size:1px', leaf: false)).to be(false)
+      expect(screen_reader_only?([], style: 'font-size:1px')).to be(false)
+      expect(style_hidden?('font-size:1px')).to be(false)
+      expect(style_hidden?('font-size:1px', leaf: false)).to be(false)
     end
 
     it 'keeps ordinary and ambiguous fonts', :aggregate_failures do
@@ -107,31 +113,33 @@ RSpec.describe Html2rss::Html::Visibility do
 
     it 'tolerates blank and malformed styles', :aggregate_failures do
       expect(['', ';', ':', 'font-size', ';;position:absolute;', 'a:b:c'].select { style_hidden?(_1) }).to be_empty
-      expect(described_class.visually_hidden_style?(nil)).to be(false)
+      expect(style_hidden?(nil)).to be(false)
     end
   end
 
   describe 'hostile input' do
+    def style_hidden?(style, leaf: false) = described_class.concealed?([], style:, hidden: false, leaf:)
+
     def zeros_style(count) = "position:absolute;left:0#{'00' * count}x;font-size:0#{'00' * count}x"
 
     it 'reads a long run of zeros in linear time', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
       growth = LinearWork.growth(12_000, 50_000) do |count|
         style = zeros_style(count)
-        -> { described_class.visually_hidden_style?(style, leaf: true) }
+        -> { style_hidden?(style, leaf: true) }
       end
 
       expect(growth).to be < 2
-      expect(described_class.visually_hidden_style?(zeros_style(50_000), leaf: true)).to be(false)
+      expect(style_hidden?(zeros_style(50_000), leaf: true)).to be(false)
     end
   end
 
-  describe '.screen_reader_only?' do
+  describe 'screen-reader-only classes and styles' do
     it 'reads the inline style as well as the classes', :aggregate_failures do
-      expect(described_class.screen_reader_only?([], style: 'position:absolute;left:-9999px')).to be(true)
-      expect(described_class.screen_reader_only?(%w[teaser], style: 'font-size:1px', leaf: true)).to be(true)
-      expect(described_class.screen_reader_only?(%w[teaser], style: 'color:red')).to be(false)
-      expect(described_class.screen_reader_only?(%w[teaser])).to be(false)
-      expect(described_class.screen_reader_only?(%w[teaser], style: 'font-size:1px')).to be(false)
+      expect(screen_reader_only?([], style: 'position:absolute;left:-9999px')).to be(true)
+      expect(screen_reader_only?(%w[teaser], style: 'font-size:1px', leaf: true)).to be(true)
+      expect(screen_reader_only?(%w[teaser], style: 'color:red')).to be(false)
+      expect(screen_reader_only?(%w[teaser])).to be(false)
+      expect(screen_reader_only?(%w[teaser], style: 'font-size:1px')).to be(false)
     end
 
     it 'matches off-screen and visually-hidden classes with their prefixes', :aggregate_failures do
@@ -139,18 +147,18 @@ RSpec.describe Html2rss::Html::Visibility do
                   _screen-reader-only screen-reader-text off-screen card__sr-only element-invisible SR-Only
                   sr_only is-sr-only govuk-visually-hidden assistive-text show-for-sr ui-helper-hidden-accessible]
 
-      expect(tokens.reject { described_class.screen_reader_only?([_1]) }).to be_empty
+      expect(tokens.reject { screen_reader_only?([_1]) }).to be_empty
     end
 
     it 'matches when any one class is screen-reader-only' do
-      expect(described_class.screen_reader_only?(%w[label sr-only])).to be(true)
+      expect(screen_reader_only?(%w[label sr-only])).to be(true)
     end
 
     it 'leaves look-alike classes alone' do
       tokens = %w[sr-only-wrapper offscreen-menu-toggle visually reader hidden screenreader-friendly sr assistive
                   show-for-small a11y-hidden]
 
-      expect(tokens.select { described_class.screen_reader_only?([_1]) }).to be_empty
+      expect(tokens.select { screen_reader_only?([_1]) }).to be_empty
     end
   end
 

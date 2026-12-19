@@ -6,9 +6,9 @@ module Html2rss
       class TitlePieces
         ##
         # Reads the nodes of one card for {TitlePieces}: element descendants, class words, visible text and
-        # the element facts both title rules read (concealed, date and noise elements), each read once per
-        # node. Direct text is a node's lead text and the tail after each child. The headline rule stays on
-        # {TitlePieces}, the kicker rule on {Kicker}.
+        # the element facts both title rules read (concealed, date and noise elements); descendants, class words,
+        # concealment and unexcluded text are each read once per node. Direct text is a node's lead text and the
+        # tail after each child. The headline rule stays on {TitlePieces}, the kicker rule on {Kicker}.
         class Nodes
           # Text that holds a word.
           WORD = /[[:alnum:]]/
@@ -24,6 +24,7 @@ module Html2rss
             @words = {}.compare_by_identity
             @elements = {}.compare_by_identity
             @texts = {}.compare_by_identity
+            @concealed = {}.compare_by_identity
           end
 
           ##
@@ -48,8 +49,11 @@ module Html2rss
           # @param node [Html::SST::Node]
           # @return [Boolean] whether a sighted reader does not see +node+ ({Html::Visibility.concealed?})
           def concealed?(node)
-            Html::Visibility.concealed?(class_names(node), style: style(node), hidden: !attribute(node, 'hidden').nil?,
-                                                           leaf: node.children.empty?)
+            return @concealed[node] if @concealed.key?(node)
+
+            @concealed[node] = Html::Visibility.concealed?(class_names(node), style: style(node),
+                                                                              hidden: !attribute(node, 'hidden').nil?,
+                                                                              leaf: node.children.empty?)
           end
 
           ##

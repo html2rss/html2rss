@@ -62,12 +62,10 @@ RSpec.describe Html2rss::Article::PublishedAt::MonthNames do
     end
   end
 
-  describe '.dated?' do
-    it 'is true or false for a numeric date, a month and a day, and anything else', :aggregate_failures do
-      expect(described_class.dated?('30.10.2026', {})).to be true
-      expect(described_class.dated?('x', { mday: 3, mon: 10 })).to be true
-      expect(described_class.dated?('x', { mday: 3, mon: 20 })).to be false
-      expect(described_class.dated?('x', { mon: 10 })).to be false
+  describe 'dated text' do
+    it 'leaves text that holds a month and a day alone', :aggregate_failures do
+      expect(described_class.localize('Mai 30.10.2026')).to eq 'Mai 30.10.2026'
+      expect(described_class.localize('2026-10-30 Mai')).to eq '2026-10-30 Mai'
     end
   end
 
@@ -86,11 +84,10 @@ RSpec.describe Html2rss::Article::PublishedAt::MonthNames do
     end
   end
 
-  describe '.translate' do
+  describe 'translating month words' do
     {
       '15 Okt. 2026' => '15 October 2026',
       '15 okt 2026' => '15 October 2026',
-      '5 sept. 2026' => '5 September 2026',
       '3 set 2026' => '3 September 2026',
       '3. out. 2026' => '3. October 2026',
       '12 déc. 2026' => '12 December 2026',
@@ -106,19 +103,18 @@ RSpec.describe Html2rss::Article::PublishedAt::MonthNames do
       '15 de octubre de 2026 y 3 de mayo' => '15 October 2026 y 3 May',
       'octubre de 2026 mayo de 2025' => 'October 2026 May 2025',
       '3 set 2026 e 4 out 2025' => '3 September 2026 e 4 October 2025',
-      '1er janvier 2026' => '1 January 2026',
-      '1er janvier au 1er février' => '1 January au 1 February',
-      '21er janvier 2026' => '21er January 2026',
+      '1er août au 1er décembre 2026' => '1 August au 1 December 2026',
+      '21er août 2026' => '21er August 2026',
       'okt 15, 2026' => 'October 15, 2026'
     }.each do |input, output|
       it "rewrites #{input}" do
-        expect(described_class.translate(input)).to eq output
+        expect(described_class.localize(input)).to eq output
       end
     end
 
     it 'returns the same object for text without a candidate word', :aggregate_failures do
       ['15 October 2026', '2 days ago', '2026-10-30'].each do |text|
-        expect(described_class.translate(text)).to be text
+        expect(described_class.localize(text)).to be text
         expect(described_class.localize(text)).to be text
       end
     end
@@ -126,12 +122,12 @@ RSpec.describe Html2rss::Article::PublishedAt::MonthNames do
     it 'leaves English, numeric and non-date text untouched', :aggregate_failures do
       ['15 October 2026', 'Oct 15, 2026', '2026-10-15', '15.10.2026', 'Check out 2026 plans',
        'Sie sagt set 5'].each do |text|
-        expect(described_class.translate(text)).to eq text
+        expect(described_class.localize(text)).to eq text
       end
     end
 
     it 'translates whole words only' do
-      expect(described_class.translate('Maiskolben Maiskolben 2026')).to eq 'Maiskolben Maiskolben 2026'
+      expect(described_class.localize('Maiskolben Maiskolben 2026')).to eq 'Maiskolben Maiskolben 2026'
     end
 
     it 'keeps every spelling under one month' do

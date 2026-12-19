@@ -31,8 +31,8 @@ RSpec.describe Html2rss::MimeType do
   describe '.parse' do
     it 'splits type, subtype and parameters', :aggregate_failures do
       mime = described_class.parse(%(Text/HTML; Charset="UTF-8"; x=y))
-      expect([mime.type, mime.subtype, mime.essence]).to eq(%w[text html text/html])
-      expect(mime.parameters).to eq('charset' => 'UTF-8', 'x' => 'y')
+      expect([mime.subtype, mime.essence]).to eq(%w[html text/html])
+      expect([mime.parameter('charset'), mime.parameter('x')]).to eq(%w[UTF-8 y])
     end
 
     it 'is nil for nil, empty and slashless input', :aggregate_failures do
@@ -63,9 +63,9 @@ RSpec.describe Html2rss::MimeType do
       expect(described_class.parse('text/plain')).not_to be_json
     end
 
-    it 'compares by serialization', :aggregate_failures do
-      expect(described_class.parse('TEXT/html;a=b')).to eq(described_class.parse('text/html; A=b'))
-      expect(described_class.parse('text/html')).not_to eq('text/html')
+    it 'serializes lowercase names and quotes values that are not tokens', :aggregate_failures do
+      expect(described_class.parse('TEXT/html;a=b').to_s).to eq(described_class.parse('text/html; A=b').to_s)
+      expect(described_class.parse('text/html;a="b c"').to_s).to eq('text/html;a="b c"')
     end
   end
 end

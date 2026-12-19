@@ -9,7 +9,7 @@ module Html2rss
     #   utility class ({HIDDEN_CLASSES}). Neither seen nor spoken.
     # - screen-reader-only: an off-screen or visually-hidden class ({SCREEN_READER_CLASS}: +sr-only+,
     #   +visually-hidden+, +h-offscreen+, +_screen-reader-only+, +screen-reader-text+, ...) or the same
-    #   technique inline ({.visually_hidden_style?}: positioned far off screen, a font of 1px or less on a leaf, a clip
+    #   technique inline ({visually_hidden_style?}: positioned far off screen, a font of 1px or less on a leaf, a clip
     #   with no area). Spoken, not seen.
     #
     # Titles keep what is seen, so screen-reader-only text leaves a title when other words remain
@@ -74,7 +74,19 @@ module Html2rss
         ##
         # @param class_names [Array<String>] class tokens
         # @param style [String, nil] inline style
-        # @param leaf [Boolean] whether the element has no element children (see {.visually_hidden_style?})
+        # @param hidden [Boolean] whether the element carries a +hidden+ attribute
+        # @param leaf [Boolean] whether the element has no element children (see {visually_hidden_style?})
+        # @return [Boolean] whether a sighted reader does not see the element
+        def concealed?(class_names, style:, hidden:, leaf: false)
+          unrendered?(class_names, style:, hidden:) || screen_reader_only?(class_names, style:, leaf:)
+        end
+
+        private
+
+        ##
+        # @param class_names [Array<String>] class tokens
+        # @param style [String, nil] inline style
+        # @param leaf [Boolean] whether the element has no element children (see {visually_hidden_style?})
         # @return [Boolean] whether a class or the inline style keeps the element off screen for screen readers only
         def screen_reader_only?(class_names, style: nil, leaf: false)
           class_names.any? { _1.match?(SCREEN_READER_CLASS) } || visually_hidden_style?(style, leaf:)
@@ -92,18 +104,6 @@ module Html2rss
           rules = declarations(style)
           offscreen?(rules) || (leaf && tiny_font?(rules)) || empty_clip?(rules)
         end
-
-        ##
-        # @param class_names [Array<String>] class tokens
-        # @param style [String, nil] inline style
-        # @param hidden [Boolean] whether the element carries a +hidden+ attribute
-        # @param leaf [Boolean] whether the element has no element children (see {.visually_hidden_style?})
-        # @return [Boolean] whether a sighted reader does not see the element
-        def concealed?(class_names, style:, hidden:, leaf: false)
-          unrendered?(class_names, style:, hidden:) || screen_reader_only?(class_names, style:, leaf:)
-        end
-
-        private
 
         # A hiding class counts unless a responsive display utility also shows the element at some breakpoint.
         def hiding_class?(class_names)
