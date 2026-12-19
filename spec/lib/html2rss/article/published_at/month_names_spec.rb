@@ -103,6 +103,8 @@ RSpec.describe Html2rss::Article::PublishedAt::MonthNames do
       '15 de octubre de 2026 y 3 de mayo' => '15 October 2026 y 3 May',
       'octubre de 2026 mayo de 2025' => 'October 2026 May 2025',
       '3 set 2026 e 4 out 2025' => '3 September 2026 e 4 October 2025',
+      '1er août au 1er décembre 2026' => '1 August au 1 December 2026',
+      '21er août 2026' => '21er August 2026',
       'okt 15, 2026' => 'October 15, 2026'
     }.each do |input, output|
       it "rewrites #{input}" do

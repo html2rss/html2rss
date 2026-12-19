@@ -84,7 +84,7 @@ module Html2rss
             parts = DateTime._parse(string)
             return [string, parts] if dated?(string, parts)
 
-            text = string.match?(CANDIDATE) ? translate(string) : string
+            text = translate(string)
             [text, PublishedAt.components(text) || {}]
           end
 
