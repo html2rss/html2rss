@@ -14,20 +14,14 @@ module Html2rss
       # Default when a strategy returns no cookies.
       EMPTY_COOKIES = {}.freeze
 
-      # Bodies that look like HTML even when Content-Type is missing, empty, or wrong.
-      HTML_BODY_SNIFF = /\A\s*(?:<!DOCTYPE\s+html|<html)/i
-      # Content-Type markers for RSS/Atom/RDF syndication responses.
-      FEED_CT_MARKERS = %w[rss+xml atom+xml rdf+xml rss atom].freeze
-      # Body sniff for unlabeled syndication (first 800 bytes, downcased).
-      FEED_BODY_MARKERS = ['<rss', '<feed xmlns', '<feed ', '<rdf:rdf'].freeze
-      # Charset parameter of the Content-Type header.
-      CHARSET_PARAMETER = /charset\s*=\s*["']?([\w.:-]+)/i
+      # Essences that name a syndication feed; the other XML types are feeds only when the body says so.
+      FEED_ESSENCES = %w[application/rss+xml application/atom+xml application/rdf+xml].freeze
       # The element that sets the document base URL: the first +<base>+ with an +href+ in tree order. The HTML5
       # tree already leaves a +base+ inside +iframe+, +textarea+ or +title+ as text and one inside +svg+ in the SVG
       # namespace; Nokogiri keeps +template+ content as children and parses +noscript+ as markup, so those two
       # stay inert here (as in a browser with scripting on).
       BASE_ELEMENT = '//base[@href][not(ancestor::template or ancestor::noscript)]'
-      private_constant :BASE_ELEMENT, :CHARSET_PARAMETER, :FEED_CT_MARKERS, :FEED_BODY_MARKERS
+      private_constant :BASE_ELEMENT, :FEED_ESSENCES
 
       ##
       # @param capture [Hash] captured response hash (+'url'+ or +:url+)
@@ -124,37 +118,44 @@ module Html2rss
       # @return [String] normalized content type header value
       def content_type = header('content-type').to_s
 
-      # @return [Boolean] whether the media type is JSON (`*/json` or `*+json`)
-      def json_response?
-        media_type = content_type.split(';', 2).first.to_s.strip.downcase
-        media_type.end_with?('/json', '+json')
+      # @return [MimeType, nil] the parsed Content-Type; nil when it is missing or not a MIME type
+      def mime_type
+        return @mime_type if defined?(@mime_type)
+
+        @mime_type = MimeType.parse(content_type)
       end
 
-      # @return [Boolean] whether response content is HTML (header or sniffed body, never JSON)
-      def html_response?
-        content_type.include?('text/html') || (!json_response? && !feed_response? && html_looking_body?)
-      end
+      # @return [Boolean] whether the response is JSON: a JSON MIME type, from the header alone because the MIME
+      #   Sniffing Standard has no rule that reads JSON from a body
+      def json_response? = kind == :json
 
-      # @return [Boolean] whether response content is RSS/Atom/RDF (header or sniffed body) or a JSON Feed
-      #   (a JSON object naming a JSON Feed version, whatever its content type but HTML)
+      # @return [Boolean] whether the response is HTML: an HTML MIME type, or a body the standard's unknown-type
+      #   patterns read as HTML when the header is missing or generic
+      def html_response? = kind == :html
+
+      # @return [Boolean] whether the response is RSS/Atom/RDF or a JSON Feed (a JSON response whose object names a
+      #   JSON Feed version). A feed MIME type is trusted; an XML or missing or generic one is checked against the
+      #   standard's feed rules.
       def feed_response?
         return @feed_response if defined?(@feed_response)
 
-        @feed_response = feed_content_type? || (!json_response? && !html_looking_body? && feed_looking_body?) ||
-                         json_feed_body?
+        @feed_response = kind == :feed || (kind == :json && Syndication::JsonFeed.looks_like?(body.to_s.b[0, 1024]))
       end
 
       ##
       # @return [Nokogiri::HTML5::Document, Hash] the parsed body of the response, frozen object
       # @raise [UnsupportedResponseContentType] if the content type is not supported
+      # @raise [MalformedResponse] if a JSON response does not parse
       def parsed_body
         @parsed_body ||= if html_response?
                            parse_html_document
                          elsif json_response?
                            JSON.parse(body, symbolize_names: true).freeze
                          else
-                           raise UnsupportedResponseContentType, "Unsupported content type: #{content_type}"
+                           raise UnsupportedResponseContentType, unsupported_message
                          end
+      rescue JSON::ParserError
+        raise MalformedResponse, "Response labelled #{mime_type.essence} is not valid JSON"
       end
 
       private
@@ -168,31 +169,36 @@ module Html2rss
       def freeze_or(value, default) = value.nil? || value.empty? ? default : value.freeze
 
       def parse_html_document
-        Nokogiri::HTML5(decoded_html_body).tap do |doc|
-          doc.xpath('//comment()').each(&:remove)
-        end.freeze
+        Nokogiri::HTML5(decoded_html_body).tap { |doc| doc.xpath('//comment()').each(&:remove) }.freeze
       end
 
-      def decoded_html_body = Charset.decode(body.to_s, content_type[CHARSET_PARAMETER, 1])
+      def decoded_html_body = Charset.decode(body.to_s, mime_type&.parameter('charset'))
 
-      def html_looking_body?
-        body.to_s.b.match?(HTML_BODY_SNIFF)
+      # The response's kind: +:html+, +:json+, +:feed+ or +:unsupported+. An explicit, specific Content-Type
+      # decides; the body is read only when the header is missing, unparsable or generic.
+      def kind
+        @kind ||= if MimeType::Sniffer.sniff?(mime_type) then sniffed_kind
+                  elsif mime_type.html? then :html
+                  elsif mime_type.json? then :json
+                  elsif feed_mime_type? then :feed
+                  else :unsupported
+                  end
       end
 
-      def feed_content_type?
-        ct = content_type.downcase
-        return false if ct.include?('html') || ct.include?('json')
-
-        # Substring match against Content-Type (not Array#intersect? on a String).
-        FEED_CT_MARKERS.any? { |marker| ct.include?(marker) }
+      # A feed MIME type is trusted; any other XML type is a feed only when its body is one.
+      def feed_mime_type?
+        FEED_ESSENCES.include?(mime_type.essence) || (mime_type.xml? && MimeType::Sniffer.feed?(body))
       end
 
-      # The JSON Feed version marker sits in a feed's first members: read the first 1 KB only.
-      def json_feed_body? = !content_type.match?(/html/i) && Syndication::JsonFeed.looks_like?(body.to_s.b[0, 1024])
+      def sniffed_kind
+        return :html if MimeType::Sniffer.html?(body)
 
-      def feed_looking_body?
-        snippet = body.to_s.b[0, 800].downcase
-        FEED_BODY_MARKERS.any? { |marker| snippet.include?(marker) }
+        MimeType::Sniffer.feed?(body) ? :feed : :unsupported
+      end
+
+      def unsupported_message
+        label = content_type.empty? ? 'missing Content-Type' : "Content-Type #{content_type.inspect}"
+        "Unsupported response type (#{label}): expected HTML, JSON or a feed; a Content-Type is trusted"
       end
     end
   end

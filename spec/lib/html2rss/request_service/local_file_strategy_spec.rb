@@ -45,11 +45,12 @@ RSpec.describe Html2rss::RequestService::LocalFileStrategy do
       )
     end
 
-    it 'reads the file content and returns a Response object', :aggregate_failures do
+    it 'reads the file content and returns a Response object', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
       response = execute
       expect(response.body).to eq('<html><body><h1>Hello World</h1></body></html>')
       expect(response.status).to eq(200)
-      expect(response.headers['content-type']).to include('text/html')
+      expect(response.content_type).to eq('text/html')
+      expect(response).to be_html_response
       expect(response.url.to_s).to eq('https://example.com/')
     end
 
@@ -66,6 +67,22 @@ RSpec.describe Html2rss::RequestService::LocalFileStrategy do
       expect(execute.parsed_body.at_css('h1').text).to eq('Caffè')
     end
 
+    it 'reads a .html file that starts with a UTF-8 byte order mark as HTML', :aggregate_failures do
+      File.binwrite(file_path, "\xEF\xBB\xBF<html><body><h1>Caff\xC3\xA8</h1></body></html>".b)
+      response = execute
+
+      expect(response).to be_html_response
+      expect(response.parsed_body.at_css('h1').text).to eq('Caffè')
+    end
+
+    it 'reads a .html file that starts with an element no sniffing pattern names as HTML', :aggregate_failures do
+      File.binwrite(file_path, '<article><h1>Hello</h1></article>')
+      response = execute
+
+      expect(response).to be_html_response
+      expect(response.parsed_body.at_css('h1').text).to eq('Hello')
+    end
+
     it 'skips remote budget and policy preflight for CLI --input', :aggregate_failures do
       allow(Html2rss::RequestService::BlockedSurface).to receive(:interstitial_signature_for).and_call_original
 
@@ -74,6 +91,58 @@ RSpec.describe Html2rss::RequestService::LocalFileStrategy do
       expect(budget).not_to have_received(:consume!)
       expect(policy).not_to have_received(:validate_request!)
       expect(Html2rss::RequestService::BlockedSurface).not_to have_received(:interstitial_signature_for)
+    end
+  end
+
+  context 'with a file extension that names a type' do
+    let(:ctx) do
+      Html2rss::RequestService::Context.new(url: 'https://example.com', request: { local_file_path: file_path },
+                                            budget:)
+    end
+
+    after { FileUtils.rm_f(file_path) }
+
+    {
+      '.htm' => 'text/html', '.HTML' => 'text/html', '.xhtml' => 'application/xhtml+xml',
+      '.json' => 'application/json', '.xml' => 'application/xml',
+      '.rss' => 'application/rss+xml', '.atom' => 'application/atom+xml'
+    }.each do |extension, content_type|
+      context "when the extension is #{extension}" do
+        let(:file_path) { File.join(Dir.tmpdir, "local-file-strategy-#{Process.pid}#{extension}") }
+
+        before { File.write(file_path, '<article><h1>x</h1></article>') }
+
+        it "labels the file #{content_type}", :aggregate_failures do
+          response = described_class.new(ctx).execute
+
+          expect(response.content_type).to eq(content_type)
+          expect(response.html_response?).to eq(content_type.include?('html'))
+        end
+      end
+    end
+  end
+
+  context 'with an unknown file extension' do
+    let(:ctx) do
+      Html2rss::RequestService::Context.new(url: 'https://example.com', request: { local_file_path: file_path },
+                                            budget:)
+    end
+    let(:file_path) { File.join(Dir.tmpdir, "local-file-strategy-#{Process.pid}.txt") }
+
+    after { FileUtils.rm_f(file_path) }
+
+    it 'leaves the response unlabeled and sniffs a body that opens with a known pattern', :aggregate_failures do
+      File.write(file_path, '<!DOCTYPE html><html><body>x</body></html>')
+      response = described_class.new(ctx).execute
+
+      expect(response.headers).not_to have_key('content-type')
+      expect(response).to be_html_response
+    end
+
+    it 'does not read an article-led body as HTML' do
+      File.write(file_path, '<article><h1>x</h1></article>')
+
+      expect(described_class.new(ctx).execute).not_to be_html_response
     end
   end
 

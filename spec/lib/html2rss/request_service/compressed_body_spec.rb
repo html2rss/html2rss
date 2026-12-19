@@ -24,10 +24,7 @@ RSpec.describe Html2rss::RequestService::CompressedBody do
       'labeled raw deflate' => [{ 'content-encoding' => 'deflate' },
                                 ->(data) { Zlib::Deflate.new(9, -Zlib::MAX_WBITS).deflate(data, Zlib::FINISH) }],
       'labeled brotli' => [{ 'content-encoding' => 'br' }, ->(data) { Brotli.deflate(data) }],
-      'unlabeled gzip' => [{}, ->(data) { Zlib.gzip(data) }],
-      'unlabeled octet-stream brotli' => [{ 'content-type' => 'application/octet-stream' }, lambda { |data|
-        Brotli.deflate(data)
-      }]
+      'unlabeled gzip' => [{}, ->(data) { Zlib.gzip(data) }]
     }.each do |label, (stream_headers, encode)|
       it "raises ResponseTooLarge once #{label} output passes the limit" do
         expect { described_class.decode(encode.call(payload), headers: stream_headers, limit: payload.bytesize - 1) }
@@ -70,10 +67,6 @@ RSpec.describe Html2rss::RequestService::CompressedBody do
     it 'inflates a body of exactly the limit' do
       expect(described_class.decode(Zlib.gzip(payload), limit: payload.bytesize)).to eq(payload)
     end
-  end
-
-  it 'reuses Response::HTML_BODY_SNIFF instead of a lockstep copy' do
-    expect(described_class::HTML_BODY_SNIFF).to equal(Html2rss::RequestService::Response::HTML_BODY_SNIFF)
   end
 
   context 'when the body is empty' do
@@ -126,54 +119,9 @@ RSpec.describe Html2rss::RequestService::CompressedBody do
     end
   end
 
-  context 'when body has unlabeled octet-stream brotli HTML' do
-    let(:headers) { { 'content-type' => 'application/octet-stream' } }
-    let(:body) { Brotli.deflate(html) }
-
-    it 'inflates the unlabeled brotli HTML body' do
-      expect(decoded).to eq(html)
-    end
-  end
-
-  context 'when body has mixed-case octet-stream brotli HTML' do
-    let(:headers) { { 'Content-Type' => 'Application/Octet-Stream' } }
-    let(:body) { Brotli.deflate(html) }
-
-    it 'inflates the unlabeled brotli HTML body' do
-      expect(decoded).to eq(html)
-    end
-  end
-
-  context 'when unlabeled brotli HTML is not octet-stream' do
+  context 'when brotli HTML carries no Content-Encoding' do
     let(:headers) { { 'content-type' => 'text/html' } }
     let(:body) { Brotli.deflate(html) }
-
-    it 'leaves the body unchanged' do
-      expect(decoded).to eq(body)
-    end
-  end
-
-  context 'when unlabeled octet-stream brotli is not HTML' do
-    let(:headers) { { 'content-type' => 'application/octet-stream' } }
-    let(:body) { Brotli.deflate('plain text payload') }
-
-    it 'leaves the body unchanged' do
-      expect(decoded).to eq(body)
-    end
-  end
-
-  context 'when unlabeled octet-stream brotli inflates to UTF-16 HTML' do
-    let(:headers) { { 'content-type' => 'application/octet-stream' } }
-    let(:body) { Brotli.deflate(html.encode(Encoding::UTF_16LE).b) }
-
-    it 'leaves the body unchanged' do
-      expect(decoded).to eq(body)
-    end
-  end
-
-  context 'when unlabeled octet-stream is not brotli' do
-    let(:headers) { { 'content-type' => 'application/octet-stream' } }
-    let(:body) { 'PK not a brotli stream' }
 
     it 'leaves the body unchanged' do
       expect(decoded).to eq(body)

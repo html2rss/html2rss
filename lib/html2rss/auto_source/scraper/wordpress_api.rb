@@ -81,7 +81,7 @@ module Html2rss
             message: "#{self.class}: unsupported WordPress API posts content type (#{error.message})"
           )
           nil
-        rescue JSON::ParserError => error
+        rescue RequestService::MalformedResponse => error
           Log.event(
             :warn, 'wordpress_api.parse_failed',
             host: url.host,

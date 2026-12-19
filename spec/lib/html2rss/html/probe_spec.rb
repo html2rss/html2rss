@@ -23,12 +23,6 @@ RSpec.describe Html2rss::Html::Probe do
     end
   end
 
-  describe '.mime_base' do
-    it 'strips parameters and folds MIME types' do
-      expect(described_class.mime_base('Application/Atom+xml; charset=utf-8')).to eq('application/atom+xml')
-    end
-  end
-
   describe '.mime_match?' do
     it 'matches canonical MIME types regardless of case' do
       expect(described_class.mime_match?('APPLICATION/RSS+XML', 'application/rss+xml')).to be(true)

@@ -220,7 +220,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
       let(:url) { 'https://example.com/blog' }
       let(:response_body) { 'not json' }
       let(:fragments) do
-        ['"event_name":"wordpress_api.parse_failed"', '"host":"example.com"', '"error_class":"JSON::ParserError"',
+        ['"event_name":"wordpress_api.parse_failed"', '"host":"example.com"', '"error_class":"Html2rss::RequestService::MalformedResponse"',
          'Html2rss::AutoSource::Scraper::WordpressApi: failed to parse WordPress API posts JSON (']
       end
 
