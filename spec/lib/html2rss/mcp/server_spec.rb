@@ -133,17 +133,16 @@ RSpec.describe Html2rss::MCP::Server do
         end
       end
 
-      {
-        'no arguments' => {},
-        'both config and yaml' => { config: { channel: {} }, yaml: 'channel: {}' }
-      }.each do |label, arguments|
-        it "answers an apply call with #{label} with the validate envelope", :aggregate_failures do
-          result = call_tool.call('apply', arguments)
+      %w[validate test apply].product(
+        [['neither config nor yaml', {}], ['both config and yaml', { config: { channel: {} }, yaml: 'channel: {}' }]]
+      ).each do |tool, (label, arguments)|
+        it "answers a #{tool} call with #{label} with the validate envelope", :aggregate_failures do
+          result = call_tool.call(tool, arguments)
           envelope = JSON.parse(result.dig(:result, :content, 0, :text), symbolize_names: true)
 
           expect(result.dig(:result, :isError)).to be(true)
           expect(envelope).to include(ok: false, next_step: 'validate')
-          expect(envelope[:payload]).to include(message: include('exactly one of config or yaml'))
+          expect(envelope[:payload]).to include(message: 'Provide exactly one of config or yaml')
         end
       end
 
@@ -473,20 +472,6 @@ RSpec.describe Html2rss::MCP::Server do
         result = call_tool.call('validate', { yaml: Html2rss::Config.to_yaml(valid_config) })
 
         expect(result.dig(:result, :isError)).to be(false)
-      end
-
-      {
-        'both config and yaml' => { config: :valid, yaml: 'channel: {}' },
-        'neither config nor yaml' => {}
-      }.each do |label, arguments|
-        it "marks #{label} as an isError validate envelope", :aggregate_failures do
-          result = call_tool.call('validate', arguments.transform_values { |v| v == :valid ? valid_config : v })
-          envelope = JSON.parse(result.dig(:result, :content, 0, :text), symbolize_names: true)
-
-          expect(result.dig(:result, :isError)).to be(true)
-          expect(envelope).to include(ok: false, next_step: 'validate')
-          expect(envelope.dig(:payload, :message)).to include('exactly one of config or yaml')
-        end
       end
 
       it 'rejects local_file in the parsed config', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- unpublished-strategy envelope

@@ -46,7 +46,9 @@ module Html2rss
       ).freeze
 
       # JSON Schema properties for the config/yaml XOR pair. Exclusivity is enforced by
-      # {ConfigArgument.parse}, not the schema: Anthropic rejects top-level +oneOf+ in tool input schemas.
+      # {ConfigArgument.parse}, not the schema: Anthropic rejects a top-level +oneOf+, +anyOf+ or +allOf+ in
+      # tool +input_schema+. The guard spec also bans top-level +not+ and +enum+ as a conservative choice,
+      # not as a documented Anthropic rule.
       CONFIG_XOR_PROPERTIES = {
         config: {
           type: 'object',
