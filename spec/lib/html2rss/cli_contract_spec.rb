@@ -62,7 +62,8 @@ RSpec.describe Html2rss::CLI do
             force: { type: :boolean, default: false, enum: nil, aliases: [], description: 'Bypass native feed check' },
             limit: { type: :numeric, default: nil, enum: nil, aliases: [], description: 'Article limit (default: 50)' },
             max_pages: { type: :numeric, default: nil, enum: nil, aliases: [],
-                         description: 'rel=next pages to read, first included (default: 1)' },
+                         description: 'rel=next pages to read, first included ' \
+                                      '(default: 1; scrape and saved feeds: 2)' },
             explain: { type: :boolean, default: false, enum: nil, aliases: [],
                        description: 'Print capture diagnostics to stderr' }
           }
@@ -134,7 +135,7 @@ RSpec.describe Html2rss::CLI do
                               description: 'CSS selector hint for items' },
             limit: { type: :numeric, default: nil, enum: nil, aliases: [], description: 'Max articles (auto-source)' },
             max_pages: { type: :numeric, default: nil, enum: nil, aliases: [],
-                         description: 'rel=next pages to read, first included (default: 1)' },
+                         description: 'rel=next pages to read, first included (default: 2; 1 turns it off)' },
             keep_different_domain: { type: :boolean, default: false, enum: nil, aliases: [],
                                      description: 'Allow published items to link to any domain ' \
                                                   'supplied by the source (no affiliation/safety check)' },

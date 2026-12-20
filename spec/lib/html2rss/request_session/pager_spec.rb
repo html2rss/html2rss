@@ -121,6 +121,14 @@ RSpec.describe Html2rss::RequestSession::Pager do
         allow(Html2rss::RequestService).to receive(:execute).and_raise(error)
       end
 
+      it 'stops quietly when the config is best effort', :aggregate_failures do
+        config = { strategy: :rel_next, max_pages: 2, best_effort: true }
+        quiet = described_class.new(session:, initial_response:, config:, logger:)
+
+        expect(quiet.to_a).to eq([initial_response])
+        expect(logger).not_to have_received(:warn)
+      end
+
       it 'stops pagination and logs the stop reason', :aggregate_failures do
         expect(pager.to_a).to eq([initial_response])
         expect(logger).to have_received(:warn).with(

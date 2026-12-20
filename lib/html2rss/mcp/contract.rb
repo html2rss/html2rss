@@ -125,8 +125,14 @@ module Html2rss
       # JSON Schema property for the +max_pages+ tool input.
       MAX_PAGES_PROPERTY = {
         type: 'integer', minimum: 1,
-        description: 'rel=next pages to read, first included (default 1); reaches items beyond page 1'
+        description: 'rel=next pages to read, first included (default 2, 1 turns it off); reaches items beyond page 1'
       }.freeze
+
+      # +max_pages+ for +capture+, which reads page 1 only unless asked for more.
+      CAPTURE_MAX_PAGES_PROPERTY = MAX_PAGES_PROPERTY.merge(
+        description: 'rel=next pages to read, first included (default 1; scrape and saved feeds: 2); ' \
+                     'reaches items beyond page 1'
+      ).freeze
 
       # Input schema for +scrape+.
       SCRAPE_INPUT_SCHEMA = {
@@ -173,7 +179,7 @@ module Html2rss
                        description: 'Add directory.title, topics and summary (for html2rss-configs)' },
           enhance: { type: 'boolean', description: 'Force enhance on or off' },
           limit: { type: 'integer', minimum: 1, description: 'Max articles to keep' },
-          max_pages: MAX_PAGES_PROPERTY,
+          max_pages: CAPTURE_MAX_PAGES_PROPERTY,
           max_redirects: { type: 'integer', minimum: 0, description: 'Optional redirect limit override' },
           max_requests: { type: 'integer', minimum: 1, description: 'Optional request budget override' }
         }.freeze,

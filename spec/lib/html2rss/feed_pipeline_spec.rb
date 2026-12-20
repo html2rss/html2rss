@@ -40,7 +40,7 @@ RSpec.describe Html2rss::FeedPipeline do
     let(:pages) { [listing_page(%w[alpha bravo charlie]), listing_page(%w[delta echo foxtrot], path: '?page=2')] }
 
     it 'asks the pager for exactly max_pages and concatenates the pages', :aggregate_failures do
-      session = instance_double(Html2rss::RequestSession, page_responses: pages)
+      session = instance_double(Html2rss::RequestSession, page_responses: pages, max_requests: 10)
       extraction = extract_listing_pages(pages, { max_pages: 2 }, session:)
 
       expect(extraction.articles.map(&:title)).to include('Alpha story headline', 'Delta story headline')
@@ -48,11 +48,116 @@ RSpec.describe Html2rss::FeedPipeline do
       expect(extraction.pages_read).to eq(2)
     end
 
-    it 'reads page 1 alone and reports no pages without max_pages', :aggregate_failures do
-      extraction = extract_listing_pages(pages, {})
+    it 'reads page 2 by default when page 1 is short of the limit', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+      session = instance_double(Html2rss::RequestSession, page_responses: pages, max_requests: 10)
+      extraction = extract_listing_pages(pages, {}, session:)
 
-      expect(extraction.articles.map(&:title)).to include('Alpha story headline').and(satisfy { |t| t.none?(/Delta/) })
+      expect(session).to have_received(:page_responses).with(pages.first,
+                                                             pagination_config: { max_pages: 2, best_effort: true })
+      expect(extraction.articles.map(&:title)).to include('Alpha story headline', 'Delta story headline')
+      expect(extraction.pages_read).to eq(2)
+    end
+
+    it 'does not fetch page 2 by default when page 1 fills the limit', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+      fetched_second = false
+      lazy_pages = Enumerator.new do |yielder|
+        yielder << pages.first
+        fetched_second = true
+        yielder << pages.last
+      end
+      extraction = extract_listing_pages(lazy_pages, { limit: 3 })
+
+      expect(fetched_second).to be(false)
       expect(extraction.pages_read).to eq(0)
+    end
+
+    it 'asks the pager for one page with max_pages: 1 and reports the single page', :aggregate_failures do
+      session = instance_double(Html2rss::RequestSession, page_responses: [pages.first], max_requests: 10)
+      extraction = extract_listing_pages(pages, { max_pages: 1 }, session:)
+
+      expect(session).to have_received(:page_responses).with(pages.first, pagination_config: { max_pages: 1 })
+      expect(extraction.articles.map(&:title)).not_to include('Delta story headline')
+      expect(extraction.pages_read).to eq(1)
+    end
+
+    it 'keeps an explicit larger max_pages as given, not capped by the default', :aggregate_failures do
+      session = instance_double(Html2rss::RequestSession, page_responses: pages, max_requests: 10)
+      extract_listing_pages(pages, { max_pages: 5 }, session:)
+
+      expect(session).to have_received(:page_responses).with(pages.first, pagination_config: { max_pages: 5 })
+    end
+
+    it 'caps the implicit default at the session request ceiling', :aggregate_failures do
+      session = instance_double(Html2rss::RequestSession, page_responses: [pages.first], max_requests: 1)
+      extraction = extract_listing_pages(pages, {}, session:)
+
+      expect(session).to have_received(:page_responses)
+        .with(pages.first, pagination_config: { max_pages: 1, best_effort: true })
+      expect(extraction.pages_read).to eq(0)
+    end
+
+    context 'with a real session whose explicit max_requests is 1' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+      let(:logger) { instance_double(Logger, warn: nil, debug: nil) }
+      let(:session) do
+        context = Html2rss::RequestService::Context.new(
+          url: 'https://example.com/news',
+          policy: Html2rss::RequestService::Policy.new(max_requests: 1),
+          budget: Html2rss::RequestService::Budget.new(max_requests: 1, total_timeout_seconds: 60)
+        )
+        Html2rss::RequestSession.new(context:, strategy: :default, logger:)
+      end
+      let(:linked_first) do
+        html_response(pages.first.body.sub('</main>', '<a rel="next" href="/news?page=2">Next</a></main>'),
+                      page_url: 'https://example.com/news')
+      end
+
+      before { allow(session).to receive(:follow_up).and_call_original }
+
+      it 'reads no page 2 and warns nothing by default', :aggregate_failures do
+        extraction = extract_listing_pages([linked_first], {}, session:)
+
+        expect(session).not_to have_received(:follow_up)
+        expect(logger).not_to have_received(:warn)
+        expect(extraction.pages_read).to eq(0)
+      end
+
+      context 'when the page 1 tiers already spent the request budget' do # rubocop:disable RSpec/NestedGroups, RSpec/MultipleMemoizedHelpers
+        let(:spent_session) do
+          budget = Html2rss::RequestService::Budget.new(max_requests: 2, total_timeout_seconds: 60)
+          2.times { budget.consume! }
+          context = Html2rss::RequestService::Context.new(
+            url: 'https://example.com/news', policy: Html2rss::RequestService::Policy.new(max_requests: 2), budget:
+          )
+          Html2rss::RequestSession.new(context:, strategy: :default, logger:)
+        end
+
+        before do
+          allow(Html2rss::Log).to receive(:warn)
+          allow(Html2rss::RequestService).to receive(:execute) { |ctx, **| ctx.budget.consume! }
+        end
+
+        it 'stops quietly for the implicit default', :aggregate_failures do
+          extraction = extract_listing_pages([linked_first], {}, session: spent_session)
+
+          expect(Html2rss::RequestService).to have_received(:execute).once
+          expect(Html2rss::Log).not_to have_received(:warn)
+          expect(extraction.pages_read).to eq(0)
+        end
+
+        it 'warns for an explicit max_pages', :aggregate_failures do
+          extract_listing_pages([linked_first], { max_pages: 2 }, session: spent_session)
+
+          expect(Html2rss::RequestService).to have_received(:execute).once
+          expect(Html2rss::Log).to have_received(:warn).with(/pagination stopped/)
+        end
+      end
+
+      it 'keeps the ceiling warning for an explicit max_pages', :aggregate_failures do
+        extract_listing_pages([linked_first], { max_pages: 2 }, session:)
+
+        expect(session).not_to have_received(:follow_up)
+        expect(logger).to have_received(:warn).with(/exceeds system ceiling=1/)
+      end
     end
 
     it 'sums the admission drops of every page' do
@@ -776,7 +881,11 @@ RSpec.describe Html2rss::FeedPipeline do
         )
       end
       let(:html) { '<article><h1>A</h1><a href="/a">a</a></article>' }
-      let(:session) { instance_double(Html2rss::RequestSession) }
+      let(:session) do
+        instance_double(Html2rss::RequestSession, max_requests: 10).tap do |double|
+          allow(double).to receive(:page_responses) { |response, **| [response] }
+        end
+      end
 
       it 'extracts nothing for a feed response', :aggregate_failures do
         response = build_response.call(body: '<rss version="2.0"><channel></channel></rss>',
@@ -864,7 +973,7 @@ RSpec.describe Html2rss::FeedPipeline do
           instance_double(Html2rss::AutoSource, articles: [], admission_drops: { 'missing_url' => 2, 'sponsored' => 1 },
                                                 feed_channel: nil)
         )
-        session = instance_double(Html2rss::RequestSession, page_responses: [response])
+        session = instance_double(Html2rss::RequestSession, page_responses: [response], max_requests: 10)
         extraction = described_class.new({}).extract(config:, response:, request_session: session)
 
         expect(extraction.admission_drops).to eq('missing_url' => 3, 'sponsored' => 1)
@@ -882,8 +991,9 @@ RSpec.describe Html2rss::FeedPipeline do
         allow(Html2rss::AutoSource).to receive(:new).and_return(
           instance_double(Html2rss::AutoSource, articles:, admission_drops: { 'sponsored' => 1 }, feed_channel: nil)
         )
-        extraction = described_class.new({}).extract(config:, response: build_response.call(body: '<html></html>'),
-                                                     request_session: instance_double(Html2rss::RequestSession))
+        response = build_response.call(body: '<html></html>')
+        session = instance_double(Html2rss::RequestSession, page_responses: [response], max_requests: 10)
+        extraction = described_class.new({}).extract(config:, response:, request_session: session)
 
         expect(extraction.articles.map(&:title)).to eq(['Other story'])
         expect(extraction.admission_drops).to eq('sponsored' => 1, 'excluded_by_filter' => 1)
@@ -899,9 +1009,10 @@ RSpec.describe Html2rss::FeedPipeline do
                                                      feed_channel: facts)
       allow(Html2rss::AutoSource).to receive(:new).and_return(source)
       config = Html2rss::Config.from_hash({ channel: { url: 'https://example.com/news' }, auto_source: {} })
+      response = build_response.call(body: '<html></html>')
+      session = instance_double(Html2rss::RequestSession, page_responses: [response], max_requests: 10)
 
-      expect(described_class.new({}).extract(config:, response: build_response.call(body: '<html></html>'),
-                                             request_session: instance_double(Html2rss::RequestSession)))
+      expect(described_class.new({}).extract(config:, response:, request_session: session))
         .to eq(Html2rss::FeedPipeline::Extraction.new(articles: [], dedup_dropped: 0,
                                                       admission_drops: { 'sponsored' => 1 }, feed_channel: facts))
     end

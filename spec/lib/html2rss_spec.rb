@@ -519,7 +519,7 @@ RSpec.describe Html2rss do
 
     it 'reserves the follow-up request slots of max_pages' do
       allow(described_class).to receive(:feed_result) { |config| config }
-      slots = [{}, { max_pages: 3 }].map { |options| baseline_request_slots(described_class.scrape('https://example.com', **options)) }
+      slots = [{ max_pages: 1 }, { max_pages: 3 }].map { |options| baseline_request_slots(described_class.scrape('https://example.com', **options)) }
 
       expect(slots.last - slots.first).to eq(Html2rss::RequestSession::Pager.request_slots_for(3))
     end
@@ -559,11 +559,12 @@ RSpec.describe Html2rss do
         end
       end
 
-      it 'reads page 2 only when max_pages asks for it', :aggregate_failures do
-        expect(titles.call).to include('Alpha story headline')
-        expect(titles.call).not_to include('Delta story headline')
-        expect(titles.call(max_pages: 2)).not_to include('Golf story headline')
-        expect(titles.call(max_pages: 2)).to include('Alpha story headline', 'Delta story headline')
+      it 'reads page 2 by default, and only max_pages: 1 turns it off', :aggregate_failures do
+        expect(titles.call).to include('Alpha story headline', 'Delta story headline')
+        expect(titles.call).not_to include('Golf story headline')
+        expect(titles.call(max_pages: 1)).to include('Alpha story headline')
+        expect(titles.call(max_pages: 1)).not_to include('Delta story headline')
+        expect(titles.call(max_pages: 3)).to include('Golf story headline')
       end
     end
 

@@ -142,7 +142,8 @@ module Html2rss
   # @option options [Hash, nil] :request config +request+ hash (e.g. +{ botasaurus: { caller: 'create' } }+)
   # @option options [String, nil] :local_file_path optional local HTML file path
   # @option options [Integer, nil] :limit max articles to keep (default: {AutoSource::DEFAULT_LIMIT})
-  # @option options [Integer, nil] :max_pages rel=next pages to read, first included (default: 1)
+  # @option options [Integer, nil] :max_pages rel=next pages to read, first included (default: 2), page 2
+  #   only when page 1 is short of +limit+; 1 turns it off
   # @option options [Boolean, nil] :keep_different_domain when set, overrides cleanup.keep_different_domain
   # @option options [Boolean, nil] :keep_sponsored when set, overrides cleanup.keep_sponsored
   # @option options [String, Symbol, nil] :resolution_scope +section+ (default) or +site+: how far entry resolution

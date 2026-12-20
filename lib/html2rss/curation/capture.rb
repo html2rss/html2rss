@@ -172,7 +172,7 @@ module Html2rss
         # @option options [Integer, nil] :total_timeout_seconds optional wall-clock bound (seconds) for the whole
         #   request chain, including every +:auto+ fallback hop (shared budget, not per hop)
         # @option options [Integer, nil] :limit max articles to keep
-        # @option options [Integer, nil] :max_pages rel=next pages the capture run reads, first included
+        # @option options [Integer, nil] :max_pages rel=next pages the capture run reads, first included (default 1)
         # @option options [String, nil] :local_file_path optional local HTML file path
         # @return [CaptureResult]
         def build(url, strategy: :auto, **)
@@ -241,7 +241,7 @@ module Html2rss
           native_feed:,
           suggested_channel_url: suggested_channel_url(outcome),
           candidates:,
-          pages_read: outcome.pages_read,
+          pages_read: pages_read(outcome),
           dom_outline: DomOutline.for_response(outcome.response, empty: segment_strategy == :default)
         )
       end
@@ -309,6 +309,9 @@ module Html2rss
       def raw_config
         @raw_config ||= @request.to_config.tap do |config|
           config[:strategy] = :local_file if @request.local_file_path
+          # The selector draft paginates only on an explicit +max_pages+, so a capture without one reads page 1 only:
+          # the counted items and the auto-source comparison then match what the draft would read.
+          config[:auto_source] = config[:auto_source].merge(max_pages: 1) unless @request.max_pages
         end
       end
 
@@ -320,6 +323,9 @@ module Html2rss
         request[:local_file_path] = local if local
         { strategy: (:local_file if local), request: (request unless request.empty?) }.compact
       end
+
+      # Pages are reported only when the caller asked for them; the default run reads page 1 and reports none.
+      def pages_read(outcome) = @request.max_pages ? outcome.pages_read : 0
 
       # The saved feed reads the pages the capture derived its selectors from (rel_next, the pager default).
       def paginated(selectors)

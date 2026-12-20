@@ -53,7 +53,8 @@ module Html2rss
       # @option optional [String, Symbol, nil] :resolution_scope +section+ or +site+, overrides
       #   auto_source.entry_resolution.scope
       # @option optional [Hash{Symbol => Object}, nil] :request config +request+ hash, validated with the config
-      # @option optional [Integer, nil] :max_pages rel=next pages to read, first included (default: 1)
+      # @option optional [Integer, nil] :max_pages rel=next pages to read, first included (default: 2), page 2
+      #   only when page 1 is short of +limit+; 1 turns it off
       def initialize(url:, **optional)
         super(url:, **DEFAULTS, **optional)
       end
