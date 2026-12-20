@@ -125,7 +125,7 @@ module Html2rss
     method_option :force, type: :boolean, desc: 'Bypass native feed check', default: false
     method_option :limit, type: :numeric, desc: 'Article limit (default: 50)'
     method_option :max_pages, type: :numeric,
-                              desc: 'rel=next pages to read, first included (default: 2; 1 turns it off)'
+                              desc: 'rel=next pages to read, first included (default: 1; scrape and saved feeds: 2)'
     method_option :explain, type: :boolean, desc: 'Print capture diagnostics to stderr', default: false
     # @param target [String, nil] URL or local HTML file
     # @return [void]
