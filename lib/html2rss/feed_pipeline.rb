@@ -25,7 +25,7 @@ module Html2rss
     # strategy_attempts: auto attempt hashes (with optional transport_meta); empty outside :auto.
     # feed_channel: channel facts of the native feed followed ({Syndication::ChannelFacts}); nil without one.
     # enrichment: {Enrichment} tally (empty when enrichment is off).
-    # pages_read: rel=next pages the auto-source extracted when +auto_source.max_pages+ was given (else 0).
+    # pages_read: rel=next pages the auto-source extracted when +max_pages+ was given or page 2 was followed (else 0).
     class PipelineOutcome
       # @param enrichment [Hash{Symbol => Integer}] defaults to an empty tally (enrichment off)
       # @param pages_read [Integer] defaults to 0 (no +max_pages+)
@@ -311,17 +311,23 @@ module Html2rss
     end
 
     # @return [Array(Array<Html2rss::Article>, Hash{String => Integer}, Html2rss::Syndication::ChannelFacts, Integer)]
-    #   articles, drop tallies, native feed channel, and pages read (0 unless +max_pages+ was given)
+    #   articles, drop tallies, native feed channel, and pages read (0 unless +max_pages+ given or page 2 followed)
     def auto_source_articles(config:, response:, request_session:)
       return [[], {}, nil, 0] unless (auto_source = config.auto_source)
       return [*syndication_articles(response), 0] if response.feed_response?
 
       sources = read_auto_source_pages(response, config, request_session)
       drops = sources.map(&:admission_drops).reduce { |left, right| merge_tallies(left, right) }
-      [sources.flat_map(&:articles), drops, sources.first.feed_channel, auto_source[:max_pages] ? sources.size : 0]
+      [sources.flat_map(&:articles), drops, sources.first.feed_channel, pages_read_for(sources, auto_source)]
     end
 
-    # One {AutoSource} per page read: page 1 alone unless +auto_source.max_pages+ asks for more. Stops at +limit+
+    # Pages read when the run asked for pages (+max_pages+ given) or followed rel=next on its own; else 0.
+    def pages_read_for(sources, auto_source)
+      auto_source[:max_pages] || sources.size > 1 ? sources.size : 0
+    end
+
+    # One {AutoSource} per page read: {AutoSource::DEFAULT_MAX_PAGES} unless +auto_source.max_pages+ says otherwise.
+    # Page 2 is only fetched when page 1 left the total under +limit+ (the pager is lazy). Stops at +limit+
     # articles or the first follow-up page that adds none. Follow-up pages run the page scrapers only: the feed,
     # WordPress and sitemap tiers read site-wide sources that page 1 already read.
     def read_auto_source_pages(response, config, request_session)
@@ -346,10 +352,10 @@ module Html2rss
       AutoSource.new(page, options, request_session:, vocabulary:, time_zone: config.time_zone)
     end
 
-    # The one pager walks the rel=next chain.
+    # The one pager walks the rel=next chain. The implicit default is capped at the session's request ceiling so it
+    # never trips the pager's ceiling warning; an explicit +max_pages+ keeps that warning.
     def auto_source_pages(response, auto_source, request_session)
-      return [response] unless (max_pages = auto_source[:max_pages])
-
+      max_pages = auto_source[:max_pages] || [AutoSource::DEFAULT_MAX_PAGES, request_session.max_requests].min
       request_session.page_responses(response, pagination_config: { max_pages: })
     end
 

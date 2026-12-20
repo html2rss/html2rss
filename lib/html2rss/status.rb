@@ -40,7 +40,7 @@ module Html2rss
       # @param scrape_url [String, nil] effective scrape URL after resolution
       # @param entry_resolution [Html2rss::AutoSource::EntryResolution::Diag, Hash, nil] resolution diagnostics
       # @param enrichment [Hash{Symbol => Integer}] {FeedPipeline::Enrichment} tally (empty when off)
-      # @param pages_read [Integer] rel=next pages extracted when +auto_source.max_pages+ was given (else 0)
+      # @param pages_read [Integer] rel=next pages extracted when +max_pages+ was given or page 2 followed (else 0)
       # @return [Html2rss::Status]
       # rubocop:disable-next Metrics/ParameterLists, Metrics/MethodLength -- Status kwargs stay co-located
       def build(articles:, dedup_dropped: 0, selected_strategy: nil, attempt_count: 0,
@@ -85,7 +85,7 @@ module Html2rss
     # @param enriched [Integer] items that gained a field from their article page
     # @param enrich_failed [Integer] article fetches that failed or were blocked
     # @param enrich_skipped_cross_origin [Integer] fetches skipped by the same-origin policy (subset of enrich_failed)
-    # @param pages_read [Integer] rel=next pages extracted when +auto_source.max_pages+ was given (else 0)
+    # @param pages_read [Integer] rel=next pages extracted when +max_pages+ was given or page 2 followed (else 0)
     # rubocop:disable-next Metrics/ParameterLists, Metrics/MethodLength -- Status Data.define members
     def initialize(
       version:, scraper_tallies:, dedup_dropped:, selected_strategy: nil, attempt_count: 0,

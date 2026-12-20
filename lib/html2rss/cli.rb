@@ -124,7 +124,8 @@ module Html2rss
                               desc: 'Add directory.title, topics and summary (for html2rss-configs)', default: false
     method_option :force, type: :boolean, desc: 'Bypass native feed check', default: false
     method_option :limit, type: :numeric, desc: 'Article limit (default: 50)'
-    method_option :max_pages, type: :numeric, desc: 'rel=next pages to read, first included (default: 1)'
+    method_option :max_pages, type: :numeric,
+                              desc: 'rel=next pages to read, first included (default: 2; 1 turns it off)'
     method_option :explain, type: :boolean, desc: 'Print capture diagnostics to stderr', default: false
     # @param target [String, nil] URL or local HTML file
     # @return [void]
@@ -236,7 +237,8 @@ module Html2rss
     desc 'scrape [URL]', 'Automatically source an RSS feed from a URL (one-shot auto-source)'
     method_option :items_selector, type: :string, desc: 'CSS selector hint for items'
     method_option :limit, type: :numeric, desc: 'Max articles (auto-source)'
-    method_option :max_pages, type: :numeric, desc: 'rel=next pages to read, first included (default: 1)'
+    method_option :max_pages, type: :numeric,
+                              desc: 'rel=next pages to read, first included (default: 2; 1 turns it off)'
     method_option :keep_different_domain, type: :boolean, default: false,
                                           desc: 'Allow published items to link to any domain ' \
                                                 'supplied by the source (no affiliation/safety check)'

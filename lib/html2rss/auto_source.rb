@@ -22,6 +22,10 @@ module Html2rss
     # Default max articles to keep (also the short-circuit floor across scraper tiers).
     DEFAULT_LIMIT = 50
 
+    # Default rel=next pages an auto-source run reads, first included. The second is followed only when the first
+    # page leaves the total under the limit; +max_pages: 1+ turns pagination off.
+    DEFAULT_MAX_PAGES = 2
+
     # Raised when a scraper yields an item that is neither an Article nor a Hash (a scraper bug).
     class ScraperContractError < Html2rss::ContractError; end
 

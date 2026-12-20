@@ -57,10 +57,15 @@ module Html2rss
       class << self
         private
 
-        # Selector pagination and auto-source +max_pages+ both reserve their follow-ups from {RequestSession::Pager}.
+        # Selector pagination and auto-source +max_pages+ (default {AutoSource::DEFAULT_MAX_PAGES}) both reserve
+        # their follow-ups from {RequestSession::Pager}.
         def pager_request_slots_for(config)
           RequestSession::Pager.request_slots_for(config.selectors&.dig(:items, :pagination)) +
-            RequestSession::Pager.request_slots_for(config.auto_source&.dig(:max_pages))
+            RequestSession::Pager.request_slots_for(auto_source_max_pages(config.auto_source))
+        end
+
+        def auto_source_max_pages(auto_source)
+          auto_source && (auto_source[:max_pages] || AutoSource::DEFAULT_MAX_PAGES)
         end
 
         def effective_max_requests_for(config)

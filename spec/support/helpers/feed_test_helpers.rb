@@ -28,7 +28,7 @@ module FeedTestHelpers
 
   # Extracts an auto-source feed over +pages+, which the stubbed session's pager yields in order.
   def extract_listing_pages(pages, auto_source, session: nil, filters: nil)
-    session ||= instance_double(Html2rss::RequestSession, page_responses: pages)
+    session ||= instance_double(Html2rss::RequestSession, page_responses: pages, max_requests: 10)
     hash = { channel: { url: 'https://example.com/news' }, auto_source:, filters: }.compact
     config = Html2rss::Config.from_hash(hash)
     Html2rss::FeedPipeline.new(config).extract(config:, response: pages.first, request_session: session)

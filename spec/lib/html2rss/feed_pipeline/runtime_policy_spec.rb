@@ -28,6 +28,16 @@ RSpec.describe Html2rss::FeedPipeline::RuntimePolicy do
   let(:request_ceiling) { Html2rss::RequestService::Policy::MAX_REQUESTS_CEILING }
 
   describe '.baseline_request_budget_for' do
+    it 'reserves the default second auto-source page and none with max_pages: 1', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+      auto = ->(extra) { { channel: { url: 'https://example.com/' }, auto_source: extra } }
+      default = baseline_request_slots(auto.call({}))
+      one_page = baseline_request_slots(auto.call({ max_pages: 1 }))
+      three_pages = baseline_request_slots(auto.call({ max_pages: 3 }))
+
+      expect(default - one_page).to eq(Html2rss::RequestSession::Pager.request_slots_for(Html2rss::AutoSource::DEFAULT_MAX_PAGES))
+      expect(three_pages - default).to eq(1)
+    end
+
     it 'plans one request slot for a followed meta refresh on top of the entry fetch' do # rubocop:disable RSpec/ExampleLength
       config = Html2rss::Config.from_hash({
                                             strategy: :default, channel: { url: 'https://example.com/' },

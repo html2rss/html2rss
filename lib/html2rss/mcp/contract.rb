@@ -125,7 +125,7 @@ module Html2rss
       # JSON Schema property for the +max_pages+ tool input.
       MAX_PAGES_PROPERTY = {
         type: 'integer', minimum: 1,
-        description: 'rel=next pages to read, first included (default 1); reaches items beyond page 1'
+        description: 'rel=next pages to read, first included (default 2, 1 turns it off); reaches items beyond page 1'
       }.freeze
 
       # Input schema for +scrape+.
