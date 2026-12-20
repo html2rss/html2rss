@@ -48,11 +48,12 @@ RSpec.describe Html2rss::FeedPipeline do
       expect(extraction.pages_read).to eq(2)
     end
 
-    it 'reads page 2 by default when page 1 is short of the limit', :aggregate_failures do
+    it 'reads page 2 by default when page 1 is short of the limit', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
       session = instance_double(Html2rss::RequestSession, page_responses: pages, max_requests: 10)
       extraction = extract_listing_pages(pages, {}, session:)
 
-      expect(session).to have_received(:page_responses).with(pages.first, pagination_config: { max_pages: 2 })
+      expect(session).to have_received(:page_responses).with(pages.first,
+                                                             pagination_config: { max_pages: 2, best_effort: true })
       expect(extraction.articles.map(&:title)).to include('Alpha story headline', 'Delta story headline')
       expect(extraction.pages_read).to eq(2)
     end
@@ -90,7 +91,8 @@ RSpec.describe Html2rss::FeedPipeline do
       session = instance_double(Html2rss::RequestSession, page_responses: [pages.first], max_requests: 1)
       extraction = extract_listing_pages(pages, {}, session:)
 
-      expect(session).to have_received(:page_responses).with(pages.first, pagination_config: { max_pages: 1 })
+      expect(session).to have_received(:page_responses)
+        .with(pages.first, pagination_config: { max_pages: 1, best_effort: true })
       expect(extraction.pages_read).to eq(0)
     end
 
@@ -117,6 +119,37 @@ RSpec.describe Html2rss::FeedPipeline do
         expect(session).not_to have_received(:follow_up)
         expect(logger).not_to have_received(:warn)
         expect(extraction.pages_read).to eq(0)
+      end
+
+      context 'when the page 1 tiers already spent the request budget' do # rubocop:disable RSpec/NestedGroups, RSpec/MultipleMemoizedHelpers
+        let(:spent_session) do
+          budget = Html2rss::RequestService::Budget.new(max_requests: 2, total_timeout_seconds: 60)
+          2.times { budget.consume! }
+          context = Html2rss::RequestService::Context.new(
+            url: 'https://example.com/news', policy: Html2rss::RequestService::Policy.new(max_requests: 2), budget:
+          )
+          Html2rss::RequestSession.new(context:, strategy: :default, logger:)
+        end
+
+        before do
+          allow(Html2rss::Log).to receive(:warn)
+          allow(Html2rss::RequestService).to receive(:execute) { |ctx, **| ctx.budget.consume! }
+        end
+
+        it 'stops quietly for the implicit default', :aggregate_failures do
+          extraction = extract_listing_pages([linked_first], {}, session: spent_session)
+
+          expect(Html2rss::RequestService).to have_received(:execute).once
+          expect(Html2rss::Log).not_to have_received(:warn)
+          expect(extraction.pages_read).to eq(0)
+        end
+
+        it 'warns for an explicit max_pages', :aggregate_failures do
+          extract_listing_pages([linked_first], { max_pages: 2 }, session: spent_session)
+
+          expect(Html2rss::RequestService).to have_received(:execute).once
+          expect(Html2rss::Log).to have_received(:warn).with(/pagination stopped/)
+        end
       end
 
       it 'keeps the ceiling warning for an explicit max_pages', :aggregate_failures do

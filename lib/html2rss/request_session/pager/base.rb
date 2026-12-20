@@ -14,7 +14,8 @@ module Html2rss
 
         # @param session [RequestSession] request session used to execute follow-ups
         # @param initial_response [RequestService::Response] first page response
-        # @param config [Hash, Integer] pagination configuration or max_pages integer
+        # @param config [Hash, Integer] pagination configuration or max_pages integer; +best_effort: true+ makes a
+        #   spent request budget end pagination without a warning (an implicit page default, not a caller's request)
         # @param logger [Logger] logger used for pagination stop warnings
         def initialize(session:, initial_response:, config: {}, logger: Html2rss::Log)
           @session = session
@@ -77,11 +78,18 @@ module Html2rss
         def fetch_follow_up_response_or_stop(next_url, origin_url)
           session.follow_up(url: next_url, relation: :pagination, origin_url:)
         rescue RequestService::RequestBudgetExceeded => error
+          warn_budget_stop(next_url, error) unless config[:best_effort]
+          nil
+        end
+
+        # @param next_url [Html2rss::Url, String]
+        # @param error [RequestService::RequestBudgetExceeded]
+        # @return [void]
+        def warn_budget_stop(next_url, error)
           logger.warn(
             "#{self.class}: pagination stopped at #{next_url} - #{error.message}. " \
             "Retry with --max-requests #{session.max_requests + 1} or increase request.max_requests in the config."
           )
-          nil
         end
       end
     end

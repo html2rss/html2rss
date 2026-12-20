@@ -352,11 +352,15 @@ module Html2rss
       AutoSource.new(page, options, request_session:, vocabulary:, time_zone: config.time_zone)
     end
 
-    # The one pager walks the rel=next chain. The implicit default is capped at the session's request ceiling so it
-    # never trips the pager's ceiling warning; an explicit +max_pages+ keeps that warning.
+    # The one pager walks the rel=next chain. The implicit default is best effort: capped at the session's request
+    # ceiling and silent when the budget is spent. An explicit +max_pages+ keeps the pager's warnings.
     def auto_source_pages(response, auto_source, request_session)
-      max_pages = auto_source[:max_pages] || [AutoSource::DEFAULT_MAX_PAGES, request_session.max_requests].min
-      request_session.page_responses(response, pagination_config: { max_pages: })
+      pagination = if (max_pages = auto_source[:max_pages])
+                     { max_pages: }
+                   else
+                     { max_pages: [AutoSource::DEFAULT_MAX_PAGES, request_session.max_requests].min, best_effort: true }
+                   end
+      request_session.page_responses(response, pagination_config: pagination)
     end
 
     def follow_up_options(auto_source)

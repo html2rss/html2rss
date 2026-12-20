@@ -1425,6 +1425,24 @@ RSpec.describe Html2rss::Curation::Capture do
         expect(Html2rss::Selectors).not_to have_received(:new)
       end
 
+      it 'reads page 1 only by default so the count and the fallback match the selector draft', :aggregate_failures do
+        stub_outcome(response, articles: calendar_articles + story_articles, pages_read: 1)
+        result = described_class.new(url).build
+
+        expect(Html2rss::FeedPipeline).to have_received(:new)
+          .with(hash_including(auto_source: hash_including(max_pages: 1)))
+        expect(result).to have_attributes(segment_strategy: :auto_source, pages_read: 0)
+      end
+
+      it 'passes an explicit max_pages to the run and reports the pages read', :aggregate_failures do
+        stub_outcome(response, articles: calendar_articles + story_articles, pages_read: 2)
+        result = described_class.new(url, max_pages: 3).build
+
+        expect(Html2rss::FeedPipeline).to have_received(:new)
+          .with(hash_including(auto_source: hash_including(max_pages: 3)))
+        expect(result.pages_read).to eq(2)
+      end
+
       it 'counts one page of auto-source against the selector draft', :aggregate_failures do
         stub_outcome(response, articles: calendar_articles + story_articles, pages_read: 1)
 
