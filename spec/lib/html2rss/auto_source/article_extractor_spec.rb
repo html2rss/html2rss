@@ -352,10 +352,76 @@ RSpec.describe Html2rss::AutoSource::ArticleExtractor do
       expect(title_for.call(html)).to eq('Tram line extends')
     end
 
+    it 'leaves a card untitled whose heading is only a time range, inside the link' do
+      html = '<article><a href="/news/story"><div class="title-box"><h2>14:00-15:00</h2>' \
+             '<p>Morning show with news and guests</p></div></a></article>'
+
+      expect(title_for.call(html)).to be_nil
+    end
+
+    it 'takes the link text when the heading is only a time of day' do
+      html = '<article><h2>20:15</h2><a href="/news/story">Tram line extends</a></article>'
+
+      expect(title_for.call(html)).to eq('Tram line extends')
+    end
+
     it 'titles a kicker-only card with the kicker alone' do
       html = '<article><span class="eyebrow">Weather</span><a href="/news/story"><img src="/a.jpg"></a></article>'
 
       expect(title_for.call(html)).to eq('Weather')
+    end
+  end
+
+  describe 'a link label the page repeats over several destinations' do
+    let(:label) { 'Open the whole story' }
+    let(:cards) do
+      lambda do |count, heading: true|
+        Array.new(count) do |n|
+          head = heading ? %(<h2>Headline number #{n} of the page</h2>) : ''
+          %(<article>#{head}<section><p>Some words that describe story #{n}.</p>) +
+            %(<a href="/story/#{n}">#{label}</a></section></article>)
+        end.join
+      end
+    end
+    # Every card of the page, read by the extractor with the one page resolver, the link inside its section.
+    let(:titles) do
+      lambda do |html|
+        doc = hold_document(Html2rss::Html::SST::Normalizer.call("<main>#{html}</main>", vocabulary: all_scope))
+        resolver = page_resolver
+        doc.root.find_all { _1.name == :section }.map do |section|
+          segment = Html2rss::AutoSource::Segment.build(root_node: section, primary_link: section.find(&:link?),
+                                                        strategy: :semantic, position: 0)
+          described_class.call(segment, base_url: 'https://example.com', time_zone: 'UTC',
+                                        link_resolver: resolver)&.title
+        end
+      end
+    end
+
+    it 'takes the heading of the card group instead of the label' do
+      expect(titles.call(cards.call(3))).to eq(Array.new(3) { "Headline number #{_1} of the page" })
+    end
+
+    it 'leaves a card without a heading untitled', :aggregate_failures do
+      expect(titles.call(cards.call(3, heading: false))).to eq([nil, nil, nil])
+    end
+
+    it 'keeps a label that names two destinations' do
+      expect(titles.call(cards.call(2, heading: false))).to eq([label, label])
+    end
+
+    it 'takes no heading from a group that holds a neighbour' do
+      wrapped = "<div><h2>Latest from the page</h2>#{cards.call(3, heading: false)}</div>"
+
+      expect(titles.call(wrapped)).to eq([nil, nil, nil])
+    end
+
+    it 'takes another link of the card to the same destination' do
+      html = Array.new(3) do |n|
+        "<article><section><a href=\"/story/#{n}\">#{label}</a> " \
+          "<a href=\"/story/#{n}\">Story headline #{n} in words</a></section></article>"
+      end.join
+
+      expect(titles.call(html)).to eq(Array.new(3) { "Story headline #{_1} in words" })
     end
   end
 

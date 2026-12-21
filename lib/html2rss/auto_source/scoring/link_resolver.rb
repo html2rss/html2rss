@@ -29,6 +29,7 @@ module Html2rss
           @base_url = base_url
           @vocabulary = vocabulary
           @by_href = {}
+          @repeated_labels = {}.compare_by_identity
           @text_classifier = LinkDestination::TextClassifier.new(memoize: true, vocabulary:)
         end
 
@@ -58,6 +59,13 @@ module Html2rss
         def facts_for(url)
           @by_href[url.to_s] ||= LinkDestination::DestinationFacts.build(url, vocabulary: @vocabulary)
         end
+
+        ##
+        # The page's link labels that name several destinations, read once per page tree.
+        #
+        # @param root [Html::SST::Node] the page tree
+        # @return [LinkDestination::RepeatedLabels]
+        def repeated_labels(root) = @repeated_labels[root] ||= LinkDestination::RepeatedLabels.new(root, self)
 
         ##
         # @param text [String, #to_s]

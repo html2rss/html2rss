@@ -16,7 +16,11 @@ module Html2rss
           CLASS_WORD_BREAK = /[-_]+|(?<=[[:lower:][:digit:]])(?=[[:upper:]])/
           # +time+ element names, as a symbol (SST) or a string.
           TIME_NAMES = Set['time', :time].freeze
-          private_constant :CLASS_WORD_BREAK, :TIME_NAMES
+          # A whole separator mark between a kicker and its headline ({Article::Title::SEPARATOR_MARK}).
+          SEPARATOR = /\A#{Article::Title::SEPARATOR_MARK}\z/
+          # Text closing a sentence.
+          SENTENCE_END = /[?!…‽]\z/
+          private_constant :CLASS_WORD_BREAK, :TIME_NAMES, :SEPARATOR, :SENTENCE_END
 
           # @param vocabulary [Vocabulary::Scope] the page language's scope
           def initialize(vocabulary)
@@ -84,6 +88,20 @@ module Html2rss
           # @return [Boolean] whether +node+ is a +time+ element or its class marks a date, time or duration
           #   ({DATE_WORDS})
           def date_element?(node) = TIME_NAMES.include?(node.name) || class_words(node).intersect?(DATE_WORDS)
+
+          ##
+          # A separator mark between two pieces of a heading, as a screen reader speaks it (+Kicker</span><span
+          # class="sr-only">:</span> <span>Headline+). {Article::Title.compose} joins a piece that already ends a
+          # sentence (+Kicker?+) by a space, so no mark follows one.
+          #
+          # @param node [Html::SST::Node]
+          # @return [Boolean]
+          def separator?(node)
+            return false unless text(node).to_s.strip.match?(SEPARATOR)
+
+            before = siblings_before(node)&.last
+            before.nil? || !text(before).to_s.match?(SENTENCE_END)
+          end
 
           ##
           # @param node [Html::SST::Node]
