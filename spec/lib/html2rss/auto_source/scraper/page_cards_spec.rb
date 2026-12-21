@@ -40,7 +40,8 @@ RSpec.describe Html2rss::AutoSource::Scraper::PageCards do
 
       context 'with cards inside a navigation landmark' do
         def card(slug)
-          %(<article><h2><a href="/news/#{slug}">Story #{slug} out now</a></h2><p>12 March 2024</p></article>)
+          %(<article><h2><a href="/news/#{slug}">Story #{slug} out now</a></h2>) +
+            %(<time datetime="2024-03-12">12 March 2024</time><p>Summary of story #{slug} for the day.</p></article>)
         end
 
         def weak_card(slug) = %(<article><h2><a href="/news/#{slug}">Story #{slug} out now</a></h2></article>)
@@ -54,9 +55,23 @@ RSpec.describe Html2rss::AutoSource::Scraper::PageCards do
         let(:listing) { slugs.map { card(_1) }.join }
         let(:expected_urls) { slugs.map { "https://example.com/news/#{_1}" }.sort }
 
-        Html2rss::Html::SST::Tags::UTILITY_LANDMARK_NAMES.intersection(%i[nav menu]).each do |tag|
-          it "drops a weak minority in a #{tag} beside the listing" do
+        %i[nav menu].each do |tag| # rubocop:disable Performance/CollectionLiteralInLoop
+          it "drops an undated minority in a #{tag} beside the listing" do
             expect(urls("#{listing}<#{tag}>#{weak_card('tab-a')}#{weak_card('tab-b')}</#{tag}>")).to eq(expected_urls)
+          end
+
+          it "drops undated cards that are exactly half in a #{tag}" do
+            main = (1..4).map { card("lead-#{_1}") }.join
+            tabs = (1..4).map { weak_card("tab-#{_1}") }.join
+
+            expect(urls("#{main}<#{tag}>#{tabs}</#{tag}>").grep(/tab-/)).to be_empty
+          end
+
+          it "keeps a dated minority in a #{tag} beside the listing" do
+            main = (1..8).map { card("lead-#{_1}") }.join
+            dated = (1..5).map { card("dated-#{_1}") }.join
+
+            expect(urls("#{main}<#{tag}>#{dated}</#{tag}>").grep(/dated-/).size).to eq(5)
           end
         end
 

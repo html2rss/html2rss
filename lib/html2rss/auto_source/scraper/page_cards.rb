@@ -36,14 +36,17 @@ module Html2rss
         attr_reader :time_zone
 
         ##
-        # A card whose root sits in a nav or menu is site navigation, not a listing item, unless navigation cards
-        # are more than half of the admitted cards: then the listing itself lives there (an archive in a +nav+).
+        # An undated card whose root sits in a nav or menu is site navigation, not a listing item. A card that
+        # shows a publish marker stays (a dated archive in a +nav+), and so do all of them when navigation cards
+        # are more than half of the admitted cards: then the listing itself lives there.
         #
         # @param ranked [Array<Scoring::RankedSegment>] the cards the scraper admitted
         # @return [Array<Scoring::RankedSegment>]
         def without_navigation_cards(ranked)
           navigation = ranked.select { in_navigation?(_1.root_node) }
-          navigation.size * 2 > ranked.size ? ranked : ranked - navigation
+          return ranked if navigation.size * 2 > ranked.size
+
+          ranked - navigation.reject { _1.score.breakdown.key?(:publish_marker) }
         end
 
         def in_navigation?(node)
