@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'timecop'
+
 # One extraction behind both the quality report and the servable feed: +Html2rss.test(config).feed_result+ must be
 # what +Html2rss.feed_result(config)+ returns for the same page, without a second fetch.
 RSpec.describe Html2rss::Curation::Test::Result, '#feed_result' do # rubocop:disable RSpec/SpecFilePathFormat
@@ -14,14 +16,13 @@ RSpec.describe Html2rss::Curation::Test::Result, '#feed_result' do # rubocop:dis
       }
     }
   end
-  let(:build_date) { %r{<(lastBuildDate|dc:date)>[^<]*</\1>} }
+
+  around { |example| Timecop.freeze(Time.now) { example.run } }
 
   before do
     allow(Html2rss::Syndication::Discovery).to receive_messages(native_feed_url: nil, best_feed_url: nil)
     stub_request_service(File.expand_path('../../../../fixtures/local_feed_test.html', __dir__), url, 'text/html')
   end
-
-  def without_build_date(rss) = rss.gsub(build_date, '')
 
   %w[automatic selectors].each do |kind|
     context "with #{kind == 'automatic' ? 'an automatic' : 'a selectors'} config" do
@@ -37,8 +38,8 @@ RSpec.describe Html2rss::Curation::Test::Result, '#feed_result' do # rubocop:dis
         expect(Html2rss::RequestService).to have_received(:execute).twice
         expect(result).to have_attributes(success: true, item_count: 3)
         expect(carried).to be_a(Html2rss::FeedResult)
-        expect(without_build_date(carried.to_rss.to_s)).to eq(without_build_date(direct.to_rss.to_s))
-        expect(without_build_date(carried.to_json_feed.to_s)).to eq(without_build_date(direct.to_json_feed.to_s))
+        expect(carried.to_rss.to_s).to eq(direct.to_rss.to_s)
+        expect(carried.to_json_feed.to_s).to eq(direct.to_json_feed.to_s)
         expect(result.rss).to eq(carried.to_rss.to_s)
       end
 
