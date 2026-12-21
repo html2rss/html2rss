@@ -84,6 +84,10 @@ module Html2rss
   # Validates schema and asserts live item extraction.
   # Golden path step 4.
   #
+  # A passing result also carries +feed_result+ (nil on every failure, like +rss+): the {FeedResult} of the same
+  # single extraction, in-process only and off +to_h+, so a caller needing both the quality report and a servable
+  # feed does not scrape twice.
+  #
   # @param config_input [Hash, String] config hash, YAML string, or file path
   # @param feed_name [String, nil] optional feed name in multi-feed file
   # @param min_items [Integer] minimum required items, >= 0 (default: 1)
@@ -92,11 +96,14 @@ module Html2rss
   # @param strict_quality [Boolean] when true, fail on ship-quality audit thresholds
   # @param compare_enhance [Boolean] diagnostic enhance off vs on comparison on cached HTML
   # @param sample_limit [Integer] maximum number of +Result#items+, >= 0 (default: 3)
+  # @param probe_native_feed [Boolean] when false, skip the native-feed discovery probe, which costs extra
+  #   requests: the run then makes the requests {.feed_result} makes, and the quality report has no +native_feed+ and
+  #   no +:native_feed_present+ warning (default: true; not exposed by the CLI or MCP)
   # @return [Html2rss::Curation::Test::Result]
   def self.test(config_input, feed_name = nil, min_items: 1, params: {}, strategy: nil, strict_quality: false, # rubocop:disable Metrics/ParameterLists
-                compare_enhance: false, sample_limit: 3)
+                compare_enhance: false, sample_limit: 3, probe_native_feed: true)
     Curation::Test.call(config_input, feed_name, min_items:, params:, strategy:, strict_quality:, compare_enhance:,
-                                                 sample_limit:)
+                                                 sample_limit:, probe_native_feed:)
   end
 
   ##
