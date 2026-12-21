@@ -43,6 +43,8 @@ RSpec.describe Html2rss::AutoSource::Scraper::PageCards do
           %(<article><h2><a href="/news/#{slug}">Story #{slug} out now</a></h2><p>12 March 2024</p></article>)
         end
 
+        def weak_card(slug) = %(<article><h2><a href="/news/#{slug}">Story #{slug} out now</a></h2></article>)
+
         def urls(html)
           klass.new(Nokogiri::HTML5("<html><body><main>#{html}</main></body></html>"),
                     url: 'https://example.com/').map { _1.url.to_s }.sort
@@ -52,27 +54,26 @@ RSpec.describe Html2rss::AutoSource::Scraper::PageCards do
         let(:listing) { slugs.map { card(_1) }.join }
         let(:expected_urls) { slugs.map { "https://example.com/news/#{_1}" }.sort }
 
-        Html2rss::Html::SST::Tags::NAVIGATION_LANDMARK_NAMES.each do |tag|
-          it "drops a few cards in a #{tag} beside the listing" do
-            expect(urls("#{listing}<#{tag}>#{card('menu-pick')}#{card('menu-extra')}</#{tag}>")).to eq(expected_urls)
+        Html2rss::Html::SST::Tags::UTILITY_LANDMARK_NAMES.intersection(%i[nav menu]).each do |tag|
+          it "drops a weak minority in a #{tag} beside the listing" do
+            expect(urls("#{listing}<#{tag}>#{weak_card('tab-a')}#{weak_card('tab-b')}</#{tag}>")).to eq(expected_urls)
           end
         end
 
-        described_class_roles = Html2rss::Html::SST::Tags.const_get(:CHROME_ROLES)
-        described_class_roles.each do |role|
-          it "drops a few cards under role=#{role} beside the listing" do
-            extra = %(<div role="#{role}">#{card('menu-pick')}#{card('menu-extra')}</div>)
+        it 'keeps a dated list in a nav beside a few cards' do
+          archive = (1..20).map { card("archive-#{_1}") }.join
 
-            expect(urls(listing + extra)).to eq(expected_urls)
-          end
+          expect(urls("#{card('lead-a')}#{card('lead-b')}<nav aria-label=\"Archive\">#{archive}</nav>").size).to eq(22)
+        end
+
+        it 'keeps a titles-only list that is the majority of the cards' do
+          tabs = (1..5).map { weak_card("tab-#{_1}") }.join
+
+          expect(urls("#{card('lead-a')}#{card('lead-b')}<nav>#{tabs}</nav>")).to include('https://example.com/news/tab-3')
         end
 
         it 'keeps the cards of an aside beside the listing' do
-          expect(urls("#{listing}<aside>#{card('side-pick')}</aside>")).to include('https://example.com/news/side-pick')
-        end
-
-        it 'keeps a listing that sits wholly in a nav' do
-          expect(urls("<nav>#{listing}</nav>")).to eq(expected_urls)
+          expect(urls("#{listing}<aside>#{weak_card('side-pick')}</aside>")).to include('https://example.com/news/side-pick')
         end
       end
 

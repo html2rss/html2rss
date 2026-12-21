@@ -94,13 +94,9 @@ RSpec.describe Html2rss::Html::SST::Tags do
       end
     end
 
-    {
-      %w[nav] => true, %w[menu] => true, %w[div navigation] => true, %w[div menubar] => true, %w[div dialog] => true,
-      %w[div alertdialog] => true, %w[aside] => false, %w[footer] => false, %w[div complementary] => false,
-      %w[div search] => false, %w[div] => false
-    }.each do |(tag, role), expected|
-      it "judges #{tag} role=#{role.inspect} as navigation landmark: #{expected}" do
-        expect(described_class.navigation_landmark?(tag, role)).to be(expected)
+    { 'nav' => true, 'menu' => true, 'aside' => false, 'footer' => false, 'div' => false }.each do |tag, expected|
+      it "judges #{tag} as navigation landmark: #{expected}" do
+        expect(described_class.navigation_landmark?(tag)).to be(expected)
       end
     end
 

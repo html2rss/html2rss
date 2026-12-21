@@ -17,8 +17,6 @@ module Html2rss
         private_constant :NO_ROLES
         # Utility landmark names: peripheral unless chrome (see {.chrome_scope}).
         UTILITY_LANDMARK_NAMES = Set[:nav, :aside, :footer, :menu].freeze
-        # Navigation landmark names: a card inside one is site navigation (see {.navigation_landmark?}).
-        NAVIGATION_LANDMARK_NAMES = Set[:nav, :menu].freeze
         # Container names ignored as article roots.
         IGNORED_CONTAINER_NAMES = Set[:nav, :footer, :header, :dialog, :svg, :script, :style].freeze
         # Ignored containers that are chrome only at page level (ARIA banner/contentinfo scoping).
@@ -37,7 +35,8 @@ module Html2rss
         # +noscript+ too: the SST keeps one only for its file links (enclosures), never as content anchors.
         ALWAYS_CHROME = ((IGNORED_CONTAINER_NAMES.to_set(&:to_s) - PAGE_CHROME - Set['nav']) | Set['noscript']).freeze
         UTILITY_LANDMARK = UTILITY_LANDMARK_NAMES.to_set(&:to_s).freeze
-        NAVIGATION_LANDMARK = NAVIGATION_LANDMARK_NAMES.to_set(&:to_s).freeze
+        # Utility landmarks minus aside and footer, which hold real items (see {.navigation_landmark?}).
+        NAVIGATION_LANDMARK = (UTILITY_LANDMARK - Set['aside', 'footer']).freeze
         SECTIONING = SECTIONING_NAMES.to_set(&:to_s).freeze
         # ARIA roles whose subtree is chrome anywhere (+search+ is not: it may wrap the result list).
         CHROME_ROLES = Set['navigation', 'menu', 'menubar', 'dialog', 'alertdialog'].freeze
@@ -140,15 +139,12 @@ module Html2rss
         def self.utility_landmark?(tag, role) = utility?(tag, role_tokens(role))
 
         ##
-        # Navigation landmark: nav or menu, or a navigation, menu, menubar, dialog or alertdialog role.
-        # Narrower than {.utility_landmark?}: aside, footer and complementary hold real items.
+        # Navigation landmark: nav or menu. Narrower than {.utility_landmark?}: aside and footer hold real items.
+        # The navigation, menu and dialog roles are chrome in every scope, so their cards never reach a scraper.
         #
         # @param tag [String] folded tag name
-        # @param role [String, nil] raw +role+ attribute
         # @return [Boolean]
-        def self.navigation_landmark?(tag, role)
-          NAVIGATION_LANDMARK.include?(tag) || role_tokens(role).any? { CHROME_ROLES.include?(_1) }
-        end
+        def self.navigation_landmark?(tag) = NAVIGATION_LANDMARK.include?(tag)
 
         ##
         # Chrome only at page level: header/footer, or the banner/contentinfo role.
