@@ -81,8 +81,12 @@ module Html2rss
           return @nodes.attribute(node, TITLE_ATTRIBUTE) if @nodes.attribute(node, TITLE_ATTRIBUTE).to_s.match?(WORD)
 
           node = headline_piece(node) || node
-          @nodes.text(node, headline_drops(node))
+          close_separators(node, @nodes.text(node, headline_drops(node)))
         end
+
+        ##
+        # @return [Array<String>] texts of the date elements inside the kicker element ({Kicker#dates})
+        def kicker_dates = @kicker.dates
 
         ##
         # @param node [Html::SST::Node, nil] heading or anchor
@@ -132,6 +136,13 @@ module Html2rss
           words.intersect?(HEADLINE_WORDS) && !words.include?('subtitle') && !words.intersect?(LABEL_WORDS)
         end
 
+        # A kept concealed colon follows its piece directly, as it is read.
+        def close_separators(node, text)
+          return text unless concealed_within(node).any? { @nodes.separator?(_1) }
+
+          text.to_s.gsub(/[[:space:]]+:(?=[[:space:]])/, ':')
+        end
+
         # Elements left out of the headline text of +node+, in rule order.
         def headline_drops(node)
           dropped = drop_concealed!(node, [kicker, *@nodes.elements(node).select { @nodes.dropped_date?(_1) }].compact)
@@ -154,9 +165,11 @@ module Html2rss
           dropped.reject { @nodes.own_noise?(_1) }
         end
 
-        # Concealed elements leave unless they hold the only words (the name of an otherwise empty link).
+        # Concealed elements leave unless they hold the only words (the name of an otherwise empty link). A
+        # concealed separator mark stays: it is the boundary a screen reader speaks between two pieces of the
+        # heading (+<span>Kicker</span><span class="sr-only">:</span> <span>Headline</span>+).
         def drop_concealed!(node, dropped)
-          concealed = concealed_within(node)
+          concealed = concealed_within(node).reject { @nodes.separator?(_1) }
           @nodes.text(node, dropped + concealed).to_s.match?(WORD) ? dropped.concat(concealed) : dropped
         end
 
