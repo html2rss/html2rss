@@ -62,8 +62,7 @@ module Html2rss
           @ranked_segments ||= if document
                                  segments = Segmenter.call(document, base_url: url, strategy: :list, link_resolver:,
                                                                      minimum_selector_frequency:, use_top_selectors:)
-                                 without_navigation_cards(engine.select_eligible(segments,
-                                                                                 limit: segments.size)).first(TOP_K)
+                                 without_navigation_cards(engine.select_eligible(segments, limit: TOP_K))
                                else
                                  []
                                end

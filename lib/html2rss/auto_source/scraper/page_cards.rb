@@ -36,18 +36,14 @@ module Html2rss
         attr_reader :time_zone
 
         ##
-        # A weak card (no date, no descriptive text) whose root sits in a nav or menu is site navigation, not a
-        # listing item. Article-shaped cards stay (an archive kept in a +nav+ is dated), and so do all of them when
-        # navigation cards are more than half of the admitted cards (the listing itself lives there).
+        # A card whose root sits in a nav or menu is site navigation, not a listing item, unless navigation cards
+        # are more than half of the admitted cards: then the listing itself lives there (an archive in a +nav+).
         #
         # @param ranked [Array<Scoring::RankedSegment>] the cards the scraper admitted
         # @return [Array<Scoring::RankedSegment>]
         def without_navigation_cards(ranked)
           navigation = ranked.select { in_navigation?(_1.root_node) }
-          return ranked if navigation.size * 2 > ranked.size
-
-          strays = navigation.select { _1.score.breakdown.key?(:weak_container) }
-          ranked - strays
+          navigation.size * 2 > ranked.size ? ranked : ranked - navigation
         end
 
         def in_navigation?(node)
