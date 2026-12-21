@@ -96,6 +96,58 @@ RSpec.describe Html2rss::FeedPipeline do
       expect(extraction.pages_read).to eq(0)
     end
 
+    context 'when a later page cannot be fetched' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+      let(:page_error) { Html2rss::RequestService::ConnectionFailed.new('no route to page 2') }
+      let(:failing_pages) { Enumerator.new { |yielder| yielder << pages.first and raise page_error } }
+      let(:failing_session) { instance_double(Html2rss::RequestSession, page_responses: failing_pages, max_requests: 10) }
+
+      before { allow(Html2rss::Log).to receive(:warn) }
+
+      [
+        Html2rss::RequestService::ConnectionFailed, Html2rss::RequestService::RequestTimedOut,
+        Html2rss::RequestService::BlockedSurfaceDetected, Html2rss::RequestService::PrivateNetworkDenied,
+        Html2rss::RequestService::CrossOriginFollowUpDenied, Html2rss::RequestService::ResponseTooLarge,
+        Html2rss::RequestService::RedirectLimitReached, Html2rss::RequestService::MalformedResponse,
+        Html2rss::RequestService::UnsupportedResponseContentType
+      ].each do |error_class|
+        context "with #{error_class.name.split('::').last}" do # rubocop:disable RSpec/NestedGroups, RSpec/MultipleMemoizedHelpers
+          let(:page_error) { error_class.new('boom') }
+
+          it 'keeps the items of page 1 and warns once', :aggregate_failures do
+            extraction = extract_listing_pages(pages, {}, session: failing_session)
+
+            expect(extraction.articles.map(&:title)).to include('Alpha story headline', 'Charlie story headline')
+            expect(extraction.pages_read).to eq(0)
+            expect(Html2rss::Log).to have_received(:warn).once.with(/auto_source\.page_failed.*#{error_class.name}/)
+          end
+        end
+      end
+
+      it 'keeps page 1 for an explicit max_pages too', :aggregate_failures do
+        extraction = extract_listing_pages(pages, { max_pages: 3 }, session: failing_session)
+
+        expect(extraction.articles.map(&:title)).to include('Alpha story headline')
+        expect(Html2rss::Log).to have_received(:warn).once
+      end
+
+      [Html2rss::ContractError.new('bug'), NoMethodError.new('bug')].each do |bug|
+        it "does not swallow #{bug.class}" do # rubocop:disable RSpec/MultipleMemoizedHelpers
+          allow(failing_pages).to receive(:each).and_yield(pages.first).and_raise(bug)
+
+          expect { extract_listing_pages(pages, {}, session: failing_session) }.to raise_error(bug.class, 'bug')
+        end
+      end
+
+      context 'when page 1 itself fails' do # rubocop:disable RSpec/NestedGroups, RSpec/MultipleMemoizedHelpers
+        let(:failing_pages) { Enumerator.new { raise page_error } }
+
+        it 'still fails without a warning', :aggregate_failures do
+          expect { extract_listing_pages(pages, {}, session: failing_session) }.to raise_error(page_error.class)
+          expect(Html2rss::Log).not_to have_received(:warn)
+        end
+      end
+    end
+
     context 'with a real session whose explicit max_requests is 1' do # rubocop:disable RSpec/MultipleMemoizedHelpers
       let(:logger) { instance_double(Logger, warn: nil, debug: nil) }
       let(:session) do

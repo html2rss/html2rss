@@ -329,18 +329,40 @@ module Html2rss
     # One {AutoSource} per page read: {AutoSource::DEFAULT_MAX_PAGES} unless +auto_source.max_pages+ says otherwise.
     # Page 2 is only fetched when page 1 left the total under +limit+ (the pager is lazy). Stops at +limit+
     # articles or the first follow-up page that adds none. Follow-up pages run the page scrapers only: the feed,
-    # WordPress and sitemap tiers read site-wide sources that page 1 already read.
+    # WordPress and sitemap tiers read site-wide sources that page 1 already read. A follow-up page that cannot be
+    # fetched (transport failure, refusal, policy denial) ends the walk with one warning and keeps the earlier
+    # pages; a failure of page 1 still raises.
     def read_auto_source_pages(response, config, request_session)
       vocabulary = Vocabulary[Channel.language_for(response, config.channel)]
       sources = []
-      auto_source_pages(response, config.auto_source, request_session).each do |page|
-        source = page_source(page, config, request_session, vocabulary, first: sources.empty?)
+      pages = auto_source_pages(response, config.auto_source, request_session)
+      walk_auto_source_pages(pages, sources, config.auto_source) do |page|
+        page_source(page, config, request_session, vocabulary, first: sources.empty?)
+      end
+    rescue FetchError, BlockedError => error
+      raise if sources.empty?
+
+      log_page_failure(response, error, page: sources.size + 1)
+      sources
+    end
+
+    def walk_auto_source_pages(pages, sources, auto_source)
+      pages.each do |page|
+        source = yield(page)
         break if sources.any? && source.articles.empty?
 
         sources << source
-        break if limit_reached?(sources, config.auto_source)
+        break if limit_reached?(sources, auto_source)
       end
       sources
+    end
+
+    def log_page_failure(response, error, page:)
+      Log.event(
+        :warn, 'auto_source.page_failed',
+        host: response.url.host, page:, error_class: error.class.name,
+        message: "#{self.class}: page #{page} not read (#{error.class}); keeping the #{page - 1} earlier page(s)"
+      )
     end
 
     def limit_reached?(sources, auto_source)
