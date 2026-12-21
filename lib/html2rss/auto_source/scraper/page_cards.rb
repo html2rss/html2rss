@@ -35,6 +35,24 @@ module Html2rss
 
         attr_reader :time_zone
 
+        ##
+        # A card whose root sits in a nav, menu or navigation/menu/dialog role is site navigation, not a listing
+        # item: its anchors all sit in that landmark. When every admitted card is such a card, the page's listing
+        # itself lives in the landmark (an archive or release list inside a +nav+), so all of them stay.
+        #
+        # @param ranked [Array<#root_node>] the cards the scraper admitted
+        # @return [Array<#root_node>]
+        def without_navigation_cards(ranked)
+          content = ranked.reject { in_navigation?(_1.root_node) }
+          content.empty? ? ranked : content
+        end
+
+        def in_navigation?(node)
+          [node, *document.index.each_ancestor(node)].any? do |curr|
+            Html2rss::Html::SST::Tags.navigation_landmark?(curr.name.name, curr.attrs.raw['role'])
+          end
+        end
+
         def link_resolver
           @link_resolver ||= @provided_link_resolver || Scoring::LinkResolver.new(url)
         end

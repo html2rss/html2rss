@@ -17,6 +17,8 @@ module Html2rss
         private_constant :NO_ROLES
         # Utility landmark names: peripheral unless chrome (see {.chrome_scope}).
         UTILITY_LANDMARK_NAMES = Set[:nav, :aside, :footer, :menu].freeze
+        # Navigation landmark names: a card inside one is site navigation (see {.navigation_landmark?}).
+        NAVIGATION_LANDMARK_NAMES = Set[:nav, :menu].freeze
         # Container names ignored as article roots.
         IGNORED_CONTAINER_NAMES = Set[:nav, :footer, :header, :dialog, :svg, :script, :style].freeze
         # Ignored containers that are chrome only at page level (ARIA banner/contentinfo scoping).
@@ -35,6 +37,7 @@ module Html2rss
         # +noscript+ too: the SST keeps one only for its file links (enclosures), never as content anchors.
         ALWAYS_CHROME = ((IGNORED_CONTAINER_NAMES.to_set(&:to_s) - PAGE_CHROME - Set['nav']) | Set['noscript']).freeze
         UTILITY_LANDMARK = UTILITY_LANDMARK_NAMES.to_set(&:to_s).freeze
+        NAVIGATION_LANDMARK = NAVIGATION_LANDMARK_NAMES.to_set(&:to_s).freeze
         SECTIONING = SECTIONING_NAMES.to_set(&:to_s).freeze
         # ARIA roles whose subtree is chrome anywhere (+search+ is not: it may wrap the result list).
         CHROME_ROLES = Set['navigation', 'menu', 'menubar', 'dialog', 'alertdialog'].freeze
@@ -53,8 +56,8 @@ module Html2rss
         PAGER_LINK_XPATH = PAGER_RELS.map { "contains(concat(' ', normalize-space(@rel), ' '), ' #{_1} ')" }
                                      .join(' or ').then { ".//a[#{_1}]" }.freeze
         PAGE_LINK_HREF = %r{[?&](?:page|paged|pg|p)=\d+|/page/\d+}i
-        private_constant :PAGE_CHROME, :ALWAYS_CHROME, :UTILITY_LANDMARK, :SECTIONING, :CHROME_ROLES,
-                         :PAGE_CHROME_ROLES, :UTILITY_ROLES, :PAGER_NAMES, :PAGER_CLASS,
+        private_constant :PAGE_CHROME, :ALWAYS_CHROME, :UTILITY_LANDMARK, :NAVIGATION_LANDMARK, :SECTIONING,
+                         :CHROME_ROLES, :PAGE_CHROME_ROLES, :UTILITY_ROLES, :PAGER_NAMES, :PAGER_CLASS,
                          :PAGER_TOKENS, :PAGER_RELS, :PAGER_LINK_XPATH, :PAGE_LINK_HREF
 
         ##
@@ -135,6 +138,17 @@ module Html2rss
         # @param role [String, nil] raw +role+ attribute
         # @return [Boolean]
         def self.utility_landmark?(tag, role) = utility?(tag, role_tokens(role))
+
+        ##
+        # Navigation landmark: nav or menu, or a navigation, menu, menubar, dialog or alertdialog role.
+        # Narrower than {.utility_landmark?}: aside, footer and complementary hold real items.
+        #
+        # @param tag [String] folded tag name
+        # @param role [String, nil] raw +role+ attribute
+        # @return [Boolean]
+        def self.navigation_landmark?(tag, role)
+          NAVIGATION_LANDMARK.include?(tag) || role_tokens(role).any? { CHROME_ROLES.include?(_1) }
+        end
 
         ##
         # Chrome only at page level: header/footer, or the banner/contentinfo role.

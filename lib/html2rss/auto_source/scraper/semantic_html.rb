@@ -70,7 +70,7 @@ module Html2rss
             link_resolver:
           )
           ranked = Scoring::Engine.new(link_resolver:).rank_top(segments, limit: segments.size)
-          group_ranked(ranked).first(TOP_K)
+          group_ranked(without_navigation_cards(ranked)).first(TOP_K)
         end
 
         # Score plus group bonus, document order on ties; the bonus lets the main list lead.

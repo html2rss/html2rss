@@ -38,6 +38,44 @@ RSpec.describe Html2rss::AutoSource::Scraper::PageCards do
         expect(scraper.to_a.first.published_at.zone).to eq('+01:00')
       end
 
+      context 'with cards inside a navigation landmark' do
+        def card(slug)
+          %(<article><h2><a href="/news/#{slug}">Story #{slug} out now</a></h2><p>12 March 2024</p></article>)
+        end
+
+        def urls(html)
+          klass.new(Nokogiri::HTML5("<html><body><main>#{html}</main></body></html>"),
+                    url: 'https://example.com/').map { _1.url.to_s }.sort
+        end
+
+        let(:klass) { scraper_class }
+        let(:listing) { slugs.map { card(_1) }.join }
+        let(:expected_urls) { slugs.map { "https://example.com/news/#{_1}" }.sort }
+
+        Html2rss::Html::SST::Tags::NAVIGATION_LANDMARK_NAMES.each do |tag|
+          it "drops a few cards in a #{tag} beside the listing" do
+            expect(urls("#{listing}<#{tag}>#{card('menu-pick')}#{card('menu-extra')}</#{tag}>")).to eq(expected_urls)
+          end
+        end
+
+        described_class_roles = Html2rss::Html::SST::Tags.const_get(:CHROME_ROLES)
+        described_class_roles.each do |role|
+          it "drops a few cards under role=#{role} beside the listing" do
+            extra = %(<div role="#{role}">#{card('menu-pick')}#{card('menu-extra')}</div>)
+
+            expect(urls(listing + extra)).to eq(expected_urls)
+          end
+        end
+
+        it 'keeps the cards of an aside beside the listing' do
+          expect(urls("#{listing}<aside>#{card('side-pick')}</aside>")).to include('https://example.com/news/side-pick')
+        end
+
+        it 'keeps a listing that sits wholly in a nav' do
+          expect(urls("<nav>#{listing}</nav>")).to eq(expected_urls)
+        end
+      end
+
       it 'can be built for a url alone' do
         expect { scraper_class.new(url: 'https://example.org/') }.not_to raise_error
       end
