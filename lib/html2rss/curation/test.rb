@@ -126,15 +126,16 @@ module Html2rss
         :enhance_compare,
         :response_body,
         :dom_outline,
-        :error
+        :error,
+        :feed_result
       )
 
       ##
       # Immutable outcome of a configuration test. Success carries +rss+ XML from the
       # first live extraction; failures carry a typed {FailureKind}, and an +:execution+ failure also
       # carries the raised {Html2rss::Error} in +error+ so callers branch on its class or {Error#kind}.
-      # +response_body+ and +error+ are for in-process readers and stay off {#to_h}, which carries
-      # +error_kind+ instead.
+      # +response_body+, +error+ and +feed_result+ are for in-process readers and stay off {#to_h}, which
+      # carries +error_kind+ instead.
       class Result
         ##
         # @param success [Boolean]
@@ -156,15 +157,17 @@ module Html2rss
         # @param dom_outline [Array<Hash>] {DomOutline} of the page; empty unless the run rendered zero items or
         #   its rescued error carried one ({NoItemsError#dom_outline})
         # @param error [Html2rss::Error, nil] the error an +:execution+ failure rescued; nil otherwise
+        # @param feed_result [Html2rss::FeedResult, nil] the scrape behind +rss+, set exactly when +rss+ is (the run
+        #   passed its gates), so one extraction yields both the report and a servable, Marshal-cacheable feed
         def initialize(success:, item_count:, sample_items:, channel_title:, channel_url:, # rubocop:disable Metrics/ParameterLists
                        strategy_used:, duration_seconds:, validation_issues:, error_message:,
                        failure_kind:, rss:, items: [], quality_report: nil, enhance_compare: nil, response_body: nil,
-                       dom_outline: [], error: nil)
+                       dom_outline: [], error: nil, feed_result: nil)
           super
         end
 
         ##
-        # @return [Hash{Symbol => Object}] public test hash; +response_body+ stays off this wire
+        # @return [Hash{Symbol => Object}] public test hash; in-process readers (+feed_result+ too) stay off it
         def to_h # rubocop:disable Metrics/MethodLength, Metrics/AbcSize -- wire serialization omits response_body
           {
             success:,
@@ -285,7 +288,8 @@ module Html2rss
           quality_report:,
           enhance_compare:,
           response_body: pipeline_outcome.response.body,
-          dom_outline: DomOutline.for_response(pipeline_outcome.response, empty: rss_doc.items.empty?)
+          dom_outline: DomOutline.for_response(pipeline_outcome.response, empty: rss_doc.items.empty?),
+          feed_result: (feed_result if outcome.passed)
         )
       end
       private_class_method :build_test_result

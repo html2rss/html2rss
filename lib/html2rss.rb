@@ -84,6 +84,10 @@ module Html2rss
   # Validates schema and asserts live item extraction.
   # Golden path step 4.
   #
+  # A passing result also carries +feed_result+ (nil on every failure, like +rss+): the {FeedResult} of the same
+  # single extraction, in-process only and off +to_h+, so a caller needing both the quality report and a servable
+  # feed does not scrape twice.
+  #
   # @param config_input [Hash, String] config hash, YAML string, or file path
   # @param feed_name [String, nil] optional feed name in multi-feed file
   # @param min_items [Integer] minimum required items, >= 0 (default: 1)
