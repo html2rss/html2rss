@@ -233,7 +233,14 @@ module Html2rss
         )
       end
 
+      # The card's root, leftover lines and date: read from the parent card when the card is cut at its headline,
+      # else from the card around it that holds nothing but this card and one date.
       def parent_card_fields(title, lines, published_at)
+        root, lines, published_at = walk_to_parent_card(title, lines, published_at)
+        [root, lines, published_at || group_published_at]
+      end
+
+      def walk_to_parent_card(title, lines, published_at)
         return @root, lines, published_at unless heading_or_anchor_miss?(title, lines, published_at)
 
         parent = immediate_card_parent
@@ -298,10 +305,34 @@ module Html2rss
                                       time_zone: @time_zone, data_strings: data)
       end
 
-      # The date of a chip the headline title left out, when nothing else in the card dates it.
+      # The date of a chip the headline title left out, or of a date element inside the kicker, when nothing else in
+      # the card dates it.
       def title_chip_date
-        texts = [heading, @selected_anchor].flat_map { |n| title_pieces.dropped_texts(n) }
+        texts = [heading, @selected_anchor].flat_map { |n| title_pieces.dropped_texts(n) } + title_pieces.kicker_dates
         ArticleRules::Date.earliest([], leftover_lines: texts, time_zone: @time_zone)
+      end
+
+      # The date beside a card cut at its headline: the nearest group around the card that holds a date, when the
+      # group links only the card's own destination (it holds no neighbour) and holds exactly one date. A group
+      # with a link elsewhere ends the search, and so does one with two dates, so a neighbour's date is never taken.
+      def group_published_at
+        destination = card_destination
+        return unless destination
+
+        groups = Html::SST::Index.for_node!(@root).each_ancestor(@root).lazy.take_while { one_card?(_1, destination) }
+        dates = groups.map { group_dates(_1) }.find(&:any?)
+        dates.first if dates&.one?
+      end
+
+      def one_card?(group, destination)
+        Html::Navigator.usable_card_parent?(group, vocabulary: @vocabulary) &&
+          group.each_node.all? { |node| !node.link? || [nil, destination].include?(card_destination(node)) }
+      end
+
+      # @return [Array<DateTime>] the distinct instants of the +datetime+ values inside +group+
+      def group_dates(group)
+        values = ArticleRules::Date.datetimes(group.each_node.to_a)
+        values.filter_map { ArticleRules::Date.earliest([_1], time_zone: @time_zone) }.uniq
       end
 
       def extract_enclosures = ArticleRules::Enclosure.unique(collect_enclosures(@root, nil, []))

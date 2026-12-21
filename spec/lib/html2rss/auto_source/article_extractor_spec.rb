@@ -529,6 +529,79 @@ RSpec.describe Html2rss::AutoSource::ArticleExtractor do
     expect(article.enclosures).not_to be_empty
   end
 
+  describe 'published_at beside a card cut at its headline' do
+    let(:cut) do
+      lambda do |html, extractor: described_class|
+        doc = hold_document(Html2rss::Html::SST::Normalizer.call(html, vocabulary: all_scope))
+        root = doc.root.find { _1.attrs.class_names.include?('cut') }
+        segment = Html2rss::AutoSource::Segment.build(root_node: root, primary_link: root.find(&:link?),
+                                                      strategy: :semantic, position: 0)
+        extractor.call(segment, base_url: 'https://example.com', time_zone: 'UTC', link_resolver: page_resolver)
+      end
+    end
+    let(:story) { '<div class="cut"><a href="/news/story">Tram depot reopens after works</a></div>' }
+    let(:time) { '<time datetime="2026-11-12T14:30:00Z">12 Nov</time>' }
+
+    it 'takes the one date of a group that holds only this card' do
+      html = "<article>#{story}<div class=\"meta\">#{time}</div></article>"
+
+      expect(cut.call(html).published_at.to_s).to eq('2026-11-12T14:30:00+00:00')
+    end
+
+    it 'takes the date of the nearest group that holds one' do
+      html = "<section><article>#{story}</article><p>#{time}</p></section>"
+
+      expect(cut.call(html).published_at.to_s).to eq('2026-11-12T14:30:00+00:00')
+    end
+
+    it 'takes no date from a group that links a neighbour' do
+      html = "<article>#{story}<div class=\"meta\">#{time}</div><a href=\"/news/other\">Other story</a></article>"
+
+      expect(cut.call(html).published_at).to be_nil
+    end
+
+    it 'takes no date from a group that holds two dates' do
+      html = "<article>#{story}<div class=\"meta\">#{time}<time datetime=\"2026-11-13T09:00:00Z\">13 Nov</time></div>" \
+             '</article>'
+
+      expect(cut.call(html).published_at).to be_nil
+    end
+
+    it 'reads the date from a time element whose datetime is invalid by its text' do
+      html = "<article>#{story}<time datetime=\"yesterday\">12 November 2026</time></article>"
+
+      expect(cut.call(html).published_at.to_s).to start_with('2026-11-12T00:00:00')
+    end
+
+    it 'never reads an invalid datetime attribute leniently' do
+      html = "<article>#{story}<time datetime=\"Nov 12 2026\">soon</time></article>"
+
+      expect(cut.call(html).published_at).to be_nil
+    end
+
+    it 'leaves a selected item to its own region', :aggregate_failures do
+      item = cut.call("<article>#{story}<div>#{time}</div></article>", extractor: described_class::Item)
+
+      expect(item).to be_a(Hash)
+      expect(item[:published_at]).to be_nil
+    end
+  end
+
+  describe 'published_at of a date inside the kicker' do
+    let(:article) do
+      chips = '<a href="/topic/one">Alpha</a> <a href="/topic/two">Beta</a><span class="date">12 November 2026</span>'
+      headline = '<h2><a href="/news/story">Tram depot reopens</a></h2>'
+      html = %(<article><div class="kicker">#{chips}</div>#{headline}</article>)
+      described_class.call(segment_for(html), base_url: 'https://example.com', time_zone: 'UTC',
+                                              link_resolver: page_resolver)
+    end
+
+    it 'reads the text date of a row of topic chips, which is no title prefix', :aggregate_failures do
+      expect(article.title).to eq('Tram depot reopens')
+      expect(article.published_at.to_s).to start_with('2026-11-12T00:00:00')
+    end
+  end
+
   describe 'published_at from a date chip inside the headline link' do
     def published_for(inner)
       html = %(<article><h3><a href="/news/story">#{inner}</a></h3></article>)

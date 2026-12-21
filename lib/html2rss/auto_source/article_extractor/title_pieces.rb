@@ -85,6 +85,10 @@ module Html2rss
         end
 
         ##
+        # @return [Array<String>] texts of the date elements inside the kicker element ({Kicker#dates})
+        def kicker_dates = @kicker.dates
+
+        ##
         # @param node [Html::SST::Node, nil] heading or anchor
         # @return [Array<String>] texts of the pieces left out of its headline; the date chips among them
         #   still carry the card's date

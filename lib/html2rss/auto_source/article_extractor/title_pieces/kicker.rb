@@ -44,6 +44,13 @@ module Html2rss
           #   element holds several topic links
           def text = (text_without_noise(element) if element && !tag_links?(element))
 
+          ##
+          # @return [Array<String>] texts of the date elements inside the kicker element, which the card's leftover
+          #   text leaves out with it
+          def dates
+            element ? @nodes.elements(element).select { @nodes.date_element?(_1) }.map { @nodes.text(_1).to_s } : []
+          end
+
           private
 
           # Several worded links make a row of topic chips, no prefix of the headline.
