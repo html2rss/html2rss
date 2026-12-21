@@ -92,6 +92,49 @@ RSpec.describe Html2rss::AutoSource::Scraper::PageCards do
         end
       end
 
+      context 'with bare links in a navigation landmark' do
+        def story(slug)
+          %(<article><h2><a href="/news/#{slug}">Story #{slug} out now</a></h2>) +
+            %(<time datetime="2024-03-12">12 March 2024</time><p>Summary of story #{slug} for the day.</p></article>)
+        end
+
+        def links(path, *slugs) = slugs.map { %(<li><a href="/#{path}/#{_1}">Zone #{_1} hub page</a></li>) }.join
+
+        def urls(html)
+          klass.new(Nokogiri::HTML5("<html><body><main>#{html}</main></body></html>"),
+                    url: 'https://example.com/').map { _1.url.to_s }.sort
+        end
+
+        let(:klass) { scraper_class }
+        let(:tabs) { links('zone', 'alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta') }
+
+        it 'drops them although they are most of the cards' do
+          expect(urls("#{story('lead-a')}#{story('lead-b')}<nav><ul>#{tabs}</ul></nav>")).to eq(
+            %w[https://example.com/news/lead-a https://example.com/news/lead-b]
+          )
+        end
+
+        it 'keeps them when no other card would remain' do
+          expect(urls("<nav><ul>#{tabs}</ul></nav>").size).to eq(6)
+        end
+
+        it 'keeps them when a single story would remain' do
+          expect(urls("#{story('lead-a')}<nav><ul>#{tabs}</ul></nav>").size).to be > 1
+        end
+
+        it 'keeps bare links outside a navigation landmark' do
+          expect(urls("#{story('lead-a')}#{story('lead-b')}<ul>#{tabs}</ul>").grep(/zone/).size).to eq(6)
+        end
+
+        it 'keeps bare links whose path reads as an article' do
+          posts = links('news', 'plain-story-one', 'plain-story-two', 'plain-story-three')
+
+          kept = urls("#{story('lead-a')}#{story('lead-b')}<nav><ul>#{posts}</ul></nav>")
+
+          expect(kept.grep(/plain-story/).size).to eq(3)
+        end
+      end
+
       it 'can be built for a url alone' do
         expect { scraper_class.new(url: 'https://example.org/') }.not_to raise_error
       end
