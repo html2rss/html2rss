@@ -7,7 +7,8 @@ module Html2rss
       # Decides whether an entry URL tournament should run after a weak extract.
       module Policy
         # Minimum admitted articles before the entry URL is considered strong enough.
-        ARTICLE_FLOOR = 3
+        # Replayed on 47 real sites: every gain came from a page with 1 to 3 items; pages with 10+ never gained.
+        ARTICLE_FLOOR = 10
 
         class << self
           ##
@@ -22,7 +23,7 @@ module Html2rss
             category = SurfaceCategory[surface_category]
             return false if category.blocked?
 
-            articles.size < ARTICLE_FLOOR || category.weak? || native_feed_majority?(articles)
+            articles.size < ARTICLE_FLOOR
           end
 
           private
@@ -32,11 +33,6 @@ module Html2rss
             return false if config.selectors
 
             Options.from_auto_source(config.auto_source).enabled?
-          end
-
-          def native_feed_majority?(articles)
-            native = articles.count { |article| article.scraper == AutoSource::Scraper::NativeFeed }
-            native * 2 >= articles.size
           end
         end
       end

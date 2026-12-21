@@ -1,7 +1,7 @@
 # EntryResolution
 
-Backend-only entry URL tournament: when the pasted URL is a weak homepage/hub
-(or NativeFeed-majority extract), probe same-origin listing/feed candidates and
+Backend-only entry URL tournament: when the pasted URL yields fewer than
+`ARTICLE_FLOOR` (10) items, probe same-origin listing/feed candidates and
 sticky-rewrite the scrape URL only when the retry extract yields items
 before AutoStrategy escalates strategies. `EntryResolution.call` only decides and returns a `Result`;
 `AutoStrategy` owns the attempt: it records the diagnostic, extracts the winner's already fetched probe
@@ -14,7 +14,7 @@ tournament on item count (feed-as-means) — intentional.
 
 | Concern                                                                                    | Owner                                                      |
 | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
-| When to resolve (`articles:` required; floor / weak / NativeFeed ≥50%)                     | `EntryResolution::Policy`                                   |
+| When to resolve (`articles:` required; floor of 10)                     | `EntryResolution::Policy`                                   |
 | Candidate mix (1 feed + up to 4 listing; taxonomy nav; segment first-wins)                 | `EntryResolution::CandidateGenerator`                       |
 | Listing path lexicon (`LISTING_PATHS`)                                                     | `Syndication::CandidateCatalog` (consumed, not owned here) |
 | Cheap probe + score + winner pick                                                          | `EntryResolution::Probe` + `EntryResolution::Scorer`         |
@@ -35,11 +35,7 @@ tournament on item count (feed-as-means) — intentional.
 
 ### Policy gates
 
-Resolve when eligible config **and** not blocked **and** any of:
-
-- `articles.size < ARTICLE_FLOOR` (3), or
-- surface `weak?`, or
-- ≥50% of articles have `scraper == AutoSource::Scraper::NativeFeed` (`native * 2 >= size`; empty → false).
+Resolve when eligible config **and** not blocked **and** `articles.size < ARTICLE_FLOOR` (10). Surface weakness and the NativeFeed share no longer trigger: on 47 saved real sites every gain came from a page with 1 to 3 items, and each run of the search spent about 4 extra requests.
 
 When no candidate is in scope (or none wins) and out-of-scope candidates were skipped, the entry keeps its own items: `applied: false`, `reason: :no_in_scope_winner`, and the diag carries `out_of_scope_skipped` (count). MCP/batch scrape expose that diag so the agent can retry with `resolution_scope: site`.
 

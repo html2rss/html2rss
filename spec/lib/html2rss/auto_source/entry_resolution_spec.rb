@@ -124,7 +124,9 @@ RSpec.describe Html2rss::AutoSource::EntryResolution do
   end
 
   it 'runs no tournament when the entry page is strong enough' do
-    articles = Array.new(3) { instance_double(Html2rss::Article, scraper: Html2rss::AutoSource::Scraper::Schema) }
+    articles = Array.new(Html2rss::AutoSource::EntryResolution::Policy::ARTICLE_FLOOR) do
+      instance_double(Html2rss::Article, scraper: Html2rss::AutoSource::Scraper::Schema)
+    end
     allow(Html2rss::AutoSource::Assessment).to receive(:surface_category_for).and_return(:listing)
 
     expect(described_class.call(response:, session:, config:, articles:, slots: 5)).to be_nil

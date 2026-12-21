@@ -45,37 +45,35 @@ RSpec.describe Html2rss::AutoSource::EntryResolution::Policy do
     ).to be false
   end
 
-  it 'skips when ≥3 Schema-only articles on a non-weak surface' do
-    articles = [schema_article, schema_article, schema_article]
-    expect(
-      described_class.resolve?(config:, articles:, surface_category: :listing)
-    ).to be false
-  end
-
-  it 'resolves when ≥3 NativeFeed articles on a non-weak surface' do
-    articles = [native_article, native_article, native_article]
-    expect(
-      described_class.resolve?(config:, articles:, surface_category: :listing)
-    ).to be true
-  end
-
-  it 'resolves at integer ≥50% NativeFeed majority (1 of 2)' do
-    articles = [native_article, schema_article]
-    expect(
-      described_class.resolve?(config:, articles:, surface_category: :listing)
-    ).to be true
-  end
-
-  it 'resolves a non-weak surface at integer 50% NativeFeed (2 of 4)' do
-    articles = [native_article, native_article, schema_article, schema_article]
+  it 'probes with one article fewer than the floor' do
+    articles = Array.new(9) { schema_article }
 
     expect(described_class.resolve?(config:, articles:, surface_category: :listing)).to be true
   end
 
-  it 'skips a non-weak surface below integer 50% NativeFeed (1 of 3)' do
-    articles = [native_article, schema_article, schema_article]
+  it 'does not probe once the floor is reached' do
+    articles = Array.new(10) { schema_article }
 
     expect(described_class.resolve?(config:, articles:, surface_category: :listing)).to be false
+  end
+
+  it 'does not probe a weak surface that yielded enough items' do
+    articles = Array.new(10) { schema_article }
+
+    expect(described_class.resolve?(config:, articles:, surface_category: :high_entropy_surface)).to be false
+  end
+
+  it 'does not probe a NativeFeed-only extract that yielded enough items' do
+    articles = Array.new(10) { native_article }
+
+    expect(described_class.resolve?(config:, articles:, surface_category: :listing)).to be false
+  end
+
+  it 'never probes a config with selectors, however few items it yielded' do
+    with_selectors = instance_double(Html2rss::Config, auto_source: { entry_resolution: { enabled: true } },
+                                                       selectors: { items: {} })
+
+    expect(described_class.resolve?(config: with_selectors, articles: [], surface_category: :listing)).to be false
   end
 
   it 'raises when articles is not an Array' do
@@ -88,11 +86,5 @@ RSpec.describe Html2rss::AutoSource::EntryResolution::Policy do
     expect do
       described_class.resolve?(config:, articles: 'no', surface_category: :listing)
     end.to raise_error(Html2rss::AutoSource::EntryResolution::InvalidError, 'articles must be an Array')
-  end
-
-  it 'resolves a weak surface once articles reach the floor' do
-    articles = Class.new(Array).new.push(schema_article, schema_article, schema_article)
-
-    expect(described_class.resolve?(config:, articles:, surface_category: :high_entropy_surface)).to be true
   end
 end

@@ -101,6 +101,24 @@ RSpec.describe Html2rss::FeedPipeline::AutoStrategy, '#call' do
     end
   end
 
+  context 'when the entry page already yields enough items' do
+    let(:home_html) do
+      articles = (1..10).map do |i|
+        "<article><h2><a href='#{origin}/news/post-#{i}-about-something-long'>Post #{i} about something long " \
+          "enough</a></h2><p>Summary text number #{i} that is reasonably long to look like an excerpt of it.</p>" \
+          '</article>'
+      end
+      "<html><head><title>Home</title><link rel='alternate' type='application/rss+xml' href='#{origin}/feed.xml'>" \
+        "</head><body><header><nav>#{nav}</nav></header><main>#{articles.join}</main></body></html>"
+    end
+
+    it 'spends no request on entry resolution', :aggregate_failures do
+      expect(result.to_rss.items.size).to eq(10)
+      expect(requests.map { _1[:relation] }).not_to include(:entry_resolution)
+      expect(result.status).to have_attributes(scrape_url: "#{origin}/", entry_resolution: nil)
+    end
+  end
+
   context 'when the winning listing redirects to its final URL' do
     let(:default_pages) do
       super().merge(
