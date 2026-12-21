@@ -401,8 +401,29 @@ RSpec.describe Html2rss::AutoSource::ArticleExtractor do
       expect(titles.call(cards.call(3))).to eq(Array.new(3) { "Headline number #{_1} of the page" })
     end
 
-    it 'leaves a card without a heading untitled', :aggregate_failures do
-      expect(titles.call(cards.call(3, heading: false))).to eq([nil, nil, nil])
+    it 'keeps the label when nothing else titles the card' do
+      expect(titles.call(cards.call(3, heading: false))).to eq([label, label, label])
+    end
+
+    it 'keeps labels that admit a card on their own, as they are', :aggregate_failures do
+      ['Weekly team update notes', 'Morning briefing for today', 'Live blog updates today',
+       'Read the full release notes'].each do |text|
+        page = cards.call(3, heading: false).gsub(label, text)
+
+        expect(titles.call(page)).to eq([text, text, text])
+      end
+    end
+
+    it 'takes no heading for a label that would not admit the card, so the card stays dropped by Cleanup' do
+      page = cards.call(3).gsub(label, '[Link]')
+
+      expect(titles.call(page)).to eq(['[Link]', '[Link]', '[Link]'])
+    end
+
+    it 'leaves a label that is only a time untitled' do
+      page = cards.call(3, heading: false).gsub(label, '11:00-12:00')
+
+      expect(titles.call(page)).to eq([nil, nil, nil])
     end
 
     it 'keeps a label that names two destinations' do
@@ -412,7 +433,7 @@ RSpec.describe Html2rss::AutoSource::ArticleExtractor do
     it 'takes no heading from a group that holds a neighbour' do
       wrapped = "<div><h2>Latest from the page</h2>#{cards.call(3, heading: false)}</div>"
 
-      expect(titles.call(wrapped)).to eq([nil, nil, nil])
+      expect(titles.call(wrapped)).to eq([label, label, label])
     end
 
     it 'takes another link of the card to the same destination' do
@@ -552,6 +573,12 @@ RSpec.describe Html2rss::AutoSource::ArticleExtractor do
       html = "<section><article>#{story}</article><p>#{time}</p></section>"
 
       expect(cut.call(html).published_at.to_s).to eq('2026-11-12T14:30:00+00:00')
+    end
+
+    it 'takes no date from a landmark around the card' do
+      html = "<main><article>#{story}</article><div class=\"ticker\">#{time}</div></main>"
+
+      expect(cut.call(html).published_at).to be_nil
     end
 
     it 'takes no date from a group that links a neighbour' do

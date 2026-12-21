@@ -15,7 +15,10 @@ module Html2rss
       TITLE_CLASS_PATTERN = /title|font-bold|font-semibold/
       # Text that is only a clock time or a range of two (+11:00-12:00+): a time of day names no story.
       TIME_ONLY = /\A#{Article::Title::CLOCK}(?:[[:space:]]*[-–—][[:space:]]*#{Article::Title::CLOCK})?\z/
-      private_constant :TIME_ONLY
+      # Elements that frame a page or a section of it: a group around a card never reaches one, since what a
+      # landmark holds (a ticker, a masthead date) is no part of the card.
+      LANDMARKS = Set[:main, :body, :html, :header, :footer, :nav, :aside].freeze
+      private_constant :TIME_ONLY, :LANDMARKS
 
       class << self
         ##
@@ -102,9 +105,10 @@ module Html2rss
 
       # Prefer a non-junk headline ({Article} composes it with {#kicker_text}). A credit-only card
       # blanks to nil, and Cleanup drops the untitled item as +blank_title+. Other junk shapes stay
-      # present so Cleanup rejects them under their own reason (slug, CMS, template). A card whose only
-      # link text is a label the page repeats over several destinations takes the heading of its own group,
-      # else stays untitled.
+      # present so Cleanup rejects them under their own reason (slug, CMS, template). A link label the page
+      # repeats over several destinations is no headline when a better title exists, but it never changes
+      # which cards are admitted: another link to the card's URL, or the heading of its own group (for a label
+      # that would have admitted the card), comes first, and the label itself is the title when nothing else is.
       #
       # @return [String, nil]
       def title_from_in_card_sources
@@ -114,51 +118,47 @@ module Html2rss
       end
 
       def pick_title
-        candidates = title_candidates(heading, @selected_anchor)
-        clean = first_clean(candidates)
+        kept, repeated = title_candidates(heading, @selected_anchor)
+        clean = first_clean(kept)
         return clean if clean
 
-        candidates += title_candidates(*other_card_links)
-        first_clean(candidates) || candidates.find { |text| junk_reason(text) != :credit } || group_headline
+        more, more_repeated = title_candidates(*other_card_links)
+        kept += more
+        repeated += more_repeated
+        first_clean(kept) || group_headline(repeated.first) || first_clean(repeated) ||
+          (kept + repeated).find { |text| junk_reason(text) != :credit }
       end
 
       def first_clean(candidates) = candidates.find { |text| junk_reason(text).nil? }
 
       def junk_reason(text) = AutoSource::Cleanup.junk_reason(text, vocabulary: @vocabulary, classifier: @classifier)
 
-      # The headline text of each source, in order, without a time of day (a podcast slot, a clock), nor one a link
-      # carries the page over several destinations ({LinkDestination::RepeatedLabels}). A link around a heading
-      # that is only a time is no headline either.
+      # The headline text of each source, in order, without a time of day (a podcast slot, a clock): a link around
+      # a heading that is only a time is no headline either. A link label the page repeats over several
+      # destinations ({LinkDestination::RepeatedLabels}) is set apart.
       #
       # @param sources [Array<Html::SST::Node, nil>] heading and link nodes
-      # @return [Array<String>]
+      # @return [Array(Array<String>, Array<String>)] the headline texts, and the repeated labels
       def title_candidates(*sources)
-        sources.compact.each_with_object([]) do |node, candidates|
-          text = title_pieces.headline_text(node).to_s.strip
-          next if text.empty? || candidates.include?(text) || !headline_text?(node, text)
-
-          candidates << text
-        end
+        texts = sources.compact.map { [_1, headline_of(_1)] }.select(&:last).uniq(&:last)
+        repeated, kept = texts.partition { |node, text| repeated_label?(node, text) }
+        [kept.map(&:last), repeated.map(&:last)]
       end
 
-      def headline_text?(node, text)
-        return false if text.match?(TIME_ONLY)
-        return true unless node.link?
-        return false if time_heading_inside?(node)
-
-        !repeated_label?(text)
+      # @return [String, nil] the headline text of +node+, nil when it is empty or only a time
+      def headline_of(node)
+        text = title_pieces.headline_text(node).to_s.strip
+        text unless text.empty? || text.match?(TIME_ONLY) || time_heading_inside?(node)
       end
 
-      def time_heading_inside?(link)
-        heading && Html::SST::Index.descendant_or_self?(heading, link) &&
+      def time_heading_inside?(node)
+        node.link? && heading && Html::SST::Index.descendant_or_self?(heading, node) &&
           title_pieces.headline_text(heading).to_s.strip.match?(TIME_ONLY)
       end
 
-      def repeated_label?(text)
-        repeated = @link_resolver.repeated_labels(Html::SST::Index.for_node!(@root).root).repeated?(text)
-        @repeated_label = text if repeated
-        repeated
-      end
+      def repeated_labels = @link_resolver.repeated_labels(Html::SST::Index.for_node!(@root).root)
+
+      def repeated_label?(node, text) = node.link? && repeated_labels.repeated?(text)
 
       # The other links of the card to its destination.
       def other_card_links
@@ -168,29 +168,39 @@ module Html2rss
 
       def card_destination(link = @selected_anchor) = @link_resolver.destination_facts(link)&.destination
 
-      # The headline of the nearest group around the card that holds a heading, among the groups that hold the repeated
-      # label of the card's link once: the story the label belongs to, never a neighbour's. A group of several
-      # headings has none.
-      def group_headline
-        return unless @repeated_label
+      # The headline of the nearest group around the card that holds a heading, among the groups that hold +label+
+      # (the repeated label of the card's link) once: the story the label belongs to, never a neighbour's. A group
+      # of several headings has none. Only a label that would admit the card on its own is replaced, so the heading
+      # never admits a card the label does not.
+      #
+      # @param label [String, nil]
+      # @return [String, nil]
+      def group_headline(label)
+        return unless label && admits?(label)
 
-        group, headings = labelled_groups.lazy.map { [_1, _1.find_all(&:heading?)] }.find { |_, found| found.any? }
-        return unless headings&.one?
-
-        pieces = TitlePieces.new(group, headings.first, anchor: @selected_anchor, vocabulary: @vocabulary)
-        pieces.headline_text(headings.first).to_s.strip.then { _1 unless _1.empty? }
+        group, headings = labelled_groups(label).lazy.map { [_1, _1.find_all(&:heading?)] }
+                                                .find { |_, found| found.any? }
+        headline_in(group, headings.first) if headings&.one?
       end
 
-      # The card, then the ancestors that hold the repeated label of its link once.
-      def labelled_groups
+      def headline_in(group, heading)
+        pieces = TitlePieces.new(group, heading, anchor: @selected_anchor, vocabulary: @vocabulary)
+        pieces.headline_text(heading).to_s.strip.then { _1 unless _1.empty? }
+      end
+
+      def admits?(title)
+        AutoSource::Cleanup.title_reject_reason(title, vocabulary: @vocabulary, classifier: @classifier).nil?
+      end
+
+      # The card, then the ancestors that hold +label+ once.
+      def labelled_groups(label)
         index = Html::SST::Index.for_node!(@root)
-        labels = @link_resolver.repeated_labels(index.root)
-        [@root, *index.each_ancestor(@root).take_while { labelled_once?(_1, labels) }]
+        [@root, *index.each_ancestor(@root).take_while { labelled_once?(_1, label) }]
       end
 
-      def labelled_once?(node, labels)
+      def labelled_once?(node, label)
         usable = Html::Navigator.usable_card_parent?(node, vocabulary: @vocabulary)
-        usable && labels.count_in(node, @repeated_label) == 1
+        usable && repeated_labels.count_in(node, label) == 1
       end
 
       def heading
@@ -313,8 +323,9 @@ module Html2rss
       end
 
       # The date beside a card cut at its headline: the nearest group around the card that holds a date, when the
-      # group links only the card's own destination (it holds no neighbour) and holds exactly one date. A group
-      # with a link elsewhere ends the search, and so does one with two dates, so a neighbour's date is never taken.
+      # group links only the card's own destination (it holds no neighbour) and holds exactly one date. A landmark
+      # element, a group with a link elsewhere and a group with two dates end the search, so a neighbour's or the
+      # page's date is never taken.
       def group_published_at
         destination = card_destination
         return unless destination
@@ -325,7 +336,7 @@ module Html2rss
       end
 
       def one_card?(group, destination)
-        Html::Navigator.usable_card_parent?(group, vocabulary: @vocabulary) &&
+        !LANDMARKS.include?(group.name) &&
           group.each_node.all? { |node| !node.link? || [nil, destination].include?(card_destination(node)) }
       end
 
