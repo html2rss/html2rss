@@ -92,6 +92,38 @@ module Html2rss
       def kind = :private_network
     end
 
+    # Raised when the target's host name cannot be looked up, so no request is made. Not a policy refusal:
+    # the name does not exist (kind +:unresolvable_host+, not retryable) or the lookup failed for now, such as a
+    # resolver outage or timeout (kind +:connection+, retryable). The auto chain never falls back on either.
+    # The message is the same for both: under a fiber scheduler (Async, as in Falcon) the scheduler's
+    # +address_resolve+ hides the reason, so a resolver outage can arrive as EAI_NONAME and "not found" is
+    # not proof the name does not exist.
+    class UnresolvableHost < Html2rss::FetchError
+      # @return [String] the host that could not be looked up
+      attr_reader :host
+
+      ##
+      # @param host [String]
+      # @param temporary [Boolean] true when the lookup failed for now instead of finding nothing
+      def initialize(host, temporary: false)
+        @host = host
+        @temporary = temporary
+        super(message_for(host))
+      end
+
+      # @return [Boolean] whether the lookup failed temporarily (retrying may succeed)
+      def temporary? = @temporary
+
+      # @return [Symbol]
+      def kind = temporary? ? :connection : :unresolvable_host
+
+      private
+
+      def message_for(host)
+        "The address #{host} could not be found. Check it for typos, or try again later."
+      end
+    end
+
     # Raised when cross-origin follow-up requests are denied.
     class CrossOriginFollowUpDenied < Html2rss::BlockedError; end
 

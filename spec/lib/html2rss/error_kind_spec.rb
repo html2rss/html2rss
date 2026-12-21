@@ -14,7 +14,8 @@ RSpec.describe Html2rss::ErrorKind do
 
     it 'keeps the closed set stable' do
       expect(described_class::ALL.keys).to eq(%i[timeout blocked connection invalid_url budget config upstream_status
-                                                 empty environment other private_network scraper_unavailable])
+                                                 empty environment other private_network unresolvable_host
+                                                 scraper_unavailable])
     end
 
     it 'does not allow outside construction' do
