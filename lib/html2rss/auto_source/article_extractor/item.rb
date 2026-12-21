@@ -25,6 +25,9 @@ module Html2rss
 
         private
 
+        # A selected item is the unit the config chose: no group around it lends a date.
+        def group_published_at = nil
+
         # The item's headline, below the item itself: its best heading tag, else the first node labelled by
         # +aria-label+ (then +title+), else, for an item without an anchor, the first bold or title-classed
         # node with text.

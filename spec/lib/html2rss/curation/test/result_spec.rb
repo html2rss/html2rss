@@ -71,6 +71,15 @@ RSpec.describe Html2rss::Curation::Test::Result do
       expect(wire).not_to have_key(:error)
     end
 
+    it 'keeps feed_result in-process, off the wire hash', :aggregate_failures do
+      carried = described_class.new(**result.to_h, validation_issues: nil, error_message: nil, failure_kind: nil,
+                                                   feed_result: instance_double(Html2rss::FeedResult))
+
+      expect(carried.feed_result).not_to be_nil
+      expect(carried.to_h).not_to have_key(:feed_result)
+      expect(result.feed_result).to be_nil
+    end
+
     it 'drops nil fields' do
       expect(result.to_h.keys).to eq(%i[success item_count sample_items items channel_title channel_url strategy_used
                                         duration_seconds rss])

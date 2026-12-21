@@ -8,7 +8,8 @@ module Html2rss
         # The kicker of one card, first match: the outermost kicker-marked element beside the headline
         # ({KICKER_WORDS}, {KICKER_ATTRIBUTE}) holding no word besides its noise and kicker-marked parts; else
         # a label leaf ({LABEL_WORDS}) opening the heading or anchor text; else the piece right before the
-        # headline piece. A paid-content label is never a kicker.
+        # headline piece. A paid-content label is never a kicker. An element holding several worded links (a row
+        # of topic chips) is a list of tags, not a kicker, and has no text.
         class Kicker
           # Media element names of both node kinds: a piece holding one is a picture, not a kicker.
           MEDIA_NAMES = Set['img', 'picture', 'figure', 'video', 'svg', :img, :picture, :figure, :video, :svg].freeze
@@ -39,10 +40,21 @@ module Html2rss
           attr_reader :element
 
           ##
-          # @return [String, nil] kicker text without its noise pieces ({Article::Title.noise_piece?})
-          def text = element && text_without_noise(element)
+          # @return [String, nil] kicker text without its noise pieces ({Article::Title.noise_piece?}); nil when the
+          #   element holds several topic links
+          def text = (text_without_noise(element) if element && !tag_links?(element))
+
+          ##
+          # @return [Array<String>] texts of the date elements inside the kicker element, which the card's leftover
+          #   text leaves out with it
+          def dates
+            element ? @nodes.elements(element).select { @nodes.date_element?(_1) }.map { @nodes.text(_1).to_s } : []
+          end
 
           private
+
+          # Several worded links make a row of topic chips, no prefix of the headline.
+          def tag_links?(node) = @nodes.elements(node).count { _1.link? && !skipped?(_1) } > 1
 
           # A kicker inside the heading or anchor wins over one beside it (a topline in the heading over a
           # type badge above it).

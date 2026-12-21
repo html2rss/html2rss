@@ -38,6 +38,60 @@ RSpec.describe Html2rss::AutoSource::Scraper::PageCards do
         expect(scraper.to_a.first.published_at.zone).to eq('+01:00')
       end
 
+      context 'with cards inside a navigation landmark' do
+        def card(slug)
+          %(<article><h2><a href="/news/#{slug}">Story #{slug} out now</a></h2>) +
+            %(<time datetime="2024-03-12">12 March 2024</time><p>Summary of story #{slug} for the day.</p></article>)
+        end
+
+        def weak_card(slug) = %(<article><h2><a href="/news/#{slug}">Story #{slug} out now</a></h2></article>)
+
+        def urls(html)
+          klass.new(Nokogiri::HTML5("<html><body><main>#{html}</main></body></html>"),
+                    url: 'https://example.com/').map { _1.url.to_s }.sort
+        end
+
+        let(:klass) { scraper_class }
+        let(:listing) { slugs.map { card(_1) }.join }
+        let(:expected_urls) { slugs.map { "https://example.com/news/#{_1}" }.sort }
+
+        %i[nav menu].each do |tag| # rubocop:disable Performance/CollectionLiteralInLoop
+          it "drops an undated minority in a #{tag} beside the listing" do
+            expect(urls("#{listing}<#{tag}>#{weak_card('tab-a')}#{weak_card('tab-b')}</#{tag}>")).to eq(expected_urls)
+          end
+
+          it "drops undated cards that are exactly half in a #{tag}" do
+            main = (1..4).map { card("lead-#{_1}") }.join
+            tabs = (1..4).map { weak_card("tab-#{_1}") }.join
+
+            expect(urls("#{main}<#{tag}>#{tabs}</#{tag}>").grep(/tab-/)).to be_empty
+          end
+
+          it "keeps a dated minority in a #{tag} beside the listing" do
+            main = (1..8).map { card("lead-#{_1}") }.join
+            dated = (1..5).map { card("dated-#{_1}") }.join
+
+            expect(urls("#{main}<#{tag}>#{dated}</#{tag}>").grep(/dated-/).size).to eq(5)
+          end
+        end
+
+        it 'keeps a dated list in a nav beside a few cards' do
+          archive = (1..20).map { card("archive-#{_1}") }.join
+
+          expect(urls("#{card('lead-a')}#{card('lead-b')}<nav aria-label=\"Archive\">#{archive}</nav>").size).to eq(22)
+        end
+
+        it 'keeps a titles-only list that is the majority of the cards' do
+          tabs = (1..5).map { weak_card("tab-#{_1}") }.join
+
+          expect(urls("#{card('lead-a')}#{card('lead-b')}<nav>#{tabs}</nav>")).to include('https://example.com/news/tab-3')
+        end
+
+        it 'keeps the cards of an aside beside the listing' do
+          expect(urls("#{listing}<aside>#{weak_card('side-pick')}</aside>")).to include('https://example.com/news/side-pick')
+        end
+      end
+
       it 'can be built for a url alone' do
         expect { scraper_class.new(url: 'https://example.org/') }.not_to raise_error
       end

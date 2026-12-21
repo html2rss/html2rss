@@ -126,15 +126,16 @@ module Html2rss
         :enhance_compare,
         :response_body,
         :dom_outline,
-        :error
+        :error,
+        :feed_result
       )
 
       ##
       # Immutable outcome of a configuration test. Success carries +rss+ XML from the
       # first live extraction; failures carry a typed {FailureKind}, and an +:execution+ failure also
       # carries the raised {Html2rss::Error} in +error+ so callers branch on its class or {Error#kind}.
-      # +response_body+ and +error+ are for in-process readers and stay off {#to_h}, which carries
-      # +error_kind+ instead.
+      # +response_body+, +error+ and +feed_result+ are for in-process readers and stay off {#to_h}, which
+      # carries +error_kind+ instead.
       class Result
         ##
         # @param success [Boolean]
@@ -156,15 +157,17 @@ module Html2rss
         # @param dom_outline [Array<Hash>] {DomOutline} of the page; empty unless the run rendered zero items or
         #   its rescued error carried one ({NoItemsError#dom_outline})
         # @param error [Html2rss::Error, nil] the error an +:execution+ failure rescued; nil otherwise
+        # @param feed_result [Html2rss::FeedResult, nil] the scrape behind +rss+, set exactly when +rss+ is (the run
+        #   passed its gates), so one extraction yields both the report and a servable, Marshal-cacheable feed
         def initialize(success:, item_count:, sample_items:, channel_title:, channel_url:, # rubocop:disable Metrics/ParameterLists
                        strategy_used:, duration_seconds:, validation_issues:, error_message:,
                        failure_kind:, rss:, items: [], quality_report: nil, enhance_compare: nil, response_body: nil,
-                       dom_outline: [], error: nil)
+                       dom_outline: [], error: nil, feed_result: nil)
           super
         end
 
         ##
-        # @return [Hash{Symbol => Object}] public test hash; +response_body+ stays off this wire
+        # @return [Hash{Symbol => Object}] public test hash; in-process readers (+feed_result+ too) stay off it
         def to_h # rubocop:disable Metrics/MethodLength, Metrics/AbcSize -- wire serialization omits response_body
           {
             success:,
@@ -191,7 +194,7 @@ module Html2rss
       Measured = Data.define(:feed_result, :rss_doc, :duration, :quality_report, :enhance_compare)
       private_constant :Measured
 
-      Options = Data.define(:min_items, :strict_quality, :compare_enhance, :sample_limit)
+      Options = Data.define(:min_items, :strict_quality, :compare_enhance, :sample_limit, :probe_native_feed)
 
       ##
       # Validated run knobs of {Test.call}; the one owner of their defaults and bounds.
@@ -201,18 +204,25 @@ module Html2rss
         # @param strict_quality [Boolean] when true, fail on ship-quality audit thresholds
         # @param compare_enhance [Boolean] diagnostic enhance off vs on comparison on cached HTML
         # @param sample_limit [Integer] maximum number of {Result#items}, >= 0
+        # @param probe_native_feed [Boolean] when false, skip the native-feed discovery probe (its extra requests);
+        #   the quality report then carries no +native_feed+ and no +:native_feed_present+ warning
         # @return [Options]
-        # @raise [InvalidOption] when +min_items+ or +sample_limit+ is not an Integer >= 0
-        def self.build(min_items: 1, strict_quality: false, compare_enhance: false, sample_limit: 3)
+        # @raise [InvalidOption] when +min_items+ or +sample_limit+ is not an Integer >= 0, or +probe_native_feed+
+        #   is not a Boolean
+        def self.build(min_items: 1, strict_quality: false, compare_enhance: false, sample_limit: 3,
+                       probe_native_feed: true)
+          raise InvalidOption, "probe_native_feed must be true or false, got #{probe_native_feed.inspect}" unless
+            [true, false].include?(probe_native_feed)
+
           new(min_items: Option.integer(:min_items, min_items, min: 0), strict_quality:, compare_enhance:,
-              sample_limit: Option.integer(:sample_limit, sample_limit, min: 0))
+              sample_limit: Option.integer(:sample_limit, sample_limit, min: 0), probe_native_feed:)
         end
       end
 
       ##
       # Tests a configuration by validating schema and executing live feed extraction. Also takes the
       # {Options.build} keywords +min_items+ (1), +strict_quality+ (false), +compare_enhance+ (false) and
-      # +sample_limit+ (3).
+      # +sample_limit+ (3), +probe_native_feed+ (true).
       #
       # @param config_input [Hash, String] config hash, YAML string, or file path
       # @param feed_name [String, nil] optional feed name for multi-feed files
@@ -248,7 +258,8 @@ module Html2rss
         duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
         rss_doc = feed_result.to_rss
         quality_report = Quality.report_for(rss_doc.items, channel_url: raw_config.dig(:channel, :url).to_s, config:,
-                                                           feed_result:, pipeline_outcome:)
+                                                           feed_result:, pipeline_outcome:,
+                                                           probe_native_feed: settings.probe_native_feed)
         enhance_compare = build_enhance_compare(config, pipeline_outcome) if settings.compare_enhance
 
         measured = Measured.new(feed_result:, rss_doc:, duration:, quality_report:, enhance_compare:)
@@ -285,7 +296,8 @@ module Html2rss
           quality_report:,
           enhance_compare:,
           response_body: pipeline_outcome.response.body,
-          dom_outline: DomOutline.for_response(pipeline_outcome.response, empty: rss_doc.items.empty?)
+          dom_outline: DomOutline.for_response(pipeline_outcome.response, empty: rss_doc.items.empty?),
+          feed_result: (feed_result if outcome.passed)
         )
       end
       private_class_method :build_test_result

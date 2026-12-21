@@ -525,6 +525,26 @@ RSpec.shared_examples 'article extractor title pieces' do
     'an ad word as a topic kicker' => [
       '<span class="kicker">Werbung</span><h2><a href="/news/story">New rules for posters</a></h2>',
       'Werbung: New rules for posters'
+    ],
+    'a row of topic links as the kicker' => [
+      '<div class="kicker"><a href="/topic/one">Alpha</a> <a href="/topic/two">Beta and Gamma</a></div>' \
+      '<h2><a href="/news/story">Tram line extends</a></h2>',
+      'Tram line extends'
+    ],
+    'a concealed separator between two heading pieces' => [
+      '<a href="/news/story"><h3><span>Tram line</span><span class="visually-hidden">:</span> ' \
+      '<span>Extension opens early</span></h3></a>',
+      'Tram line: Extension opens early'
+    ],
+    'a concealed separator after a long piece' => [
+      '<a href="/news/story"><h3><span>The tram line one two three four five six seven</span>' \
+      '<span class="visually-hidden">:</span> <span>Extension opens early</span></h3></a>',
+      'The tram line one two three four five six seven: Extension opens early'
+    ],
+    'a concealed separator after a piece that ends a sentence' => [
+      '<a href="/news/story"><h3><span>Is the tram late?</span><span class="visually-hidden">:</span> ' \
+      '<span>Extension opens early</span></h3></a>',
+      'Is the tram late? Extension opens early'
     ]
   }.each do |shape, (card, title)|
     it "titles a card with #{shape} as #{title.inspect}" do
