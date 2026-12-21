@@ -35,6 +35,8 @@ module Html2rss
         # +noscript+ too: the SST keeps one only for its file links (enclosures), never as content anchors.
         ALWAYS_CHROME = ((IGNORED_CONTAINER_NAMES.to_set(&:to_s) - PAGE_CHROME - Set['nav']) | Set['noscript']).freeze
         UTILITY_LANDMARK = UTILITY_LANDMARK_NAMES.to_set(&:to_s).freeze
+        # Utility landmarks minus aside and footer, which hold real items (see {.navigation_landmark?}).
+        NAVIGATION_LANDMARK = (UTILITY_LANDMARK - Set['aside', 'footer']).freeze
         SECTIONING = SECTIONING_NAMES.to_set(&:to_s).freeze
         # ARIA roles whose subtree is chrome anywhere (+search+ is not: it may wrap the result list).
         CHROME_ROLES = Set['navigation', 'menu', 'menubar', 'dialog', 'alertdialog'].freeze
@@ -53,8 +55,8 @@ module Html2rss
         PAGER_LINK_XPATH = PAGER_RELS.map { "contains(concat(' ', normalize-space(@rel), ' '), ' #{_1} ')" }
                                      .join(' or ').then { ".//a[#{_1}]" }.freeze
         PAGE_LINK_HREF = %r{[?&](?:page|paged|pg|p)=\d+|/page/\d+}i
-        private_constant :PAGE_CHROME, :ALWAYS_CHROME, :UTILITY_LANDMARK, :SECTIONING, :CHROME_ROLES,
-                         :PAGE_CHROME_ROLES, :UTILITY_ROLES, :PAGER_NAMES, :PAGER_CLASS,
+        private_constant :PAGE_CHROME, :ALWAYS_CHROME, :UTILITY_LANDMARK, :NAVIGATION_LANDMARK, :SECTIONING,
+                         :CHROME_ROLES, :PAGE_CHROME_ROLES, :UTILITY_ROLES, :PAGER_NAMES, :PAGER_CLASS,
                          :PAGER_TOKENS, :PAGER_RELS, :PAGER_LINK_XPATH, :PAGE_LINK_HREF
 
         ##
@@ -135,6 +137,14 @@ module Html2rss
         # @param role [String, nil] raw +role+ attribute
         # @return [Boolean]
         def self.utility_landmark?(tag, role) = utility?(tag, role_tokens(role))
+
+        ##
+        # Navigation landmark: nav or menu. Narrower than {.utility_landmark?}: aside and footer hold real items.
+        # The navigation, menu and dialog roles are chrome in every scope, so their cards never reach a scraper.
+        #
+        # @param tag [String] folded tag name
+        # @return [Boolean]
+        def self.navigation_landmark?(tag) = NAVIGATION_LANDMARK.include?(tag)
 
         ##
         # Chrome only at page level: header/footer, or the banner/contentinfo role.
