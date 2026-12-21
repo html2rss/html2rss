@@ -686,6 +686,7 @@ RSpec.describe Html2rss::MCP::Outcome do
          request_service::ConnectionFailed.new('x'), request_service::BotasaurusServiceFailed.new('x'),
          request_service::BotasaurusConnectionFailed.new('x'), request_service::BotasaurusNotConfigured.new('x'),
          request_service::DeterministicHttpStatus.new('x', status: 404), request_service::PrivateNetworkDenied.new('x'),
+         request_service::UnresolvableHost.new('x'), request_service::UnresolvableHost.new('x', temporary: true),
          request_service::RequestBudgetExceeded.new('x'), request_service::UnknownStrategy.new('x'),
          request_service::UnsupportedUrlScheme.new('x'), Html2rss::Selectors::InvalidSelectorName.new('x'),
          Html2rss::MCP::Server::HttpTransportUnavailable.new('x')]
@@ -698,6 +699,14 @@ RSpec.describe Html2rss::MCP::Outcome do
           expect(described_class.test(result).next_step.name)
             .to eq(described_class.from_error(error).next_step.name), error.class.name
         end
+      end
+
+      it 'stops on a missing host name but not on a lookup that may succeed later', :aggregate_failures do
+        missing = Html2rss::RequestService::UnresolvableHost.new('x')
+        temporary = Html2rss::RequestService::UnresolvableHost.new('x', temporary: true)
+
+        expect(described_class.from_error(missing).next_step.name).to eq(:stop)
+        expect(described_class.from_error(temporary).next_step.name).to eq(:inspect)
       end
 
       it 'keeps an empty extraction a config revision, not an inspect' do

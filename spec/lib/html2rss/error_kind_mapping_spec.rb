@@ -43,6 +43,6 @@ RSpec.describe Html2rss::RequestService do # rubocop:disable RSpec/SpecFilePathF
   it 'maps every RequestService error class' do
     classes = described_class.constants.map { |name| described_class.const_get(name) }
                              .select { |const| const.is_a?(Class) && const < Html2rss::Error }
-    expect(classes.size).to eq(16)
+    expect(classes.size).to eq(17)
   end
 end

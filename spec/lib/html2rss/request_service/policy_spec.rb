@@ -154,8 +154,25 @@ RSpec.describe Html2rss::RequestService::Policy do
         allow(resolver).to receive(:each_address).with('example.com')
       end
 
-      it 'rejects the request' do
-        expect { validate_request! }.to raise_error(Html2rss::RequestService::PrivateNetworkDenied, /example.com/)
+      it 'rejects the request as unresolvable, not private' do
+        expect { validate_request! }.to raise_error(Html2rss::RequestService::UnresolvableHost, /example.com/)
+      end
+
+      it 'rejects a redirect hop to it before it is followed' do
+        expect do
+          policy.validate_redirect!(from_url: origin_url, to_url: url, origin_url:, relation: :initial)
+        end.to raise_error(Html2rss::RequestService::UnresolvableHost, /example.com/)
+      end
+
+      it 'rejects a same-origin follow-up (pagination) to it' do
+        expect do
+          policy.validate_request!(url:, origin_url:, relation: :pagination)
+        end.to raise_error(Html2rss::RequestService::UnresolvableHost, /example.com/)
+      end
+
+      it 'rejects a captured browser response from it' do
+        expect { policy.enforce_public_network!(url) }
+          .to raise_error(Html2rss::RequestService::UnresolvableHost, /example.com/)
       end
     end
 
@@ -168,7 +185,7 @@ RSpec.describe Html2rss::RequestService::Policy do
       end
 
       it 'rejects the request' do
-        expect { validate_request! }.to raise_error(Html2rss::RequestService::PrivateNetworkDenied, /example.com/)
+        expect { validate_request! }.to raise_error(Html2rss::RequestService::UnresolvableHost, /example.com/)
       end
     end
 

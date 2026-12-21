@@ -73,6 +73,27 @@ RSpec.describe Html2rss::RequestService::BotasaurusStrategy, '#execute' do
     end
   end
 
+  context 'when a captured host does not resolve' do
+    let(:entries) { [{ 'url' => 'https://dead.example/x', 'body' => '[]' }] }
+
+    it 'drops the capture as unresolvable', :aggregate_failures do
+      expect(captured).to eq([])
+      expect(Html2rss::Log).to have_received(:event).with(
+        :warn, 'botasaurus.capture_dropped',
+        reason: Html2rss::RequestService::UnresolvableHost.name, endpoint: 'https://dead.example/x'
+      )
+    end
+  end
+
+  context 'when the entry host does not resolve' do
+    let(:ctx) { Html2rss::RequestService::Context.new(url: 'https://dead.example', policy:, budget:) }
+
+    it 'refuses before the scraper is called', :aggregate_failures do
+      expect { described_class.new(ctx).execute }.to raise_error(Html2rss::RequestService::UnresolvableHost)
+      expect(a_request(:post, 'http://localhost:4010/scrape')).not_to have_been_made
+    end
+  end
+
   context 'when a denied host repeats' do
     let(:entries) { Array.new(2) { |index| { 'url' => "https://slow.example/#{index}", 'body' => '[]' } } }
 

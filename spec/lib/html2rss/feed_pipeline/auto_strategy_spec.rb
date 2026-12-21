@@ -460,6 +460,22 @@ RSpec.describe Html2rss::FeedPipeline::AutoStrategy do
       end
     end
 
+    [false, true].each do |temporary|
+      context "when the host is unresolvable (temporary: #{temporary})" do # rubocop:disable RSpec/MultipleMemoizedHelpers
+        let(:strategy_results) do
+          {
+            default: Html2rss::RequestService::UnresolvableHost.new('example.com', temporary:),
+            botasaurus: item_response
+          }
+        end
+
+        it 'aborts without the slow browser fallback', :aggregate_failures do
+          expect { pipeline.to_result }.to raise_error(Html2rss::RequestService::UnresolvableHost)
+          expect(Html2rss::RequestService).not_to have_received(:execute).with(anything, strategy: :botasaurus)
+        end
+      end
+    end
+
     context 'when default raises a non-fallback error' do # rubocop:disable RSpec/MultipleMemoizedHelpers
       let(:strategy_results) do
         {
