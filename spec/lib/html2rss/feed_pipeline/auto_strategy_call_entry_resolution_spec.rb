@@ -148,7 +148,9 @@ RSpec.describe Html2rss::FeedPipeline::AutoStrategy, '#call' do
     end
 
     context 'with an unadvertised feed holding more recent items' do
-      before { allow(Html2rss::AutoSource::Assessment).to receive(:surface_category_for).and_return(:listing) }
+      before do
+        allow(Html2rss::AutoSource::Assessment).to receive(:surface_category_for).and_return(:high_entropy_surface)
+      end
 
       let(:default_pages) do
         super().merge("#{origin}/feed" => response_for(feed_xml(20), "#{origin}/feed", xml_headers))
@@ -161,6 +163,38 @@ RSpec.describe Html2rss::FeedPipeline::AutoStrategy, '#call' do
           scrape_url: "#{origin}/feed", entry_resolution: hash_including(applied: true, probe_count: 1)
         )
         expect(requests.select { _1[:relation] == :entry_resolution }.size).to eq(1)
+      end
+    end
+  end
+
+  [5, 12].each do |count|
+    context "when a plain category page holds #{count} items and the site feed holds more" do
+      let(:home_html) do
+        articles = (1..count).map do |i|
+          "<article><h2><a href='#{origin}/news/post-#{i}-about-something-long'>Post #{i} about something long " \
+            "enough</a></h2><p>Summary text number #{i} that is reasonably long to look like an excerpt.</p></article>"
+        end
+        "<html><head><title>Category</title></head><body><main>#{articles.join}</main></body></html>"
+      end
+      let(:site_feed) do
+        items = (1..30).map do |i|
+          "<item><title>Site story #{i}</title><link>#{origin}/other/story-#{i}</link></item>"
+        end
+        %(<?xml version="1.0"?><rss version="2.0"><channel><title>Site</title><link>#{origin}/</link>) +
+          "<description>d</description>#{items.join}</channel></rss>"
+      end
+      let(:default_pages) do
+        super().merge("#{origin}/feed" => response_for(site_feed, "#{origin}/feed", xml_headers))
+      end
+
+      before do
+        allow(Html2rss::AutoSource::Assessment).to receive(:surface_category_for).and_return(:listing)
+      end
+
+      it 'keeps its items and makes no entry-resolution request', :aggregate_failures do
+        expect(result.to_rss.items.size).to eq(count)
+        expect(requests.map { _1[:relation] }).not_to include(:entry_resolution)
+        expect(result.status).to have_attributes(scrape_url: "#{origin}/", entry_resolution: nil)
       end
     end
   end
