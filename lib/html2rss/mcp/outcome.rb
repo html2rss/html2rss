@@ -473,7 +473,8 @@ module Html2rss
           return true unless error.is_a?(Error)
           return true if exhausted_extraction?(error)
 
-          FeedPipeline::AutoStrategy::NON_RETRYABLE_ERRORS.any? { |klass| error.is_a?(klass) }
+          # A temporary lookup failure is in the list only to skip the browser fallback; repeating it may succeed.
+          !error.retryable? && FeedPipeline::AutoStrategy::NON_RETRYABLE_ERRORS.any? { |klass| error.is_a?(klass) }
         end
 
         # An empty extraction that no strategy can read, or one where Botasaurus already ran: inspect finds nothing new.

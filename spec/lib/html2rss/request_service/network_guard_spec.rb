@@ -164,7 +164,7 @@ RSpec.describe Html2rss::RequestService::NetworkGuard do
         expect(error).not_to be_a(denied)
         expect(error).not_to be_temporary
         expect(error.kind).to eq(:unresolvable_host)
-        expect(error.message).to match(/example.com.*could not be found/)
+        expect(error.message).to match(/example.com could not be found. Check it for typos, or try again later./)
       end
     end
 
