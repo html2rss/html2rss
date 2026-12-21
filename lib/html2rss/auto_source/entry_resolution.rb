@@ -72,7 +72,7 @@ module Html2rss
         ##
         # @return [Result, nil] nil when the entry page does not warrant a tournament
         def call
-          return unless eligible?
+          return unless plan
 
           candidates = generator.call
           return skip(:no_candidates) if candidates.empty?
@@ -90,21 +90,26 @@ module Html2rss
 
         def generator
           @generator ||= CandidateGenerator.new(
-            entry_url:, response:, max: max_probes, scope: Options.from_auto_source(config.auto_source).scope,
+            entry_url:, response:, max: probe_limit, scope: Options.from_auto_source(config.auto_source).scope,
             vocabulary: Vocabulary[Channel.language_for(response, config.channel)]
           )
         end
 
-        def eligible?
-          return false if response.feed_response? || max_probes < 1
+        # @return [Symbol, nil] what {Policy} lets the tournament probe; nil when it must not run
+        def plan
+          return @plan if defined?(@plan)
 
-          surface_category = AutoSource::Assessment.surface_category_for(response:)
-          Policy.resolve?(config:, articles:, surface_category:)
+          @plan = (Policy.plan(config:, articles:, response:) unless response.feed_response? || max_probes < 1)
         end
 
         # @return [Integer] configured probes, capped by the request slots left to spend
         def max_probes
           [Options.from_auto_source(config.auto_source).max_probes, slots].min
+        end
+
+        # @return [Integer] probes this plan may spend: one (the feed slot) for a feed-only plan
+        def probe_limit
+          plan == Policy::FEED ? 1 : max_probes
         end
 
         def probe_candidates(candidates)

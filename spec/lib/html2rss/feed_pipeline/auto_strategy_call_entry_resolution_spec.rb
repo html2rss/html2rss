@@ -101,21 +101,67 @@ RSpec.describe Html2rss::FeedPipeline::AutoStrategy, '#call' do
     end
   end
 
-  context 'when the entry page already yields enough items' do
+  context 'when the entry page yields enough items' do
+    let(:head_links) { '' }
     let(:home_html) do
-      articles = (1..10).map do |i|
+      articles = (1..12).map do |i|
         "<article><h2><a href='#{origin}/news/post-#{i}-about-something-long'>Post #{i} about something long " \
           "enough</a></h2><p>Summary text number #{i} that is reasonably long to look like an excerpt of it.</p>" \
           '</article>'
       end
-      "<html><head><title>Home</title><link rel='alternate' type='application/rss+xml' href='#{origin}/feed.xml'>" \
-        "</head><body><header><nav>#{nav}</nav></header><main>#{articles.join}</main></body></html>"
+      "<html><head><title>Home</title>#{head_links}</head><body><header><nav>#{nav}</nav></header>" \
+        "<main>#{articles.join}</main></body></html>"
     end
 
-    it 'spends no request on entry resolution', :aggregate_failures do
-      expect(result.to_rss.items.size).to eq(10)
-      expect(requests.map { _1[:relation] }).not_to include(:entry_resolution)
-      expect(result.status).to have_attributes(scrape_url: "#{origin}/", entry_resolution: nil)
+    def feed_xml(count)
+      items = (1..count).map do |i|
+        "<item><title>Fresh story number #{i} from the feed</title>" \
+          "<link>#{origin}/news/fresh-#{i}-from-the-feed</link>" \
+          "<pubDate>Mon, 21 Dec 2026 23:#{format('%02d', 59 - i)}:00 +0000</pubDate></item>"
+      end
+      %(<?xml version="1.0"?><rss version="2.0"><channel><title>Feed</title><link>#{origin}/</link>) +
+        "<description>d</description>#{items.join}</channel></rss>"
+    end
+
+    context 'with the site feed among the items' do
+      let(:head_links) { "<link rel='alternate' type='application/rss+xml' href='#{origin}/feed.xml'>" }
+      let(:default_pages) do
+        super().merge("#{origin}/feed.xml" => response_for(feed_xml(12), "#{origin}/feed.xml", xml_headers))
+      end
+
+      it 'spends no request on entry resolution', :aggregate_failures do
+        expect(result.to_rss.items.size).to eq(24)
+        expect(requests.map { _1[:relation] }).not_to include(:entry_resolution)
+        expect(result.status).to have_attributes(scrape_url: "#{origin}/", entry_resolution: nil)
+      end
+    end
+
+    context 'with no feed item among them and no feed to find' do
+      it 'probes the feed slot only, never a listing', :aggregate_failures do
+        expect(result.to_rss.items.size).to eq(12)
+        probes = requests.select { _1[:relation] == :entry_resolution }
+
+        expect(probes.size).to eq(1)
+        expect(probes.first[:url]).to eq("#{origin}/feed")
+        expect(result.status).to have_attributes(entry_resolution: hash_including(applied: false))
+      end
+    end
+
+    context 'with an unadvertised feed holding more recent items' do
+      before { allow(Html2rss::AutoSource::Assessment).to receive(:surface_category_for).and_return(:listing) }
+
+      let(:default_pages) do
+        super().merge("#{origin}/feed" => response_for(feed_xml(20), "#{origin}/feed", xml_headers))
+      end
+
+      it 'switches to the feed', :aggregate_failures do
+        expect(result.to_rss.items.size).to eq(20)
+        expect(result.to_rss.items.first.title).to start_with('Fresh story')
+        expect(result.status).to have_attributes(
+          scrape_url: "#{origin}/feed", entry_resolution: hash_including(applied: true, probe_count: 1)
+        )
+        expect(requests.select { _1[:relation] == :entry_resolution }.size).to eq(1)
+      end
     end
   end
 

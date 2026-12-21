@@ -116,16 +116,16 @@ RSpec.describe Html2rss::AutoSource::EntryResolution do
 
   it 'runs no tournament on a blocked surface, deciding the policy once', :aggregate_failures do
     allow(Html2rss::AutoSource::Assessment).to receive(:surface_category_for).and_return(:blocked_surface)
-    allow(Html2rss::AutoSource::EntryResolution::Policy).to receive(:resolve?).and_call_original
+    allow(Html2rss::AutoSource::EntryResolution::Policy).to receive(:plan).and_call_original
 
     expect(resolution).to be_nil
     expect(Html2rss::AutoSource::Assessment).to have_received(:surface_category_for).with(response:)
-    expect(Html2rss::AutoSource::EntryResolution::Policy).to have_received(:resolve?).once
+    expect(Html2rss::AutoSource::EntryResolution::Policy).to have_received(:plan).once
   end
 
   it 'runs no tournament when the entry page is strong enough' do
     articles = Array.new(Html2rss::AutoSource::EntryResolution::Policy::ARTICLE_FLOOR) do
-      instance_double(Html2rss::Article, scraper: Html2rss::AutoSource::Scraper::Schema)
+      instance_double(Html2rss::Article, scraper: Html2rss::AutoSource::Scraper::NativeFeed)
     end
     allow(Html2rss::AutoSource::Assessment).to receive(:surface_category_for).and_return(:listing)
 
