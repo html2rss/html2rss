@@ -179,6 +179,46 @@ RSpec.describe Html2rss::Config::SelectorsValidator do
     end
   end
 
+  describe 'Selectors post_process entries that are not hashes' do
+    def errors_for(post_process)
+      described_class.call(title: { selector: 'a', post_process: }).errors.map { [_1.path, _1.text] }
+    end
+
+    it 'shows the known bare name as the fix' do
+      expect(errors_for(['parse_date'])).to eq(
+        [[[:title, :post_process, 0], 'must be a hash with a `name`, e.g. `- name: parse_date`']]
+      )
+    end
+
+    it 'shows a fixed example for an unknown bare name' do
+      expect(errors_for(['bogus'])).to eq(
+        [[[:title, :post_process, 0], 'must be a hash with a `name`, e.g. `- name: parse_date`']]
+      )
+    end
+
+    it 'shows the known name only for the entry that names it' do
+      expect(errors_for(['template'])).to eq(
+        [[[:title, :post_process, 0], 'must be a hash with a `name`, e.g. `- name: template`']]
+      )
+    end
+
+    it 'handles a non-string entry' do
+      expect(errors_for([5])).to eq(
+        [[[:title, :post_process, 0], 'must be a hash with a `name`, e.g. `- name: parse_date`']]
+      )
+    end
+
+    it 'reports only the invalid entry of a mix' do
+      expect(errors_for([{ name: 'parse_time' }, 'parse_time'])).to eq(
+        [[[:title, :post_process, 1], 'must be a hash with a `name`, e.g. `- name: parse_time`']]
+      )
+    end
+
+    it 'still rejects a non-array post_process' do
+      expect(errors_for('parse_date')).to eq([[%i[title post_process], 'must be an array']])
+    end
+  end
+
   describe 'Selectors post_process' do
     context 'with gsub' do
       let(:config) do
@@ -579,7 +619,7 @@ RSpec.describe Html2rss::Config::SelectorsValidator do
       'post_process not an array' => [{ title: { post_process: 'x' } }, [[%i[title post_process], 'must be an array']]],
       'post_process entry not a hash' => [
         { title: { post_process: ['x'] } },
-        [[[:title, :post_process, 0], 'must be a hash']]
+        [[[:title, :post_process, 0], 'must be a hash with a `name`, e.g. `- name: parse_date`']]
       ],
       'gsub nil pattern' => [
         { title: { post_process: [{ name: 'gsub', pattern: nil, replacement: 'b' }] } },

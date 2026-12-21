@@ -99,7 +99,7 @@ module Html2rss
           optional(:extractor).filled(:string)
           optional(:attribute).filled(:string)
           optional(:static).filled(:string)
-          optional(:post_process).array(:hash)
+          optional(:post_process).value(:array)
         end
 
         rule(:selector) do
@@ -121,6 +121,8 @@ module Html2rss
         end
 
         rule(:post_process).each do
+          next key.failure(post_process_shape_hint(value)) unless value.is_a?(Hash)
+
           name = value[:name]
           next key(:post_process).failure('Missing post_processor `name`') if name.nil?
 
@@ -136,6 +138,12 @@ module Html2rss
         end
 
         private
+
+        # A processor is a hash with a `name`; show the bare-string slip as the fix when the name is known.
+        def post_process_shape_hint(entry)
+          known = entry.is_a?(String) && Selectors::PostProcessors::NAME_TO_CLASS.key?(entry.to_sym)
+          "must be a hash with a `name`, e.g. `- name: #{known ? entry : 'parse_date'}`"
+        end
 
         def post_process_option_type_errors(klass, value)
           Selectors::OptionSpec.for(klass).filter_map do |spec|
