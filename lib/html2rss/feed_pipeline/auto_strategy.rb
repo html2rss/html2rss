@@ -18,6 +18,7 @@ module Html2rss
         RequestService::UnsupportedUrlScheme,
         RequestService::RequestBudgetExceeded,
         RequestService::PrivateNetworkDenied,
+        RequestService::UnresolvableHost,
         RequestService::CrossOriginFollowUpDenied,
         RequestService::ResponseTooLarge,
         RequestService::RedirectLimitReached,

@@ -408,6 +408,27 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       }
     end
 
+    it 'sends no request when the pre-flight lookup finds nothing', :aggregate_failures do
+      allow(policy).to receive(:validate_request!)
+        .and_raise(Html2rss::RequestService::UnresolvableHost.new('example.com'))
+      stub = stub_request(:get, 'https://example.com')
+
+      expect { execute }.to raise_error(Html2rss::RequestService::UnresolvableHost)
+      expect(stub).not_to have_been_requested
+    end
+
+    # rubocop:disable-next RSpec/ExampleLength -- redirect stub, hop stub, then both assertions
+    it 'sends no follow-up request when a redirect hop does not resolve', :aggregate_failures do
+      allow(policy).to receive(:validate_redirect!)
+        .and_raise(Html2rss::RequestService::UnresolvableHost.new('dead.example'))
+      stub_request(:get, 'https://example.com')
+        .to_return(status: 302, headers: { 'Location' => 'https://dead.example/' })
+      hop = stub_request(:get, 'https://dead.example/')
+
+      expect { execute }.to raise_error(Html2rss::RequestService::UnresolvableHost)
+      expect(hop).not_to have_been_requested
+    end
+
     it 'maps HTTPX::ServerSideRequestForgeryError to PrivateNetworkDenied' do
       stub_request(:get, 'https://example.com')
         .to_raise(HTTPX::ServerSideRequestForgeryError.new('127.0.0.1 not allowed'))

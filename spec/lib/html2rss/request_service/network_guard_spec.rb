@@ -8,11 +8,12 @@ RSpec.describe Html2rss::RequestService::NetworkGuard do
   let(:url) { Html2rss::Url.from_absolute('https://example.com/feed') }
   let(:resolver) { instance_double(Resolv) }
   let(:denied) { Html2rss::RequestService::PrivateNetworkDenied }
+  let(:unresolvable) { Html2rss::RequestService::UnresolvableHost }
   let(:refuses) do
     lambda do
       guard.enforce_public_network!(url)
       false
-    rescue denied
+    rescue denied, unresolvable
       true
     end
   end
@@ -75,8 +76,10 @@ RSpec.describe Html2rss::RequestService::NetworkGuard do
     context 'when the resolver times out' do
       before { allow(resolver).to receive(:each_address).and_raise(Resolv::ResolvTimeout) }
 
-      it 'fails closed' do
-        expect { guard.enforce_public_network!(url) }.to raise_error(denied, /example.com/)
+      it 'fails closed as a temporary lookup failure', :aggregate_failures do
+        expect { guard.enforce_public_network!(url) }.to raise_error(unresolvable) { |error|
+          expect(error.temporary?).to be(true)
+        }
       end
     end
 
@@ -147,25 +150,86 @@ RSpec.describe Html2rss::RequestService::NetworkGuard do
       expect { guard.enforce_public_network!(url) }.not_to raise_error
     end
 
-    it 'denies when only unparsable addresses resolve' do
+    it 'refuses as unresolvable, not private, when only unparsable addresses resolve' do
       allow(resolver).to receive(:each_address).with('example.com').and_yield('garbage')
 
-      expect { guard.enforce_public_network!(url) }.to raise_error(denied, /example.com/)
+      expect { guard.enforce_public_network!(url) }.to raise_error(unresolvable, /example.com/)
     end
 
-    [Resolv::ResolvError, SocketError, Errno::ECONNREFUSED].each do |error|
-      it "denies when resolution raises #{error}" do
-        allow(resolver).to receive(:each_address).and_raise(error)
+    # rubocop:disable-next RSpec/ExampleLength -- one failure, five facts about it
+    it 'refuses as unresolvable, not private, when the resolver answers nothing', :aggregate_failures do
+      allow(resolver).to receive(:each_address).with('example.com')
 
-        expect { guard.enforce_public_network!(url) }.to raise_error(denied, /example.com/)
+      expect { guard.enforce_public_network!(url) }.to raise_error(unresolvable) do |error|
+        expect(error).not_to be_a(denied)
+        expect(error).not_to be_temporary
+        expect(error.kind).to eq(:unresolvable_host)
+        expect(error.message).to match(/example.com.*could not be found/)
       end
     end
 
-    it 'denies when getaddrinfo yields nothing' do
+    it 'refuses a host with one public and one private address as private' do
+      allow(resolver).to receive(:each_address).with('example.com').and_yield('8.8.8.8').and_yield('10.0.0.1')
+
+      expect { guard.enforce_public_network!(url) }.to raise_error(denied)
+    end
+
+    # Fail closed, told apart by what retrying may do: only "no such name" is permanent.
+    {
+      Resolv::ResolvError => false,
+      SocketError => true,
+      Errno::ECONNREFUSED => true,
+      Timeout::Error => true,
+      Resolv::ResolvTimeout => true
+    }.each do |error, temporary|
+      # rubocop:disable-next RSpec/ExampleLength -- one failure, three facts about it
+      it "refuses as unresolvable (temporary: #{temporary}) when resolution raises #{error}", :aggregate_failures do
+        allow(resolver).to receive(:each_address).and_raise(error)
+
+        expect { guard.enforce_public_network!(url) }.to raise_error(unresolvable) do |raised|
+          expect(raised.temporary?).to be(temporary)
+          expect(raised.kind).to eq(temporary ? :connection : :unresolvable_host)
+          expect(raised.retryable?).to be(temporary)
+        end
+      end
+    end
+
+    {
+      EAI_NONAME: [false, :unresolvable_host], EAI_AGAIN: [true, :connection], EAI_FAIL: [true, :connection]
+    }.each do |code, (temporary, kind)|
+      # rubocop:disable-next RSpec/ExampleLength -- builds the libc error, then asserts
+      it "reads getaddrinfo #{code} as temporary: #{temporary}", :aggregate_failures do
+        failure = Socket::ResolutionError.new('lookup failed').tap do |error|
+          error.define_singleton_method(:error_code) { Socket.const_get(code) }
+        end
+        allow(Socket).to receive(:getaddrinfo).and_raise(failure)
+        socket_guard = described_class.new(allow_private_networks: false)
+
+        expect { socket_guard.enforce_public_network!(url) }.to raise_error(unresolvable) do |raised|
+          expect([raised.temporary?, raised.kind]).to eq([temporary, kind])
+        end
+      end
+    end
+
+    it 'refuses as unresolvable when getaddrinfo yields nothing' do
       allow(Socket).to receive(:getaddrinfo).and_return([])
       socket_guard = described_class.new(allow_private_networks: false)
 
-      expect { socket_guard.enforce_public_network!(url) }.to raise_error(denied, /example.com/)
+      expect { socket_guard.enforce_public_network!(url) }.to raise_error(unresolvable, /example.com/)
+    end
+
+    it 'lets an unresolved host through when private networks are opted in (HTTPX fails at connect)' do
+      allow(resolver).to receive(:each_address).and_raise(Resolv::ResolvError)
+      permissive = described_class.new(allow_private_networks: true, resolver:)
+
+      expect { permissive.enforce_public_network!(url) }.not_to raise_error
+    end
+
+    it 'refuses a metadata host before any lookup, even when it would not resolve' do
+      permissive = described_class.new(allow_private_networks: true, resolver:)
+      metadata_url = instance_double(Html2rss::Url, host: 'metadata.google.internal', to_s: 'http://metadata.google.internal/')
+
+      expect { permissive.enforce_public_network!(metadata_url) }.to raise_error(denied)
     end
 
     it 'skips unparsable getaddrinfo entries' do
@@ -241,7 +305,7 @@ RSpec.describe Html2rss::RequestService::NetworkGuard do
     end
   end
 
-  describe 'HTTPX ssrf_filter parity' do
+  describe 'HTTPX ssrf_filter parity' do # rubocop:disable RSpec/MultipleMemoizedHelpers
     # Judged on the embedded IPv4 (NAT64, 6to4) or by IPAddr#native (IPv4-mapped), or malformed ranges HTTPX
     # derives in ::/80 that no client can reach. A new HTTPX range is never skipped unless listed here.
     let(:excluded_keys) do

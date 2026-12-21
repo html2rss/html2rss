@@ -20,6 +20,7 @@ module Html2rss
       environment: false,
       other: false,
       private_network: false,
+      unresolvable_host: false,
       scraper_unavailable: true
     }.to_h { |name, retryable| [name, new(name:, retryable:)] }.freeze
     private_class_method :new

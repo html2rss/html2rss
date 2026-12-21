@@ -107,7 +107,7 @@ module Html2rss
 
       def denial_reason(url)
         ctx.policy.enforce_public_network!(url)
-      rescue PrivateNetworkDenied => error
+      rescue PrivateNetworkDenied, UnresolvableHost => error
         error.class.name
       end
 

@@ -42,6 +42,11 @@ module Html2rss
       # 177.0.0.1 to macOS), so such alternate notations are denied without resolving.
       NUMERIC_LABEL = /\A(?:0x\h*|\d+)\z/i
 
+      # +getaddrinfo+ codes that mean the name does not exist, not that the resolver is down;
+      # +EAI_NODATA+ is absent on some libcs.
+      NOT_FOUND_CODES = [Socket::EAI_NONAME, (Socket::EAI_NODATA if defined?(Socket::EAI_NODATA))].compact.freeze
+      private_constant :NOT_FOUND_CODES
+
       ##
       # @param allow_private_networks [Boolean] whether private network targets are allowed
       # @param resolver [Socket, Resolv] DNS resolver used for hostname classification.
@@ -59,6 +64,7 @@ module Html2rss
       # @param url [Html2rss::Url] destination URL
       # @return [void]
       # @raise [PrivateNetworkDenied] if the target resolves to a private address
+      # @raise [UnresolvableHost] if private networks are denied and the host cannot be looked up (fail closed)
       def enforce_public_network!(url)
         reason = denial_reason(url.host)
         raise PrivateNetworkDenied, DENIALS.fetch(reason).call(url) if reason
@@ -109,12 +115,16 @@ module Html2rss
         return :private if !allow_private_networks? && blocked_host?(host)
 
         address_denial(resolved_ip_addresses(host))
+      rescue UnresolvableHost
+        raise unless allow_private_networks? # opted in: the metadata check has nothing to see, HTTPX fails at connect
+
+        nil
       end
 
       def address_denial(addresses)
         return :metadata if addresses.any? { |address| metadata_ip?(address) }
 
-        :private if !allow_private_networks? && (addresses.empty? || addresses.any? { |ip| blocked_ip?(ip) })
+        :private if !allow_private_networks? && addresses.any? { |ip| blocked_ip?(ip) }
       end
 
       def allow_private_networks?
@@ -131,13 +141,19 @@ module Html2rss
         literal = parse_ip(host)
         return [literal] if literal
 
-        if resolver == Socket
-          addresses_from_getaddrinfo(host)
-        else
-          addresses_from_each_address(host)
-        end
-      rescue Resolv::ResolvError, SocketError, SystemCallError, Timeout::Error
-        []
+        addresses = resolver == Socket ? addresses_from_getaddrinfo(host) : addresses_from_each_address(host)
+        raise UnresolvableHost, host if addresses.empty?
+
+        addresses
+      rescue Resolv::ResolvError
+        raise UnresolvableHost, host
+      rescue SocketError, SystemCallError, Timeout::Error => error
+        raise UnresolvableHost.new(host, temporary: !not_found?(error))
+      end
+
+      # Only "no such name" is permanent; resolver outages (EAI_AGAIN), timeouts and anything unclear may pass.
+      def not_found?(error)
+        error.is_a?(Socket::ResolutionError) && NOT_FOUND_CODES.include?(error.error_code)
       end
 
       def addresses_from_each_address(host)
