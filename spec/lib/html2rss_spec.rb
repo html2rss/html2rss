@@ -669,12 +669,12 @@ RSpec.describe Html2rss do
     it 'delegates to Test.call' do # rubocop:disable RSpec/ExampleLength
       allow(Html2rss::Curation::Test).to receive(:call).with(
         'config.yml', nil, min_items: 1, params: {}, strategy: nil, strict_quality: false, compare_enhance: false,
-                           sample_limit: 3
+                           sample_limit: 3, probe_native_feed: true
       )
       described_class.test('config.yml')
       expect(Html2rss::Curation::Test).to have_received(:call).with(
         'config.yml', nil, min_items: 1, params: {}, strategy: nil, strict_quality: false, compare_enhance: false,
-                           sample_limit: 3
+                           sample_limit: 3, probe_native_feed: true
       )
     end
 
@@ -683,7 +683,8 @@ RSpec.describe Html2rss do
       described_class.test('config.yml', 'named', strategy: :default)
       expect(Html2rss::Curation::Test).to have_received(:call).with(
         'config.yml', 'named',
-        min_items: 1, params: {}, strategy: :default, strict_quality: false, compare_enhance: false, sample_limit: 3
+        min_items: 1, params: {}, strategy: :default, strict_quality: false, compare_enhance: false, sample_limit: 3,
+        probe_native_feed: true
       )
     end
   end

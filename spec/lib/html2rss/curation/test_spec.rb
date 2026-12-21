@@ -67,7 +67,8 @@ RSpec.describe Html2rss::Curation::Test do
   describe Html2rss::Curation::Test::Options do
     it 'defaults the run knobs' do
       expect(described_class.build).to eq(
-        described_class.new(min_items: 1, strict_quality: false, compare_enhance: false, sample_limit: 3)
+        described_class.new(min_items: 1, strict_quality: false, compare_enhance: false, sample_limit: 3,
+                            probe_native_feed: true)
       )
     end
 
@@ -78,6 +79,14 @@ RSpec.describe Html2rss::Curation::Test do
           described_class.build(sample_limit: bad)
         end.to raise_error(Html2rss::InvalidOption, /\Asample_limit must be/)
       end
+    end
+
+    it 'rejects a non-Boolean probe_native_feed', :aggregate_failures do
+      [nil, 'false', 0].each do |bad|
+        expect { described_class.build(probe_native_feed: bad) }
+          .to raise_error(Html2rss::InvalidOption, /\Aprobe_native_feed must be/)
+      end
+      expect(described_class.build(probe_native_feed: false).probe_native_feed).to be(false)
     end
 
     it 'accepts zero bounds' do

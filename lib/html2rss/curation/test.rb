@@ -194,7 +194,7 @@ module Html2rss
       Measured = Data.define(:feed_result, :rss_doc, :duration, :quality_report, :enhance_compare)
       private_constant :Measured
 
-      Options = Data.define(:min_items, :strict_quality, :compare_enhance, :sample_limit)
+      Options = Data.define(:min_items, :strict_quality, :compare_enhance, :sample_limit, :probe_native_feed)
 
       ##
       # Validated run knobs of {Test.call}; the one owner of their defaults and bounds.
@@ -204,18 +204,25 @@ module Html2rss
         # @param strict_quality [Boolean] when true, fail on ship-quality audit thresholds
         # @param compare_enhance [Boolean] diagnostic enhance off vs on comparison on cached HTML
         # @param sample_limit [Integer] maximum number of {Result#items}, >= 0
+        # @param probe_native_feed [Boolean] when false, skip the native-feed discovery probe (its extra requests);
+        #   the quality report then carries no +native_feed+ and no +:native_feed_present+ warning
         # @return [Options]
-        # @raise [InvalidOption] when +min_items+ or +sample_limit+ is not an Integer >= 0
-        def self.build(min_items: 1, strict_quality: false, compare_enhance: false, sample_limit: 3)
+        # @raise [InvalidOption] when +min_items+ or +sample_limit+ is not an Integer >= 0, or +probe_native_feed+
+        #   is not a Boolean
+        def self.build(min_items: 1, strict_quality: false, compare_enhance: false, sample_limit: 3,
+                       probe_native_feed: true)
+          raise InvalidOption, "probe_native_feed must be true or false, got #{probe_native_feed.inspect}" unless
+            [true, false].include?(probe_native_feed)
+
           new(min_items: Option.integer(:min_items, min_items, min: 0), strict_quality:, compare_enhance:,
-              sample_limit: Option.integer(:sample_limit, sample_limit, min: 0))
+              sample_limit: Option.integer(:sample_limit, sample_limit, min: 0), probe_native_feed:)
         end
       end
 
       ##
       # Tests a configuration by validating schema and executing live feed extraction. Also takes the
       # {Options.build} keywords +min_items+ (1), +strict_quality+ (false), +compare_enhance+ (false) and
-      # +sample_limit+ (3).
+      # +sample_limit+ (3), +probe_native_feed+ (true).
       #
       # @param config_input [Hash, String] config hash, YAML string, or file path
       # @param feed_name [String, nil] optional feed name for multi-feed files
@@ -251,7 +258,8 @@ module Html2rss
         duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
         rss_doc = feed_result.to_rss
         quality_report = Quality.report_for(rss_doc.items, channel_url: raw_config.dig(:channel, :url).to_s, config:,
-                                                           feed_result:, pipeline_outcome:)
+                                                           feed_result:, pipeline_outcome:,
+                                                           probe_native_feed: settings.probe_native_feed)
         enhance_compare = build_enhance_compare(config, pipeline_outcome) if settings.compare_enhance
 
         measured = Measured.new(feed_result:, rss_doc:, duration:, quality_report:, enhance_compare:)

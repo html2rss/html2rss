@@ -96,11 +96,14 @@ module Html2rss
   # @param strict_quality [Boolean] when true, fail on ship-quality audit thresholds
   # @param compare_enhance [Boolean] diagnostic enhance off vs on comparison on cached HTML
   # @param sample_limit [Integer] maximum number of +Result#items+, >= 0 (default: 3)
+  # @param probe_native_feed [Boolean] when false, skip the native-feed discovery probe, which costs extra
+  #   requests: the run then makes the requests {.feed_result} makes, and the quality report has no +native_feed+ and
+  #   no +:native_feed_present+ warning (default: true; not exposed by the CLI or MCP)
   # @return [Html2rss::Curation::Test::Result]
   def self.test(config_input, feed_name = nil, min_items: 1, params: {}, strategy: nil, strict_quality: false, # rubocop:disable Metrics/ParameterLists
-                compare_enhance: false, sample_limit: 3)
+                compare_enhance: false, sample_limit: 3, probe_native_feed: true)
     Curation::Test.call(config_input, feed_name, min_items:, params:, strategy:, strict_quality:, compare_enhance:,
-                                                 sample_limit:)
+                                                 sample_limit:, probe_native_feed:)
   end
 
   ##
