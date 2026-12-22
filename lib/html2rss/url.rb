@@ -388,7 +388,10 @@ module Html2rss
     #
     # @param names [Set<String>] query param names to drop
     # @return [Url] this URL when it carries none of them; otherwise a new URL
-    def without_params(names) = without_query_params { names.include?(param_name(_1)) }
+    def without_params(names)
+      folded = folded_names(names)
+      without_query_params { folded.include?(self.class.upcase_escapes(param_name(_1))) }
+    end
 
     ##
     # Returns a copy of the URL with the provided scheme.
@@ -477,7 +480,7 @@ module Html2rss
     #
     # @param ignoring [Set<String>] extra query param names that never make a new article
     # @return [Array] equal for URLs naming the same article
-    def article_identity(ignoring: NO_NAMES) = [*article_location, article_params(ignoring:)]
+    def article_identity(ignoring: NO_NAMES) = [*article_location, identity_params(ignoring:)]
 
     ##
     # Whether +other+ links the same article as this URL when the two come from different sources (a page
@@ -490,8 +493,8 @@ module Html2rss
     def same_article?(other)
       return false unless article_location.last == other.article_location.last
 
-      mine = article_params
-      theirs = other.article_params
+      mine = identity_params
+      theirs = other.identity_params
       (mine - theirs).empty? || (theirs - mine).empty?
     end
 
@@ -505,15 +508,22 @@ module Html2rss
     # The sorted non-tracking query pairs, less +ignoring+ names: the query part of {#article_identity}.
     #
     # @param ignoring [Set<String>] extra query param names to leave out
-    # @return [Array<String>] +key=value+ pairs with escapes upcased; the shared empty list without a query
+    # @return [Array<String>] raw +key=value+ pairs; the shared empty list without a query
     def article_params(ignoring: NO_NAMES)
       return NO_PARAMS unless query
 
-      pairs = query_params.reject { tracking_param?(_1) || ignoring.include?(param_name(_1)) }
-      pairs.map { self.class.upcase_escapes(_1) }.sort
+      folded = folded_names(ignoring)
+      query_params.reject { tracking_param?(_1) || folded.include?(self.class.upcase_escapes(param_name(_1))) }.sort
     end
 
     protected
+
+    # {#article_params} with escapes upcased and re-sorted: the query part of {#article_identity}, so two
+    # spellings of one param compare equal while {#article_params} stays raw for callers that rebuild URLs.
+    #
+    # @param ignoring [Set<String>] extra query param names to leave out
+    # @return [Array<String>]
+    def identity_params(ignoring: NO_NAMES) = article_params(ignoring:).map { self.class.upcase_escapes(_1) }.sort
 
     # @return [Url, nil] the absolute http(s) URL a Google or Facebook redirector link points to, else nil
     def redirect_target
@@ -548,6 +558,9 @@ module Html2rss
     def comparison_key = self.class.upcase_escapes(to_s)
 
     private
+
+    # +names+ with escapes upcased, so a name matches whichever escape case a URL spells it in.
+    def folded_names(names) = names.empty? ? names : names.to_set { self.class.upcase_escapes(_1) }
 
     # @return [Array<String>] raw +key=value+ query pairs, in source order
     def query_params = query ? query.split('&') : NO_PARAMS

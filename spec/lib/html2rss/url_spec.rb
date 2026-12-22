@@ -438,8 +438,12 @@ RSpec.describe Html2rss::Url do
       expect(lower).to eq(upper)
       expect(lower).to eql(upper)
       expect(lower.hash).to eq(upper.hash)
-      expect(lower <=> upper).to eq(0)
       expect([lower, upper].uniq.size).to eq(1)
+    end
+
+    it 'orders them as equal both ways', :aggregate_failures do
+      expect(lower <=> upper).to eq(0)
+      expect(upper <=> lower).to eq(0)
     end
 
     it 'does not decode escapes', :aggregate_failures do
@@ -630,6 +634,20 @@ RSpec.describe Html2rss::Url do
   end
 
   describe '#article_params' do
+    it 'keeps pairs raw and matches ignored names whatever their escape case', :aggregate_failures do
+      url = described_class.from_absolute('https://example.com/a?tag%5b%5d=x&id=1')
+
+      expect(url.article_params).to eq(%w[id=1 tag%5b%5d=x])
+      expect(url.article_params(ignoring: Set['tag%5B%5D'])).to eq(%w[id=1])
+    end
+
+    it 'folds ignored names in article_identity', :aggregate_failures do
+      url = described_class.from_absolute('https://example.com/a?tag%5b%5d=x&id=1')
+      plain = described_class.from_absolute('https://example.com/a?id=1')
+
+      expect(url.article_identity(ignoring: Set['tag%5B%5D'])).to eq(plain.article_identity)
+    end
+
     it 'is the sorted non-tracking pairs less the ignored names', :aggregate_failures do
       url = described_class.from_absolute('https://example.com/a?b=2&utm_term=t&pos=top&a=1')
 
@@ -637,10 +655,10 @@ RSpec.describe Html2rss::Url do
       expect(url.article_params(ignoring: Set['pos'])).to eq(%w[a=1 b=2])
     end
 
-    it 'upcases percent-escape hex without decoding', :aggregate_failures do
+    it 'upcases percent-escape hex in the identity without decoding', :aggregate_failures do
       url = described_class.from_absolute('https://example.com/a?q=%d9%81&b=%2f')
 
-      expect(url.article_params).to eq(%w[b=%2F q=%D9%81])
+      expect(url.article_identity.last).to eq(%w[b=%2F q=%D9%81])
     end
 
     it 'is one shared empty list without a query', :aggregate_failures do
@@ -652,6 +670,13 @@ RSpec.describe Html2rss::Url do
   end
 
   describe '#without_params' do
+    it 'matches names whatever their escape case', :aggregate_failures do
+      url = described_class.from_absolute('https://example.com/a?tag%5b%5d=x&id=1')
+
+      expect(url.without_params(Set['tag%5B%5D']).to_s).to eq('https://example.com/a?id=1')
+      expect(url.without_params(Set['tag%5b%5d']).to_s).to eq('https://example.com/a?id=1')
+    end
+
     it 'removes the named params and keeps the others in order', :aggregate_failures do
       url = described_class.from_absolute('https://example.com/a?pos=top&id=7&utm_source=x&slot=2#top')
 
@@ -941,6 +966,15 @@ RSpec.describe Html2rss::Url do
 
     it 'orders URLs lexicographically by their string' do
       expect(first_url <=> second_url).to eq(-1)
+    end
+
+    it 'orders by the escape-folded form, whatever the escape case', :aggregate_failures do
+      early = described_class.from_absolute('https://example.com/a%2fb')
+      late = described_class.from_absolute('https://example.com/a%2Fc')
+
+      expect(early <=> late).to eq(-1)
+      expect(late <=> early).to eq(1)
+      expect([late, early].sort).to eq([early, late])
     end
 
     it 'orders by the string form of a non-URL' do

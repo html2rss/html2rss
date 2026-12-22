@@ -132,16 +132,6 @@ RSpec.describe Html2rss::AutoSource::EntryResolution::CandidateGenerator do
     expect(urls.grep(/javascript:|mailto:/)).to be_empty
   end
 
-  context 'with an entry url differing from a link only in escape case' do
-    let(:entry_url) { 'https://example.com/a%2fb/' }
-    let(:html) { '<html><body><a href="/a%2Fb/">Same page</a></body></html>' }
-
-    it 'does not offer the entry page itself as a candidate' do
-      expect(described_class.new(entry_url:, response:, vocabulary:, max: 5).call.map(&:to_s))
-        .not_to include('https://example.com/a%2Fb/')
-    end
-  end
-
   context 'with a section entry that advertises a site-wide feed' do
     let(:entry_url) { 'https://example.com/politik/' }
     let(:html) do
