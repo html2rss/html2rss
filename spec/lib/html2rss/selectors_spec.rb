@@ -126,7 +126,7 @@ RSpec.describe Html2rss::Selectors do
       it 'still admits mailto and fragment anchors, but drops the one with no resolvable url' do
         urls = instance.articles.map { |article| article.url.to_s }
 
-        expect(urls).to eq(['http://example.com/posts/real', 'http://example.com/', 'mailto:ed@example.com'])
+        expect(urls).to eq(['http://example.com/posts/real', 'http://example.com/#', 'mailto:ed@example.com'])
       end
     end
   end

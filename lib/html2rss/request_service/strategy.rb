@@ -191,7 +191,7 @@ module Html2rss
       # @param error [StandardError]
       # @return [Boolean]
       def malformed_response_error?(error)
-        error in URI::InvalidURIError | Addressable::URI::InvalidURIError | Zlib::Error
+        error in URI::Error | Zlib::Error
       end
     end
   end

@@ -34,6 +34,7 @@ if ENV['COVERAGE']
 end
 
 require 'html2rss'
+require_relative 'support/wpt_url_cases'
 require_relative 'support/cli_helpers'
 require_relative 'support/scraper_probe'
 

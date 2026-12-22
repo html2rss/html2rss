@@ -16,10 +16,10 @@ module Html2rss
       # @param url [String, nil]
       # @return [String] empty when the URL has no host
       def default(url)
-        uri = URI.parse(url)
+        uri = Html2rss::Url.from_absolute(url)
         slug = "#{uri.host}#{uri.path}".downcase.gsub(%r{[^a-z0-9._/-]+}, '-').squeeze('/')
         slug.gsub(%r{\A[/.-]+|[/.-]+\z}, '')
-      rescue URI::InvalidURIError
+      rescue Html2rss::InvalidUrl
         ''
       end
     end

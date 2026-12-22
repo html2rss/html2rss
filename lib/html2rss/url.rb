@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-require 'addressable/uri'
 require 'cgi'
 require 'ipaddr'
 require 'nokogiri'
 require 'public_suffix'
+require 'uri/whatwg_parser'
 
 module Html2rss
   ##
@@ -60,115 +60,67 @@ module Html2rss
     NO_NAMES = Set.new.freeze
     private_constant :NO_NAMES
 
-    # Regular expression for basic URI format validation
-    URI_REGEXP = Addressable::URI::URIREGEX
+    # Regular expression for basic URI format validation (RFC 3986 appendix B)
+    URI_REGEXP = %r{^(([^:/?#]+):)?(//([^/?#]*))?([^?#]*)(\?([^#]*))?(#(.*))?$}
     # Schemes accepted by channel URL validation.
     SUPPORTED_SCHEMES = %w[http https].to_set.freeze
-    SCHEME_PREFIX = /\A([a-z][a-z0-9+.-]*):/i
-    private_constant :SCHEME_PREFIX
-
-    # One DNS label: 1-63 letters, digits, underscores and inner hyphens (IDN labels arrive punycoded).
-    DNS_LABEL = '[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?'
-    DNS_NAME = /\A(?:#{DNS_LABEL}\.)*#{DNS_LABEL}\z/i
-    OCTET = '(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)'
-    IPV4 = /\A(?:#{OCTET}\.){3}#{OCTET}\z/
-    NUMERIC_LAST_LABEL = /(?:\A|\.)\d+\z/
-    MAX_HOST_LENGTH = 253
-    # A URL string +Addressable::URI#normalize+ returns unchanged (see {.normalized}); anything else is normalized.
-    NORMAL_FORM = %r{
-      \Ahttps?://(?![^/]*xn--)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?
-      (?:(?:/[A-Za-z0-9_~-]+(?:\.[A-Za-z0-9_~-]+)*)+/?|/)
-      (?:\?[A-Za-z0-9_=&/~-]+)?\z
-    }x
-    # A host Addressable keeps as +example.com:80+ for +http://example.com:80:+; normalizing would re-read it as
-    # a port. Only a bracketed IPv6 literal may contain a colon.
-    STRAY_COLON = /\A(?!\[[^\]]*\]\z)[^:]*:/
-    private_constant :STRAY_COLON, :NORMAL_FORM, :DNS_LABEL, :DNS_NAME, :OCTET, :IPV4, :NUMERIC_LAST_LABEL,
-                     :MAX_HOST_LENGTH
 
     ##
-    # Creates a URL from a relative path and base URL.
+    # Creates a URL from a relative reference and base URL, resolved as a browser does (WHATWG URL Standard).
     #
     # @param relative_url [String, Html2rss::Url] the relative URL to resolve
     # @param base_url [String, Html2rss::Url] the base URL to resolve against
     # @return [Url] the resolved, normalized absolute URL
     # @raise [InvalidUrl] if the URL cannot be parsed
     def self.from_relative(relative_url, base_url)
-      url = parse(text_of(relative_url).strip, text_of(base_url)[SCHEME_PREFIX, 1])
-      return new(normalized(url)) if url.absolute?
+      base = text_of(base_url)
+      new(parse(text_of(relative_url), base.empty? ? nil : base))
+    rescue URI::Error
+      resolve_without_base(relative_url)
+    end
 
-      join_parsed_base(base_url, url)
-    rescue Addressable::URI::InvalidURIError
+    # An absolute reference stays valid when its base is not: the base only matters to a relative one.
+    # @param relative_url [String, Html2rss::Url]
+    # @return [Url]
+    # @raise [InvalidUrl]
+    def self.resolve_without_base(relative_url)
+      new(parse(text_of(relative_url))).tap { raise InvalidUrl, 'URL must be absolute' unless _1.absolute? }
+    rescue URI::Error
       raise InvalidUrl, 'URL could not be parsed'
     end
-
-    # @param base_url [String, Url]
-    # @param url [Addressable::URI]
-    # @return [Url]
-    def self.join_parsed_base(base_url, url)
-      joined = base_url.is_a?(Url) ? base_url.resolve_uri(url) : Addressable::URI.parse(base_url.to_s).join(url)
-      new(normalized(joined))
-    end
-    private_class_method :join_parsed_base
+    private_class_method :resolve_without_base
 
     # @param value [#to_s] raw URL input
     # @return [String] +value+ as text
-    # @raise [Addressable::URI::InvalidURIError] if the text is not valid in its encoding
+    # @raise [URI::InvalidURIError] if the text is not valid in its encoding
     def self.text_of(value)
       value.to_s.tap do |text|
-        raise Addressable::URI::InvalidURIError unless text.valid_encoding?
+        raise URI::InvalidURIError unless text.valid_encoding?
       end
     end
     private_class_method :text_of
 
-    # +uri.normalize+, skipped when +uri+ is already in the one shape normalization leaves alone: a lowercase
-    # http(s) host without port or userinfo, a path of unreserved characters without dot or empty segments,
-    # and an optional query of unreserved characters (no percent escape, no fragment).
-    #
-    # @param uri [Addressable::URI] an absolute URI
-    # @return [Addressable::URI]
-    # @raise [Addressable::URI::InvalidURIError] if the host has a stray colon, or a percent escape in it
-    #   decodes to invalid UTF-8
-    def self.normalized(uri)
-      return uri if NORMAL_FORM.match?(uri.to_s)
-      raise Addressable::URI::InvalidURIError if uri.host&.match?(STRAY_COLON)
-
-      begin
-        uri.normalize
-      rescue ArgumentError
-        raise Addressable::URI::InvalidURIError
-      end
-    end
-    private_class_method :normalized
-
     ##
-    # The one parse entry. Like browsers (WHATWG URL), a backslash before the query or fragment of an
-    # http(s) URL is a path separator: +files\a.pdf+ is +files/a.pdf+ and +https:\\example.com\x+ is
-    # +https://example.com/x+. A backslash ends the authority, so +https://example.com\@host.example/+
-    # keeps +example.com+ as host. Query and fragment, and non-http(s) URLs, are left untouched.
+    # The one parse entry: the WHATWG URL Standard parser, so backslashes, stray colons, percent-encoding,
+    # IDNA hosts and relative references behave as in a browser. The parser is shared and thread-safe. The
+    # split parts build a plain +URI::Generic+: +URI::WHATWG_PARSER.parse+ would pick a scheme class (+URI::MailTo+,
+    # +URI::LDAP+) that applies RFC rules the Standard does not have.
     #
     # @param text [String] raw URL or reference
-    # @param base_scheme [String, nil] scheme a scheme-less +text+ resolves against
-    # @return [Addressable::URI]
-    # @raise [Addressable::URI::InvalidURIError]
-    def self.parse(text, base_scheme = nil)
-      return Addressable::URI.parse(text) unless text.include?('\\') && web_scheme?(text, base_scheme)
-
-      head, separator, tail = text.partition(/[?#]/)
-      Addressable::URI.parse("#{head.tr('\\', '/')}#{separator}#{tail}")
+    # @param base [String, nil] absolute URL a relative +text+ resolves against
+    # @return [URI::Generic]
+    # @raise [URI::Error] if the text does not parse
+    def self.parse(text, base = nil)
+      URI::Generic.new(*URI::WHATWG_PARSER.split(text, base:), URI::WHATWG_PARSER).tap do |uri|
+        uri.set_raw_path(URI::WHATWG_PARSER.path) if uri.scheme # a scheme-less text without base was not parsed by it
+      end
     end
     private_class_method :parse
 
-    # @return [Boolean] whether +text+, or the +base_scheme+ a scheme-less +text+ resolves against, is http(s)
-    def self.web_scheme?(text, base_scheme)
-      SUPPORTED_SCHEMES.include?((text[SCHEME_PREFIX, 1] || base_scheme)&.downcase)
-    end
-    private_class_method :web_scheme?
-
     ##
     # Creates a URL by sanitizing a raw URL string.
-    # Removes spaces and extracts the first valid URL from the string. An http(s) URL without a host
-    # (+http:///a.jpg+) is none; +mailto:+ has no host by design and stays.
+    # Removes spaces and extracts the first valid URL from the string, read as a browser does
+    # (+http:///a.jpg+ is +http://a.jpg/+).
     #
     # @param raw_url [String] the raw URL string to sanitize
     # @return [Url, nil] the sanitized URL, or nil if no valid URL found
@@ -176,9 +128,8 @@ module Html2rss
       match = text_of(raw_url).match(%r{(?:https?:[/\\]{2}|ftp://|mailto:)[^\s<>"]+})
       return unless match
 
-      url = new(normalized(parse(match[0])))
-      url if url.web? || !SUPPORTED_SCHEMES.include?(url.scheme)
-    rescue Addressable::URI::InvalidURIError, InvalidUrl
+      new(parse(match[0]))
+    rescue URI::Error, InvalidUrl
       nil
     end
 
@@ -191,10 +142,10 @@ module Html2rss
     def self.from_absolute(url_string)
       return url_string if url_string.is_a?(self)
 
-      new(normalized(parse(text_of(url_string).lstrip))).tap do |url|
+      new(parse(text_of(url_string))).tap do |url|
         raise InvalidUrl, 'URL must be absolute' unless url.absolute?
       end
-    rescue Addressable::URI::InvalidURIError
+    rescue URI::Error
       raise InvalidUrl, 'URL must be absolute'
     end
 
@@ -207,7 +158,7 @@ module Html2rss
     # @raise [InvalidUrl] if the URL doesn't meet channel requirements
     # @example Creating a channel URL
     #   Url.for_channel('https://example.com')
-    #   # => #<Html2rss::Url:... @uri=#<Addressable::URI:... URI:https://example.com>>
+    #   # => #<Html2rss::Url:... @uri=#<URI::Generic https://example.com>>
     # @example Invalid channel URL
     #   Url.for_channel('/relative/path')
     #   # => raises InvalidUrl: "URL must be absolute"
@@ -232,19 +183,18 @@ module Html2rss
     # The one resolver for a declared web reference (a media file, an item link, a player +src+, an
     # advertised feed): +ref+ resolved against +base_url+ when relative, kept only when http(s) ({#web?}).
     # A +javascript:+, +data:+, +ftp:+ or +mailto:+ reference, or a relative one without a base, names none.
-    # An http(s) one without a host (+https:/x.com/a+, +https:x.com/a+, +http:///a+) names none in either mode:
-    # http(s) requires one (RFC 3986, WHATWG URL), while +mailto:+ and the like have none by design.
+    # Slashes missing from an http(s) reference are read as a browser does (+https:/x.com/a+ is +https://x.com/a+).
     #
     # @param ref [String, Html2rss::Url, nil] an absolute or relative URL, possibly padded with whitespace
     # @param base_url [String, Html2rss::Url, nil] the document the reference appears in
     # @param web_only [Boolean] keep only http(s); +false+ also keeps other schemes (+mailto:+ and the like)
-    # @return [Url, nil] the absolute URL, or nil when +ref+ is blank, unparseable, a host-less http(s) URL or
-    #   (with +web_only+) not http(s)
+    # @return [Url, nil] the absolute URL, or nil when +ref+ is blank, unparseable or (with +web_only+)
+    #   not http(s)
     def self.resolve_web(ref, base_url = nil, web_only: true)
       return unless ref.to_s.match?(/\S/)
 
       url = from_relative(ref, base_url)
-      url if url.web? || !(web_only || SUPPORTED_SCHEMES.include?(url.scheme))
+      url if url.web? || !web_only
     rescue InvalidUrl
       nil
     end
@@ -255,7 +205,7 @@ module Html2rss
     # @param html [String] raw HTML content
     # @return [Url, nil] the extracted absolute URL, or nil if none is found
     def self.extract_from_html(html)
-      doc = Nokogiri::HTML5(html)
+      doc = Nokogiri::HTML(html)
       tags = { 'link[rel="canonical"]' => 'href', 'meta[property="og:url"]' => 'content',
                'meta[name="twitter:url"]' => 'content', 'base[href]' => 'href' }
       tags.each do |sel, attr|
@@ -282,7 +232,6 @@ module Html2rss
 
     def self.validate_scheme(url)
       return if url.web?
-      raise InvalidUrl, 'URL must have a host' if SUPPORTED_SCHEMES.include?(url.scheme)
 
       raise InvalidUrl, "URL scheme '#{url.scheme}' is not supported"
     end
@@ -290,27 +239,18 @@ module Html2rss
     private_class_method :validate_channel_url, :validate_scheme
 
     ##
-    # The wrapped URI stays unfrozen and private: freezing makes Addressable recompute every
-    # normalized part that +normalize+ just produced. Mutating operations dup first.
+    # The wrapped URI stays private; mutating operations re-parse a reassembled string, because the parser
+    # keeps per-parse state and a shared one is not thread-safe.
     #
-    # @param uri [Addressable::URI] the normalized Addressable::URI (internal use only)
+    # @param uri [URI::Generic] the URI the WHATWG parser produced (internal use only)
     def initialize(uri)
-      raise InvalidUrl, 'URL host is invalid' unless valid_host?(uri.host)
-
       @uri = uri
       @path_segments = path.split('/').reject(&:empty?).freeze
       freeze
     end
 
     # @return [String] normalized URL string
-    def to_s = @uri.to_str
-
-    # Resolves +reference+ against this URL, reusing the already parsed base.
-    #
-    # @api private
-    # @param reference [Addressable::URI] a relative reference
-    # @return [Addressable::URI] the resolved, not yet normalized, URI (not a Url)
-    def resolve_uri(reference) = @uri.join(reference)
+    def to_s = @uri.to_s
 
     # @return [String, nil] URI scheme, for example `http` or `https`
     def scheme = @uri.scheme
@@ -331,11 +271,11 @@ module Html2rss
       PublicSuffix.domain(host, list: PUBLIC_SUFFIX_LIST, ignore_private: true) || host
     end
 
-    # @return [Integer, nil] URI port component
-    def port = @uri.port
+    # @return [Integer, nil] explicit port; nil when the URL has none or uses the scheme's default
+    def port = (@uri.port unless @uri.port == @uri.default_port)
 
-    # @return [String, nil] URI path component
-    def path = @uri.path
+    # @return [String] path component; the opaque part of a URL without a hierarchical path (+mailto:a@b+)
+    def path = @uri.path || @uri.opaque
 
     # @return [String, nil] URI query string without leading `?`
     def query = @uri.query
@@ -346,15 +286,20 @@ module Html2rss
     # @return [Boolean] whether the URL includes scheme and host
     def absolute? = @uri.absolute?
 
-    # @return [Boolean] whether the URL is an absolute http(s) URL ({SUPPORTED_SCHEMES}) with a host, the only
-    #   kind a feed ships as a link, enclosure or player source
-    def web? = SUPPORTED_SCHEMES.include?(scheme) && !host.to_s.empty?
+    # @return [Boolean] whether the URL is an http(s) URL ({SUPPORTED_SCHEMES}; the parser guarantees a host), the
+    #   only kind a feed ships as a link, enclosure or player source
+    def web? = SUPPORTED_SCHEMES.include?(scheme)
 
     ##
     # Returns the URL query string as a hash of string keys and values.
     #
     # @return [Hash{String => String}] normalized query parameters
-    def query_values = @uri.query_values || {}
+    def query_values
+      query_params.to_h do |pair|
+        name, _, value = pair.partition('=')
+        [CGI.unescape(name).scrub, CGI.unescape(value).scrub]
+      end
+    end
 
     ##
     # Returns the URL path split into non-empty segments.
@@ -368,7 +313,7 @@ module Html2rss
     # @return [Array<String>] decoded path segments
     def decoded_path_segments
       path_segments.map do |segment|
-        decoded = Addressable::URI.unencode_component(segment).force_encoding(Encoding::UTF_8).scrub
+        decoded = CGI.unescapeURIComponent(segment).scrub
         decoded.ascii_only? ? decoded : decoded.unicode_normalize(:nfc)
       end
     end
@@ -379,9 +324,7 @@ module Html2rss
     # @param path [String] normalized absolute path
     # @return [Url] a new URL with the updated path
     def with_path(path)
-      uri = @uri.dup
-      uri.path = path
-      self.class.from_absolute(uri)
+      reassembled(path:)
     end
 
     ##
@@ -389,7 +332,7 @@ module Html2rss
     #
     # @return [Url] this URL when already fragment-free; otherwise a new URL
     def without_fragment
-      fragment ? self.class.from_absolute(@uri.omit(:fragment)) : self
+      fragment ? reassembled(fragment: nil) : self
     end
 
     ##
@@ -418,9 +361,7 @@ module Html2rss
     # @param scheme [String] for example +https+
     # @return [Url] a new URL with the updated scheme
     def with_scheme(scheme)
-      uri = @uri.dup
-      uri.scheme = scheme
-      self.class.from_absolute(uri)
+      reassembled(scheme:)
     end
 
     ##
@@ -429,9 +370,8 @@ module Html2rss
     # @param values [Hash{String, Symbol => #to_s}] query parameters to assign
     # @return [Url] a new URL with the updated query string
     def with_query_values(values)
-      uri = @uri.dup
-      uri.query_values = values.transform_keys(&:to_s).transform_values(&:to_s)
-      self.class.from_absolute(uri)
+      pairs = values.to_h { |name, value| [name.to_s, value.to_s] }.sort
+      reassembled(query: pairs.map { |name, value| "#{encode_query(name)}=#{encode_query(value)}" }.join('&'))
     end
 
     ##
@@ -553,9 +493,8 @@ module Html2rss
     def without_query_params(&)
       return self if query_params.none?(&)
 
-      uri = @uri.dup
-      uri.query = query_params.reject(&).join('&')
-      self.class.from_absolute(uri)
+      remaining = query_params.reject(&).join('&')
+      reassembled(query: remaining.empty? ? nil : remaining)
     end
 
     # Same-document key: scheme, authority, slash-stripped path, and query (fragment omitted).
@@ -582,33 +521,18 @@ module Html2rss
       url
     end
 
-    ##
-    # The one host rule: no host (relative or opaque URL), a DNS name, an IPv4 literal, or a bracketed IPv6
-    # literal that parses. Addressable's +normalize+ already strips a trailing dot; a Unicode host is checked in
-    # its punycode form. An IPv4 octet has no leading zero (+01.2.3.4+, +0177.0.0.1+): readers disagree on
-    # whether that is decimal or octal, the classic shape of an address-guard bypass.
-    #
-    # @param host [String, nil]
-    # @return [Boolean] truthy when valid
-    def valid_host?(host)
-      return true if host.nil? || host.empty?
-
-      host = Addressable::IDNA.to_ascii(host) unless host.ascii_only?
-      return ipv6_literal?(host) if host.start_with?('[')
-
-      dns_name_or_ipv4?(host)
+    # Percent-encodes everything but unreserved characters, so a name or value survives {#query_values}.
+    def encode_query(text)
+      text.gsub(/[^A-Za-z0-9\-._~]/) { _1.bytes.map { |byte| format('%%%02X', byte) }.join }
     end
 
-    def ipv6_literal?(host)
-      IPAddr.new(host, Socket::AF_INET6)
-    rescue IPAddr::Error
-      false
-    end
-
-    def dns_name_or_ipv4?(name)
-      return IPV4.match?(name) if NUMERIC_LAST_LABEL.match?(name)
-
-      name.length <= MAX_HOST_LENGTH && DNS_NAME.match?(name)
+    # A copy with some parts replaced, re-parsed from the reassembled text.
+    def reassembled(scheme: self.scheme, path: self.path, query: self.query, fragment: self.fragment)
+      authority = to_s.partition(/[?#]/).first.delete_prefix("#{self.scheme}:").delete_suffix(self.path)
+      text = "#{scheme}:#{authority}#{path}"
+      text += "?#{query}" if query
+      text += "##{fragment}" if fragment
+      self.class.from_absolute(text)
     end
 
     def ip_address_host?

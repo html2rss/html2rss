@@ -2,7 +2,6 @@ PATH
   remote: .
   specs:
     html2rss (0.40.0)
-      addressable (~> 2.7)
       brotli (>= 0.8)
       dry-validation
       httpx (~> 1.9, >= 1.9.5)
@@ -19,6 +18,7 @@ PATH
       sanitize
       thor
       tzinfo
+      uri-whatwg_parser (~> 0.4)
       webrick (~> 1.9)
       zeitwerk
 
@@ -243,6 +243,11 @@ GEM
       diff-lcs (>= 1.6, < 3)
       parser (>= 3.3.0)
       prism (>= 1.5.1)
+    uri (1.1.4)
+    uri-idna (0.3.1)
+    uri-whatwg_parser (0.4.0)
+      uri (>= 1.0.0)
+      uri-idna
     vcr (6.4.1)
     webmock (3.42.0)
       addressable (>= 2.8.0)
@@ -383,6 +388,9 @@ CHECKSUMS
   unicode-display_width (3.3.0) sha256=4b7aa66a4b11db50f6f7e98411215cd0dd10eaecb665d36eec5bcacb3fa0b613
   unicode-emoji (4.3.0) sha256=11c02fa73290378c066bb0562cd4c87d8e1b706fbbe0059ca12746a4244de8ce
   unparser (0.9.0) sha256=4331f174a73a23b69250b13d47da3794ed1449711ee0f9ed8947dc020ba76067
+  uri (1.1.4) sha256=06e7fcaad4d0798128e6e083cd41f73fcfcc2e287b69bbcdabd8a61b01dc5099
+  uri-idna (0.3.1) sha256=c8601a9ca545670a763f5a7c56c99d7072bc2b1f6d83df63e6f35c264b609823
+  uri-whatwg_parser (0.4.0) sha256=94b4e2771b164692fa7998eb1456b4581c3d3e9dc330578ea8424adad9b5215f
   vcr (6.4.1) sha256=74870fc87d1bdf1f24e847f57977ac9a5e55cde681f56f1172c7c82dc9f006aa
   webmock (3.42.0) sha256=5479f4613b184727767b0b35e4d490b09de85caa4e04d7e5f7256917514877e2
   webrick (1.9.2) sha256=beb4a15fc474defed24a3bda4ffd88a490d517c9e4e6118c3edce59e45864131

@@ -6,7 +6,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
     Html2rss::RequestService::Response.new(
       body: '[]',
       url: Html2rss::Url.from_absolute(
-        'https://example.com/wp-json/wp/v2/posts?_fields=id,title,excerpt,content,link,date,date_gmt,categories&per_page=100'
+        'https://example.com/wp-json/wp/v2/posts?_fields=id%2Ctitle%2Cexcerpt%2Ccontent%2Clink%2Cdate%2Cdate_gmt%2Ccategories&per_page=100'
       ),
       headers: { 'content-type' => 'application/json' }
     )
@@ -25,7 +25,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
     },
     {
       description: 'when the api link href is invalid',
-      html: '<html><head><link rel="https://api.w.org/" href="://bad url" /></head></html>',
+      html: '<html><head><link rel="https://api.w.org/" href="https://bad host/" /></head></html>',
       log_level: :warn,
       log_match: /WordPress API/
     }

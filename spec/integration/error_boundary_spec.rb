@@ -44,13 +44,13 @@ RSpec.describe Html2rss do # rubocop:disable RSpec/SpecFilePathFormat -- one con
       end
     end
 
-    # A site-controlled redirect to an unparseable target: HTTPX's redirect follower raises URI::InvalidURIError.
+    # A site-controlled redirect to an unparseable target: HTTPX's redirect follower raises a URI::Error.
     it "#{name} turns a redirect to an unparseable URL into a core error with cause" do
       stub_request(:any, /example\.com/).to_return(status: 302, headers: { 'Location' => 'http://[bad' })
       escaped = escaped_from(call)
 
       expect(escaped).to be_nil.or(satisfy { |error|
-        error.is_a?(Html2rss::Error) && error.cause.is_a?(URI::InvalidURIError)
+        error.is_a?(Html2rss::Error) && error.cause.is_a?(URI::Error)
       })
     end
   end

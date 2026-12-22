@@ -337,14 +337,14 @@ RSpec.describe Html2rss::AutoSource::Scraper::JsonState do
     end
 
     context 'with an unparseable article URL' do
-      let(:document) { [{ title: 'Broken URL', url: ':::', description: 'Skipped' }] }
+      let(:document) { [{ title: 'Broken URL', url: 'https://[::', description: 'Skipped' }] }
 
       before { allow(Html2rss::Log).to receive(:debug) }
 
       it 'logs a single-string debug message and yields no article', :aggregate_failures do
         expect(articles.compact).to be_empty
         expect(Html2rss::Log).to have_received(:debug).with(
-          a_string_including('JsonState: invalid URL encountered', 'url=:::')
+          a_string_including('JsonState: invalid URL encountered', 'url=https://[::')
         )
       end
     end

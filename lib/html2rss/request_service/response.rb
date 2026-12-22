@@ -28,12 +28,9 @@ module Html2rss
       # @return [String, nil] scheme, host and path only (no credentials, query or fragment)
       def self.redacted_endpoint(capture)
         raw = capture['url'] || capture[:url]
-        uri = URI.parse(raw.to_s)
-        return unless uri.scheme && uri.host
-
-        path = uri.path
-        "#{uri.scheme}://#{uri.host}#{"/#{path.delete_prefix('/')}" unless path.empty?}"
-      rescue URI::InvalidURIError
+        url = Html2rss::Url.from_absolute(raw.to_s)
+        "#{url.scheme}://#{url.host}#{url.path}" if url.host
+      rescue Html2rss::InvalidUrl
         nil
       end
 

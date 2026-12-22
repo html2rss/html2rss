@@ -215,8 +215,7 @@ RSpec.describe Html2rss::RequestService::Strategy do
       IOError.new('closed stream') => Html2rss::RequestService::ConnectionFailed,
       OpenSSL::SSL::SSLError.new('certificate verify failed') => Html2rss::RequestService::ConnectionFailed,
       Zlib::DataError.new('incorrect header check') => Html2rss::RequestService::MalformedResponse,
-      URI::InvalidURIError.new('bad URI(is not URI?): "http://[bad"') => Html2rss::RequestService::MalformedResponse,
-      Addressable::URI::InvalidURIError.new('Invalid character in host') => Html2rss::RequestService::MalformedResponse,
+      URI::WhatwgParser::ParseError.new('invalid IPv6 format') => Html2rss::RequestService::MalformedResponse,
       HTTPX::Error.new('maximum header size exceeded') => Html2rss::RequestService::ConnectionFailed
     }.each do |raised, translated|
       it "translates #{raised.class} into #{translated} keeping message and cause", :aggregate_failures do

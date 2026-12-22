@@ -1,70 +1,6 @@
 # frozen_string_literal: true
 
 RSpec.describe Html2rss::Url do
-  describe '.from_relative normalization' do
-    let(:uri) { Addressable::URI.parse(href) }
-
-    before do
-      allow(uri).to receive(:normalize).and_call_original
-      allow(Addressable::URI).to receive(:parse).and_call_original
-      allow(Addressable::URI).to receive(:parse).with(href).and_return(uri)
-    end
-
-    context 'when the URL is already in normal form' do
-      let(:href) { 'https://example.com/a/b?x=1' }
-
-      it 'keeps it as parsed', :aggregate_failures do
-        expect(described_class.from_relative(href, 'https://example.com').to_s).to eq(href)
-        expect(uri).not_to have_received(:normalize)
-      end
-    end
-
-    context 'when normalization would change the URL' do
-      let(:href) { 'HTTPS://Example.com:443/a/./b' }
-
-      it 'normalizes it', :aggregate_failures do
-        expect(described_class.from_relative(href, 'https://example.com').to_s).to eq('https://example.com/a/b')
-        expect(uri).to have_received(:normalize).once
-      end
-    end
-  end
-
-  describe '.from_relative normalization skip' do
-    let(:normalized) do
-      ->(ref, base) { Addressable::URI.parse(base).join(Addressable::URI.parse(ref)).normalize.to_s }
-    end
-    let(:edge_refs) do
-      %w[
-        / /a /a/ //a /a//b /a/./b /a/../b /./a /a/. /a/.. /.x /a.b /a..b /a%2fb /A%7e /a%20b /~u /a;b /a@b
-        /a?b=1&a=2 /a? /a?a=%41 /a?a=b+c /a?x=1/../y /a#frag /a?q=1#f /A/B?C=D
-        HTTP://EXAMPLE.com/a http://example.com:80/a http://example.com:8080/a https://example.com:443/a
-        http://user@example.com/a http://example.com http://example.com? https://EXAMPLE.com/Path
-        http://xn--bcher-kva.de/a http://b%C3%BCcher.de/a http://bücher.de/a http://example.com./a
-        http://a..b.com/a http://127.0.0.1/a http://[::1]/a //cdn.example.org/x.js a/b ../a ./a ?q=1 #top
-        https://example.com/é https://example.com/a?é=1
-      ]
-    end
-
-    let(:fixture_refs) do
-      Dir['spec/fixtures/**/*.html'].flat_map do |file|
-        Nokogiri::HTML5(File.read(file, encoding: Encoding::UTF_8)).css('a[href], img[src]').filter_map { _1['href'] || _1['src'] }
-      end.uniq
-    end
-    let(:bases) { ['https://example.com/dir/page', 'http://Example.com:80/x/'] }
-    let(:comparisons) do
-      (edge_refs + fixture_refs).product(bases).filter_map do |ref, base|
-        [ref, base, normalized.call(ref.strip, base), described_class.from_relative(ref, base).to_s]
-      rescue Addressable::URI::InvalidURIError, Html2rss::InvalidUrl
-        nil
-      end
-    end
-
-    it 'matches join-then-normalize for edge references and every anchor of the HTML fixtures', :aggregate_failures do
-      expect(comparisons.size).to be > 1000
-      expect(comparisons.reject { |_ref, _base, expected, actual| expected == actual }).to eq([])
-    end
-  end
-
   describe '.from_relative' do
     let(:base_url) { 'https://example.com' }
     let(:attempt) do
@@ -129,7 +65,7 @@ RSpec.describe Html2rss::Url do
     end
 
     it 'strips whitespace and keeps an absolute URL instead of joining it to the base' do
-      absolute = described_class.new(Addressable::URI.parse('HTTP://Example.COM/a/../b').normalize)
+      absolute = described_class.from_absolute('http://example.com/b')
       resolved = described_class.from_relative('  HTTP://Example.COM/a/../b  ', 'https://example.com/base/')
 
       expect(resolved).to eq(absolute)
@@ -152,7 +88,7 @@ RSpec.describe Html2rss::Url do
       ['  ..\\a.pdf', 'http://example.com/x/y/'] => 'http://example.com/x/a.pdf',
       ['\\a', 'https://example.com/x/'] => 'https://example.com/a',
       ['\\\\example.net\\a', 'https://example.com/'] => 'https://example.net/a',
-      ['a\\b?q=x\\y#f\\g', 'HTTPS://example.com/'] => 'https://example.com/a/b?q=x%5Cy#f%5Cg'
+      ['a\\b?q=x\\y#f\\g', 'HTTPS://example.com/'] => 'https://example.com/a/b?q=x\\y#f\\g'
     }.each_pair do |(ref, base), expected|
       it "resolves #{ref.inspect} against #{base} to #{expected}" do
         expect(described_class.from_relative(ref, base).to_s).to eq(expected)
@@ -181,9 +117,9 @@ RSpec.describe Html2rss::Url do
       'http://example.com\\a' => 'http://example.com/a',
       'https:\\\\example.com\\a' => 'https://example.com/a',
       'https:/\\example.com/a' => 'https://example.com/a',
-      'https://example.com/a\\b?q=x\\y#f\\g' => 'https://example.com/a/b?q=x%5Cy#f%5Cg',
-      'https://example.com/a?x=1\\2' => 'https://example.com/a?x=1%5C2',
-      'https://example.com/a#x\\y' => 'https://example.com/a#x%5Cy'
+      'https://example.com/a\\b?q=x\\y#f\\g' => 'https://example.com/a/b?q=x\\y#f\\g',
+      'https://example.com/a?x=1\\2' => 'https://example.com/a?x=1\\2',
+      'https://example.com/a#x\\y' => 'https://example.com/a#x\\y'
     }.each_pair do |raw, expected|
       it "reads #{raw.inspect} as #{expected}", :aggregate_failures do
         expect(described_class.from_absolute(raw).to_s).to eq(expected)
@@ -191,9 +127,8 @@ RSpec.describe Html2rss::Url do
       end
     end
 
-    it 'reads a scheme-less reference with a backslash against a base without a scheme' do
-      expect(described_class.from_relative('files\\a.pdf',
-                                           'example.net/base/').to_s).to eq('example.net/base/files%5Ca.pdf')
+    it 'rejects a relative reference against a base without a scheme' do
+      expect { described_class.from_relative('files\\a.pdf', 'example.net/base/') }.to raise_error(Html2rss::InvalidUrl)
     end
 
     it 'keeps the authority host when a backslash precedes an @ (no host smuggling)', :aggregate_failures do
@@ -205,10 +140,10 @@ RSpec.describe Html2rss::Url do
         .to eq('example.com')
     end
 
-    it 'leaves non-http(s) URLs untouched', :aggregate_failures do
-      expect(described_class.from_absolute('ftp://example.com/a\\b').to_s).to eq('ftp://example.com/a%5Cb')
-      expect(described_class.from_relative('a\\b', 'ftp://example.com/x/').to_s).to eq('ftp://example.com/x/a%5Cb')
-      expect(described_class.sanitize('mailto:a\\b@example.com').to_s).to eq('mailto:a%5Cb@example.com')
+    it 'reads them as separators in every special scheme and leaves opaque URLs untouched', :aggregate_failures do
+      expect(described_class.from_absolute('ftp://example.com/a\\b').to_s).to eq('ftp://example.com/a/b')
+      expect(described_class.from_relative('a\\b', 'ftp://example.com/x/').to_s).to eq('ftp://example.com/x/a/b')
+      expect(described_class.sanitize('mailto:a\\b@example.com').to_s).to eq('mailto:a\\b@example.com')
     end
   end
 
@@ -241,9 +176,9 @@ RSpec.describe Html2rss::Url do
       expect(described_class.sanitize('see http://[bad/x now')).to be_nil
     end
 
-    it 'is nil for an http(s) URL without a host, and keeps host-less mailto', :aggregate_failures do
-      expect(described_class.sanitize('see http:///a.jpg now')).to be_nil
-      expect(described_class.sanitize('https:\\\\/a.jpg')).to be_nil
+    it 'reads an http(s) URL with extra slashes as a browser does, and keeps host-less mailto', :aggregate_failures do
+      expect(described_class.sanitize('see http:///a.jpg now').to_s).to eq('http://a.jpg/')
+      expect(described_class.sanitize('https:\\\\/a.jpg').to_s).to eq('https://a.jpg/')
       expect(described_class.sanitize('mailto:a@example.com').to_s).to eq('mailto:a@example.com')
       expect(described_class.sanitize('http:/a.jpg or http://example.com/a.jpg').to_s).to eq('http://example.com/a.jpg')
     end
@@ -261,7 +196,7 @@ RSpec.describe Html2rss::Url do
       'feed:https://h2r.example.com/auto_source/aHR123' => 'https://h2r.example.com/auto_source/aHR123',
       'https://[2001:470:30:84:e276:63ff:fe72:3900]/blog/' => 'https://[2001:470:30:84:e276:63ff:fe72:3900]/blog/',
       'ftp://example.com/file' => 'ftp://example.com/file',
-      'https:\\\\example.com\\a?q=x\\y' => 'https://example.com/a?q=x%5Cy',
+      'https:\\\\example.com\\a?q=x\\y' => 'https://example.com/a?q=x\\y',
       'https:/\\example.com\\a' => 'https://example.com/a',
       'https:/example.com/a' => nil,
       'mailto://user@example.com' => 'mailto://user@example.com'
@@ -278,76 +213,52 @@ RSpec.describe Html2rss::Url do
     end
   end
 
-  describe '#initialize' do
-    describe 'host validation' do
-      {
-        'a Unicode IDN' => ['http://bücher.example/a', 'xn--bcher-kva.example'],
-        'a punycode IDN' => ['http://xn--bcher-kva.example/a', 'xn--bcher-kva.example'],
-        'localhost' => ['http://localhost/a', 'localhost'],
-        'an IPv4 literal' => ['http://1.2.3.4/a', '1.2.3.4'],
-        'a bracketed IPv6 literal' => ['http://[::1]/a', '[::1]'],
-        'a trailing dot' => ['http://example.com./a', 'example.com'],
-        'an underscore label' => ['http://a_b.example.com/a', 'a_b.example.com'],
-        'a 253 character host' => ["http://#{[('a' * 63), ('a' * 63), ('a' * 63), ('a' * 61)].join('.')}/a",
-                                   [('a' * 63), ('a' * 63), ('a' * 63), ('a' * 61)].join('.')],
-        'a 63 character label' => ["http://#{'a' * 63}.example/a", "#{'a' * 63}.example"]
-      }.each do |name, (raw, host)|
-        it "accepts #{name}" do
-          expect(described_class.from_absolute(raw).host).to eq(host)
-        end
+  describe 'host handling (WHATWG host parser)' do
+    {
+      'a Unicode IDN' => ['http://bücher.example/a', 'xn--bcher-kva.example'],
+      'a punycode IDN' => ['http://xn--bcher-kva.example/a', 'xn--bcher-kva.example'],
+      'localhost' => ['http://localhost/a', 'localhost'],
+      'an IPv4 literal' => ['http://1.2.3.4/a', '1.2.3.4'],
+      'a bracketed IPv6 literal' => ['http://[::1]/a', '[::1]'],
+      'a trailing dot' => ['http://example.com./a', 'example.com.'],
+      'an uppercase host' => ['http://EXAMPLE.com/a', 'example.com'],
+      'an underscore label' => ['http://a_b.example.com/a', 'a_b.example.com'],
+      'a leading hyphen' => ['http://-a.example/a', '-a.example'],
+      'an IPv4 octet with a leading zero (canonicalized)' => ['http://01.2.3.4/a', '1.2.3.4'],
+      'an octal IPv4 literal (canonicalized)' => ['http://0177.0.0.1/a', '127.0.0.1'],
+      'a hexadecimal IPv4 literal (canonicalized)' => ['http://0x7f.1/a', '127.0.0.1'],
+      'a 64 character label' => ["http://#{'a' * 64}.example/a", "#{'a' * 64}.example"]
+    }.each do |name, (raw, host)|
+      it "accepts #{name}" do
+        expect(described_class.from_absolute(raw).host).to eq(host)
       end
+    end
 
-      {
-        'an unclosed bracket' => 'http://[bad/2026/11/20/a',
-        'an unbalanced closing bracket' => 'http://a]/a',
-        'trailing text after an IPv6 literal' => 'http://[::1]x/a',
-        'an IPv6 literal that does not parse' => 'http://[1:2]/a',
-        'an IPv4 octet with a leading zero' => 'http://01.2.3.4/a',
-        'an octal-looking IPv4 literal' => 'http://0177.0.0.1/a',
-        'a bracketed IPv4 literal' => 'http://[1.2.3.4]/a',
-        'an empty label' => 'http://a..b/a',
-        'a trailing empty label' => 'http://a../a',
-        'a leading dot' => 'http://.example.com/a',
-        'an encoded space' => 'http://a%20b.example/a',
-        'an encoded control character' => 'http://exa%00mple.com/a',
-        'a leading hyphen' => 'http://-a.example/a',
-        'a trailing hyphen' => 'http://a-.example/a',
-        'a 64 character label' => "http://#{'a' * 64}.example/a",
-        'a host longer than 253 characters' => "http://#{(['a' * 60] * 5).join('.')}.example/a",
-        'an out-of-range IPv4 literal' => 'http://999.1.1.1/a',
-        'a numeric last label' => 'http://example.123/a',
-        'an unsafe character' => 'http://a!b.example/a',
-        'a space' => 'http://a b.example/a',
-        'a control character' => "http://a\u0001b.example/a"
-      }.each do |name, raw|
-        it "rejects #{name}" do
-          expect { described_class.from_absolute(raw) }.to raise_error(Html2rss::InvalidUrl)
-        end
+    {
+      'an unclosed bracket' => 'http://[bad/2026/11/20/a',
+      'an unbalanced closing bracket' => 'http://a]/a',
+      'trailing text after an IPv6 literal' => 'http://[::1]x/a',
+      'an IPv6 literal that does not parse' => 'http://[1:2]/a',
+      'a bracketed IPv4 literal' => 'http://[1.2.3.4]/a',
+      'an encoded space' => 'http://a%20b.example/a',
+      'an encoded control character' => 'http://exa%00mple.com/a',
+      'an out-of-range IPv4 literal' => 'http://999.1.1.1/a',
+      'a numeric last label' => 'http://example.123/a',
+      'a space' => 'http://a b.example/a',
+      'a control character' => "http://a\u0001b.example/a"
+    }.each do |name, raw|
+      it "rejects #{name}" do
+        expect { described_class.from_absolute(raw) }.to raise_error(Html2rss::InvalidUrl)
       end
+    end
 
-      it 'rejects a malformed host resolved from a relative reference' do
-        expect { described_class.from_relative('http://[bad/x', 'https://example.com/') }
-          .to raise_error(Html2rss::InvalidUrl)
-      end
+    it 'rejects a malformed host resolved from a relative reference' do
+      expect { described_class.from_relative('http://[bad/x', 'https://example.com/') }
+        .to raise_error(Html2rss::InvalidUrl)
+    end
 
-      it 'rejects a malformed host on direct construction' do
-        expect { described_class.new(Addressable::URI.parse('http://-bad/x')) }
-          .to raise_error(Html2rss::InvalidUrl, 'URL host is invalid')
-      end
-
-      it 'accepts an unnormalized Unicode host on direct construction' do
-        expect { described_class.new(Addressable::URI.parse('http://bücher.example/a')) }.not_to raise_error
-      end
-
-      it 'rejects a bracketed host that is not an IPv6 address on direct construction' do
-        uri = Addressable::URI.parse('http://x/a').tap { _1.host = '[v1.x]' }
-
-        expect { described_class.new(uri) }.to raise_error(Html2rss::InvalidUrl)
-      end
-
-      it 'keeps a hostless URL valid' do
-        expect(described_class.from_relative('/a/b', 'https://example.com/').to_s).to eq('https://example.com/a/b')
-      end
+    it 'keeps a hostless URL valid' do
+      expect(described_class.from_relative('/a/b', 'https://example.com/').to_s).to eq('https://example.com/a/b')
     end
   end
 
@@ -777,7 +688,7 @@ RSpec.describe Html2rss::Url do
 
     it 'stops after the unwrap cap', :aggregate_failures do
       wrapped = 'https://example.org/p'
-      7.times { wrapped = "https://www.google.com/url?q=#{Addressable::URI.encode_component(wrapped, '\\w')}" }
+      7.times { wrapped = "https://www.google.com/url?q=#{CGI.escapeURIComponent(wrapped)}" }
       once = described_class.from_absolute(wrapped).without_tracking_params
 
       expect(once.to_s.scan('google.com').size).to eq(2)
@@ -812,9 +723,9 @@ RSpec.describe Html2rss::Url do
       end
     end
 
-    it 'folds one trailing host dot' do
+    it 'keeps a trailing host dot, as a browser does' do
       expect(described_class.from_absolute('https://Example.com./a?fbclid=1').without_tracking_params.to_s)
-        .to eq('https://example.com/a')
+        .to eq('https://example.com./a')
     end
 
     it 'keeps fragments that are anchors or carry a non-tracking name', :aggregate_failures do
@@ -855,7 +766,7 @@ RSpec.describe Html2rss::Url do
     it 'returns a new url with the provided query values' do
       url = described_class.from_absolute('https://example.com/index.php?rest_route=%2F')
       updated = url.with_query_values(rest_route: '/wp/v2/posts', per_page: '100')
-      expected = described_class.from_absolute('https://example.com/index.php?per_page=100&rest_route=/wp/v2/posts')
+      expected = described_class.from_absolute('https://example.com/index.php?per_page=100&rest_route=%2Fwp%2Fv2%2Fposts')
 
       expect(updated).to eq(expected)
     end
@@ -865,7 +776,7 @@ RSpec.describe Html2rss::Url do
 
       url.with_query_values(rest_route: '/wp/v2/posts')
 
-      expect(url.to_s).to eq('https://example.com/index.php?rest_route=/')
+      expect(url.to_s).to eq('https://example.com/index.php?rest_route=%2F')
     end
 
     it 'stringifies nil to an empty query value' do
@@ -1014,8 +925,8 @@ RSpec.describe Html2rss::Url do
     end
 
     it 'includes the class, object id, and URI in inspect' do
-      addressable = /#<Addressable::URI:0x[0-9a-f]+ URI:#{Regexp.escape(first_url.to_s)}>/
-      expect(first_url.inspect).to match(/\A#<Html2rss::Url:#{first_url.object_id} @uri=#{addressable}>\z/)
+      expect(first_url.inspect)
+        .to eq("#<Html2rss::Url:#{first_url.object_id} @uri=#<URI::Generic #{first_url}>>")
     end
   end
 
@@ -1035,11 +946,14 @@ RSpec.describe Html2rss::Url do
         .to raise_error(Html2rss::InvalidUrl, 'URL must be absolute')
     end
 
-    it 'rejects http(s) URLs without a host', :aggregate_failures do
-      %w[https:/x.com/i.png https:x.com/i.png http:///i.png].each do |url|
-        expect { described_class.from_absolute_web(url) }.to raise_error(Html2rss::InvalidUrl, 'URL must have a host')
-      end
-      expect { described_class.for_channel('http:///') }.to raise_error(Html2rss::InvalidUrl, 'URL must have a host')
+    it 'reads an http(s) URL with missing slashes as a browser does', :aggregate_failures do
+      urls = %w[https:/x.com/i.png https:x.com/i.png http:///i.png].map { described_class.from_absolute_web(_1).to_s }
+
+      expect(urls).to eq(%w[https://x.com/i.png https://x.com/i.png http://i.png/])
+    end
+
+    it 'rejects an http(s) URL without any host' do
+      expect { described_class.for_channel('http://') }.to raise_error(Html2rss::InvalidUrl, 'URL must be absolute')
     end
   end
 
@@ -1069,18 +983,13 @@ RSpec.describe Html2rss::Url do
       expect(described_class.resolve_web('http://exa mple.com/', 'https://example.com/')).to be_nil
     end
 
-    it 'is nil for an http(s) reference without a host, with or without a base', :aggregate_failures do
+    it 'reads an http(s) reference with missing slashes as a browser does, with or without a base',
+       :aggregate_failures do
       refs = %w[https:/x.com/a.jpg https:x.com/a.jpg http:///a.jpg]
 
-      expect(refs.map { described_class.resolve_web(_1) }).to eq([nil, nil, nil])
-      expect(refs.map { described_class.resolve_web(_1, 'https://example.com/p/') }).to eq([nil, nil, nil])
-    end
-
-    it 'is nil for an http(s) reference without a host when web_only is false' do
-      refs = %w[https:/x.com/a.jpg https:x.com/a.jpg http:///a.jpg]
-
-      expect(refs.map { described_class.resolve_web(_1, 'https://example.com/p/', web_only: false) })
-        .to eq([nil, nil, nil])
+      expect(refs.map { described_class.resolve_web(_1)&.to_s }).to eq(%w[https://x.com/a.jpg https://x.com/a.jpg http://a.jpg/])
+      expect(refs.map { described_class.resolve_web(_1, 'https://example.com/p/')&.to_s })
+        .to eq(%w[https://example.com/x.com/a.jpg https://example.com/p/x.com/a.jpg http://a.jpg/])
     end
 
     it 'keeps a host-less non-http(s) reference and resolves a relative one when web_only is false',
@@ -1103,12 +1012,6 @@ RSpec.describe Html2rss::Url do
             .map { described_class.from_absolute(_1).web? }
 
       expect(web).to eq([true, true, false, false])
-    end
-
-    it 'is false for an http(s) URL without a host or with an empty one' do
-      web = %w[https:/x.com/a.jpg https:x.com/a.jpg http:///a.jpg].map { described_class.from_absolute(_1).web? }
-
-      expect(web).to eq([false, false, false])
     end
   end
 
@@ -1268,14 +1171,6 @@ RSpec.describe Html2rss::Url do
 
     it 'is frozen' do
       expect(url).to be_frozen
-    end
-
-    it 'leaves the wrapped URI unfrozen so Addressable keeps its normalized memo', :aggregate_failures do
-      uri = Addressable::URI.parse('https://example.com/a').normalize
-
-      described_class.new(uri)
-
-      expect(uri).not_to be_frozen
     end
 
     it 'does not mutate its wrapped URI through with_path or with_query_values', :aggregate_failures do

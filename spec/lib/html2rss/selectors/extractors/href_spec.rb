@@ -30,7 +30,7 @@ RSpec.describe Html2rss::Selectors::Extractors::Href do
     let(:options) { { selector: 'a', base_url: 'https://example.com/docs/' } }
 
     it 'reads them as path separators before the query' do
-      expect(subject.to_s).to eq 'https://example.com/docs/files/decisions/a.pdf?x=1%5C2'
+      expect(subject.to_s).to eq 'https://example.com/docs/files/decisions/a.pdf?x=1\\2'
     end
   end
 

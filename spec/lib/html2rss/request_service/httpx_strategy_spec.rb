@@ -404,7 +404,7 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       stub_request(:get, 'https://example.com').to_return(status: 302, headers: { 'Location' => 'http://[bad' })
 
       expect { execute }.to raise_error(Html2rss::RequestService::MalformedResponse) { |error|
-        expect(error.cause).to be_a(URI::InvalidURIError)
+        expect(error.cause).to be_a(URI::Error)
       }
     end
 
