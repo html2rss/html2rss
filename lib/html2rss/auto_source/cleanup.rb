@@ -188,6 +188,7 @@ module Html2rss
         end
         drop_placement_params!(page_links)
         deduplicate_by_url!
+        fold_feed_titles!
         reject_sponsored!(page_links) unless keep_sponsored
         keep_only_http_urls!
         reject_self_links!(url)
@@ -252,6 +253,40 @@ module Html2rss
         folded = articles.size - kept.size
         tallies['duplicate_url'] += folded if folded.positive?
         articles.replace(kept)
+      end
+
+      # A native feed item and a page card of the same host that carry exactly the same title are one story under two
+      # URLs (the feed's slug URL, the page's short id URL): the feed item stays and takes only the fields it lacks.
+      # Only heuristic page cards fold; other tiers keep their items, and feed items never fold into each other.
+      def fold_feed_titles!
+        feed = feed_by_title
+        cards = articles.select { Scraper::HEURISTIC_SCRAPERS.include?(_1.scraper) && feed.key?(title_key(_1)) }
+        return if cards.empty?
+
+        tallies['duplicate_title'] += cards.size
+        articles.replace(fold_cards(feed, cards))
+      end
+
+      # @return [Hash{Array => Article}] the first native feed item of each host and title
+      def feed_by_title
+        feed = articles.select { _1.scraper == Scraper::NativeFeed && title_key(_1) }
+        feed.reverse.to_h { [title_key(_1), _1] }
+      end
+
+      # +articles+ without +cards+, each feed item of +feed+ merged with the cards of its title.
+      def fold_cards(feed, cards)
+        by_title = cards.group_by { title_key(_1) }
+        dropped = cards.to_set.compare_by_identity
+        articles.reject { dropped.include?(_1) }.map do |article|
+          folded = by_title[title_key(article)]
+          folded && feed[title_key(article)].equal?(article) ? folded.reduce(article, :merge) : article
+        end
+      end
+
+      # @return [Array(String, String), nil] host and squished title, nil without either
+      def title_key(article)
+        title = StringUtil.squish(article.title)
+        [article.url.host, title] unless title.to_s.empty? || article.url.nil?
       end
 
       def merged_copies

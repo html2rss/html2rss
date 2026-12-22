@@ -160,6 +160,58 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
       end
     end
 
+    context 'with a native feed item and a page card of the same title under another URL' do
+      def build(title, path, scraper, **fields)
+        Html2rss::Article.new(id: path, title:, url: "https://example.com#{path}", scraper:, **fields)
+      end
+
+      let(:feed) { Html2rss::AutoSource::Scraper::NativeFeed }
+      let(:feed_item) do
+        build('Publisher headline of the story', '/news/publisher-headline-of-the-story-1.1', feed,
+              guid: 'feed-guid-1', published_at: '2026-11-02T08:00:00Z')
+      end
+
+      it 'keeps the feed item, filled with the card fields it lacks', :aggregate_failures do
+        card = build('Publisher headline of the story', '/news/1.1', semantic, image: 'https://example.com/a.jpg')
+        result = described_class.call([feed_item, card], vocabulary:, url:)
+
+        kept = { url: feed_item.url, guid: feed_item.guid, scraper: feed }
+        expect(result.articles).to contain_exactly(have_attributes(**kept, image: card.image))
+        expect(result.drop_tallies).to eq('duplicate_title' => 1)
+      end
+
+      it 'folds a card that comes before the feed item', :aggregate_failures do
+        card = build('Publisher headline of the story', '/news/1.1', semantic)
+        result = described_class.call([card, feed_item], vocabulary:, url:)
+
+        expect(result.articles).to contain_exactly(have_attributes(url: feed_item.url, scraper: feed))
+      end
+
+      it 'keeps a card of another title or another host', :aggregate_failures do
+        other_title = build('Another headline of the story', '/news/1.2', semantic)
+        other_host = Html2rss::Article.new(id: 'x', title: feed_item.title, url: 'https://sub.example.com/news/1.3',
+                                           scraper: semantic)
+        result = described_class.call([feed_item, other_title, other_host], vocabulary:, url:)
+
+        expect(result.articles.size).to eq(3)
+      end
+
+      it 'keeps two page cards of one title when no feed item carries it' do
+        cards = [build('Council vote live updates', '/news/1.4', semantic),
+                 build('Council vote live updates', '/news/1.5', semantic)]
+
+        expect(described_class.call([feed_item, *cards], vocabulary:, url:).articles.size).to eq(3)
+      end
+
+      it 'leaves feed-only duplicates and structured-tier items alone', :aggregate_failures do
+        twin = build(feed_item.title, '/news/other-slug-1.6', feed)
+        json = build(feed_item.title, '/news/1.7', Html2rss::AutoSource::Scraper::JsonState)
+        result = described_class.call([feed_item, twin, json], vocabulary:, url:, corroboration: nil)
+
+        expect(result.articles.size).to eq(3)
+      end
+    end
+
     context 'with a native feed episode and a page card carrying another file' do
       let(:feed_item) do
         Html2rss::Article.new(id: 'feed-1', title: 'Episode one of the show', url: 'https://example.com/story',
@@ -861,8 +913,8 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
     let(:scraper) { Html2rss::AutoSource::Scraper::SemanticHtml }
     let(:paths) { (1..10).map { |n| "/news/story-slug-#{n}-#{20_000_000 + n}" } }
 
-    def article(path, scraper: self.scraper, host: 'example.com')
-      Html2rss::Article.new(id: path, title: 'A Perfectly Normal Headline', description: 'Card text', scraper:,
+    def article(path, scraper: self.scraper, host: 'example.com', title: 'A Perfectly Normal Headline')
+      Html2rss::Article.new(id: path, title:, description: 'Card text', scraper:,
                             url: Html2rss::Url.from_absolute("https://#{host}#{path}"))
     end
 
@@ -893,7 +945,8 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
     end
 
     it 'keeps a feed-declared item without an id' do
-      list = paths.map { article(_1) } << article('/news/short-slug', scraper: Html2rss::AutoSource::Scraper::NativeFeed)
+      list = paths.map { article(_1) } << article('/news/short-slug', scraper: Html2rss::AutoSource::Scraper::NativeFeed,
+                                                                      title: 'The feed headline of the day')
 
       expect(described_class.call(list, vocabulary:, url: base).articles.size).to eq(11)
     end
