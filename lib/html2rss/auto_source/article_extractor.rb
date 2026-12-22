@@ -166,7 +166,11 @@ module Html2rss
         @root.find_all { |n| n.link? && !n.equal?(@selected_anchor) && card_destination(n) == destination }
       end
 
-      def card_destination(link = @selected_anchor) = @link_resolver.destination_facts(link)&.destination
+      def card_destination(link = @selected_anchor)
+        (@destinations ||= {}.compare_by_identity).fetch(link) do
+          @destinations[link] = @link_resolver.destination_facts(link)&.destination
+        end
+      end
 
       # The headline of the nearest group around the card that holds a heading, among the groups that hold +label+
       # (the repeated label of the card's link) once: the story the label belongs to, never a neighbour's. A group
@@ -208,27 +212,34 @@ module Html2rss
       end
 
       # The headings of the card. A root that holds several cards (a module: its label is a heading above the cards,
-      # often a higher level than their headlines) leaves out the headings tied to none of this card's links when
-      # the card has a heading of its own; a card with no heading of its own keeps the module's.
+      # often a higher level than their headlines) leaves out the headings outside the card's own group (see
+      # {#own_group}) when the card has one inside it; a card with no heading of its own keeps the module's.
       def card_headings
         all = @root.find_all(&:heading?)
-        own = all.select { |node| heading_of_destination?(node) { _1 == card_destination } }
+        own = all.select { Html::SST::Index.descendant_or_self?(_1, own_group) }
         own.empty? || own.size == all.size || !other_cards?(all) ? all : own
+      end
+
+      # The widest group around the card's link, inside the root, that links no other destination: the card with its
+      # own sub-headlines, image and metadata, and none of its neighbours.
+      def own_group
+        @own_group ||= begin
+          chain = [@selected_anchor, *Html::SST::Index.for_node!(@root).each_ancestor(@selected_anchor)]
+          chain.take_while { Html::SST::Index.descendant_or_self?(_1, @root) && one_card?(_1, card_destination) }
+               .last || @selected_anchor
+        end
       end
 
       # Whether the root holds a heading tied to a link to another destination.
       def other_cards?(headings)
-        headings.any? do |node|
-          heading_of_destination?(node) { |destination| destination && destination != card_destination }
+        @root.find_all(&:link?).any? do |link|
+          other = card_destination(link)
+          other && other != card_destination && headings.any? { tied?(_1, link) }
         end
       end
 
-      # Whether +node+ sits inside a link whose destination the block accepts, or holds one.
-      def heading_of_destination?(node)
-        @root.find_all(&:link?).any? do |link|
-          yield(card_destination(link)) &&
-            (Html::SST::Index.descendant_or_self?(node, link) || Html::SST::Index.descendant_or_self?(link, node))
-        end
+      def tied?(node, link)
+        Html::SST::Index.descendant_or_self?(node, link) || Html::SST::Index.descendant_or_self?(link, node)
       end
 
       def leftover_lines_from(node)

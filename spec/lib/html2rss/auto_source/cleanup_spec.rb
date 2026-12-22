@@ -165,6 +165,20 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
         Html2rss::Article.new(id: path, title:, url: "https://example.com#{path}", scraper:, **fields)
       end
 
+      def sponsor_links
+        links = instance_double(Html2rss::AutoSource::PageLinks)
+        allow(links).to receive(:sponsored?) { _1.path == '/news/1.12' }
+        allow(links).to receive(:identity, &:article_identity)
+        allow(links).to receive(:without_placement, &:itself)
+        links
+      end
+
+      def with_sponsored_card(keep_sponsored:)
+        links = sponsor_links
+        card = build('Publisher headline of the story', '/news/1.12', semantic)
+        described_class.call([feed_item, card], vocabulary:, url:, keep_sponsored:, page_links: -> { links })
+      end
+
       let(:feed) { Html2rss::AutoSource::Scraper::NativeFeed }
       let(:feed_item) do
         build('Publisher headline of the story', '/news/publisher-headline-of-the-story-1.1', feed,
@@ -185,6 +199,36 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
         result = described_class.call([card, feed_item], vocabulary:, url:)
 
         expect(result.articles).to contain_exactly(have_attributes(url: feed_item.url, scraper: feed))
+      end
+
+      it 'folds a card dated within a day of the feed item and keeps one dated further apart', :aggregate_failures do
+        near = build('Publisher headline of the story', '/news/1.8', semantic, published_at: '2026-11-02T20:00:00Z')
+        far = build('Publisher headline of the story', '/news/1.9', semantic, published_at: '2026-11-09T08:00:00Z')
+        result = described_class.call([feed_item, near, far], vocabulary:, url:)
+
+        expect(result.articles.map { _1.url.path }).to eq(%w[/news/publisher-headline-of-the-story-1.1 /news/1.9])
+      end
+
+      it 'never folds a title under the word floor, so a generic label keeps its stories apart' do
+        feed_short = build('Live updates', '/news/live-updates-1.10', feed)
+        card = build('Live updates', '/news/1.11', semantic)
+
+        tallies = described_class.call([feed_short, card], vocabulary:, url:).drop_tallies
+
+        expect(tallies).not_to include('duplicate_title')
+      end
+
+      it 'keeps a card the page marks as sponsored apart when sponsored items are kept' do
+        result = with_sponsored_card(keep_sponsored: true)
+
+        expect(result.articles.size).to eq(2)
+      end
+
+      it 'drops a sponsored card as sponsored, not as a duplicate title, by default', :aggregate_failures do
+        result = with_sponsored_card(keep_sponsored: false)
+
+        expect(result.articles.size).to eq(1)
+        expect(result.drop_tallies).to include('sponsored' => 1)
       end
 
       it 'keeps a card of another title or another host', :aggregate_failures do
