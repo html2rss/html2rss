@@ -33,7 +33,7 @@ module Html2rss
         def to_s = name.to_s
       end
 
-      QualityReport = Data.define(:warnings, :metrics, :native_feed, :defer_reason, :suggestions)
+      QualityReport = Data.define(:warnings, :metrics, :native_feed, :defer_reason, :suggestions, :rating_reasons)
 
       ##
       # Ship-quality audit summary for a configuration test (warn-only).
@@ -41,15 +41,18 @@ module Html2rss
         ##
         # @param audit [Quality::Audit]
         # @param native_feed [String, nil]
+        # @param rating_reasons [Array<Symbol>, nil] why the feed is poor ({Quality.rating_reasons}); +nil+ when the
+        #   feed is not rated (a hand-written selector config)
         # @return [QualityReport]
-        def self.from_audit(audit, native_feed: nil)
+        def self.from_audit(audit, native_feed: nil, rating_reasons: nil)
           report_warnings = audit.warnings.dup
           defer_reason = nil
           if native_feed
             report_warnings << :native_feed_present unless report_warnings.include?(:native_feed_present)
             defer_reason = :native_feed
           end
-          new(warnings: report_warnings.freeze, metrics: audit.metrics, native_feed:, defer_reason:)
+          new(warnings: report_warnings.freeze, metrics: audit.metrics, native_feed:, defer_reason:,
+              rating_reasons:)
         end
 
         ##
@@ -58,7 +61,8 @@ module Html2rss
         # @param native_feed [String, nil]
         # @param defer_reason [Symbol, nil]
         # @param suggestions [Hash{Symbol => Array<Hash>}] page-evidenced fixes from {SelectorSuggestions}
-        def initialize(warnings:, metrics:, native_feed:, defer_reason:, suggestions: {})
+        # @param rating_reasons [Array<Symbol>, nil] set once by {Quality.report_for}; empty is ok, +nil+ is not rated
+        def initialize(warnings:, metrics:, native_feed:, defer_reason:, suggestions: {}, rating_reasons: nil) # rubocop:disable Metrics/ParameterLists -- Data members
           super
         end
 
@@ -79,6 +83,10 @@ module Html2rss
         def failure_reasons = Quality.failure_reasons(metrics)
 
         ##
+        # @return [String, nil] +poor+ or +ok+ for an automatic feed ({Quality.rating_reasons}); +nil+ when not rated
+        def rating = rating_reasons && (rating_reasons.empty? ? 'ok' : 'poor')
+
+        ##
         # @return [Boolean] whether selector matches were dropped for having no URL
         def dropped_without_url? = metrics.key?(:dropped_without_url)
 
@@ -96,17 +104,24 @@ module Html2rss
         # Wire shape: +warnings+ stay codes; +suggestions+ maps a warning code to candidate fixes, each
         # +{ patch:, summary: }+ with a config fragment that clears it ({EnhanceAudit.suggestions} from the metrics,
         # {SelectorSuggestions} from the page); the key is present only when some warning has a fix.
+        # +rating+ (+poor+ or +ok+) and +rating_reasons+ appear only for an automatic feed, never for a
+        # hand-written selector config.
         #
         # @return [Hash{Symbol => Object}]
         def to_h
           fixes = EnhanceAudit.suggestions(warnings, metrics[:enhance_gains]).merge(suggestions)
           {
             warnings: warnings.map(&:to_s),
+            **rating_wire,
             metrics:,
             **(native_feed ? { native_feed:, defer_reason: defer_reason.to_s } : {}),
             **(fixes.empty? ? {} : { suggestions: fixes })
           }
         end
+
+        private
+
+        def rating_wire = rating ? { rating:, rating_reasons: rating_reasons.map(&:to_s) } : {}
       end
 
       Result = Data.define(

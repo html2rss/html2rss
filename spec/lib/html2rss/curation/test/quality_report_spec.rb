@@ -119,4 +119,25 @@ RSpec.describe Html2rss::Curation::Test::QualityReport do
       expect(report.to_h).to include(warnings: %w[duplicate_urls enhance_no_op], suggestions: { enhance_no_op: [fix] })
     end
   end
+
+  describe 'rating' do
+    it 'is absent from the wire and nil for a hand-built report without a rating', :aggregate_failures do
+      report = described_class.from_audit(audit)
+
+      expect(report.rating).to be_nil
+      expect(report.to_h).not_to include(:rating, :rating_reasons)
+    end
+
+    it 'is ok when rated with no reasons', :aggregate_failures do
+      wire = described_class.from_audit(audit, rating_reasons: []).to_h
+
+      expect(wire).to include(rating: 'ok', rating_reasons: [])
+    end
+
+    it 'is poor with its reason codes, kept through amend', :aggregate_failures do
+      report = described_class.from_audit(audit, rating_reasons: %i[sparse undated_short_titles]).amend([], { x: 1 })
+
+      expect(report.to_h).to include(rating: 'poor', rating_reasons: %w[sparse undated_short_titles])
+    end
+  end
 end
