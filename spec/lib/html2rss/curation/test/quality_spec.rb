@@ -129,13 +129,15 @@ RSpec.describe Html2rss::Curation::Test::Quality do
       expect(audit.warnings).to eq(%i[duplicate_urls short_titles low_word_count])
       expect(audit.metrics).to eq(item_count: 2, unique_url_count: 1, junk_title_count: 0,
                                   short_title_count: 1, low_word_count: 1,
-                                  run_together_title_count: 0, list_description_count: 0)
+                                  run_together_title_count: 0, list_description_count: 0,
+                                  thin_title_count: 1, median_title_length: 20, dated_count: 0)
       expect(audit.metrics).to be_frozen
     end
 
     context 'with navigation-menu items' do
       def described_item(title, description, index)
-        instance_double(RSS::Rss::Channel::Item, title:, description:, link: "https://example.com/n/#{index}")
+        instance_double(RSS::Rss::Channel::Item, title:, description:, link: "https://example.com/n/#{index}",
+                                                 pubDate: nil)
       end
 
       let(:menu_items) do
@@ -238,6 +240,42 @@ RSpec.describe Html2rss::Curation::Test::Quality do
       it "is #{expected.inspect} for #{label}" do
         expect(described_class.failure_reasons(quality_report_with(**overrides).metrics)).to eq(expected)
       end
+    end
+  end
+
+  describe '.poor_reasons' do
+    let(:good) { { item_count: 10, dated_count: 10, thin_title_count: 0, median_title_length: 40 } }
+
+    {
+      'a good feed' => [{}, []],
+      'four items (one below the minimum)' => [{ item_count: 4, dated_count: 4 }, [:sparse]],
+      'five items (the minimum)' => [{ item_count: 5, dated_count: 5 }, []],
+      'no items' => [{ item_count: 0, dated_count: 0 }, [:sparse]],
+      'a sparse feed of long dated titles is only sparse' => [{ item_count: 2, dated_count: 2 }, [:sparse]],
+      'undated with long titles' => [{ dated_count: 0 }, []],
+      'undated with thin titles in the majority' => [{ dated_count: 0, thin_title_count: 6 }, [:undated_short_titles]],
+      'undated with exactly half thin titles' => [{ dated_count: 0, thin_title_count: 5 }, []],
+      'undated with a short median title' => [{ dated_count: 0, median_title_length: 14 }, [:undated_short_titles]],
+      'undated with a median title at the limit' => [{ dated_count: 0, median_title_length: 15 }, []],
+      'exactly half dated with short titles' => [{ dated_count: 5, median_title_length: 5 }, []],
+      'dated with short titles' => [{ median_title_length: 5, thin_title_count: 9 }, []],
+      'sparse and undated with short titles' => [{ item_count: 3, dated_count: 0, median_title_length: 5 },
+                                                 %i[sparse undated_short_titles]]
+    }.each do |label, (overrides, expected)|
+      it "is #{expected.inspect} for #{label}" do
+        expect(described_class.poor_reasons(good.merge(overrides))).to eq(expected)
+      end
+    end
+  end
+
+  describe '.audit verdict metrics' do
+    it 'counts dated items, thin titles and the median title length', :aggregate_failures do
+      items = [rss_item(title: 'A fine long headline here', url: 'https://x.test/a', published: Time.utc(2026, 1, 1)),
+               rss_item(title: 'Hi', url: 'https://x.test/b'),
+               rss_item(title: 'Another fine headline', url: 'https://x.test/c')]
+      metrics = described_class.audit(items, vocabulary:).metrics
+
+      expect(metrics).to include(dated_count: 1, thin_title_count: 1, median_title_length: 21)
     end
   end
 

@@ -40,7 +40,8 @@ RSpec.describe Html2rss::Curation::Test::Result do
     it 'serializes every public field and omits response_body', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
       issue = Html2rss::Config::ValidationIssue.new(path: %i[channel url], code: :missing_key, message: 'm',
                                                     expected: nil, actual: nil)
-      report = Html2rss::Curation::Test::QualityReport.new(warnings: [:x], metrics: { item_count: 1 }, native_feed: nil,
+      report = Html2rss::Curation::Test::QualityReport.new(warnings: [:x], native_feed: nil,
+                                                           metrics: { item_count: 1, dated_count: 1 },
                                                            defer_reason: nil)
       full = described_class.new(
         success: false, item_count: 0, sample_items: [], channel_title: 'T', channel_url: 'https://e.test',

@@ -87,8 +87,8 @@ module FeedTestHelpers
   end
   alias scored scored_probe
 
-  def rss_channel_item(title:, url:)
-    instance_double(RSS::Rss::Channel::Item, title:, link: url, description: nil)
+  def rss_channel_item(title:, url:, published: nil)
+    instance_double(RSS::Rss::Channel::Item, title:, link: url, description: nil, pubDate: published)
   end
   alias rss_item rss_channel_item
 
@@ -114,7 +114,8 @@ module FeedTestHelpers
   end
 
   def quality_report_with(**overrides)
-    metrics = { item_count: 4, unique_url_count: 4, junk_title_count: 0, short_title_count: 0, low_word_count: 0 }
+    metrics = { item_count: 4, unique_url_count: 4, junk_title_count: 0, short_title_count: 0, low_word_count: 0,
+                dated_count: 4, thin_title_count: 0, median_title_length: 40 }
     Html2rss::Curation::Test::QualityReport.new(
       warnings: [], metrics: metrics.merge(overrides), native_feed: nil, defer_reason: nil
     )

@@ -1,15 +1,14 @@
 # frozen_string_literal: true
 
 RSpec.describe Html2rss::Curation::Test::QualityReport do
-  let(:audit) do
-    Html2rss::Curation::Test::Quality::Audit.new(warnings: [:duplicate_urls], metrics: { item_count: 2 })
-  end
+  let(:metrics) { { item_count: 6, dated_count: 6, thin_title_count: 0, median_title_length: 40 } }
+  let(:audit) { Html2rss::Curation::Test::Quality::Audit.new(warnings: [:duplicate_urls], metrics:) }
 
   describe '.from_audit' do
     it 'copies audit warnings and metrics without a native feed', :aggregate_failures do
       report = described_class.from_audit(audit)
 
-      expect(report).to have_attributes(warnings: [:duplicate_urls], metrics: { item_count: 2 }, native_feed: nil,
+      expect(report).to have_attributes(warnings: [:duplicate_urls], metrics:, native_feed: nil,
                                         defer_reason: nil)
       expect(report.warnings).to be_frozen
     end
@@ -37,7 +36,7 @@ RSpec.describe Html2rss::Curation::Test::QualityReport do
       amended = report.amend(%i[url_mismatch url_mismatch], { url_mismatch: true })
 
       expect(amended).to have_attributes(warnings: %i[duplicate_urls url_mismatch],
-                                         metrics: { item_count: 2, url_mismatch: true })
+                                         metrics: metrics.merge(url_mismatch: true))
       expect(amended.warnings).to be_frozen
     end
 
@@ -54,7 +53,7 @@ RSpec.describe Html2rss::Curation::Test::QualityReport do
     it 'leaves the original untouched' do
       report.amend([:url_mismatch], { url_mismatch: true })
 
-      expect(report).to have_attributes(warnings: [:duplicate_urls], metrics: { item_count: 2 })
+      expect(report).to have_attributes(warnings: [:duplicate_urls], metrics:)
     end
   end
 
@@ -92,12 +91,13 @@ RSpec.describe Html2rss::Curation::Test::QualityReport do
 
   describe '#to_h' do
     it 'stringifies warnings and omits native feed keys when absent' do
-      expect(described_class.from_audit(audit).to_h).to eq(warnings: ['duplicate_urls'], metrics: { item_count: 2 })
+      expect(described_class.from_audit(audit).to_h)
+        .to eq(warnings: ['duplicate_urls'], verdict: 'ok', verdict_reasons: [], metrics:)
     end
 
     it 'includes native feed and stringified defer reason when present' do
       expect(described_class.from_audit(audit, native_feed: 'https://e.test/feed').to_h).to eq(
-        warnings: %w[duplicate_urls native_feed_present], metrics: { item_count: 2 },
+        warnings: %w[duplicate_urls native_feed_present], verdict: 'ok', verdict_reasons: [], metrics:,
         native_feed: 'https://e.test/feed', defer_reason: 'native_feed'
       )
     end
@@ -117,6 +117,24 @@ RSpec.describe Html2rss::Curation::Test::QualityReport do
       fix = { patch: { selectors: { items: { enhance: false } } }, summary: a_string_starting_with('Turn off enhance') }
 
       expect(report.to_h).to include(warnings: %w[duplicate_urls enhance_no_op], suggestions: { enhance_no_op: [fix] })
+    end
+  end
+
+  describe 'verdict on the wire' do
+    def report_with(**overrides)
+      described_class.from_audit(Html2rss::Curation::Test::Quality::Audit.new(warnings: [],
+                                                                              metrics: metrics.merge(overrides)))
+    end
+
+    it 'is ok for a good feed', :aggregate_failures do
+      expect(report_with.to_h).to include(verdict: 'ok', verdict_reasons: [])
+      expect(report_with).not_to be_poor
+    end
+
+    it 'is poor with its reason codes', :aggregate_failures do
+      wire = report_with(item_count: 3, dated_count: 0, median_title_length: 5).to_h
+
+      expect(wire).to include(verdict: 'poor', verdict_reasons: %w[sparse undated_short_titles])
     end
   end
 end

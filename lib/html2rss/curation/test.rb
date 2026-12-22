@@ -79,6 +79,14 @@ module Html2rss
         def failure_reasons = Quality.failure_reasons(metrics)
 
         ##
+        # @return [Array<Symbol>] why the feed is poor for a first-time user ({Quality.poor_reasons}); empty when fine
+        def poor_reasons = Quality.poor_reasons(metrics)
+
+        ##
+        # @return [Boolean] whether the feed is sparse or undated with short titles
+        def poor? = poor_reasons.any?
+
+        ##
         # @return [Boolean] whether selector matches were dropped for having no URL
         def dropped_without_url? = metrics.key?(:dropped_without_url)
 
@@ -95,18 +103,25 @@ module Html2rss
         ##
         # Wire shape: +warnings+ stay codes; +suggestions+ maps a warning code to candidate fixes, each
         # +{ patch:, summary: }+ with a config fragment that clears it ({EnhanceAudit.suggestions} from the metrics,
-        # {SelectorSuggestions} from the page); the key is present only when some warning has a fix.
+        # {SelectorSuggestions} from the page); the key is present only when some warning has a fix. +verdict+ is
+        # +poor+ or +ok+, with the reason codes in +verdict_reasons+ ({Quality.poor_reasons}).
         #
         # @return [Hash{Symbol => Object}]
         def to_h
           fixes = EnhanceAudit.suggestions(warnings, metrics[:enhance_gains]).merge(suggestions)
           {
             warnings: warnings.map(&:to_s),
+            **verdict,
             metrics:,
             **(native_feed ? { native_feed:, defer_reason: defer_reason.to_s } : {}),
             **(fixes.empty? ? {} : { suggestions: fixes })
           }
         end
+
+        private
+
+        # Wire form of the rating: +poor+ or +ok+ and its reason codes.
+        def verdict = { verdict: poor? ? 'poor' : 'ok', verdict_reasons: poor_reasons.map(&:to_s) }
       end
 
       Result = Data.define(

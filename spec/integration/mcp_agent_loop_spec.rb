@@ -258,11 +258,14 @@ RSpec.describe 'MCP agent loop (next_step terminates, guidance names real fields
   end
   let(:mostly_dropped_report) do
     Html2rss::Curation::Test::QualityReport.new(warnings: [:dropped_without_url],
-                                                metrics: { item_count: 2, dropped_without_url: 3 },
+                                                metrics: { item_count: 2, dated_count: 2, dropped_without_url: 3 },
                                                 native_feed: nil, defer_reason: nil)
   end
   let(:warned_report) do
-    Html2rss::Curation::Test::QualityReport.new(warnings: [:duplicate_urls], metrics: {}, native_feed: nil,
+    Html2rss::Curation::Test::QualityReport.new(warnings: [:duplicate_urls],
+                                                metrics: { item_count: 6, dated_count: 6, thin_title_count: 0,
+                                                           median_title_length: 40 },
+                                                native_feed: nil,
                                                 defer_reason: nil)
   end
 
