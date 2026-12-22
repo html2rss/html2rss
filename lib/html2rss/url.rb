@@ -9,17 +9,22 @@ require 'public_suffix'
 # +URI.parser=+, hence +URI::PARSER+, +URI::Parser+ and the +URI::REGEXP+-style constants) with its parser, and
 # prepends +URI::WhatwgParser::Generic+ to +URI::Generic+. Other libraries then see the Standard's rules: HTTPX
 # calls +URI.parse("https://:443")+ for +Alt-Svc: h3=":443"+ and the gem raises "host is missing", so fetches
-# from CDN-fronted sites fail. This library only needs +URI::WHATWG_PARSER+ inside {Html2rss::Url}, so the
-# previous global parser is put back right after the require. The prepended +URI::Generic+ module stays: it
-# defers to stdlib unless the instance was built with a WHATWG parser, which only {Html2rss::Url.parse} does.
-# Remove once the gem offers a mode that does not install itself globally, or a stdlib-compatible fallback.
-stdlib_uri_parser = URI::DEFAULT_PARSER
+# from CDN-fronted sites fail. This library only needs +URI::WHATWG_PARSER+ inside {Html2rss::Url}, so stdlib's
+# +URI::RFC3986_PARSER+ is put back right after the require, even when another gem already loaded the gem first.
+#
+# The prepended +URI::Generic+ module stays: it defers to stdlib unless the instance was built with a WHATWG
+# parser, which only {Html2rss::Url.parse} does. A +URI::Generic+ built with another parser (for example
+# +URI::RFC2396_PARSER+) ends up with the default RFC 3986 parser for its later +merge+, +route_from+ and +escape+.
+#
+# The swap mutates process-wide constants without a lock: require +html2rss+ at boot (eager load), before any
+# thread parses a URL. Remove once the gem offers a mode that does not install itself globally, or a
+# stdlib-compatible fallback.
 require 'uri/whatwg_parser'
 # rubocop:disable Html2rss/NoMetaprogramming -- undoing the gem's own constant swap needs remove_const/const_set
 URI.send(:remove_const, :DEFAULT_PARSER)
-URI.const_set(:DEFAULT_PARSER, stdlib_uri_parser)
+URI.const_set(:DEFAULT_PARSER, URI::RFC3986_PARSER)
 # rubocop:enable Html2rss/NoMetaprogramming
-URI.parser = stdlib_uri_parser
+URI.parser = URI::RFC3986_PARSER
 
 module Html2rss
   ##
