@@ -9,20 +9,24 @@ RSpec.describe Html2rss::AutoSource::PageLinks::PlacementParams do
     end
     let(:placed) { ['/a?pos=top', '/a?pos=latest', '/b?pos=top', '/b?pos=latest', '/c?pos=top'] }
 
-    describe 'entry pointers' do
-      it 'finds a pointer name repeated on one path, even with one path only', :aggregate_failures do
-        expect(names['/blog?focusId=1', '/blog?focusId=2']).to eq(Set['focusId'])
-        expect(names['/a?pinnedEntry=1', '/a?pinnedEntry=2', '/b?pinnedEntry=3']).to eq(Set['pinnedEntry'])
+    describe '.entry_pointers' do
+      let(:pointers) { ->(href) { described_class.entry_pointers(Html2rss::Url.from_relative(href, 'https://example.com')) } }
+
+      it 'names the live-blog pointer families', :aggregate_failures do
+        expect(pointers['/live?focusId=5']).to eq(Set['focusId'])
+        expect(pointers['/live?pinnedEntry=5&x=1']).to eq(Set['pinnedEntry'])
+        expect(pointers['/live?focus_id=5&pinned_entry=6']).to eq(Set['focus_id', 'pinned_entry'])
       end
 
-      it 'does not find content-id params repeated on one path', :aggregate_failures do
-        expect(names['/blog?id=1', '/blog?id=2']).to be_empty
-        expect(names['/blog?p=1', '/blog?p=2']).to be_empty
-        expect(names['/blog?story=1', '/blog?story=2']).to be_empty
+      it 'leaves content params alone', :aggregate_failures do
+        %w[id p story entry_id entryId comment_id anchor comment highlight].each do |name|
+          expect(pointers["/blog?#{name}=1"]).to be_empty
+        end
+        expect(pointers['/blog']).to be_empty
       end
 
-      it 'does not find a pointer shown once per path' do
-        expect(names['/a?focusId=1', '/b?focusId=2']).to be_empty
+      it 'is no part of the evidence rule', :aggregate_failures do
+        expect(names['/blog?focusId=1', '/blog?focusId=2']).to be_empty
       end
     end
 
