@@ -8,8 +8,9 @@ module Html2rss
     ##
     # HTTPX plugin and single owner of which request headers may reach another origin.
     #
-    # HTTPX +:follow_redirects+ strips only Authorization, by its own origin compare, and re-sends the
-    # first request's headers after a Retry-After wait. This plugin replaces that rule. Caller headers
+    # HTTPX +:follow_redirects+ strips only Authorization and Cookie on a cross-origin hop and builds every
+    # hop's headers from the first request, so config +headers+ would reach other origins. This plugin
+    # replaces that rule. Caller headers
     # (Authorization, Cookie, config +headers+) are anchored on the configured request URL for the whole
     # session ({Context#credential_origin}): a request chain keeps them only while every request stays on
     # that origin. Once the chain leaves it, every later request gets {CROSS_ORIGIN_HEADERS} alone, including
