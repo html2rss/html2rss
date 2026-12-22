@@ -407,6 +407,17 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       expect { execute }.to raise_error(Html2rss::RequestService::ConnectionFailed, /connection refused/)
     end
 
+    # Upstream gap (uri-whatwg_parser, installed as the process-wide URI parser): for a response header
+    # +Alt-Svc: h3=":443"+ HTTPX calls +URI.parse("https://:443")+ and fills in the host afterwards. The Standard
+    # rejects an empty host, so the gem raises "host is missing" where stdlib returns a host-less URI. The
+    # WebMock adapter never reaches the Alt-Svc plugin, so this calls HTTPX's own parser. Remove +pending+ once
+    # the gem (or HTTPX) accepts it.
+    it 'parses an Alt-Svc origin without a host the way HTTPX hands it over', :aggregate_failures do
+      pending 'uri-whatwg_parser raises "host is missing" for URI.parse("https://:443")'
+
+      expect { HTTPX::AltSvc.parse('h3=":443"; ma=86400').to_a }.not_to raise_error
+    end
+
     it 'maps a terminal redirect to an unparseable Location to MalformedResponse keeping the cause',
        :aggregate_failures do
       allow(policy).to receive(:max_redirects).and_return(0)

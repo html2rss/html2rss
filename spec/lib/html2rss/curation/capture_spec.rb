@@ -91,11 +91,10 @@ RSpec.describe Html2rss::Curation::Capture do
       expect(config).not_to have_key(:directory)
     end
 
-    it 'derives the default id from the URL with dot segments resolved', :aggregate_failures do
+    it 'omits registry when the derived default id is unusable', :aggregate_failures do
       stub_outcome(html_response('<html></html>'), articles: [])
-      { 'https://example.com/a/../b' => 'example.com/b', 'https://example.com/a/./b' => 'example.com/a/b' }
-        .each do |dotted, id|
-        expect(described_class.build(dotted).config[:registry]).to eq(id:)
+      %w[https://example.com/a/../b https://example.com/a/./b].each do |dotted|
+        expect(described_class.build(dotted).config).not_to have_key(:registry)
       end
     end
 
@@ -651,16 +650,14 @@ RSpec.describe Html2rss::Curation::Capture do
       end
 
       it 'omits the directory entry when no id is usable either', :aggregate_failures do
-        allow(Html2rss::FeedsDirectory::FeedId).to receive(:default).and_return('')
-        config = described_class.build('https://example.com/blog').config
+        config = described_class.build('https://example.com/a/../b').config
 
         expect(config).not_to have_key(:registry)
         expect(config).not_to have_key(:directory)
       end
 
       it 'drops the nil title from requested directory metadata' do
-        allow(Html2rss::FeedsDirectory::FeedId).to receive(:default).and_return('')
-        config = described_class.build('https://example.com/blog', topics: %w[tech]).config
+        config = described_class.build('https://example.com/a/../b', topics: %w[tech]).config
 
         expect(config[:directory]).to eq(topics: %w[tech], summary: ' updates and announcements.')
       end

@@ -280,7 +280,7 @@ module Html2rss
     def dedup_from_url
       return unless (value = url)
 
-      [value.to_s, id].compact.join(DEDUP_FINGERPRINT_SEPARATOR)
+      upcase_escapes([value.to_s, id].compact.join(DEDUP_FINGERPRINT_SEPARATOR))
     end
 
     def dedup_from_id
@@ -299,8 +299,12 @@ module Html2rss
     def fetch_guid
       guid = @to_h[:guid].map { |s| s.to_s.strip }.reject(&:empty?).join if @to_h[:guid].is_a?(Array)
 
-      guid || [url, id].join('#!/')
+      guid || upcase_escapes([url, id].join('#!/'))
     end
+
+    # {Url#to_s} keeps the case of percent-escapes as the page wrote them (WHATWG); GUIDs and dedup keys read
+    # +%d9%81+ as +%D9%81+, as earlier releases did, so a feed reader does not see every such item as new.
+    def upcase_escapes(text) = text.gsub(/%\h\h/, &:upcase)
 
     def blank_string_to_nil(value)
       value if !value.is_a?(String) || StringUtil.present?(value)

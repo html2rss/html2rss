@@ -395,8 +395,8 @@ module Html2rss
         end
 
         def query_url?(url)
-          !Html2rss::Url.from_absolute(url.to_s).query.to_s.empty?
-        rescue Html2rss::InvalidUrl
+          !URI::RFC3986_PARSER.parse(url.to_s).query.to_s.empty?
+        rescue URI::InvalidURIError
           false
         end
 

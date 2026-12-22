@@ -1186,4 +1186,23 @@ RSpec.describe Html2rss::Url do
       expect(url.path_segments).to be_frozen
     end
   end
+
+  describe 'a fully qualified host (trailing dot)' do
+    it 'is a distinct origin from the host without it, as in a browser', :aggregate_failures do
+      plain, dotted = %w[http://example.com/a http://example.com./a].map { described_class.from_absolute(_1) }
+
+      expect(dotted.host).to eq('example.com.')
+      expect([plain == dotted, plain.same_document?(dotted)]).to eq([false, false])
+      expect(plain.article_identity).not_to eq(dotted.article_identity)
+    end
+  end
+
+  describe '#with_scheme to a scheme whose default port the URL carries' do
+    it 'drops the port', :aggregate_failures do
+      downgraded = described_class.from_absolute('https://h.example:80/p').with_scheme('http')
+
+      expect(downgraded.to_s).to eq('http://h.example/p')
+      expect(downgraded.port).to be_nil
+    end
+  end
 end
