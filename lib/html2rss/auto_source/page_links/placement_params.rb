@@ -21,8 +21,12 @@ module Html2rss
       # - at least one of its values recurs on {MIN_SHARED_VALUE_PATHS} distinct paths: a slot label
       #   (+top+, +latest+) names a place many stories share, while an article id is unique per link.
       #
-      # No param name is listed; the page decides. A page without the evidence keeps the param significant,
-      # so a fetch that renders fewer slots keeps the param on item URLs.
+      # A param whose name points at an entry inside the article (a live blog's +?focusId=+, +?pinnedEntry=+,
+      # see {ENTRY_POINTER}) is placement-only on a page that shows one path under two or more of its
+      # values with every other pair equal: the entries of one live blog are one article. No site is listed and
+      # the name is the only evidence a single path can give, so content ids (+?id=+, +?p=+, +?story=+) never
+      # match. A page without the evidence keeps the param significant, so a fetch that renders fewer slots
+      # keeps the param on item URLs.
       class PlacementParams
         # Fewest distinct paths that must carry a param before it can be a page-wide convention.
         MIN_PATHS = 3
@@ -32,6 +36,8 @@ module Html2rss
         MIN_REPEATED_SHARE = Rational(1, 20)
         # Fewest distinct paths that must carry one same value, so the values name places, not articles.
         MIN_SHARED_VALUE_PATHS = 2
+        # Param names that point at an entry inside an article, not at another article.
+        ENTRY_POINTER = /\A(?:focus|pinned|entry|anchor|highlight|comment|reply|scroll)/i
 
         class << self
           ##
@@ -40,7 +46,7 @@ module Html2rss
           def names(urls)
             by_param = Hash.new { |params, name| params[name] = Hash.new { |stories, key| stories[key] = Set.new } }
             urls.each { record(by_param, _1) }
-            by_param.select { |_name, by_story| placement?(by_story) }.keys.to_set.freeze
+            by_param.select { |name, by_story| placement?(by_story) || entry_pointer?(name, by_story) }.keys.to_set.freeze
           end
 
           private
@@ -57,6 +63,11 @@ module Html2rss
             repeated = by_story.select { |_story, pairs| pairs.size > 1 }.keys.to_set(&:first)
             paths.size >= MIN_PATHS && repeated.size >= MIN_REPEATED_PATHS &&
               repeated.size >= paths.size * MIN_REPEATED_SHARE && slot_values?(by_story)
+          end
+
+          # Whether +name+ points at an entry and some path is shown under two or more of its values.
+          def entry_pointer?(name, by_story)
+            ENTRY_POINTER.match?(name) && by_story.any? { |_story, pairs| pairs.size > 1 }
           end
 
           # Whether some +key=value+ pair recurs on enough distinct paths to be a slot label.
