@@ -13,13 +13,16 @@ module Html2rss
       ##
       # The default feed id: URL host plus path, lowercased, e.g. +example.com/news+.
       #
+      # Read with the RFC 3986 parser, not {Html2rss::Url}: feed ids are a stable surface, so +/a/../b+, IDN hosts and
+      # host-less inputs keep the ids earlier releases gave them.
+      #
       # @param url [String, nil]
       # @return [String] empty when the URL has no host
       def default(url)
-        uri = Html2rss::Url.from_absolute(url)
+        uri = URI::RFC3986_PARSER.parse(url)
         slug = "#{uri.host}#{uri.path}".downcase.gsub(%r{[^a-z0-9._/-]+}, '-').squeeze('/')
         slug.gsub(%r{\A[/.-]+|[/.-]+\z}, '')
-      rescue Html2rss::InvalidUrl
+      rescue URI::InvalidURIError
         ''
       end
     end
