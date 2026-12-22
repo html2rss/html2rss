@@ -316,10 +316,10 @@ module Html2rss
       # A page-derived item whose URL lacks the article id the page's other items carry
       # ({LinkDestination::PermalinkFamily}) is a section, tag, landing or click-through link.
       def reject_stray_routes!
-        family = LinkDestination::PermalinkFamily.of(articles.map(&:url))
-        tally_reject!('stray_route') do |article|
-          family.stray?(article.url) && Scraper::PAGE_SCRAPERS.include?(article.scraper)
-        end
+        paged = articles.select { |article| Scraper::PAGE_SCRAPERS.include?(article.scraper) }
+        family = LinkDestination::PermalinkFamily.of(paged.map(&:url))
+        paged = paged.to_set(&:object_id)
+        tally_reject!('stray_route') { |article| paged.include?(article.object_id) && family.stray?(article.url) }
       end
 
       def excluded_destination?(url)
