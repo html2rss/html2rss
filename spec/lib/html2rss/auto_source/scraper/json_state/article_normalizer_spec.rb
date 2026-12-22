@@ -102,11 +102,11 @@ RSpec.describe Html2rss::AutoSource::Scraper::JsonState::ArticleNormalizer do
     it 'logs and drops an invalid image url', :aggregate_failures do
       allow(Html2rss::Log).to receive(:debug)
 
-      result = described_class.normalise({ title: 'T', url: '/a', image: 'ht tp://x' }, base_url:)
+      result = described_class.normalise({ title: 'T', url: '/a', image: 'https://ex ample/' }, base_url:)
 
       expect(result).not_to have_key(:image)
       expect(Html2rss::Log).to have_received(:debug)
-        .with('JsonState: invalid image URL encountered: url=ht tp://x')
+        .with('JsonState: invalid image URL encountered: url=https://ex ample/')
     end
 
     %i[node fields content item model].each do |wrapper|
@@ -376,11 +376,11 @@ RSpec.describe Html2rss::AutoSource::Scraper::JsonState::ArticleNormalizer do
     it 'logs and returns nil for unparseable urls', :aggregate_failures do
       allow(Html2rss::Log).to receive(:debug)
 
-      result = described_class.resolve_link({ url: 'ht tp://x' }, keys: described_class::URL_KEYS,
-                                                                  base_url:, log_key:)
+      result = described_class.resolve_link({ url: 'https://ex ample/' }, keys: described_class::URL_KEYS,
+                                                                          base_url:, log_key:)
 
       expect(result).to be_nil
-      expect(Html2rss::Log).to have_received(:debug).with('JsonState: test: url=ht tp://x')
+      expect(Html2rss::Log).to have_received(:debug).with('JsonState: test: url=https://ex ample/')
     end
   end
 

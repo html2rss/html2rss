@@ -398,13 +398,19 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       expect { execute }.to raise_error(Html2rss::RequestService::ConnectionFailed, /connection refused/)
     end
 
+    # The WebMock adapter never reaches the Alt-Svc plugin, so this calls HTTPX's own parser: for
+    # +Alt-Svc: h3=":443"+ it calls +URI.parse("https://:443")+, which needs stdlib's host-less parse.
+    it 'parses an Alt-Svc origin without a host the way HTTPX hands it over', :aggregate_failures do
+      expect { HTTPX::AltSvc.parse('h3=":443"; ma=86400').to_a }.not_to raise_error
+    end
+
     it 'maps a terminal redirect to an unparseable Location to MalformedResponse keeping the cause',
        :aggregate_failures do
       allow(policy).to receive(:max_redirects).and_return(0)
       stub_request(:get, 'https://example.com').to_return(status: 302, headers: { 'Location' => 'http://[bad' })
 
       expect { execute }.to raise_error(Html2rss::RequestService::MalformedResponse) { |error|
-        expect(error.cause).to be_a(URI::InvalidURIError)
+        expect(error.cause).to be_a(URI::Error)
       }
     end
 

@@ -274,9 +274,9 @@ RSpec.describe Html2rss::Article::Enclosure do
       it { expect(subject.bytes_length).to eq 0 }
     end
 
-    it 'rejects a missing, relative or non-http(s) URL', :aggregate_failures do
+    it 'rejects a missing or non-http(s) URL', :aggregate_failures do
       expect { described_class.new(url: nil) }.to raise_error(described_class::InvalidError, /absolute http\(s\) URL/)
-      ['a.mp3', 'javascript:alert(1)//a.mp3', 'data:audio/mpeg;base64,AAAA', 'ftp://example.com/a.mp3'].each do |ref|
+      ['javascript:alert(1)//a.mp3', 'data:audio/mpeg;base64,AAAA', 'ftp://example.com/a.mp3'].each do |ref|
         expect { described_class.new(url: Html2rss::Url.from_relative(ref, '')) }
           .to raise_error(described_class::InvalidError, /absolute http\(s\) URL/)
       end

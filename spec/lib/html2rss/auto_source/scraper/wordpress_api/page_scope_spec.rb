@@ -370,7 +370,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi::PageScope do
 
     context 'when the canonical href is malformed' do
       let(:url) { Html2rss::Url.from_absolute('https://example.com/2024/') }
-      let(:html) { '<html><head><link rel="canonical" href="://bad url"></head><body></body></html>' }
+      let(:html) { '<html><head><link rel="canonical" href="https://bad host/"></head><body></body></html>' }
 
       it 'falls back to the page URL', :aggregate_failures do
         expect(page_scope).to be_fetchable

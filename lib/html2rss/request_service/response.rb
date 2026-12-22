@@ -28,7 +28,7 @@ module Html2rss
       # @return [String, nil] scheme, host and path only (no credentials, query or fragment)
       def self.redacted_endpoint(capture)
         raw = capture['url'] || capture[:url]
-        uri = URI.parse(raw.to_s)
+        uri = URI::RFC3986_PARSER.parse(raw.to_s)
         return unless uri.scheme && uri.host
 
         path = uri.path

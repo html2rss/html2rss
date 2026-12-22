@@ -30,7 +30,7 @@ RSpec.describe Html2rss do
             url: context.url,
             headers: { 'content-type' => 'text/html' }
           )
-        when 'https://example.com/wp-json/wp/v2/posts?_fields=id,title,excerpt,content,link,date,date_gmt,categories&per_page=100'
+        when 'https://example.com/wp-json/wp/v2/posts?_fields=id%2Ctitle%2Cexcerpt%2Ccontent%2Clink%2Cdate%2Cdate_gmt%2Ccategories&per_page=100'
           Html2rss::RequestService::Response.new(
             body: File.read(File.expand_path('../fixtures/auto_source/wordpress_api/posts.json', __dir__)),
             url: context.url,

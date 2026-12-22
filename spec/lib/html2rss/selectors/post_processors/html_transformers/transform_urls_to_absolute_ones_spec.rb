@@ -132,11 +132,11 @@ RSpec.describe Html2rss::Selectors::PostProcessors::HtmlTransformers::TransformU
       end
 
       it 'drops a candidate whose URL cannot resolve' do
-        expect(srcset_after_call('http:///a.jpg 1x, /b.jpg 2x')).to eq('https://example.com/b.jpg 2x')
+        expect(srcset_after_call('http://exa mple/a.jpg 1x, /b.jpg 2x')).to eq('https://example.com/b.jpg 2x')
       end
 
       it 'leaves an unresolvable src as it is' do
-        node = Nokogiri::HTML5('<img src="http:///a.jpg">').at('img')
+        node = Nokogiri::HTML5('<img src="http://exa mple/a.jpg">').at('img')
         expect { transformer.call(node_name: 'img', node:) }.not_to(change { node['src'] })
       end
 

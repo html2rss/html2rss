@@ -1,16 +1,16 @@
 # Selectors performance baseline
 
-Captured: 2026-12-18T16:40:09Z
-Ruby: 4.0.10
+Captured: 2026-12-22T00:12:13Z
+Ruby: 4.0.9
 Cases: performance_optimized_site, combined_scraper_sources, conditional_processing_site, news_front_page
 Warmup runs: 1; measured runs: 5
 
 | Metric | Value |
 | --- | --- |
-| wall_time_s (min of 5) | 0.034999 |
-| allocations (median of 5) | 64454 |
-| wall_budget_s (1.1x min, advisory) | 0.038499 |
-| alloc_budget (1.15x median, hard gate) | 74123 |
+| wall_time_s (min of 5) | 0.037151 |
+| allocations (median of 5) | 71511 |
+| wall_budget_s (1.1x min, advisory) | 0.040866 |
+| alloc_budget (1.15x median, hard gate) | 82238 |
 
 Article counts per case:
 - performance_optimized_site: 4

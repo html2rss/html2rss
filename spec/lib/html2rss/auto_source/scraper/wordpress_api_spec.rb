@@ -117,7 +117,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
     end
 
     context 'when a post has an empty or unparseable link' do
-      let(:posts) { [post.merge('link' => ''), post.merge('link' => '://bad url'), post] }
+      let(:posts) { [post.merge('link' => ''), post.merge('link' => 'https://bad host/'), post] }
 
       it 'skips those posts', :aggregate_failures do
         expect(articles.size).to eq(1)
@@ -288,7 +288,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
       Html2rss::RequestService::Response.new(
         body: posts_json,
         url: Html2rss::Url.from_absolute(
-          'https://example.com/wp-json/wp/v2/posts?_fields=id,title,excerpt,content,link,date,date_gmt,categories&per_page=100'
+          'https://example.com/wp-json/wp/v2/posts?_fields=id%2Ctitle%2Cexcerpt%2Ccontent%2Clink%2Cdate%2Cdate_gmt%2Ccategories&per_page=100'
         ),
         headers: { 'content-type' => 'application/json' }
       )
@@ -355,7 +355,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
         Html2rss::RequestService::Response.new(
           body: posts_with_markup,
           url: Html2rss::Url.from_absolute(
-            'https://example.com/wp-json/wp/v2/posts?_fields=id,title,excerpt,content,link,date,date_gmt,categories&per_page=100'
+            'https://example.com/wp-json/wp/v2/posts?_fields=id%2Ctitle%2Cexcerpt%2Ccontent%2Clink%2Cdate%2Cdate_gmt%2Ccategories&per_page=100'
           ),
           headers: { 'content-type' => 'application/json' }
         )
@@ -414,7 +414,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi do
           body: posts_json,
           url: Html2rss::Url.from_absolute(
             'https://example.com/wp-json/wp/v2/posts?' \
-            '_fields=id,title,excerpt,content,link,date,date_gmt,categories&' \
+            '_fields=id%2Ctitle%2Cexcerpt%2Ccontent%2Clink%2Cdate%2Cdate_gmt%2Ccategories&' \
             'after=2024-04-01T00%3A00%3A00Z&before=2024-05-01T00%3A00%3A00Z&page=2&per_page=100'
           ),
           headers: { 'content-type' => 'application/json' }

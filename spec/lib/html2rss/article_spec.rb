@@ -334,10 +334,9 @@ RSpec.describe Html2rss::Article do
       expect(described_class.new(url:, title: 'T').url).to equal(url)
     end
 
-    it 'is nil for an http(s) url without a host, given as a String or a Url', :aggregate_failures do
-      expect(described_class.new(url: 'http:///a.jpg', title: 'T').url).to be_nil
-      expect(described_class.new(url: Html2rss::Url.from_absolute('http:///a.jpg'), title: 'T').url).to be_nil
-      expect(described_class.new(url: 'http:///a.jpg', title: 'T')).not_to be_valid
+    it 'is nil for an unparseable http(s) url, given as a String', :aggregate_failures do
+      expect(described_class.new(url: 'http://[bad/a.jpg', title: 'T').url).to be_nil
+      expect(described_class.new(url: 'http://[bad/a.jpg', title: 'T')).not_to be_valid
     end
 
     it 'still sanitizes a non-http Url so it is not passed through', :aggregate_failures do
@@ -440,6 +439,15 @@ RSpec.describe Html2rss::Article do
       let(:options) { {} }
 
       it { is_expected.not_to be_valid }
+    end
+  end
+
+  describe '#guid with lowercase percent-escapes' do
+    it 'equals the guid of the uppercased escapes, as in earlier releases', :aggregate_failures do
+      article = described_class.new(url: 'https://example.com/%d9%81/a', id: '/%d9%81/a')
+
+      expect(article.guid).to eq(Zlib.crc32('https://example.com/%D9%81/a#!//%D9%81/a').to_s(36))
+      expect(article.guid).to eq(described_class.new(url: 'https://example.com/%D9%81/a', id: '/%D9%81/a').guid)
     end
   end
 

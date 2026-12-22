@@ -155,7 +155,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi::PostsEndpoint do
 
     context 'when the API href is invalid' do
       let(:parsed_body) do
-        Nokogiri::HTML5('<html><head><link rel="https://api.w.org/" href="://bad url" /></head></html>')
+        Nokogiri::HTML5('<html><head><link rel="https://api.w.org/" href="https://bad host/" /></head></html>')
       end
 
       it 'returns nil and logs the invalid API root', :aggregate_failures do
@@ -203,7 +203,7 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi::PostsEndpoint do
     end
 
     context 'when the API href is invalid' do
-      let(:api_href) { '://bad url' }
+      let(:api_href) { 'https://bad host/' }
 
       it 'logs the rejected href and the error as a structured event', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
         expect(posts_endpoint).to be_nil
@@ -212,10 +212,10 @@ RSpec.describe Html2rss::AutoSource::Scraper::WordpressApi::PostsEndpoint do
 
           expect(fields.keys).to eq(%w[event_name host href error_class message])
           expect(fields.values_at('event_name', 'host', 'href', 'error_class')).to eq(
-            ['wordpress_api.invalid_endpoint', 'example.com', '://bad url', 'Html2rss::InvalidUrl']
+            ['wordpress_api.invalid_endpoint', 'example.com', 'https://bad host/', 'Html2rss::InvalidUrl']
           )
           expect(fields['message']).to match(
-            %r{\AHtml2rss::AutoSource::Scraper::WordpressApi: invalid WordPress API endpoint "://bad url" \(.+\)\z}
+            %r{\AHtml2rss::AutoSource::Scraper::WordpressApi: invalid WordPress API endpoint "https://bad host/" \(.+\)\z}
           )
         end
       end
