@@ -93,6 +93,19 @@ RSpec.describe Html2rss::FeedPipeline::RefreshFollow do
       end
     end
 
+    context 'when the page refreshes to itself written with other escape case' do
+      let(:raw_config) do
+        { channel: { url: "#{origin}/a%2fb" }, strategy:, auto_source: {}, request: { max_redirects: } }
+      end
+
+      before { stub_refresh('/a%2fb', "#{origin}/a%2Fb", delay: 5) }
+
+      it 'is scraped once and not followed', :aggregate_failures do
+        expect { result }.to raise_error(Html2rss::NoItemsError)
+        expect(requests.count("#{origin}/a%2Fb")).to eq(0)
+      end
+    end
+
     context 'when the page refreshes to a fragment of itself' do
       let(:max_redirects) { 0 }
 

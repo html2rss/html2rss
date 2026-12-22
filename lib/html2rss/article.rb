@@ -304,7 +304,7 @@ module Html2rss
 
     # {Url#to_s} keeps the case of percent-escapes as the page wrote them (WHATWG); GUIDs and dedup keys read
     # +%d9%81+ as +%D9%81+, as earlier releases did, so a feed reader does not see every such item as new.
-    def upcase_escapes(text) = text.gsub(/%\h\h/, &:upcase)
+    def upcase_escapes(text) = Url.upcase_escapes(text)
 
     def blank_string_to_nil(value)
       value if !value.is_a?(String) || StringUtil.present?(value)

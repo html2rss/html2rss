@@ -52,6 +52,15 @@ RSpec.describe Html2rss::Curation::Test::Quality do
       expect(described_class.audit(items, vocabulary:).warnings).to include(:duplicate_urls)
     end
 
+    it 'counts escape-case variants of one URL as a duplicate', :aggregate_failures do
+      items = [rss_item(title: 'Story One Title Here', url: 'https://example.com/a%2fb'),
+               rss_item(title: 'Story Two Title Here', url: 'https://example.com/a%2Fb')]
+      audit = described_class.audit(items, vocabulary:)
+
+      expect(audit.metrics[:unique_url_count]).to eq(1)
+      expect(audit.warnings).to include(:duplicate_urls)
+    end
+
     it 'counts fragment-only variants of one URL as a duplicate', :aggregate_failures do
       items = [rss_item(title: 'Story One Title Here', url: 'https://example.com/same#top'),
                rss_item(title: 'Story Two Title Here', url: 'https://example.com/same')]
