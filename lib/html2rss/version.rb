@@ -2,6 +2,6 @@
 
 module Html2rss
   # Current application version.
-  VERSION = '0.40.0'
+  VERSION = '0.41.0'
   public_constant :VERSION
 end
