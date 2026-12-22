@@ -110,7 +110,7 @@ module Html2rss
     # the +389+ of +ldap://h:389/+. +set_raw_path+ repeats what +parse+ does after +split+, so a non-special URL
     # with an empty first segment keeps its +/.+ (+non-spec:/.//p+). Remove both once +parse+ returns a
     # +URI::Generic+ for such schemes: then this is +URI::WHATWG_PARSER.parse(text, base:)+.
-    # +spec/lib/html2rss/url_parser_contract_spec.rb+ fails when either gap closes or +split+/+path+ change.
+    # +spec/lib/uri/whatwg_parser_contract_spec.rb+ fails when either gap closes or +split+/+path+ change.
     #
     # @param text [String] raw URL or reference
     # @param base [String, nil] absolute URL a relative +text+ resolves against
