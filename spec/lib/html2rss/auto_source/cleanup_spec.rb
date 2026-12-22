@@ -405,6 +405,34 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
     end
 
     # rubocop:disable-next RSpec/MultipleMemoizedHelpers -- real page links + article factory
+    context 'when the page links live-blog entries' do
+      subject(:result) { described_class.call(articles, vocabulary:, url:, page_links: -> { page_links }) }
+
+      let(:url) { Html2rss::Url.from_absolute('https://example.com/news/') }
+      let(:resolver) { Html2rss::AutoSource::Scoring::LinkResolver.new('https://example.com/news/') }
+      let(:page_links) do
+        cards = hrefs.map { |href| %(<article><a href="#{href}">Story</a></article>) }
+        html = "<html><body><main>#{cards.join}</main></body></html>"
+        Html2rss::AutoSource::PageLinks.build(document_for(html), link_resolver: resolver)
+      end
+      let(:articles) do
+        hrefs.map { |href| Html2rss::Article.new(id: href, title: 'A Reasonably Long Story Title', url: "https://example.com#{href}") }
+      end
+
+      let(:hrefs) { %w[/news/live?focusId=1 /news/live?focusId=2] }
+
+      it 'keeps one item whose url is the bare live blog', :aggregate_failures do
+        expect(result.articles.map { _1.url.to_s }).to eq(%w[https://example.com/news/live])
+        expect(result.drop_tallies).to eq('duplicate_url' => 1)
+      end
+
+      it 'gives the same url with one entry link, so the guid stays stable' do
+        hrefs.replace(%w[/news/live?focusId=1])
+        expect(result.articles.map { _1.url.to_s }).to eq(%w[https://example.com/news/live])
+      end
+    end
+
+    # rubocop:disable-next RSpec/MultipleMemoizedHelpers -- real page links + article factory
     context 'when the page places stories with a placement param' do
       subject(:result) { described_class.call(articles, vocabulary:, url:, page_links: -> { page_links }) }
 

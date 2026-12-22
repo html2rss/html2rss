@@ -172,6 +172,51 @@ RSpec.describe Html2rss::AutoSource::PageLinks do
     end
   end
 
+  describe 'live-blog entry pointers' do
+    let(:identity_of) { ->(path) { page_links.identity(url_at[path]) } }
+    let(:html) do
+      entries = (1..2).map { %(<article><h2><a href="/news/live?focusId=#{_1}">Entry #{_1}</a></h2></article>) }
+      <<~HTML
+        <html><body><main>
+          #{entries.join}
+          <article><h2><a href="/news/solo?pinnedEntry=9">Solo</a></h2></article>
+          <article><h2><a href="/news/story#update">Story update</a></h2></article>
+          <article><h2><a href="/news/story">Story</a></h2></article>
+          <article><h2><a href="/news/read.php?id=1">Archive one</a></h2></article>
+          <article><h2><a href="/news/read.php?id=2">Archive two</a></h2></article>
+          <article><h2><a href="/news/post?p=1">Post one</a></h2></article>
+          <article><h2><a href="/news/post?p=2">Post two</a></h2></article>
+          <article><h2><a href="/news/c?comment_id=1">C one</a></h2></article>
+          <article><h2><a href="/news/c?comment_id=2">C two</a></h2></article>
+        </main></body></html>
+      HTML
+    end
+
+    it 'keys the entries of one live blog by one identity, repeated or single', :aggregate_failures do
+      expect(identity_of['/news/live?focusId=1']).to eq(identity_of['/news/live?focusId=3'])
+      expect(identity_of['/news/live?focusId=1']).to eq(identity_of['/news/live'])
+      expect(page_links.canonical_url(url_at['/news/live?focusId=2']).to_s).to eq('https://example.com/news/live')
+      expect(page_links.without_placement(url_at['/news/solo?pinnedEntry=9']).to_s)
+        .to eq('https://example.com/news/solo')
+    end
+
+    it 'keeps the other query pairs of a pointer URL', :aggregate_failures do
+      expect(page_links.without_placement(url_at['/news/live?focusId=1&page=2']).to_s)
+        .to eq('https://example.com/news/live?page=2')
+      expect(identity_of['/news/live?focusId=1&page=2']).not_to eq(identity_of['/news/live?focusId=1'])
+    end
+
+    it 'collapses fragment-only duplicates' do
+      expect(identity_of['/news/story#update']).to eq(identity_of['/news/story'])
+    end
+
+    it 'keeps content-id params significant', :aggregate_failures do
+      expect(identity_of['/news/read.php?id=1']).not_to eq(identity_of['/news/read.php?id=2'])
+      expect(identity_of['/news/post?p=1']).not_to eq(identity_of['/news/post?p=2'])
+      expect(identity_of['/news/c?comment_id=1']).not_to eq(identity_of['/news/c?comment_id=2'])
+    end
+  end
+
   describe 'placement params' do
     let(:identity_of) { ->(path) { page_links.identity(url_at[path]) } }
     let(:html) do

@@ -64,14 +64,14 @@ module Html2rss
       #
       # @param url [Html2rss::Url]
       # @return [Array] equal for URLs naming the same article on this page
-      def identity(url) = url.query ? url.article_identity(ignoring: placements.params) : url.article_identity
+      def identity(url) = url.query ? url.article_identity(ignoring: dropped_names(url)) : url.article_identity
 
       ##
       # +url+ without the page's placement params, so the item guid stays one stable form.
       #
       # @param url [Html2rss::Url]
       # @return [Html2rss::Url] +url+ itself when it carries none
-      def without_placement(url) = url.query ? url.without_params(placements.params) : url
+      def without_placement(url) = url.query ? url.without_params(dropped_names(url)) : url
 
       ##
       # The rendered content anchor's URL for the article +url+ names, minus tracking and placement
@@ -117,6 +117,12 @@ module Html2rss
       end
 
       private
+
+      # The page's placement params plus the entry-pointer params +url+ carries.
+      def dropped_names(url)
+        pointers = PlacementParams.entry_pointers(url)
+        pointers.empty? ? placements.params : placements.params | pointers
+      end
 
       # The +@walks+ memo is the explicit lazy holder: the frozen PageLinks fills each walk once.
       def placements = @walks[:placements] ||= Placements.new(@document, @link_resolver)
@@ -177,7 +183,7 @@ module Html2rss
         end
 
         def record(url, placement)
-          key = url.article_identity(ignoring: @params)
+          key = url.article_identity(ignoring: @params | PlacementParams.entry_pointers(url))
           current = @by_key[key]
           return unless current.nil? || RANKS.fetch(placement) < RANKS.fetch(current)
 

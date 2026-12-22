@@ -21,8 +21,14 @@ module Html2rss
       # - at least one of its values recurs on {MIN_SHARED_VALUE_PATHS} distinct paths: a slot label
       #   (+top+, +latest+) names a place many stories share, while an article id is unique per link.
       #
-      # No param name is listed; the page decides. A page without the evidence keeps the param significant,
-      # so a fetch that renders fewer slots keeps the param on item URLs.
+      # Besides that evidence rule, a param named for an entry inside one article, a live blog's +?focusId=+ or
+      # +?pinnedEntry=+ (see {ENTRY_POINTER}), is never part of the article's identity: the name is the only
+      # evidence a single path can give, so it is read from the URL itself ({.entry_pointers}), whatever else the
+      # page shows, and one live blog keeps one guid whether the page links one entry or several. The pattern
+      # names only these families; content ids (+?id=+, +?p=+, +?entry_id=+, +?comment_id=+) stay significant.
+      #
+      # A page without the slot evidence keeps a slot param significant, so a fetch that renders fewer slots
+      # keeps the param on item URLs.
       class PlacementParams
         # Fewest distinct paths that must carry a param before it can be a page-wide convention.
         MIN_PATHS = 3
@@ -32,6 +38,11 @@ module Html2rss
         MIN_REPEATED_SHARE = Rational(1, 20)
         # Fewest distinct paths that must carry one same value, so the values name places, not articles.
         MIN_SHARED_VALUE_PATHS = 2
+        # Param names that point at one entry inside a live blog, not at another article.
+        ENTRY_POINTER = /\A(?:focus|pinned)_?(?:id|entry)\z/i
+
+        # No param names, for a URL without a query.
+        NO_NAMES = Set.new.freeze
 
         class << self
           ##
@@ -41,6 +52,16 @@ module Html2rss
             by_param = Hash.new { |params, name| params[name] = Hash.new { |stories, key| stories[key] = Set.new } }
             urls.each { record(by_param, _1) }
             by_param.select { |_name, by_story| placement?(by_story) }.keys.to_set.freeze
+          end
+
+          ##
+          # @param url [Html2rss::Url]
+          # @return [Set<String>] names of the entry-pointer params +url+ carries
+          def entry_pointers(url)
+            return NO_NAMES unless url.query
+
+            names = url.article_params.map { _1.partition('=').first }
+            names.grep(ENTRY_POINTER).to_set
           end
 
           private

@@ -9,6 +9,28 @@ RSpec.describe Html2rss::AutoSource::PageLinks::PlacementParams do
     end
     let(:placed) { ['/a?pos=top', '/a?pos=latest', '/b?pos=top', '/b?pos=latest', '/c?pos=top'] }
 
+    describe '.entry_pointers' do
+      let(:pointers) { ->(href) { described_class.entry_pointers(Html2rss::Url.from_relative(href, 'https://example.com')) } }
+
+      it 'names the live-blog pointer families', :aggregate_failures do
+        expect(pointers['/live?focusId=5']).to eq(Set['focusId'])
+        expect(pointers['/live?pinnedEntry=5&x=1']).to eq(Set['pinnedEntry'])
+        expect(pointers['/live?focus_id=5&pinned_entry=6']).to eq(Set['focus_id', 'pinned_entry'])
+      end
+
+      it 'leaves content params alone', :aggregate_failures do
+        %w[id p story entry_id entryId comment_id anchor comment highlight focus pinned].each do |name|
+          expect(pointers["/blog?#{name}=1"]).to be_empty
+        end
+        expect(pointers['/blog?pinned=true']).to be_empty
+        expect(pointers['/blog']).to be_empty
+      end
+
+      it 'is no part of the evidence rule', :aggregate_failures do
+        expect(names['/blog?focusId=1', '/blog?focusId=2']).to be_empty
+      end
+    end
+
     it 'finds a param that places the same stories in several slots', :aggregate_failures do
       expect(names[*placed]).to eq(Set['pos'])
       expect(names[*placed]).to be_frozen
