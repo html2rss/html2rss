@@ -195,9 +195,15 @@ module Html2rss
             short_title_count: titles.count { |title| title.length < MIN_TITLE_LENGTH },
             low_word_count: reasons.count(:low_word_count),
             run_together_title_count: titles.count { |title| Navigation.run_together_title?(title) },
-            thin_title_count: titles.zip(reasons).count { |title, reason| reason || title.length < MIN_TITLE_LENGTH }
+            thin_title_count: thin_title_count(titles, reasons)
           }
         end
+
+        # Titles Cleanup rejects or under {MIN_TITLE_LENGTH}.
+        def self.thin_title_count(titles, reasons)
+          titles.zip(reasons).count { |title, reason| reason || title.length < MIN_TITLE_LENGTH }
+        end
+        private_class_method :thin_title_count
 
         # The rating's title facts over every item: an item without a title is thin and has length 0.
         def self.rating_title_metrics(all_titles, present_metrics)

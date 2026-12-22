@@ -62,7 +62,7 @@ module Html2rss
         # @param defer_reason [Symbol, nil]
         # @param suggestions [Hash{Symbol => Array<Hash>}] page-evidenced fixes from {SelectorSuggestions}
         # @param rating_reasons [Array<Symbol>, nil] set once by {Quality.report_for}; empty is ok, +nil+ is not rated
-        def initialize(warnings:, metrics:, native_feed:, defer_reason:, suggestions: {}, rating_reasons: nil)
+        def initialize(warnings:, metrics:, native_feed:, defer_reason:, suggestions: {}, rating_reasons: nil) # rubocop:disable Metrics/ParameterLists -- Data members
           super
         end
 
@@ -112,12 +112,16 @@ module Html2rss
           fixes = EnhanceAudit.suggestions(warnings, metrics[:enhance_gains]).merge(suggestions)
           {
             warnings: warnings.map(&:to_s),
-            **(rating ? { rating:, rating_reasons: rating_reasons.map(&:to_s) } : {}),
+            **rating_wire,
             metrics:,
             **(native_feed ? { native_feed:, defer_reason: defer_reason.to_s } : {}),
             **(fixes.empty? ? {} : { suggestions: fixes })
           }
         end
+
+        private
+
+        def rating_wire = rating ? { rating:, rating_reasons: rating_reasons.map(&:to_s) } : {}
       end
 
       Result = Data.define(
