@@ -560,7 +560,7 @@ module Html2rss
     private
 
     # +names+ with escapes upcased, so a name matches whichever escape case a URL spells it in.
-    def folded_names(names) = names.empty? ? names : names.to_set { self.class.upcase_escapes(_1) }
+    def folded_names(names) = names.to_set { self.class.upcase_escapes(_1) }
 
     # @return [Array<String>] raw +key=value+ query pairs, in source order
     def query_params = query ? query.split('&') : NO_PARAMS

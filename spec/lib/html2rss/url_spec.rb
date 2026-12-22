@@ -641,6 +641,19 @@ RSpec.describe Html2rss::Url do
       expect(url.article_params(ignoring: Set['tag%5B%5D'])).to eq(%w[id=1])
     end
 
+    it 'matches a lowercase ignored name against an uppercase param', :aggregate_failures do
+      url = described_class.from_absolute('https://example.com/a?tag%5B%5D=x&id=1')
+
+      expect(url.article_params(ignoring: Set['tag%5b%5d'])).to eq(%w[id=1])
+    end
+
+    it 'sorts identity params by their folded form', :aggregate_failures do
+      one = described_class.from_absolute('https://example.com/a?x%aa=1&x%AB=1')
+      other = described_class.from_absolute('https://example.com/a?x%AA=1&x%AB=1')
+
+      expect(one.article_identity).to eq(other.article_identity)
+    end
+
     it 'folds ignored names in article_identity', :aggregate_failures do
       url = described_class.from_absolute('https://example.com/a?tag%5b%5d=x&id=1')
       plain = described_class.from_absolute('https://example.com/a?id=1')
