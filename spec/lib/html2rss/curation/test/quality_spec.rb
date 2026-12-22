@@ -343,6 +343,10 @@ RSpec.describe Html2rss::Curation::Test::Quality do
       expect(report.rating).to be_nil
       expect(report.to_h).not_to include(:rating, :rating_reasons)
     end
+
+    it 'leaves a config that combines selectors with auto_source unrated (a human wrote the selectors)' do
+      expect(rated(valid_config.merge(auto_source: {})).rating).to be_nil
+    end
   end
 
   describe '.report_for' do
