@@ -246,6 +246,15 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       expect(budget).to have_received(:consume!).once
     end
 
+    it 'resolves a terminal redirect Location against the current URL as a browser does', :aggregate_failures do
+      allow(policy).to receive(:max_redirects).and_return(0)
+      stub_request(:get, 'https://example.com').to_return(status: 301, headers: { 'Location' => '\\final\\page' })
+      stub_request(:get, 'https://example.com/final/page')
+        .to_return(status: 200, body: '<html>ok</html>', headers: { 'Content-Type' => 'text/html' })
+
+      expect(execute.url.to_s).to eq('https://example.com/final/page')
+    end
+
     context 'with caller-supplied headers' do
       let(:ctx) do
         Html2rss::RequestService::Context.new(
@@ -410,7 +419,7 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       stub_request(:get, 'https://example.com').to_return(status: 302, headers: { 'Location' => 'http://[bad' })
 
       expect { execute }.to raise_error(Html2rss::RequestService::MalformedResponse) { |error|
-        expect(error.cause).to be_a(URI::Error)
+        expect(error.cause).to be_a(Html2rss::InvalidUrl)
       }
     end
 
