@@ -27,7 +27,7 @@ module WptUrlCases
   ].freeze
 
   # @return [Array<Hash>] every case (the data also holds comment strings)
-  def self.all = JSON.parse(File.read(PATH)).grep(Hash)
+  def self.all = JSON.parse(File.read(PATH, encoding: Encoding::UTF_8)).grep(Hash)
 
   # @return [Array<Hash>] the cases Html2rss::Url is known to get wrong
   def self.failing = all.select { |wpt| KNOWN_FAILURES.include?([wpt['input'], wpt['base']]) }
