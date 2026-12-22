@@ -107,6 +107,7 @@ module Html2rss
             \A(?:
               [[:space:]] | #{SEPARATOR_MARK} | #{label} | #{bracket}
               | #{CLOCK}(?:\s*(?:#{union.call(:clock_suffix)}))?(?=[[:space:]]*(?:#{SEPARATOR_MARK}|\z))
+              | #{RelativeTime::NOISE}(?=[[:space:]]*(?:#{SEPARATOR_MARK}|\z))
             )+
           /x
         end
@@ -263,7 +264,7 @@ module Html2rss
         def trim(text, prefix, tidy)
           return unless (collapsed = collapse(text))
 
-          trimmed = collapsed.sub(prefix, '').sub(TRAILING_SEPARATORS, '')
+          trimmed = collapsed.sub(prefix, '').sub(RelativeTime::LEADING, '').sub(TRAILING_SEPARATORS, '')
           trimmed = trimmed.sub(SPACED_COLON, "\\1#{SEPARATOR}") if tidy
           trimmed unless trimmed.empty?
         end

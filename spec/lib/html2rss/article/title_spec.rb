@@ -217,6 +217,27 @@ RSpec.describe Html2rss::Article::Title do
       expect(described_class.compose('【 】Headline', vocabulary: all_scope)).to eq(' : Headline')
       expect(described_class.compose("＜\u3000＞Headline", vocabulary: all_scope)).to eq(' : Headline')
     end
+
+    context 'with a relative-time phrase' do
+      {
+        ['Tower Transit trials boards', '5 minutes ago'] => 'Tower Transit trials boards',
+        ['Tower Transit trials boards', 'minutes ago'] => 'Tower Transit trials boards',
+        ['Tower Transit trials boards', '2 hours ago -'] => 'Tower Transit trials boards',
+        ['Tower Transit trials boards', 'vor 3 Stunden'] => 'Tower Transit trials boards',
+        ['Tower Transit trials boards', 'il y a 10 minutes'] => 'Tower Transit trials boards',
+        ['5 minutes ago: Tower Transit trials boards', nil] => 'Tower Transit trials boards',
+        ['2 hours ago - Tower Transit trials boards', nil] => 'Tower Transit trials boards',
+        ['Tower Transit trials boards', 'Storm'] => 'Storm: Tower Transit trials boards',
+        ['Two years ago: a look back', nil] => 'Two years ago: a look back',
+        ['5 years ago I left the city', nil] => '5 years ago I left the city',
+        ['Hours ago the bridge fell', nil] => 'Hours ago the bridge fell',
+        ['Tower Transit trials boards', 'Days ago in history'] => 'Days ago in history: Tower Transit trials boards'
+      }.each do |(headline, kicker), expected|
+        it "composes #{headline.inspect} with kicker #{kicker.inspect} as #{expected.inspect}" do
+          expect(described_class.compose(headline, kicker:, vocabulary: all_scope)).to eq(expected)
+        end
+      end
+    end
   end
 
   describe '.clock_piece?' do
