@@ -61,7 +61,7 @@ module Html2rss
             return NO_NAMES unless url.query
 
             names = url.article_params.map { _1.partition('=').first }
-            names.select { ENTRY_POINTER.match?(_1) }.to_set
+            names.grep(ENTRY_POINTER).to_set
           end
 
           private
