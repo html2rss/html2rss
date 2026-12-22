@@ -472,6 +472,14 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
     end
   end
 
+  describe 'Alternative Services' do
+    it 'declines them on every session, so a redirect carrying Alt-Svc cannot strand the next request' do
+      connection = described_class.base_session.class.default_options.connection_class
+
+      expect(connection.ancestors).to include(Html2rss::RequestService::AltSvcOptOut::ConnectionMethods)
+    end
+  end
+
   describe 'HTTPX retry configuration' do
     subject(:options) { described_class.base_session.class.default_options }
 
