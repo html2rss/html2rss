@@ -204,7 +204,31 @@ module Html2rss
       end
 
       def heading
-        @heading ||= Html::Navigator.best_heading(@root.find_all(&:heading?))
+        @heading ||= Html::Navigator.best_heading(card_headings)
+      end
+
+      # The headings of the card. A root that holds several cards (a module: its label is a heading above the cards,
+      # often a higher level than their headlines) leaves out the headings tied to none of this card's links when
+      # the card has a heading of its own; a card with no heading of its own keeps the module's.
+      def card_headings
+        all = @root.find_all(&:heading?)
+        own = all.select { |node| heading_of_destination?(node) { _1 == card_destination } }
+        own.empty? || own.size == all.size || !other_cards?(all) ? all : own
+      end
+
+      # Whether the root holds a heading tied to a link to another destination.
+      def other_cards?(headings)
+        headings.any? do |node|
+          heading_of_destination?(node) { |destination| destination && destination != card_destination }
+        end
+      end
+
+      # Whether +node+ sits inside a link whose destination the block accepts, or holds one.
+      def heading_of_destination?(node)
+        @root.find_all(&:link?).any? do |link|
+          yield(card_destination(link)) &&
+            (Html::SST::Index.descendant_or_self?(node, link) || Html::SST::Index.descendant_or_self?(link, node))
+        end
       end
 
       def leftover_lines_from(node)
