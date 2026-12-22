@@ -512,10 +512,7 @@ RSpec.describe Html2rss::MCP::Outcome do
 
   describe 'test guidance' do
     let(:warned) do
-      Html2rss::Curation::Test::QualityReport.new(warnings: %w[thin_titles dup_urls],
-                                                  metrics: { item_count: 6, dated_count: 6, thin_title_count: 0,
-                                                             median_title_length: 40 },
-                                                  native_feed: nil,
+      Html2rss::Curation::Test::QualityReport.new(warnings: %w[thin_titles dup_urls], metrics: {}, native_feed: nil,
                                                   defer_reason: nil)
     end
 
@@ -537,7 +534,7 @@ RSpec.describe Html2rss::MCP::Outcome do
     context 'when a passing test dropped more matches than it kept' do
       let(:report) do
         Html2rss::Curation::Test::QualityReport.new(
-          warnings: [:dropped_without_url], metrics: { item_count: 2, dated_count: 2, dropped_without_url: 3 },
+          warnings: [:dropped_without_url], metrics: { item_count: 2, dropped_without_url: 3 },
           native_feed: nil, defer_reason: nil
         )
       end
@@ -558,8 +555,7 @@ RSpec.describe Html2rss::MCP::Outcome do
 
     it 'points a min_items failure at the url selector when items lack a URL' do # rubocop:disable RSpec/ExampleLength
       report = Html2rss::Curation::Test::QualityReport.new(
-        warnings: [:dropped_without_url], native_feed: nil, defer_reason: nil,
-        metrics: { item_count: 0, dated_count: 0, dropped_without_url: 2 }
+        warnings: [:dropped_without_url], metrics: { dropped_without_url: 2 }, native_feed: nil, defer_reason: nil
       )
       outcome = described_class.test(test_result(error_message: 'Extracted 0 items (minimum required: 1)',
                                                  quality_report: report))
@@ -576,8 +572,7 @@ RSpec.describe Html2rss::MCP::Outcome do
     context 'when exclusion left no items' do
       let(:report) do
         Html2rss::Curation::Test::QualityReport.new(
-          warnings: [], metrics: { item_count: 0, dated_count: 0,
-                                   excluded_items: 3 }, native_feed: nil, defer_reason: nil
+          warnings: [], metrics: { item_count: 0, excluded_items: 3 }, native_feed: nil, defer_reason: nil
         )
       end
 

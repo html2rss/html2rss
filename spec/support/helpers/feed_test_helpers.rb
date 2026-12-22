@@ -114,8 +114,7 @@ module FeedTestHelpers
   end
 
   def quality_report_with(**overrides)
-    metrics = { item_count: 4, unique_url_count: 4, junk_title_count: 0, short_title_count: 0, low_word_count: 0,
-                dated_count: 4, thin_title_count: 0, median_title_length: 40 }
+    metrics = { item_count: 4, unique_url_count: 4, junk_title_count: 0, short_title_count: 0, low_word_count: 0 }
     Html2rss::Curation::Test::QualityReport.new(
       warnings: [], metrics: metrics.merge(overrides), native_feed: nil, defer_reason: nil
     )

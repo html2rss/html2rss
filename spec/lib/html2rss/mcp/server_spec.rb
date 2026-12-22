@@ -335,7 +335,7 @@ RSpec.describe Html2rss::MCP::Server do
         quality_report = Html2rss::Curation::Test::QualityReport.new(
           warnings: [:duplicate_urls],
           metrics: { item_count: 2, unique_url_count: 1, junk_title_count: 0, short_title_count: 0,
-                     low_word_count: 0, dated_count: 0, thin_title_count: 0, median_title_length: 5 },
+                     low_word_count: 0 },
           native_feed: nil,
           defer_reason: nil
         )
@@ -345,7 +345,7 @@ RSpec.describe Html2rss::MCP::Server do
         envelope = JSON.parse(result.dig(:result, :content, 0, :text), symbolize_names: true)
 
         expect(envelope[:payload][:quality_report]).to include(
-          warnings: ['duplicate_urls'], verdict: 'poor', verdict_reasons: %w[sparse undated_short_titles],
+          warnings: ['duplicate_urls'],
           metrics: hash_including(item_count: 2, unique_url_count: 1)
         )
         expect(envelope[:guidance]).to include('quality_report warnings: duplicate_urls')
@@ -382,9 +382,6 @@ RSpec.describe Html2rss::MCP::Server do
             junk_title_count: 0,
             short_title_count: 0,
             low_word_count: 0,
-            dated_count: 2,
-            thin_title_count: 0,
-            median_title_length: 40,
             enhance_gains: {
               items_probed: 2,
               keys_added: { description: 2 },
@@ -410,8 +407,7 @@ RSpec.describe Html2rss::MCP::Server do
         quality_report = Html2rss::Curation::Test::QualityReport.new(
           warnings: [:duplicate_urls],
           metrics: { item_count: 2, unique_url_count: 1, junk_title_count: 0, short_title_count: 0,
-                     low_word_count: 0, dated_count: 2, thin_title_count: 0,
-                     median_title_length: 40 },
+                     low_word_count: 0 },
           native_feed: nil,
           defer_reason: nil
         )
