@@ -46,7 +46,8 @@ module Html2rss
           def names(urls)
             by_param = Hash.new { |params, name| params[name] = Hash.new { |stories, key| stories[key] = Set.new } }
             urls.each { record(by_param, _1) }
-            by_param.select { |name, by_story| placement?(by_story) || entry_pointer?(name, by_story) }.keys.to_set.freeze
+            placed = by_param.select { |name, by_story| placement?(by_story) || entry_pointer?(name, by_story) }
+            placed.keys.to_set.freeze
           end
 
           private
