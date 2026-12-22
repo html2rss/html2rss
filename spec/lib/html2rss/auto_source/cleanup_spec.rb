@@ -823,6 +823,45 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
     end
   end
 
+  describe '.call stray routes' do
+    let(:base) { Html2rss::Url.from_absolute('https://example.com/') }
+    let(:scraper) { Html2rss::AutoSource::Scraper::SemanticHtml }
+    let(:paths) { (1..10).map { |n| "/news/story-slug-#{n}-#{20_000_000 + n}" } }
+
+    def article(path, scraper: self.scraper, host: 'example.com')
+      Html2rss::Article.new(id: path, title: 'A Perfectly Normal Headline', description: 'Card text', scraper:,
+                            url: Html2rss::Url.from_absolute("https://#{host}#{path}"))
+    end
+
+    def kept(*extra, **opts)
+      list = (paths + extra).map { article(_1, **opts) }
+      described_class.call(list, vocabulary:, url: base)
+    end
+
+    it 'drops a section link among id-bearing permalinks and tallies it', :aggregate_failures do
+      result = kept('/news/more-on-this-topic')
+
+      expect(result.articles.map { _1.url.path }).to eq(paths)
+      expect(result.drop_tallies['stray_route']).to eq(1)
+    end
+
+    it 'keeps a section page that is also an article carrying an id' do
+      expect(kept('/news/live-coverage-hub-12345678').articles.size).to eq(11)
+    end
+
+    it 'keeps an off-site roundup link that carries an id' do
+      list = paths.map { article(_1) } << article('/story/a-linked-post-9876543', host: 'blog.example.com')
+
+      expect(described_class.call(list, vocabulary:, url: base).articles.size).to eq(11)
+    end
+
+    it 'keeps a feed-declared item without an id' do
+      list = paths.map { article(_1) } << article('/news/short-slug', scraper: Html2rss::AutoSource::Scraper::NativeFeed)
+
+      expect(described_class.call(list, vocabulary:, url: base).articles.size).to eq(11)
+    end
+  end
+
   describe '.call excluded destination boundaries' do
     let(:base) { Html2rss::Url.from_absolute('https://example.com/') }
     let(:paths) do

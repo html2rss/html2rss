@@ -194,6 +194,7 @@ module Html2rss
         reject_different_domain!(url, feed_url) unless keep_different_domain
         reject_excluded_destinations!
         reject_low_quality_titles!
+        reject_stray_routes!
 
         Log.debug "Cleanup: end with #{articles.size} articles"
         Result.new(articles:, drop_tallies: tallies.freeze)
@@ -310,6 +311,15 @@ module Html2rss
       # PathClassifier owns route facts; Cleanup owns feed-item admission.
       def reject_excluded_destinations!
         tally_reject!('excluded_destination') { |article| excluded_destination?(article.url) }
+      end
+
+      # A page-derived item whose URL lacks the article id the page's other items carry
+      # ({LinkDestination::PermalinkFamily}) is a section, tag, landing or click-through link.
+      def reject_stray_routes!
+        family = LinkDestination::PermalinkFamily.of(articles.map(&:url))
+        tally_reject!('stray_route') do |article|
+          family.stray?(article.url) && Scraper::PAGE_SCRAPERS.include?(article.scraper)
+        end
       end
 
       def excluded_destination?(url)
