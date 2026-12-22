@@ -19,8 +19,10 @@ module Html2rss
         # A bare tail: fewer than this many words and no id (a three-word slug may be a real headline).
         SLUG_WORDS = 3
 
-        # Fewest items and share that make an id-bearing shape the page's family.
+        # Fewest items that make a shape the page's family.
         MIN_ITEMS = 8
+
+        # Share of the list a shape must hold to be the page's family.
         MIN_SHARE = 0.8
 
         # @param urls [Array<Html2rss::Url>] the item URLs of one page's list
