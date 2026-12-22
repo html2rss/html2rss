@@ -119,7 +119,10 @@ module Html2rss
       private
 
       # The page's placement params plus the entry-pointer params +url+ carries.
-      def dropped_names(url) = placements.params | PlacementParams.entry_pointers(url)
+      def dropped_names(url)
+        pointers = PlacementParams.entry_pointers(url)
+        pointers.empty? ? placements.params : placements.params | pointers
+      end
 
       # The +@walks+ memo is the explicit lazy holder: the frozen PageLinks fills each walk once.
       def placements = @walks[:placements] ||= Placements.new(@document, @link_resolver)

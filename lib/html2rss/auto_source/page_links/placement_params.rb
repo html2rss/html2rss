@@ -39,7 +39,7 @@ module Html2rss
         # Fewest distinct paths that must carry one same value, so the values name places, not articles.
         MIN_SHARED_VALUE_PATHS = 2
         # Param names that point at one entry inside a live blog, not at another article.
-        ENTRY_POINTER = /\A(?:focus|pinned)(?:_?(?:id|entry))?\z/i
+        ENTRY_POINTER = /\A(?:focus|pinned)_?(?:id|entry)\z/i
 
         # No param names, for a URL without a query.
         NO_NAMES = Set.new.freeze
@@ -60,8 +60,8 @@ module Html2rss
           def entry_pointers(url)
             return NO_NAMES unless url.query
 
-            url.article_params.filter_map { _1.partition('=').first if ENTRY_POINTER.match?(_1.partition('=').first) }
-               .to_set
+            names = url.article_params.map { _1.partition('=').first }
+            names.select { ENTRY_POINTER.match?(_1) }.to_set
           end
 
           private

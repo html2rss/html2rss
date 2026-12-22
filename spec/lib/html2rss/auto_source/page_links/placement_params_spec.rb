@@ -19,9 +19,10 @@ RSpec.describe Html2rss::AutoSource::PageLinks::PlacementParams do
       end
 
       it 'leaves content params alone', :aggregate_failures do
-        %w[id p story entry_id entryId comment_id anchor comment highlight].each do |name|
+        %w[id p story entry_id entryId comment_id anchor comment highlight focus pinned].each do |name|
           expect(pointers["/blog?#{name}=1"]).to be_empty
         end
+        expect(pointers['/blog?pinned=true']).to be_empty
         expect(pointers['/blog']).to be_empty
       end
 
