@@ -36,6 +36,7 @@ module Html2rss
         def base_session
           @base_session ||= HTTPX
                             .plugin(RedirectHeaderFilter)
+                            .plugin(AltSvcOptOut)
                             .plugin(:callbacks)
                             .plugin(:brotli)
                             .plugin(:retries, **RETRY_OPTIONS)
