@@ -12,6 +12,14 @@ module Html2rss
         # Minimum present-title length before short-title warnings.
         MIN_TITLE_LENGTH = 4
 
+        # Fewer items than this make an automatic feed poor (+:sparse+).
+        POOR_MIN_ITEMS = 5
+
+        # A median title shorter than this reads as a label list, not headlines. It counts characters, not words
+        # or display width, so CJK headlines (dense in characters: the corpus median is 25 for a good CJK site)
+        # sit well above it; a CJK feed of 14-character headlines would be rated poor when undated.
+        POOR_MEDIAN_TITLE_LENGTH = 15
+
         ##
         # Owner of the navigation-menu signs {Quality} warns about: titles of run-together words and descriptions
         # that are mostly a bullet list.
@@ -83,8 +91,9 @@ module Html2rss
         def self.report_for(items, channel_url:, config:, feed_result:, pipeline_outcome:, # rubocop:disable Metrics/ParameterLists
                             probe_native_feed: true)
           native_feed = probe_native_feed_url(channel_url, config, pipeline_outcome.response)&.to_s if probe_native_feed
-          report = QualityReport.from_audit(audit(items, vocabulary: vocabulary_for(config, pipeline_outcome)),
-                                            native_feed:)
+          measured = audit(items, vocabulary: vocabulary_for(config, pipeline_outcome))
+          report = QualityReport.from_audit(measured, native_feed:,
+                                                      rating_reasons: rating_reasons_for(config, measured.metrics))
           report = report.amend([:url_mismatch], { url_mismatch: true }) if url_mismatch?(channel_url, feed_result)
           report = amend_dropped_items(report, pipeline_outcome)
           report = amend_selector_suggestions(report, config, pipeline_outcome)
@@ -107,10 +116,13 @@ module Html2rss
         #   language's read-more titles count as junk like the feed's own cleanup
         # @return [Audit]
         def self.audit(items, vocabulary:)
+          all_titles = items.map { |item| Article::Title.collapse(item.title).to_s }
+          titled = title_metrics(all_titles.reject(&:empty?), vocabulary)
           metrics = {
             item_count: items.size,
             unique_url_count: unique_url_count(items),
-            **title_metrics(items.map { |item| Article::Title.collapse(item.title).to_s }.reject(&:empty?), vocabulary),
+            **titled, **rating_title_metrics(all_titles, titled),
+            dated_count: items.count(&:pubDate),
             list_description_count: Navigation.list_description_count(items)
           }.freeze
           Audit.new(warnings: warnings(metrics), metrics:)
@@ -128,6 +140,37 @@ module Html2rss
           reasons << :short_titles if short_titles?(metrics)
           reasons
         end
+
+        ##
+        # The one rating rule: why a feed is poor for a first-time user, from the audit metrics alone.
+        #
+        # @param metrics [Hash{Symbol => Integer}] audit metrics
+        # @return [Array<Symbol>] +:sparse+ (fewer than {POOR_MIN_ITEMS} items) and +:undated_short_titles+ (most
+        #   items undated and most titles thin, or the median title shorter than {POOR_MEDIAN_TITLE_LENGTH})
+        def self.rating_reasons(metrics)
+          count = metrics.fetch(:item_count)
+          reasons = []
+          reasons << :sparse if count < POOR_MIN_ITEMS
+          reasons << :undated_short_titles if count.positive? && metrics.fetch(:dated_count) * 2 < count &&
+                                              short_titles_majority?(metrics)
+          reasons
+        end
+
+        # Only an automatic feed (+auto_source+, no +selectors+) is rated; a hand-written selector config is not.
+        def self.rating_reasons_for(config, metrics)
+          rating_reasons(metrics) if config.selectors.nil?
+        end
+        private_class_method :rating_reasons_for
+
+        def self.short_titles_majority?(metrics)
+          metrics.fetch(:thin_title_count) * 2 > metrics.fetch(:item_count) ||
+            metrics.fetch(:median_title_length) < POOR_MEDIAN_TITLE_LENGTH
+        end
+        private_class_method :short_titles_majority?
+
+        # Median of all item title lengths; an item without a title counts as 0.
+        def self.median(values) = values.sort[values.size / 2] || 0
+        private_class_method :median
 
         def self.warnings(metrics)
           warnings = []
@@ -151,9 +194,24 @@ module Html2rss
             junk_title_count: reasons.count { |reason| reason && reason != :low_word_count },
             short_title_count: titles.count { |title| title.length < MIN_TITLE_LENGTH },
             low_word_count: reasons.count(:low_word_count),
-            run_together_title_count: titles.count { |title| Navigation.run_together_title?(title) }
+            run_together_title_count: titles.count { |title| Navigation.run_together_title?(title) },
+            thin_title_count: thin_title_count(titles, reasons)
           }
         end
+
+        # Titles Cleanup rejects or under {MIN_TITLE_LENGTH}.
+        def self.thin_title_count(titles, reasons)
+          titles.zip(reasons).count { |title, reason| reason || title.length < MIN_TITLE_LENGTH }
+        end
+        private_class_method :thin_title_count
+
+        # The rating's title facts over every item: an item without a title is thin and has length 0.
+        def self.rating_title_metrics(all_titles, present_metrics)
+          missing = all_titles.count(&:empty?)
+          { thin_title_count: present_metrics.fetch(:thin_title_count) + missing,
+            median_title_length: median(all_titles.map(&:length)) }
+        end
+        private_class_method :rating_title_metrics
 
         def self.duplicate_urls?(metrics) = metrics.fetch(:item_count) >= 2 && metrics.fetch(:unique_url_count) < 2
         private_class_method :duplicate_urls?

@@ -129,13 +129,15 @@ RSpec.describe Html2rss::Curation::Test::Quality do
       expect(audit.warnings).to eq(%i[duplicate_urls short_titles low_word_count])
       expect(audit.metrics).to eq(item_count: 2, unique_url_count: 1, junk_title_count: 0,
                                   short_title_count: 1, low_word_count: 1,
-                                  run_together_title_count: 0, list_description_count: 0)
+                                  run_together_title_count: 0, list_description_count: 0,
+                                  thin_title_count: 1, median_title_length: 20, dated_count: 0)
       expect(audit.metrics).to be_frozen
     end
 
     context 'with navigation-menu items' do
       def described_item(title, description, index)
-        instance_double(RSS::Rss::Channel::Item, title:, description:, link: "https://example.com/n/#{index}")
+        instance_double(RSS::Rss::Channel::Item, title:, description:, link: "https://example.com/n/#{index}",
+                                                 pubDate: nil)
       end
 
       let(:menu_items) do
@@ -238,6 +240,112 @@ RSpec.describe Html2rss::Curation::Test::Quality do
       it "is #{expected.inspect} for #{label}" do
         expect(described_class.failure_reasons(quality_report_with(**overrides).metrics)).to eq(expected)
       end
+    end
+  end
+
+  describe '.rating_reasons' do
+    let(:good) { { item_count: 10, dated_count: 10, thin_title_count: 0, median_title_length: 40 } }
+
+    {
+      'a good feed' => [{}, []],
+      'four items (one below the minimum)' => [{ item_count: 4, dated_count: 4 }, [:sparse]],
+      'five items (the minimum)' => [{ item_count: 5, dated_count: 5 }, []],
+      'no items' => [{ item_count: 0, dated_count: 0 }, [:sparse]],
+      'a sparse feed of long dated titles is only sparse' => [{ item_count: 2, dated_count: 2 }, [:sparse]],
+      'undated with long titles' => [{ dated_count: 0 }, []],
+      'undated with thin titles in the majority' => [{ dated_count: 0, thin_title_count: 6 }, [:undated_short_titles]],
+      'undated with exactly half thin titles' => [{ dated_count: 0, thin_title_count: 5 }, []],
+      'undated with a short median title' => [{ dated_count: 0, median_title_length: 14 }, [:undated_short_titles]],
+      'undated with a median title at the limit' => [{ dated_count: 0, median_title_length: 15 }, []],
+      'exactly half dated with short titles' => [{ dated_count: 5, median_title_length: 5 }, []],
+      'dated with short titles' => [{ median_title_length: 5, thin_title_count: 9 }, []],
+      'sparse and undated with short titles' => [{ item_count: 3, dated_count: 0, median_title_length: 5 },
+                                                 %i[sparse undated_short_titles]]
+    }.each do |label, (overrides, expected)|
+      it "is #{expected.inspect} for #{label}" do
+        expect(described_class.rating_reasons(good.merge(overrides))).to eq(expected)
+      end
+    end
+  end
+
+  describe '.audit rating metrics' do
+    def reasons_for(titles, published: nil)
+      items = titles.each_with_index.map { |title, i| rss_item(title:, url: "https://x.test/#{i}", published:) }
+      described_class.rating_reasons(described_class.audit(items, vocabulary:).metrics)
+    end
+
+    it 'counts dated items, thin titles and the median title length', :aggregate_failures do
+      items = [rss_item(title: 'A fine long headline here', url: 'https://x.test/a', published: Time.utc(2026, 1, 1)),
+               rss_item(title: 'Hi', url: 'https://x.test/b'),
+               rss_item(title: 'Another fine headline', url: 'https://x.test/c')]
+      metrics = described_class.audit(items, vocabulary:).metrics
+
+      expect(metrics).to include(dated_count: 1, thin_title_count: 1, median_title_length: 21)
+    end
+
+    it 'counts a missing title as thin and as length 0 in the median', :aggregate_failures do
+      items = [nil, '', 'A fine long headline here'].each_with_index.map do |title, i|
+        rss_item(title:, url: "https://x.test/#{i}")
+      end
+      metrics = described_class.audit(items, vocabulary:).metrics
+
+      expect(metrics).to include(thin_title_count: 2, median_title_length: 0, short_title_count: 0)
+    end
+
+    it 'rates undated CJK headlines of 14 characters poor and of 15 characters fine', :aggregate_failures do
+      expect(reasons_for(Array.new(6) { |i| "新闻标题内容很长很长很长很#{i}"[0, 14] })).to eq([:undated_short_titles])
+      expect(reasons_for(Array.new(6) { |i| "新闻标题内容很长很长很长很长#{i}"[0, 15] })).to eq([])
+    end
+
+    it 'rates a footer-link list (Home, About, Contact...) poor', :aggregate_failures do
+      expect(reasons_for(%w[Home About Contact Careers Press Blog])).to eq([:undated_short_titles])
+    end
+
+    it 'rates a two-word legal-link footer poor through its thin titles (current behavior)' do
+      titles = ['Terms of Service', 'Privacy Policy', 'Cookie Settings', 'Accessibility Statement', 'Legal Notice',
+                'Contact Us']
+
+      expect(reasons_for(titles)).to eq([:undated_short_titles])
+    end
+
+    it 'does not rate a footer of long multi-word links poor (current limitation)' do
+      titles = ['Terms of Service and Use', 'Privacy Policy and Data Protection', 'Cookie Settings and Choices',
+                'Accessibility Statement for Readers', 'Legal Notice and Imprint', 'Contact Us About Anything']
+
+      expect(reasons_for(titles)).to eq([])
+    end
+  end
+
+  describe '.report_for rating' do
+    let(:response) do
+      Html2rss::RequestService::Response.new(url: 'https://example.com/news', headers: {}, body: '<html></html>')
+    end
+    let(:pipeline_outcome) { instance_double(Html2rss::FeedPipeline::PipelineOutcome, response:, admission_drops: {}) }
+    let(:status) { instance_double(Html2rss::Status, scrape_url: 'https://example.com/news', entry_url: '') }
+    let(:feed_result) { instance_double(Html2rss::FeedResult, status:) }
+
+    def rated(config_hash)
+      described_class.report_for(fake_rss_items, channel_url: 'https://example.com/news',
+                                                 config: Html2rss::Config.from_hash(config_hash), feed_result:,
+                                                 pipeline_outcome:, probe_native_feed: false)
+    end
+
+    it 'rates an automatic feed', :aggregate_failures do
+      report = rated(channel: { url: 'https://example.com/news', time_zone: 'UTC' }, auto_source: {})
+
+      expect(report).to have_attributes(rating: 'poor', rating_reasons: [:sparse])
+      expect(report.to_h).to include(rating: 'poor', rating_reasons: ['sparse'])
+    end
+
+    it 'leaves a hand-written selector config unrated', :aggregate_failures do
+      report = rated(valid_config)
+
+      expect(report.rating).to be_nil
+      expect(report.to_h).not_to include(:rating, :rating_reasons)
+    end
+
+    it 'leaves a config that combines selectors with auto_source unrated (a human wrote the selectors)' do
+      expect(rated(valid_config.merge(auto_source: {})).rating).to be_nil
     end
   end
 

@@ -87,8 +87,8 @@ module FeedTestHelpers
   end
   alias scored scored_probe
 
-  def rss_channel_item(title:, url:)
-    instance_double(RSS::Rss::Channel::Item, title:, link: url, description: nil)
+  def rss_channel_item(title:, url:, published: nil)
+    instance_double(RSS::Rss::Channel::Item, title:, link: url, description: nil, pubDate: published)
   end
   alias rss_item rss_channel_item
 
