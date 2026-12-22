@@ -53,7 +53,6 @@ RSpec.describe Html2rss::RequestService::AltSvcOptOut do
     end
 
     before do
-      HTTPX::AltSvc.instance_variable_get(:@altsvcs).clear
       acceptor
     end
 
@@ -71,7 +70,10 @@ RSpec.describe Html2rss::RequestService::AltSvcOptOut do
     end
 
     def answer(socket, port)
-      path = socket.gets.split[1]
+      request_line = socket.gets
+      return unless request_line
+
+      path = request_line.split[1]
       nil while (line = socket.gets) && line != "\r\n"
       socket.write(path == '/' ? redirect(port) : ok)
     ensure
