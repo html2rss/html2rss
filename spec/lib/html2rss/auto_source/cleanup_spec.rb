@@ -3,34 +3,36 @@
 # rubocop:disable RSpec/MultipleMemoizedHelpers
 
 RSpec.describe Html2rss::AutoSource::Cleanup do
+  def semantic = Html2rss::AutoSource::Scraper::SemanticHtml
+
   let(:url) { Html2rss::Url.from_absolute('http://example.com') }
   let(:vocabulary) { Html2rss::Vocabulary[nil] }
   let(:articles) do
     [
-      instance_double(Html2rss::Article,
-                      valid?: true,
-                      url: Html2rss::Url.from_relative('http://example.com/article0', 'http://example.com'),
-                      title: 'Valid Article One'),
-      instance_double(Html2rss::Article,
-                      valid?: true,
-                      url: Html2rss::Url.from_relative('http://example.com/article1', 'http://example.com'),
-                      title: 'Valid Article Two'),
-      instance_double(Html2rss::Article,
-                      valid?: false,
-                      url: Html2rss::Url.from_relative('http://example.com/article2', 'http://example.com'),
-                      title: 'Invalid Article'),
-      instance_double(Html2rss::Article,
-                      valid?: true,
-                      url: Html2rss::Url.from_relative('http://other.example/article3', 'http://example.com'),
-                      title: 'Different Domain Article'),
-      instance_double(Html2rss::Article,
-                      valid?: true,
-                      url: Html2rss::Url.from_relative('ftp://example.com/article4', 'http://example.com'),
-                      title: 'Non-HTTP Article'),
-      instance_double(Html2rss::Article,
-                      valid?: true,
-                      url: Html2rss::Url.from_relative('http://example.com/article5', 'http://example.com'),
-                      title: 'Short')
+      instance_double(Html2rss::Article, scraper: semantic,
+                                         valid?: true,
+                                         url: Html2rss::Url.from_relative('http://example.com/article0', 'http://example.com'),
+                                         title: 'Valid Article One'),
+      instance_double(Html2rss::Article, scraper: semantic,
+                                         valid?: true,
+                                         url: Html2rss::Url.from_relative('http://example.com/article1', 'http://example.com'),
+                                         title: 'Valid Article Two'),
+      instance_double(Html2rss::Article, scraper: semantic,
+                                         valid?: false,
+                                         url: Html2rss::Url.from_relative('http://example.com/article2', 'http://example.com'),
+                                         title: 'Invalid Article'),
+      instance_double(Html2rss::Article, scraper: semantic,
+                                         valid?: true,
+                                         url: Html2rss::Url.from_relative('http://other.example/article3', 'http://example.com'),
+                                         title: 'Different Domain Article'),
+      instance_double(Html2rss::Article, scraper: semantic,
+                                         valid?: true,
+                                         url: Html2rss::Url.from_relative('ftp://example.com/article4', 'http://example.com'),
+                                         title: 'Non-HTTP Article'),
+      instance_double(Html2rss::Article, scraper: semantic,
+                                         valid?: true,
+                                         url: Html2rss::Url.from_relative('http://example.com/article5', 'http://example.com'),
+                                         title: 'Short')
     ]
   end
 
@@ -115,10 +117,10 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
 
     context 'with duplicated articles' do
       let(:duplicated_url_article) do
-        instance_double(Html2rss::Article,
-                        valid?: true,
-                        url: articles.first.url,
-                        title: 'Duplicated Article Title')
+        instance_double(Html2rss::Article, scraper: semantic,
+                                           valid?: true,
+                                           url: articles.first.url,
+                                           title: 'Duplicated Article Title')
       end
 
       before do
@@ -181,7 +183,7 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
 
     context 'with a read-more copy of an article that also has a real title' do
       let(:read_more_first) do
-        instance_double(Html2rss::Article, valid?: true, url: articles.first.url,
+        instance_double(Html2rss::Article, scraper: semantic, valid?: true, url: articles.first.url,
                                            title: 'More about «Valid Article One»')
       end
 
@@ -199,7 +201,8 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
 
     context 'with a Chinese read-more copy of an article that also has a real title' do
       let(:read_more_first) do
-        instance_double(Html2rss::Article, valid?: true, url: articles.first.url, title: '阅读全文')
+        instance_double(Html2rss::Article, scraper: semantic, valid?: true,
+                                           url: articles.first.url, title: '阅读全文')
       end
 
       before do
@@ -219,7 +222,8 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
       end
 
       it 'leaves several read-more copies of one article out of the merge', :aggregate_failures do
-        other = instance_double(Html2rss::Article, valid?: true, url: articles.first.url, title: '阅读全文')
+        other = instance_double(Html2rss::Article, scraper: semantic, valid?: true,
+                                                   url: articles.first.url, title: '阅读全文')
         tallies = described_class.call([other, *articles], vocabulary: Html2rss::Vocabulary[:zh], url:).drop_tallies
 
         expect(articles[1]).not_to have_received(:merge)
@@ -490,22 +494,22 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
       let(:url) { Html2rss::Url.from_absolute('http://example.com/news') }
       let(:articles) do
         [
-          instance_double(Html2rss::Article,
-                          valid?: true,
-                          url: Html2rss::Url.from_absolute('http://example.com/story-one'),
-                          title: 'First Story Title Here'),
-          instance_double(Html2rss::Article,
-                          valid?: true,
-                          url: Html2rss::Url.from_absolute('http://example.com/story-one#comments'),
-                          title: 'Same Story Different Fragment'),
-          instance_double(Html2rss::Article,
-                          valid?: true,
-                          url: Html2rss::Url.from_absolute('http://example.com/news#section'),
-                          title: 'Self Link With Fragment Text'),
-          instance_double(Html2rss::Article,
-                          valid?: true,
-                          url: Html2rss::Url.from_absolute('http://example.com/news'),
-                          title: 'Exact Self Link Title Words')
+          instance_double(Html2rss::Article, scraper: semantic,
+                                             valid?: true,
+                                             url: Html2rss::Url.from_absolute('http://example.com/story-one'),
+                                             title: 'First Story Title Here'),
+          instance_double(Html2rss::Article, scraper: semantic,
+                                             valid?: true,
+                                             url: Html2rss::Url.from_absolute('http://example.com/story-one#comments'),
+                                             title: 'Same Story Different Fragment'),
+          instance_double(Html2rss::Article, scraper: semantic,
+                                             valid?: true,
+                                             url: Html2rss::Url.from_absolute('http://example.com/news#section'),
+                                             title: 'Self Link With Fragment Text'),
+          instance_double(Html2rss::Article, scraper: semantic,
+                                             valid?: true,
+                                             url: Html2rss::Url.from_absolute('http://example.com/news'),
+                                             title: 'Exact Self Link Title Words')
         ]
       end
 
@@ -522,7 +526,7 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
       let(:url) { Html2rss::Url.from_absolute('https://example.com/news') }
       let(:article_at) do
         lambda do |href|
-          instance_double(Html2rss::Article, valid?: true, url: Html2rss::Url.from_absolute(href),
+          instance_double(Html2rss::Article, scraper: semantic, valid?: true, url: Html2rss::Url.from_absolute(href),
                                              title: 'A Reasonably Long Story Title')
         end
       end
@@ -551,7 +555,8 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
 
     it 'drops off-domain articles when keep_different_domain is omitted' do
       off_domain = Html2rss::Url.from_absolute('https://other.example/article3')
-      article = instance_double(Html2rss::Article, valid?: true, url: off_domain, title: 'Different Domain Article')
+      article = instance_double(Html2rss::Article, scraper: semantic, valid?: true,
+                                                   url: off_domain, title: 'Different Domain Article')
 
       expect(described_class.call([article], vocabulary:, url:).articles).to be_empty
     end
@@ -620,18 +625,18 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
       let(:url) { Html2rss::Url.from_absolute('https://www.site.example/') }
       let(:articles) do
         [
-          instance_double(Html2rss::Article,
-                          valid?: true,
-                          url: Html2rss::Url.from_absolute('https://news.site.example/story-one'),
-                          title: 'News Portal Story Title Words'),
-          instance_double(Html2rss::Article,
-                          valid?: true,
-                          url: Html2rss::Url.from_absolute('https://film.site.example/story-two'),
-                          title: 'Film Portal Story Title Words'),
-          instance_double(Html2rss::Article,
-                          valid?: true,
-                          url: Html2rss::Url.from_absolute('https://other.example/story-three'),
-                          title: 'Offsite Portal Story Title Words')
+          instance_double(Html2rss::Article, scraper: semantic,
+                                             valid?: true,
+                                             url: Html2rss::Url.from_absolute('https://news.site.example/story-one'),
+                                             title: 'News Portal Story Title Words'),
+          instance_double(Html2rss::Article, scraper: semantic,
+                                             valid?: true,
+                                             url: Html2rss::Url.from_absolute('https://film.site.example/story-two'),
+                                             title: 'Film Portal Story Title Words'),
+          instance_double(Html2rss::Article, scraper: semantic,
+                                             valid?: true,
+                                             url: Html2rss::Url.from_absolute('https://other.example/story-three'),
+                                             title: 'Offsite Portal Story Title Words')
         ]
       end
 
@@ -649,42 +654,42 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
       let(:url) { Html2rss::Url.from_absolute('https://example.com/') }
       let(:articles) do
         [
-          instance_double(Html2rss::Article,
-                          valid?: true,
-                          url: Html2rss::Url.from_absolute('https://example.com/news/deep-story-slug-here'),
-                          title: 'Deep Story Slug Here Extra'),
-          instance_double(Html2rss::Article,
-                          valid?: true,
-                          url: Html2rss::Url.from_absolute('https://example.com/dating/singles-in-berlin'),
-                          title: 'Singles In Berlin Find Love'),
-          instance_double(Html2rss::Article,
-                          valid?: true,
-                          url: Html2rss::Url.from_absolute('https://example.com/dating/singleboerse-vergleich/partnersuche-ab-50'),
-                          title: 'Partnersuche Ab Fifty Years Old'),
-          instance_double(Html2rss::Article,
-                          valid?: true,
-                          url: Html2rss::Url.from_absolute('https://example.com/jobs/stellenangebote/berlin'),
-                          title: 'Jobs Stellenangebote Berlin Extra'),
-          instance_double(Html2rss::Article,
-                          valid?: true,
-                          url: Html2rss::Url.from_absolute('https://example.com/deals/weekend-tech-sale'),
-                          title: 'Weekend Tech Sale Offers Now'),
-          instance_double(Html2rss::Article,
-                          valid?: true,
-                          url: Html2rss::Url.from_absolute('https://example.com/kreditkarten/news/amex-offer-slug'),
-                          title: 'Amex Offer Slug Extra Words'),
-          instance_double(Html2rss::Article,
-                          valid?: true,
-                          url: Html2rss::Url.from_absolute('https://example.com/www.partner.example/energieloesungen/pv'),
-                          title: 'Partner Energy Solutions Extra Words'),
-          instance_double(Html2rss::Article,
-                          valid?: true,
-                          url: Html2rss::Url.from_absolute('https://example.com/subscribe'),
-                          title: 'Subscribe To Our Newsletter Today'),
-          instance_double(Html2rss::Article,
-                          valid?: true,
-                          url: Html2rss::Url.from_absolute('https://example.com/category/tech'),
-                          title: 'Tech Category Listing Page Words')
+          instance_double(Html2rss::Article, scraper: semantic,
+                                             valid?: true,
+                                             url: Html2rss::Url.from_absolute('https://example.com/news/deep-story-slug-here'),
+                                             title: 'Deep Story Slug Here Extra'),
+          instance_double(Html2rss::Article, scraper: semantic,
+                                             valid?: true,
+                                             url: Html2rss::Url.from_absolute('https://example.com/dating/singles-in-berlin'),
+                                             title: 'Singles In Berlin Find Love'),
+          instance_double(Html2rss::Article, scraper: semantic,
+                                             valid?: true,
+                                             url: Html2rss::Url.from_absolute('https://example.com/dating/singleboerse-vergleich/partnersuche-ab-50'),
+                                             title: 'Partnersuche Ab Fifty Years Old'),
+          instance_double(Html2rss::Article, scraper: semantic,
+                                             valid?: true,
+                                             url: Html2rss::Url.from_absolute('https://example.com/jobs/stellenangebote/berlin'),
+                                             title: 'Jobs Stellenangebote Berlin Extra'),
+          instance_double(Html2rss::Article, scraper: semantic,
+                                             valid?: true,
+                                             url: Html2rss::Url.from_absolute('https://example.com/deals/weekend-tech-sale'),
+                                             title: 'Weekend Tech Sale Offers Now'),
+          instance_double(Html2rss::Article, scraper: semantic,
+                                             valid?: true,
+                                             url: Html2rss::Url.from_absolute('https://example.com/kreditkarten/news/amex-offer-slug'),
+                                             title: 'Amex Offer Slug Extra Words'),
+          instance_double(Html2rss::Article, scraper: semantic,
+                                             valid?: true,
+                                             url: Html2rss::Url.from_absolute('https://example.com/www.partner.example/energieloesungen/pv'),
+                                             title: 'Partner Energy Solutions Extra Words'),
+          instance_double(Html2rss::Article, scraper: semantic,
+                                             valid?: true,
+                                             url: Html2rss::Url.from_absolute('https://example.com/subscribe'),
+                                             title: 'Subscribe To Our Newsletter Today'),
+          instance_double(Html2rss::Article, scraper: semantic,
+                                             valid?: true,
+                                             url: Html2rss::Url.from_absolute('https://example.com/category/tech'),
+                                             title: 'Tech Category Listing Page Words')
         ]
       end
 
@@ -741,7 +746,7 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
 
         # rubocop:disable-next RSpec/ExampleLength -- keep + reason tally contract
         it "keeps=#{example[:reason].nil?} for #{example[:title].inspect}", :aggregate_failures do
-          article = instance_double(Html2rss::Article, valid?: true, title: example[:title],
+          article = instance_double(Html2rss::Article, scraper: semantic, valid?: true, title: example[:title],
                                                        url: Html2rss::Url.from_absolute("http://example.com/t#{index}"))
           call_result = described_class.call([article], vocabulary:, url:)
           expect(call_result.articles.map(&:title).include?(example[:title])).to eq(example[:reason].nil?)
@@ -778,18 +783,18 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
       let(:url) { Html2rss::Url.from_absolute('http://example.com/list') }
       let(:articles) do
         [
-          instance_double(Html2rss::Article,
-                          valid?: true,
-                          url: Html2rss::Url.from_absolute('http://example.com/ru'),
-                          title: 'Привет мир сегодня'),
-          instance_double(Html2rss::Article,
-                          valid?: true,
-                          url: Html2rss::Url.from_absolute('http://example.com/ar'),
-                          title: 'مرحبا بالعالم اليوم'),
-          instance_double(Html2rss::Article,
-                          valid?: true,
-                          url: Html2rss::Url.from_absolute('http://example.com/zh'),
-                          title: '你好世界')
+          instance_double(Html2rss::Article, scraper: semantic,
+                                             valid?: true,
+                                             url: Html2rss::Url.from_absolute('http://example.com/ru'),
+                                             title: 'Привет мир сегодня'),
+          instance_double(Html2rss::Article, scraper: semantic,
+                                             valid?: true,
+                                             url: Html2rss::Url.from_absolute('http://example.com/ar'),
+                                             title: 'مرحبا بالعالم اليوم'),
+          instance_double(Html2rss::Article, scraper: semantic,
+                                             valid?: true,
+                                             url: Html2rss::Url.from_absolute('http://example.com/zh'),
+                                             title: '你好世界')
         ]
       end
 
@@ -851,6 +856,49 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
     end
   end
 
+  describe '.call stray routes' do
+    let(:base) { Html2rss::Url.from_absolute('https://example.com/') }
+    let(:scraper) { Html2rss::AutoSource::Scraper::SemanticHtml }
+    let(:paths) { (1..10).map { |n| "/news/story-slug-#{n}-#{20_000_000 + n}" } }
+
+    def article(path, scraper: self.scraper, host: 'example.com')
+      Html2rss::Article.new(id: path, title: 'A Perfectly Normal Headline', description: 'Card text', scraper:,
+                            url: Html2rss::Url.from_absolute("https://#{host}#{path}"))
+    end
+
+    def kept(*extra, **opts)
+      list = (paths + extra).map { article(_1, **opts) }
+      described_class.call(list, vocabulary:, url: base)
+    end
+
+    it 'drops a section link among id-bearing permalinks and tallies it', :aggregate_failures do
+      result = kept('/news/more')
+
+      expect(result.articles.map { _1.url.path }).to eq(paths)
+      expect(result.drop_tallies['stray_route']).to eq(1)
+    end
+
+    it 'keeps an id-less long feature on an id-heavy page' do
+      expect(kept('/features/the-long-read-on-x-and-y').articles.size).to eq(11)
+    end
+
+    it 'keeps a section page that is also an article carrying an id' do
+      expect(kept('/news/live-coverage-hub-12345678').articles.size).to eq(11)
+    end
+
+    it 'keeps an off-site roundup link that carries an id' do
+      list = paths.map { article(_1) } << article('/story/a-linked-post-9876543', host: 'blog.example.com')
+
+      expect(described_class.call(list, vocabulary:, url: base).articles.size).to eq(11)
+    end
+
+    it 'keeps a feed-declared item without an id' do
+      list = paths.map { article(_1) } << article('/news/short-slug', scraper: Html2rss::AutoSource::Scraper::NativeFeed)
+
+      expect(described_class.call(list, vocabulary:, url: base).articles.size).to eq(11)
+    end
+  end
+
   describe '.call excluded destination boundaries' do
     let(:base) { Html2rss::Url.from_absolute('https://example.com/') }
     let(:paths) do
@@ -859,7 +907,7 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
     end
     let(:articles) do
       paths.map do |path|
-        instance_double(Html2rss::Article, valid?: true, url: Html2rss::Url.from_absolute("https://example.com#{path}"),
+        instance_double(Html2rss::Article, scraper: semantic, valid?: true, url: Html2rss::Url.from_absolute("https://example.com#{path}"),
                                            title: 'Boundary Article Title Words')
       end
     end
