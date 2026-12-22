@@ -124,14 +124,17 @@ module Html2rss
         !location.to_s.strip.empty?
       end
 
+      # The Fetch standard resolves +Location+ against the URL of the response that sent it.
       def terminal_redirect_url(raw_response)
         location = raw_response.headers['location']
         if location && !location.empty?
           base = raw_response.uri || request_url
-          return normalize_url(URI.join(base.to_s, location))
+          return Html2rss::Url.from_relative(location, base)
         end
 
         @last_redirect_to
+      rescue Html2rss::InvalidUrl => error
+        raise MalformedResponse, error.message
       end
 
       def terminal_redirect_retryable?(raw_response)
