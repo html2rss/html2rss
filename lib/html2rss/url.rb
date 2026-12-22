@@ -4,7 +4,22 @@ require 'cgi'
 require 'ipaddr'
 require 'nokogiri'
 require 'public_suffix'
+
+# Upstream gap (uri-whatwg_parser 0.4.0): requiring the gem replaces the process-wide +URI::DEFAULT_PARSER+ (and
+# +URI.parser=+, hence +URI::PARSER+, +URI::Parser+ and the +URI::REGEXP+-style constants) with its parser, and
+# prepends +URI::WhatwgParser::Generic+ to +URI::Generic+. Other libraries then see the Standard's rules: HTTPX
+# calls +URI.parse("https://:443")+ for +Alt-Svc: h3=":443"+ and the gem raises "host is missing", so fetches
+# from CDN-fronted sites fail. This library only needs +URI::WHATWG_PARSER+ inside {Html2rss::Url}, so the
+# previous global parser is put back right after the require. The prepended +URI::Generic+ module stays: it
+# defers to stdlib unless the instance was built with a WHATWG parser, which only {Html2rss::Url.parse} does.
+# Remove once the gem offers a mode that does not install itself globally, or a stdlib-compatible fallback.
+stdlib_uri_parser = URI::DEFAULT_PARSER
 require 'uri/whatwg_parser'
+# rubocop:disable Html2rss/NoMetaprogramming -- undoing the gem's own constant swap needs remove_const/const_set
+URI.send(:remove_const, :DEFAULT_PARSER)
+URI.const_set(:DEFAULT_PARSER, stdlib_uri_parser)
+# rubocop:enable Html2rss/NoMetaprogramming
+URI.parser = stdlib_uri_parser
 
 module Html2rss
   ##
@@ -102,7 +117,8 @@ module Html2rss
 
     ##
     # The one parse entry: the WHATWG URL Standard parser, so backslashes, stray colons, percent-encoding,
-    # IDNA hosts and relative references behave as in a browser. The parser is shared and thread-safe.
+    # IDNA hosts and relative references behave as in a browser. The parser is shared and thread-safe. It is
+    # named explicitly (+URI::WHATWG_PARSER+) because the gem is not the global +URI::DEFAULT_PARSER+ here.
     #
     # Builds a plain +URI::Generic+ from +split+ instead of calling +URI::WHATWG_PARSER.parse+. Upstream gap
     # (uri-whatwg_parser 0.4.0): +parse+ goes through +URI.for+, which picks stdlib scheme classes that apply RFC

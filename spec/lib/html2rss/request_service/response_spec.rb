@@ -974,7 +974,7 @@ RSpec.describe Html2rss::RequestService::Response do
 
     it 'joins host and path with one slash', :aggregate_failures do
       expect(described_class.redacted_endpoint({ 'url' => 'ftp://example.com/x' })).to eq('ftp://example.com/x')
-      expect(described_class.redacted_endpoint({ 'url' => 'https://example.com' })).to eq('https://example.com/')
+      expect(described_class.redacted_endpoint({ 'url' => 'https://example.com' })).to eq('https://example.com')
       expect(described_class.redacted_endpoint({ 'url' => 'https://example.com/' })).to eq('https://example.com/')
     end
 
