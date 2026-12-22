@@ -61,6 +61,7 @@ module Html2rss
         page_link: NONE,
         page_link_label: NONE,
         clock_suffix: NONE,
+        relative_time: NONE,
         date_piece: NONE,
         element_label: NONE,
         podcast_word: NONE,

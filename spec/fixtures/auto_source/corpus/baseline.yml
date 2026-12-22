@@ -1272,6 +1272,14 @@ title_offscreen_twin_anchor.html:
   enclosure_misses: 0
   image_misses: 0
   sst_built: true
+title_relative_time.html:
+  junk: 0
+  real: 5
+  expected: 5
+  title_misses: 0
+  enclosure_misses: 0
+  image_misses: 0
+  sst_built: true
 title_separators_typography.html:
   junk: 0
   real: 17

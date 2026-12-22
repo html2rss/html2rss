@@ -65,6 +65,7 @@ module Html2rss
           /mais\s+(?:antig[oa]s?|recentes?)/
         ],
         clock_suffix: NONE,
+        relative_time: NONE,
         date_piece: NONE,
         element_label: NONE,
         podcast_word: %w[episódio],

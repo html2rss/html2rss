@@ -65,6 +65,7 @@ module Html2rss
           'старые записи', 'новые записи', 'более ранние', 'более поздние'
         ],
         clock_suffix: %w[мск],
+        relative_time: NONE,
         # A whole chip: day + genitive month or abbreviation (+12 ноября+, +12 ноя. 2026+), nominative month with a
         # year (+ноябрь 2026+; a bare +Май+ opens headlines), +сегодня+ or +вчера+ with an optional +в+ before a
         # clock. The date piece regex is case-sensitive, so a leading letter is a pair.

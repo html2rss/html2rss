@@ -12,8 +12,9 @@ RSpec.describe Html2rss::Vocabulary do
     # all eleven shared languages. A suffix reading exists only in Japanese (the topic comes first there, so Japanese
     # has no lead-in either; Russian has none because its bare "more" and "about" are ordinary headline openers),
     # +page_link+ is the English-only pattern (the other languages are read through +page_link_label+), a date
-    # piece and an element label exist in one language each, a clock suffix in German and Russian, the podcast
-    # words are words of six languages and the unspaced (kana) ones exist in Japanese only. Russian lists a path
+    # piece and an element label exist in one language each, a clock suffix in German and Russian, a relative-time
+    # phrase in English, German, French and Spanish, the podcast words
+    # are words of six languages and the unspaced (kana) ones exist in Japanese only. Russian lists a path
     # word only for the concepts whose Cyrillic segments occur in practice (+/видео/+, +/пресс-релизы/+,
     # +/помощь/+); the others are read through the Latin words every language shares. A page-only language (see
     # +PAGE_ONLY+, below) is no shared language and has its own rule.
@@ -24,6 +25,7 @@ RSpec.describe Html2rss::Vocabulary do
         path_non_article: %i[ru], path_taxonomy: %i[ru], path_vanity: %i[ru], path_soft_utility: %i[ru],
         clock_suffix: all - %i[de ru],
         date_piece: all - %i[ja ru],
+        relative_time: all - %i[en de fr es],
         element_label: all - %i[ja],
         list_more: all,
         read_more_suffix: all - %i[ja],
@@ -58,7 +60,7 @@ RSpec.describe Html2rss::Vocabulary do
       expect(described_class::PAGE_PATTERNS).to eq(
         %i[utility_cta read_more list_more topic_lead topic_preposition read_more_suffix new_window_notice
            paid_label ad_word element_label field_label type_label clock_suffix date_piece
-           pager_label page_link page_link_label]
+           relative_time pager_label page_link page_link_label]
       )
       unread = described_class::CONCEPTS - described_class::SCOPED_WORDS - described_class::SCOPED_PATTERNS -
                described_class::PAGE_PATTERNS - %i[type_marker]
