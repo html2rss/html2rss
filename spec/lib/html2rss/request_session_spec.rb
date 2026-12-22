@@ -156,6 +156,16 @@ RSpec.describe Html2rss::RequestSession do
     end
   end
 
+  describe '#visited?' do
+    let(:session) { described_class.new(context: request_session_context, strategy: :default, logger:) }
+
+    it 'treats a url differing only in percent-escape case as visited' do
+      session.remember!('https://example.com/a%2fb')
+
+      expect(session.visited?('https://example.com/a%2Fb')).to be(true)
+    end
+  end
+
   describe '#follow_up' do
     subject(:result) do
       session.follow_up(

@@ -425,6 +425,39 @@ RSpec.describe Html2rss::Url do
     end
   end
 
+  describe 'percent-escape case' do
+    let(:lower) { described_class.from_absolute('https://example.com/caf%c3%a9/a%2fb?q=%d9%81&r=1') }
+    let(:upper) { described_class.from_absolute('https://example.com/caf%C3%A9/a%2Fb?q=%D9%81&r=1') }
+
+    it 'keeps the case written in #to_s', :aggregate_failures do
+      expect(lower.to_s).to include('%c3%a9')
+      expect(upper.to_s).to include('%C3%A9')
+    end
+
+    it 'treats URLs differing only in escape case as equal, hashing and ordering alike', :aggregate_failures do
+      expect(lower).to eq(upper)
+      expect(lower).to eql(upper)
+      expect(lower.hash).to eq(upper.hash)
+      expect(lower <=> upper).to eq(0)
+      expect([lower, upper].uniq.size).to eq(1)
+    end
+
+    it 'does not decode escapes', :aggregate_failures do
+      expect(described_class.from_absolute('https://example.com/a%2Fb'))
+        .not_to eq(described_class.from_absolute('https://example.com/a/b'))
+    end
+
+    it 'matches same_document?, article_identity and same_article?', :aggregate_failures do
+      expect(lower).to be_same_document(upper)
+      expect(lower.article_identity).to eq(upper.article_identity)
+      expect(lower).to be_same_article(upper)
+    end
+
+    it 'owns the upcasing used for GUIDs', :aggregate_failures do
+      expect(described_class.upcase_escapes('/a%2fb%d9%81 100%')).to eq('/a%2Fb%D9%81 100%')
+    end
+  end
+
   describe '#same_document?' do
     it 'matches paths that differ only by a trailing slash', :aggregate_failures do
       bare = described_class.from_absolute('https://example.com/blog')
@@ -582,6 +615,12 @@ RSpec.describe Html2rss::Url do
   end
 
   describe '#article_location' do
+    it 'upcases percent-escape hex in the path without decoding' do
+      url = described_class.from_absolute('https://example.com/a%2fb/')
+
+      expect(url.article_location).to eq(['example.com', nil, '/a%2Fb'])
+    end
+
     it 'is host, port, and slash-stripped path, whatever the query', :aggregate_failures do
       expect(described_class.from_absolute('https://example.com/a/?id=1#top').article_location)
         .to eq(['example.com', nil, '/a'])
@@ -596,6 +635,12 @@ RSpec.describe Html2rss::Url do
 
       expect(url.article_params).to eq(%w[a=1 b=2 pos=top])
       expect(url.article_params(ignoring: Set['pos'])).to eq(%w[a=1 b=2])
+    end
+
+    it 'upcases percent-escape hex without decoding', :aggregate_failures do
+      url = described_class.from_absolute('https://example.com/a?q=%d9%81&b=%2f')
+
+      expect(url.article_params).to eq(%w[b=%2F q=%D9%81])
     end
 
     it 'is one shared empty list without a query', :aggregate_failures do

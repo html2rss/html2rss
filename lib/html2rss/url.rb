@@ -266,6 +266,14 @@ module Html2rss
     private_class_method :validate_channel_url, :validate_scheme
 
     ##
+    # Upcases the hex digits of every percent-escape (+%d9%81+ to +%D9%81+) without decoding anything: the
+    # one owner of escape-case equivalence for URL comparison keys, GUIDs and dedup fingerprints.
+    #
+    # @param text [String]
+    # @return [String] +text+ with escapes in upper case
+    def self.upcase_escapes(text) = text.gsub(/%\h\h/, &:upcase)
+
+    ##
     # The wrapped URI stays private; mutating operations re-parse a reassembled string, because the parser
     # keeps per-parse state and a shared one is not thread-safe.
     #
@@ -425,14 +433,14 @@ module Html2rss
     #
     # @param other [Url] the other URL to compare with
     # @return [Integer] -1, 0, or 1 for less than, equal, or greater than
-    def <=>(other) = to_s <=> other.to_s
+    def <=>(other) = comparison_key <=> self.class.upcase_escapes(other.to_s)
 
     ##
     # Returns true if this URL is equal to another URL.
     #
     # @param other [Object] the other object to compare with
     # @return [Boolean] true if the URLs are equal
-    def ==(other) = other.is_a?(Url) && to_s == other.to_s
+    def ==(other) = other.is_a?(Url) && comparison_key == other.comparison_key
     alias eql? ==
 
     ##
@@ -451,7 +459,7 @@ module Html2rss
     # Returns the hash code for this URL.
     #
     # @return [Integer] the hash code
-    def hash = to_s.hash
+    def hash = comparison_key.hash
 
     ##
     # Returns a string representation of the URL for debugging.
@@ -480,7 +488,7 @@ module Html2rss
     # @param other [Url]
     # @return [Boolean]
     def same_article?(other)
-      return false unless path.chomp('/') == other.path.chomp('/')
+      return false unless article_location.last == other.article_location.last
 
       mine = article_params
       theirs = other.article_params
@@ -491,17 +499,18 @@ module Html2rss
     # The part of {#article_identity} before the query: host, port, and slash-stripped path.
     #
     # @return [Array] equal for URLs on one page path
-    def article_location = [host, port, path.chomp('/')]
+    def article_location = [host, port, self.class.upcase_escapes(path.chomp('/'))]
 
     ##
     # The sorted non-tracking query pairs, less +ignoring+ names: the query part of {#article_identity}.
     #
     # @param ignoring [Set<String>] extra query param names to leave out
-    # @return [Array<String>] raw +key=value+ pairs; the shared empty list without a query
+    # @return [Array<String>] +key=value+ pairs with escapes upcased; the shared empty list without a query
     def article_params(ignoring: NO_NAMES)
       return NO_PARAMS unless query
 
-      query_params.reject { tracking_param?(_1) || ignoring.include?(param_name(_1)) }.sort
+      pairs = query_params.reject { tracking_param?(_1) || ignoring.include?(param_name(_1)) }
+      pairs.map { self.class.upcase_escapes(_1) }.sort
     end
 
     protected
@@ -529,8 +538,14 @@ module Html2rss
     #
     # @return [String]
     def document_identity
-      "#{scheme}\0#{@uri.authority}\0#{path.chomp('/')}\0#{query}"
+      self.class.upcase_escapes("#{scheme}\0#{@uri.authority}\0#{path.chomp('/')}\0#{query}")
     end
+
+    # The text equality, hashing and ordering compare: {#to_s} with percent-escape hex upcased, since
+    # RFC 3986 6.2.2.1 reads +%2f+ and +%2F+ as one byte. Escapes are never decoded, and {#to_s} keeps the case written.
+    #
+    # @return [String]
+    def comparison_key = self.class.upcase_escapes(to_s)
 
     private
 
