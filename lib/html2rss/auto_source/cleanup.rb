@@ -16,6 +16,8 @@ module Html2rss
 
       # Minimum word count ({WordCount}) for present titles.
       MIN_WORDS = 3
+      # Seconds a dated page card and a native feed item of one title may lie apart and still be one story.
+      FOLD_WINDOW = 86_400
 
       # Allowed URL schemes for article filtering.
       VALID_SCHEMES = Set['http', 'https'].freeze
@@ -192,6 +194,7 @@ module Html2rss
         keep_only_http_urls!
         reject_self_links!(url)
         reject_different_domain!(url, feed_url) unless keep_different_domain
+        fold_feed_titles!(page_links)
         reject_excluded_destinations!
         reject_low_quality_titles!
         reject_stray_routes!
@@ -252,6 +255,62 @@ module Html2rss
         folded = articles.size - kept.size
         tallies['duplicate_url'] += folded if folded.positive?
         articles.replace(kept)
+      end
+
+      # A native feed item and a page card of the same host that carry exactly the same title are one story under two
+      # URLs (the feed's slug URL, the page's short id URL): the feed item stays and takes only the fields it lacks.
+      # The title is no identity on its own, so the fold needs a second signal: a title of at least {MIN_WORDS}
+      # words (a one-word "Weather" or "Live updates" names many stories), and a card that is undated or published
+      # within {FOLD_WINDOW} of the feed item. Only heuristic page cards fold, and only into a feed item: the feed
+      # is the one tier whose item is the page's own listing of the same story, so a title match there is a
+      # duplicate, while two page cards or a structured item sharing a title may be two stories. A card the page
+      # marks as sponsored never folds. Runs after the admission rejects, so a dropped card leaves nothing to fold.
+      def fold_feed_titles!(page_links)
+        feed = feed_by_title
+        cards = articles.select { foldable_card?(_1, feed, page_links) }
+        return if cards.empty?
+
+        tallies['duplicate_title'] += cards.size
+        articles.replace(fold_cards(feed, cards))
+      end
+
+      def foldable_card?(card, feed, page_links)
+        item = feed[title_key(card)]
+        return false unless item && Scraper::HEURISTIC_SCRAPERS.include?(card.scraper)
+
+        WordCount.at_least?(card.title, MIN_WORDS) && same_time?(card, item) &&
+          !page_links&.call&.sponsored?(card.url)
+      end
+
+      def same_time?(card, item)
+        return true unless card.published_at
+        return false unless item.published_at
+
+        (card.published_at.to_time - item.published_at.to_time).abs <= FOLD_WINDOW
+      end
+
+      # @return [Hash{Array => Article}] the first native feed item of each host and title
+      def feed_by_title
+        feed = articles.select { _1.scraper == Scraper::NativeFeed && title_key(_1) }
+        feed.reverse.to_h { [title_key(_1), _1] }
+      end
+
+      # +articles+ without +cards+, each feed item of +feed+ merged with the cards of its title.
+      def fold_cards(feed, cards)
+        by_title = cards.group_by { title_key(_1) }
+        dropped = cards.to_set.compare_by_identity
+        articles.reject { dropped.include?(_1) }.map do |article|
+          folded = by_title[title_key(article)]
+          folded && feed[title_key(article)].equal?(article) ? folded.reduce(article, :merge) : article
+        end
+      end
+
+      # @return [Array(String, String), nil] host and squished title, nil without either
+      def title_key(article)
+        (@title_keys ||= {}.compare_by_identity).fetch(article) do
+          title = StringUtil.squish(article.title)
+          @title_keys[article] = ([article.url.host, title] unless title.to_s.empty? || article.url.nil?)
+        end
       end
 
       def merged_copies

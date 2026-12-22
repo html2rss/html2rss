@@ -446,6 +446,68 @@ RSpec.describe Html2rss::AutoSource::ArticleExtractor do
     end
   end
 
+  describe 'module heading' do
+    let(:module_title) do
+      lambda do |html|
+        doc = Html2rss::Html::SST::Normalizer.call("<html><body>#{html}</body></html>", vocabulary: all_scope)
+        root = doc.root.find { _1.name == :section }
+        segment = Html2rss::AutoSource::Segment.build(root_node: root, primary_link: root.find(&:link?),
+                                                      strategy: :semantic, position: 0)
+        described_class.call(segment, base_url: 'https://example.com', time_zone: 'UTC',
+                                      link_resolver: page_resolver)&.title
+      end
+    end
+    let(:cards) do
+      <<~HTML
+        <div><a href="/news/story-1"><img src="/a.jpg" alt=""></a>
+          <a href="/news/story-1"><h3>The first story has a headline of its own</h3></a></div>
+        <div><a href="/news/story-2"><h3>The second story has a headline of its own</h3></a></div>
+      HTML
+    end
+
+    let(:hero) do
+      '<div><a href="/news/story-1"><h2>The first story has a headline of its own</h2></a>' \
+        '<h3>A longer sub-headline of the hero card</h3></div>'
+    end
+
+    it 'takes the headline of the card, not the heading that labels the module of cards' do
+      expect(module_title.call("<section><h2>Top Stories</h2>#{cards}</section>"))
+        .to eq('The first story has a headline of its own')
+    end
+
+    it 'keeps the module heading for a card whose only heading it is' do
+      html = '<section><h2>Top Stories</h2><a href="/news/story-1"><img src="/a.jpg" alt=""></a></section>'
+
+      expect(module_title.call(html)).to eq('Top Stories')
+    end
+
+    it 'takes the linked headline of a hero card inside the module' do
+      expect(module_title.call("<section><h2>Top Stories</h2>#{hero}#{cards}</section>"))
+        .to eq('The first story has a headline of its own')
+    end
+
+    it 'keeps the unlinked sub-headline of a hero card as its title when the link has no heading' do
+      html = hero.sub('<h2>The first story has a headline of its own</h2>', 'Read the story')
+
+      expect(module_title.call("<section><h2>Top Stories</h2>#{html}#{cards}</section>"))
+        .to eq('A longer sub-headline of the hero card')
+    end
+
+    it 'keeps the module heading when the second card has no heading of its own' do
+      html = '<section><h2>Top Stories</h2><div><a href="/news/story-1"><img src="/a.jpg" alt=""></a></div>' \
+             '<div><a href="/news/story-2"><h3>The second story has a headline of its own</h3></a></div></section>'
+
+      expect(module_title.call(html)).to eq('Top Stories')
+    end
+
+    it 'keeps the heading of a single card whose headline sits beside its link' do
+      html = '<section><h2>The first story has a headline of its own</h2>' \
+             '<a href="/news/story-1">Read the story</a></section>'
+
+      expect(module_title.call(html)).to eq('The first story has a headline of its own')
+    end
+  end
+
   describe 'url-derived id' do
     subject(:id_for) do
       lambda do |href|

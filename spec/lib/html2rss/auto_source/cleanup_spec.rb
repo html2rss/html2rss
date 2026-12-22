@@ -160,6 +160,108 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
       end
     end
 
+    context 'with a native feed item and a page card of the same title under another URL' do
+      def build(title, path, scraper, **fields)
+        Html2rss::Article.new(id: path, title:, url: "https://example.com#{path}", scraper:, **fields)
+      end
+
+      def sponsor_links
+        links = instance_double(Html2rss::AutoSource::PageLinks)
+        allow(links).to receive(:sponsored?) { _1.path == '/news/1.12' }
+        allow(links).to receive(:identity, &:article_identity)
+        allow(links).to receive(:without_placement, &:itself)
+        links
+      end
+
+      def with_sponsored_card(keep_sponsored:)
+        links = sponsor_links
+        card = build('Publisher headline of the story', '/news/1.12', semantic)
+        described_class.call([feed_item, card], vocabulary:, url:, keep_sponsored:, page_links: -> { links })
+      end
+
+      let(:feed) { Html2rss::AutoSource::Scraper::NativeFeed }
+      let(:feed_item) do
+        build('Publisher headline of the story', '/news/publisher-headline-of-the-story-1.1', feed,
+              guid: 'feed-guid-1', published_at: '2026-11-02T08:00:00Z')
+      end
+
+      it 'keeps the feed item, filled with the card fields it lacks', :aggregate_failures do
+        card = build('Publisher headline of the story', '/news/1.1', semantic, image: 'https://example.com/a.jpg')
+        result = described_class.call([feed_item, card], vocabulary:, url:)
+
+        kept = { url: feed_item.url, guid: feed_item.guid, scraper: feed }
+        expect(result.articles).to contain_exactly(have_attributes(**kept, image: card.image))
+        expect(result.drop_tallies).to eq('duplicate_title' => 1)
+      end
+
+      it 'folds a card that comes before the feed item', :aggregate_failures do
+        card = build('Publisher headline of the story', '/news/1.1', semantic)
+        result = described_class.call([card, feed_item], vocabulary:, url:)
+
+        expect(result.articles).to contain_exactly(have_attributes(url: feed_item.url, scraper: feed))
+      end
+
+      it 'folds a card dated within a day of the feed item and keeps one dated further apart', :aggregate_failures do
+        near = build('Publisher headline of the story', '/news/1.8', semantic, published_at: '2026-11-02T20:00:00Z')
+        far = build('Publisher headline of the story', '/news/1.9', semantic, published_at: '2026-11-09T08:00:00Z')
+        result = described_class.call([feed_item, near, far], vocabulary:, url:)
+
+        expect(result.articles.map { _1.url.path }).to eq(%w[/news/publisher-headline-of-the-story-1.1 /news/1.9])
+      end
+
+      it 'folds a date-only card into a timestamped feed item of the same day' do
+        card = build('Publisher headline of the story', '/news/1.13', semantic, published_at: '2026-11-02')
+
+        expect(described_class.call([feed_item, card], vocabulary:, url:).articles.size).to eq(1)
+      end
+
+      it 'never folds a title under the word floor, so a generic label keeps its stories apart' do
+        feed_short = build('Live updates', '/news/live-updates-1.10', feed)
+        card = build('Live updates', '/news/1.11', semantic)
+
+        tallies = described_class.call([feed_short, card], vocabulary:, url:).drop_tallies
+
+        expect(tallies).not_to include('duplicate_title')
+      end
+
+      it 'keeps a card the page marks as sponsored apart when sponsored items are kept' do
+        result = with_sponsored_card(keep_sponsored: true)
+
+        expect(result.articles.size).to eq(2)
+      end
+
+      it 'drops a sponsored card as sponsored, not as a duplicate title, by default', :aggregate_failures do
+        result = with_sponsored_card(keep_sponsored: false)
+
+        expect(result.articles.size).to eq(1)
+        expect(result.drop_tallies).to include('sponsored' => 1)
+      end
+
+      it 'keeps a card of another title or another host', :aggregate_failures do
+        other_title = build('Another headline of the story', '/news/1.2', semantic)
+        other_host = Html2rss::Article.new(id: 'x', title: feed_item.title, url: 'https://sub.example.com/news/1.3',
+                                           scraper: semantic)
+        result = described_class.call([feed_item, other_title, other_host], vocabulary:, url:)
+
+        expect(result.articles.size).to eq(3)
+      end
+
+      it 'keeps two page cards of one title when no feed item carries it' do
+        cards = [build('Council vote live updates', '/news/1.4', semantic),
+                 build('Council vote live updates', '/news/1.5', semantic)]
+
+        expect(described_class.call([feed_item, *cards], vocabulary:, url:).articles.size).to eq(3)
+      end
+
+      it 'leaves feed-only duplicates and structured-tier items alone', :aggregate_failures do
+        twin = build(feed_item.title, '/news/other-slug-1.6', feed)
+        json = build(feed_item.title, '/news/1.7', Html2rss::AutoSource::Scraper::JsonState)
+        result = described_class.call([feed_item, twin, json], vocabulary:, url:, corroboration: nil)
+
+        expect(result.articles.size).to eq(3)
+      end
+    end
+
     context 'with a native feed episode and a page card carrying another file' do
       let(:feed_item) do
         Html2rss::Article.new(id: 'feed-1', title: 'Episode one of the show', url: 'https://example.com/story',
@@ -861,8 +963,8 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
     let(:scraper) { Html2rss::AutoSource::Scraper::SemanticHtml }
     let(:paths) { (1..10).map { |n| "/news/story-slug-#{n}-#{20_000_000 + n}" } }
 
-    def article(path, scraper: self.scraper, host: 'example.com')
-      Html2rss::Article.new(id: path, title: 'A Perfectly Normal Headline', description: 'Card text', scraper:,
+    def article(path, scraper: self.scraper, host: 'example.com', title: 'A Perfectly Normal Headline')
+      Html2rss::Article.new(id: path, title:, description: 'Card text', scraper:,
                             url: Html2rss::Url.from_absolute("https://#{host}#{path}"))
     end
 
@@ -893,7 +995,8 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
     end
 
     it 'keeps a feed-declared item without an id' do
-      list = paths.map { article(_1) } << article('/news/short-slug', scraper: Html2rss::AutoSource::Scraper::NativeFeed)
+      list = paths.map { article(_1) } << article('/news/short-slug', scraper: Html2rss::AutoSource::Scraper::NativeFeed,
+                                                                      title: 'The feed headline of the day')
 
       expect(described_class.call(list, vocabulary:, url: base).articles.size).to eq(11)
     end
