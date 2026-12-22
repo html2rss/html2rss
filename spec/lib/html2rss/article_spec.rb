@@ -442,6 +442,15 @@ RSpec.describe Html2rss::Article do
     end
   end
 
+  describe '#guid with lowercase percent-escapes' do
+    it 'equals the guid of the uppercased escapes, as in earlier releases', :aggregate_failures do
+      article = described_class.new(url: 'https://example.com/%d9%81/a', id: '/%d9%81/a')
+
+      expect(article.guid).to eq(Zlib.crc32('https://example.com/%D9%81/a#!//%D9%81/a').to_s(36))
+      expect(article.guid).to eq(described_class.new(url: 'https://example.com/%D9%81/a', id: '/%D9%81/a').guid)
+    end
+  end
+
   describe '#guid' do
     it 'returns a unique identifier based on the url and id', :aggregate_failures do
       instance = described_class.new(url: 'http://example.com/article', id: '123')

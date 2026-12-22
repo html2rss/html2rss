@@ -47,7 +47,7 @@ Gem::Specification.new do |spec|
   spec.add_dependency 'sanitize'
   spec.add_dependency 'thor'
   spec.add_dependency 'tzinfo'
-  spec.add_dependency 'uri-whatwg_parser', '~> 0.4'
+  spec.add_dependency 'uri-whatwg_parser', '~> 0.4.0'
   spec.add_dependency 'webrick', '~> 1.9'
   spec.add_dependency 'zeitwerk'
 end
