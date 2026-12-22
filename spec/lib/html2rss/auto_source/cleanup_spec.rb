@@ -209,6 +209,12 @@ RSpec.describe Html2rss::AutoSource::Cleanup do
         expect(result.articles.map { _1.url.path }).to eq(%w[/news/publisher-headline-of-the-story-1.1 /news/1.9])
       end
 
+      it 'folds a date-only card into a timestamped feed item of the same day' do
+        card = build('Publisher headline of the story', '/news/1.13', semantic, published_at: '2026-11-02')
+
+        expect(described_class.call([feed_item, card], vocabulary:, url:).articles.size).to eq(1)
+      end
+
       it 'never folds a title under the word floor, so a generic label keeps its stories apart' do
         feed_short = build('Live updates', '/news/live-updates-1.10', feed)
         card = build('Live updates', '/news/1.11', semantic)
