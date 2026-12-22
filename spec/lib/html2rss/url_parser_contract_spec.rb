@@ -2,10 +2,10 @@
 
 # Pins the uri-whatwg_parser behavior +Html2rss::Url.parse+ builds on (see the comment there). A failure means the
 # gem changed: re-check the shim, and remove it when the two gap examples start failing.
-RSpec.describe URI::WhatwgParser do
+RSpec.describe 'uri-whatwg_parser contract' do
   let(:parser) { URI::WHATWG_PARSER }
 
-  describe '#split' do
+  describe 'URI::WhatwgParser#split' do
     it 'returns the nine URI components, with the default port kept and dot segments resolved' do
       expect(parser.split('https://u:p@Example.com:8080/a/../b?q#f'))
         .to eq(['https', 'u:p', 'example.com', 8080, nil, '/b', nil, 'q', 'f'])
@@ -21,7 +21,7 @@ RSpec.describe URI::WhatwgParser do
     end
   end
 
-  describe '#path' do
+  describe 'URI::WhatwgParser#path' do
     it 'exposes the segments of the last split, which set_raw_path needs for the "/." prefix' do
       parser.split('non-spec:/.//p')
 

@@ -17,6 +17,23 @@ RSpec.describe Html2rss::Url do
       end
     end
 
+    WptUrlCases.web_successes.each do |wpt|
+      it "reads host, port, path, query and fragment of #{wpt['input'].inspect} against #{wpt['base'].inspect}",
+         :aggregate_failures do
+        url = WptUrlCases.parse(wpt)
+
+        expect([url.host, url.port, url.path, url.query.to_s, url.fragment.to_s])
+          .to eq([wpt['hostname'], wpt['port'].empty? ? nil : wpt['port'].to_i, wpt['pathname'],
+                  wpt['search'].delete_prefix('?'), wpt['hash'].delete_prefix('#')])
+      end
+    end
+
+    WptUrlCases.web_failures.each do |wpt|
+      it "rejects #{wpt['input'].inspect} against #{wpt['base'].inspect} because the parser does" do
+        expect(WptUrlCases.failure_for(wpt).cause).to be_a(URI::Error)
+      end
+    end
+
     it 'lists only known failures that name a fixture case' do
       expect(WptUrlCases.failing.size).to eq(WptUrlCases::KNOWN_FAILURES.size)
     end

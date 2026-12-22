@@ -36,15 +36,33 @@ module WptUrlCases
   def self.passing = all - failing
 
   # @param wpt [Hash] a case
+  # @return [Html2rss::Url]
+  # @raise [Html2rss::InvalidUrl]
+  def self.parse(wpt)
+    wpt['base'] ? Html2rss::Url.from_relative(wpt['input'], wpt['base']) : Html2rss::Url.from_absolute(wpt['input'])
+  end
+
+  # @param wpt [Hash] a case
   # @return [Boolean] whether Html2rss::Url parses it as the WHATWG data expects
   def self.parsed_as_expected?(wpt)
-    url = if wpt['base']
-            Html2rss::Url.from_relative(wpt['input'], wpt['base'])
-          else
-            Html2rss::Url.from_absolute(wpt['input'])
-          end
+    url = parse(wpt)
     !wpt['failure'] && url.to_s == wpt['href']
   rescue Html2rss::InvalidUrl
     wpt['failure'] ? true : false
+  end
+
+  # @return [Array<Hash>] passing http(s) cases that parse (the accessor sample)
+  def self.web_successes = passing.select { |wpt| !wpt['failure'] && wpt['protocol'].match?(/\Ahttps?:\z/) }
+
+  # @return [Array<Hash>] passing cases that must fail, with an http(s) base or input, to check why they fail
+  def self.web_failures = passing.select { |wpt| wpt['failure'] && "#{wpt['input']} #{wpt['base']}".match?(/https?:/i) }
+
+  # @param wpt [Hash] a failure case
+  # @return [Html2rss::InvalidUrl] what Html2rss::Url raises for it
+  def self.failure_for(wpt)
+    parsed = parse(wpt)
+    raise "expected #{wpt['input'].inspect} to fail, got #{parsed}"
+  rescue Html2rss::InvalidUrl => error
+    error
   end
 end

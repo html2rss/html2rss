@@ -250,6 +250,25 @@ RSpec.describe Html2rss::RequestService::NetworkGuard do
       end
     end
 
+    # End to end through Html2rss::Url: the forms a browser reads as a local or metadata host (missing or backslash
+    # slashes, percent-encoded or repeated trailing dots) are refused without a lookup.
+    [
+      'http:///127.0.0.1/', 'http:/127.0.0.1/', 'http:127.0.0.1/', 'http:\\\\127.0.0.1\\', 'http://localhost%2e/',
+      'http://localhost../', 'http://127.0.0.1../', 'http://127.0.0.1./', 'http://metadata.google.internal./',
+      'http://0x7f.1/', 'http://%31%32%37.0.0.1/'
+    ].each do |input|
+      it "refuses #{input.inspect} without resolving it" do
+        socket_guard = described_class.new(allow_private_networks: false)
+        allow(Socket).to receive(:getaddrinfo).and_raise('lookup must not happen')
+
+        expect { socket_guard.enforce_public_network!(Html2rss::Url.from_absolute(input)) }.to raise_error(denied)
+      end
+    end
+
+    it 'never receives a host ending in a non-canonical number from Url' do
+      expect { Html2rss::Url.from_absolute('http://a.1/') }.to raise_error(Html2rss::InvalidUrl)
+    end
+
     %w[http://[::ffff:127.0.0.1]/ http://[::ffff:7f00:1]/ http://[::ffff:a00:1]/].each do |literal|
       it "denies the IPv4-mapped IPv6 literal #{literal}" do
         socket_guard = described_class.new(allow_private_networks: false)

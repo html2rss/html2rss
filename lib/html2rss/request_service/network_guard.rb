@@ -66,7 +66,7 @@ module Html2rss
       # @raise [PrivateNetworkDenied] if the target resolves to a private address
       # @raise [UnresolvableHost] if private networks are denied and the host cannot be looked up (fail closed)
       def enforce_public_network!(url)
-        reason = denial_reason(url.host.delete_suffix('.'))
+        reason = denial_reason(url.host.sub(/\.+\z/, ''))
         raise PrivateNetworkDenied, DENIALS.fetch(reason).call(url) if reason
       end
 
@@ -131,7 +131,7 @@ module Html2rss
         @allow_private_networks
       end
 
-      # +host+ comes from {Html2rss::Url}, which lowercases it; {.enforce_public_network!} drops a trailing dot.
+      # +host+ comes from {Html2rss::Url}, which lowercases it; {.enforce_public_network!} drops trailing dots.
       def blocked_host?(host)
         LOCAL_HOSTS.include?(host) || MetadataEndpoints::HOSTS.include?(host) || host.end_with?('.localhost') ||
           (NUMERIC_LABEL.match?(host.split('.').last) && parse_ip(host).nil?)

@@ -13,16 +13,9 @@ RSpec.describe Html2rss::FeedsDirectory::FeedId do
       'https://-a.com/x/-' => 'a.com/x',
       'https://--a.com/x' => 'a.com/x',
       'not a url' => '',
-      nil => ''
-    }.each do |url, expected|
-      it "slugs #{url.inspect} to #{expected.inspect}" do
-        expect(described_class.default(url)).to eq(expected)
-      end
-    end
-
-    # Feed ids are a stable surface: these are the ids v0.40.0 derived, kept although Html2rss::Url now reads the
-    # same inputs differently (dot segments resolved, IDN punycoded, host-less forms given a host).
-    {
+      nil => '',
+      # The ids below are what v0.40.0 derived; Html2rss::Url reads these inputs differently (dot segments
+      # resolved, IDN punycoded, host-less forms given a host), but feed ids are a stable surface.
       'https://example.com/a/../b' => 'example.com/a/../b',
       'https://example.com/a/./b/' => 'example.com/a/./b',
       'https://bücher.de/straße' => '',
@@ -39,7 +32,7 @@ RSpec.describe Html2rss::FeedsDirectory::FeedId do
       'https://example.com/a%20b' => 'example.com/a-20b',
       'ftp://f.example/x' => 'f.examplex'
     }.each do |url, expected|
-      it "keeps the earlier id #{expected.inspect} for #{url.inspect}" do
+      it "slugs #{url.inspect} to #{expected.inspect}" do
         expect(described_class.default(url)).to eq(expected)
       end
     end
