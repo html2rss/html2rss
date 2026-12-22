@@ -58,6 +58,7 @@ module Html2rss
           /poprzedni[ae]?(?:\s+strona)?/, /nast(?:ę|e)pn(?:a|y)(?:\s+strona)?/, /(?:starsze|nowsze)(?:\s+wpisy)?/
         ],
         clock_suffix: NONE,
+        relative_time: NONE,
         date_piece: NONE,
         element_label: NONE,
         podcast_word: NONE,

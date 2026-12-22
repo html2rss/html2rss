@@ -1,0 +1,16 @@
+---
+case: >-
+  A relative-time phrase that is a whole kicker, or opens a headline with its amount before a separator, never
+  reaches a title; a kicker that merely contains one and a headline running on from one stay.
+expected:
+- https://example.com/news/2026/11/harbor-ferry-trial
+- https://example.com/news/2026/11/library-hours
+- https://example.com/news/2026/11/city-budget
+- https://example.com/news/2026/11/tram-line-works
+- https://example.com/news/2026/11/years-ago
+titles:
+  https://example.com/news/2026/11/harbor-ferry-trial: Harbor ferry trial adds a night crossing
+  https://example.com/news/2026/11/library-hours: Library extends its opening hours for exams
+  https://example.com/news/2026/11/city-budget: City council passes the budget after a long debate
+  https://example.com/news/2026/11/tram-line-works: 'Posted 5 minutes ago: Tram line works start on Monday'
+  https://example.com/news/2026/11/years-ago: 5 years ago I left the city and never regretted it

@@ -53,6 +53,7 @@ module Html2rss
           'nieuwer'
         ],
         clock_suffix: NONE,
+        relative_time: NONE,
         date_piece: NONE,
         element_label: NONE,
         podcast_word: NONE,

@@ -4,27 +4,28 @@ module Html2rss
   class Article
     module Title
       ##
-      # The relative-time phrase of a teaser (+5 minutes ago+, +vor 3 Stunden+, +il y a 10 minutes+, +hace 2 horas+):
-      # an amount and a unit, the ago-word on the side the language puts it. The phrase is no title text and, with
-      # no calendar day in it, no date either: {Title.compose} drops it where it opens a kicker or a headline.
+      # Assembles the relative-time phrase of a teaser (+5 minutes ago+, +vor 3 Stunden+) into the two title
+      # rules that drop it. The words are the +relative_time+ vocabulary concept ({Vocabulary}), read through the
+      # page's {Rules}; its fragments write the amount as +\d+ +.
       module RelativeTime
-        # Time units of the ago-after form.
-        UNITS = 'seconds?|minutes?|mins?|hours?|hrs?|days?|weeks?'
-        # Time units of the German, French and Spanish ago-before forms.
-        OTHER_UNITS = 'sekunden?|minuten?|stunden?|tagen?|secondes?|minutes?|heures?|jours?|' \
-                      'segundos?|minutos?|horas?|d[ií]as?'
+        # Makes the +\d+ amount of a fragment optional: some pages fill it in with script, leaving
+        # +minutes ago+ in the markup.
+        OPTIONAL_AMOUNT = [/\\d\+/, '\\d*'].freeze
+        private_constant :OPTIONAL_AMOUNT
 
-        # @param amount [String] the pattern of the amount in the ago-after form
-        # @return [Regexp] the phrase
-        def self.phrase(amount) = /#{amount}\s*(?:#{UNITS})\s+ago|(?:vor|il\s+y\s+a|hace)\s+\d+\s*(?:#{OTHER_UNITS})/i
-        private_class_method :phrase
+        # @param relative [String] the +relative_time+ alternatives
+        # @return [Regexp, String] a phrase that is a whole kicker piece (it ends the text or meets a separator),
+        #   with or without its amount
+        def self.kicker_noise(relative)
+          /(?:#{relative.gsub(*OPTIONAL_AMOUNT)})(?=[[:space:]]*(?:#{SEPARATOR_MARK}|\z))/i
+        end
 
-        # A kicker may lack the amount: some pages fill it in with script, leaving +minutes ago+ in the markup.
-        # Only a phrase that ends the kicker or meets a separator is noise.
-        NOISE = /#{phrase('\\d*')}(?=[[:space:]]*(?:#{SEPARATOR_MARK}|\z))/
-        # A phrase with an amount opening a headline, set off by a separator: +5 minutes ago: Headline+; a
-        # headline running on (+5 years ago I left+) is text.
-        LEADING = /\A#{phrase('\\d+')}[[:space:]]*#{SEPARATOR_MARK}[[:space:]]*/
+        # @param relative [String] the +relative_time+ alternatives
+        # @return [Regexp] the leading noise of a headline: separators, and a phrase with its amount set off by a
+        #   separator (+5 minutes ago: Headline+); a headline running on (+5 years ago I left+) is text
+        def self.headline_noise(relative)
+          /\A(?:[[:space:]]|#{SEPARATOR_MARK}|(?:#{relative})[[:space:]]*#{SEPARATOR_MARK}[[:space:]]*)+/i
+        end
       end
     end
   end

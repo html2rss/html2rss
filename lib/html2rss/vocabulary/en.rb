@@ -67,6 +67,7 @@ module Html2rss
         page_link: %w[prev previous next older newer first last],
         page_link_label: NONE,
         clock_suffix: NONE,
+        relative_time: [/\d+[[:space:]]?(?:seconds?|minutes?|mins?|hours?|hrs?|days?|weeks?)\s+ago/],
         date_piece: NONE,
         element_label: NONE,
         podcast_word: %w[podcast episode audio],

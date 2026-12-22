@@ -58,6 +58,7 @@ module Html2rss
           /(?:page\s+)?pr(?:é|e)c(?:é|e)dente?/, /(?:page\s+)?suivante?/, /plus\s+anciens?/, /plus\s+r(?:é|e)cents?/
         ],
         clock_suffix: NONE,
+        relative_time: [/il\s+y\s+a\s+\d+[[:space:]]?(?:secondes?|minutes?|heures?|jours?|semaines?)/],
         date_piece: NONE,
         element_label: NONE,
         podcast_word: %w[épisode],

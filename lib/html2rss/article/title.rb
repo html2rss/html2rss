@@ -49,7 +49,7 @@ module Html2rss
       # (+11月12日 16:42+).
       DATE_PIECE = /\A(?:#{Vocabulary.alternation(:date_piece)})(?:\s+#{CLOCK})?\z/
       # The concepts a page-only language adds to the title rules, read through {Rules}.
-      OWN_CONCEPTS = %i[field_label type_label clock_suffix date_piece].freeze
+      OWN_CONCEPTS = %i[field_label type_label clock_suffix date_piece relative_time].freeze
       # Content-type markers (lowercase). Description drops them as whole leftover lines.
       TYPE_MARKERS = Vocabulary.words(:type_marker)
       # The markers as one alternation, longest first so +live blog+ wins over +live+.
@@ -58,11 +58,9 @@ module Html2rss
       # followed by whitespace, so a sign (+–5 Grad+), a path (+/e/+) or a German »quote« is not one, nor
       # a comparison before a number (+> 50 Prozent+).
       SEPARATOR_MARK = %r{(?:[:|•·–—/»›→-]|>(?![[:space:]]*\d))(?=[[:space:]]|\z)}
-      # Leading separators of a headline (+Kicker</span> – Headline+ leaves +– Headline+).
-      LEADING_SEPARATORS = /\A(?:[[:space:]]|#{SEPARATOR_MARK})+/
       # A leading Japanese bracket (+【…】+ or +＜…＞+) of one to thirty characters, with headline text after it.
       LEADING_BRACKET = /\A[【＜][[:space:]]*([^】＞]{1,30}?)[[:space:]]*[】＞][[:space:]]*(?=\S)/
-      Rules = Data.define(:markers, :kicker_noise, :label_piece, :own_date_piece, :bare)
+      Rules = Data.define(:markers, :kicker_noise, :headline_noise, :label_piece, :own_date_piece, :bare)
 
       # The page-language dependent reading of a kicker: the type markers that apply (lowercase) and the leading
       # kicker noise built on them (separators, separated clocks, screen-reader field labels (+Section:+) and
@@ -89,7 +87,9 @@ module Html2rss
           union = ->(concept) { Vocabulary.union(concept, own) }
           label = label(union)
           date = own.fetch(:date_piece)
+          relative = union.call(:relative_time)
           new(markers:, label_piece: /\A(?:#{label})\z/, bare: nil, kicker_noise: kicker_noise(label, markers, union),
+              headline_noise: RelativeTime.headline_noise(relative),
               own_date_piece: (/\A(?:#{date})(?:\s+#{CLOCK})?\z/ unless date.empty?))
         end
 
@@ -107,7 +107,7 @@ module Html2rss
             \A(?:
               [[:space:]] | #{SEPARATOR_MARK} | #{label} | #{bracket}
               | #{CLOCK}(?:\s*(?:#{union.call(:clock_suffix)}))?(?=[[:space:]]*(?:#{SEPARATOR_MARK}|\z))
-              | #{RelativeTime::NOISE}(?=[[:space:]]*(?:#{SEPARATOR_MARK}|\z))
+              | #{RelativeTime.kicker_noise(union.call(:relative_time))}
             )+
           /x
         end
@@ -134,7 +134,7 @@ module Html2rss
       # A kicker that already ends a sentence (+Kicker?+) joins its headline with a space, not a colon.
       TERMINAL_PUNCTUATION = /[?!…‽]\z/
       private_constant :MARKER_ALTERNATION, :LEADING_BRACKET, :OWN_NONE,
-                       :LEADING_SEPARATORS, :RULES_BY_SCOPE, :TRAILING_SEPARATORS, :SPACED_COLON, :TERMINAL_PUNCTUATION,
+                       :RULES_BY_SCOPE, :TRAILING_SEPARATORS, :SPACED_COLON, :TERMINAL_PUNCTUATION,
                        :FRENCH
 
       class << self
@@ -239,7 +239,7 @@ module Html2rss
         private
 
         def join(headline, kicker, rules, tidy)
-          head, top = peel_bracket(trim(headline, LEADING_SEPARATORS, tidy), trim(kicker, rules.kicker_noise, tidy),
+          head, top = peel_bracket(trim(headline, rules.headline_noise, tidy), trim(kicker, rules.kicker_noise, tidy),
                                    rules.markers)
           return head if top.nil? || rules.markers.include?(read(top).to_s.downcase)
           return top unless head
@@ -264,7 +264,7 @@ module Html2rss
         def trim(text, prefix, tidy)
           return unless (collapsed = collapse(text))
 
-          trimmed = collapsed.sub(prefix, '').sub(RelativeTime::LEADING, '').sub(TRAILING_SEPARATORS, '')
+          trimmed = collapsed.sub(prefix, '').sub(TRAILING_SEPARATORS, '')
           trimmed = trimmed.sub(SPACED_COLON, "\\1#{SEPARATOR}") if tidy
           trimmed unless trimmed.empty?
         end

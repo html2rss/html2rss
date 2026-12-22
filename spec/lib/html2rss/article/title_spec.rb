@@ -231,7 +231,17 @@ RSpec.describe Html2rss::Article::Title do
         ['Two years ago: a look back', nil] => 'Two years ago: a look back',
         ['5 years ago I left the city', nil] => '5 years ago I left the city',
         ['Hours ago the bridge fell', nil] => 'Hours ago the bridge fell',
-        ['Tower Transit trials boards', 'Days ago in history'] => 'Days ago in history: Tower Transit trials boards'
+        ['Tower Transit trials boards', 'Days ago in history'] => 'Days ago in history: Tower Transit trials boards',
+        ['Zoo opens', 'vor 3 Tagen im Zoo'] => 'vor 3 Tagen im Zoo: Zoo opens',
+        ['Zoo opens', 'Posted 5 minutes ago'] => 'Posted 5 minutes ago: Zoo opens',
+        ['Zoo opens', 'Politics · 5 minutes ago'] => 'Politics · 5 minutes ago: Zoo opens',
+        ['Zoo opens', 'hace 3 días que no llueve'] => 'hace 3 días que no llueve: Zoo opens',
+        ['Zoo opens', 'il y a 2 heures'] => 'Zoo opens',
+        ['Vor 3 Stunden: Zoo opens', nil] => 'Zoo opens',
+        ['Vor 3 Jahren: Zoo opens', nil] => 'Vor 3 Jahren: Zoo opens',
+        ['hace 2 horas - Zoo opens', nil] => 'Zoo opens',
+        ["5\u00A0minutes ago: Zoo opens", nil] => 'Zoo opens',
+        ['3 days ago: the trial that changed the city', nil] => 'the trial that changed the city'
       }.each do |(headline, kicker), expected|
         it "composes #{headline.inspect} with kicker #{kicker.inspect} as #{expected.inspect}" do
           expect(described_class.compose(headline, kicker:, vocabulary: all_scope)).to eq(expected)

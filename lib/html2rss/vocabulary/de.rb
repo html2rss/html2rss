@@ -64,6 +64,7 @@ module Html2rss
           'neuere', 'ältere beiträge', 'neuere beiträge', 'zurück', 'weiter'
         ],
         clock_suffix: %w[Uhr],
+        relative_time: [/vor\s+\d+[[:space:]]?(?:sekunden?|minuten?|stunden?|tagen?|wochen?)/],
         date_piece: NONE,
         element_label: NONE,
         podcast_word: NONE,

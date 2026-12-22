@@ -34,7 +34,8 @@ module Html2rss
     # A concept a language does not use. Explicit, so a missing concept is an error and an empty one is not. Every
     # human-language concept has terms in every language in {SHARED_LANGUAGES}; the cells that may be NONE are listed
     # in the conformance spec: the suffix reading (only Japanese has it) and the topic lead-ins (Japanese has none),
-    # +page_link+ (English only), and a clock suffix, a date piece and an element label (one language each).
+    # +page_link+ (English only), a clock suffix, a date piece and an element label (one language each), and a
+    # relative-time phrase (the four languages that have one).
     NONE = [].freeze
 
     # Concepts read as exact strings.
@@ -49,7 +50,7 @@ module Html2rss
     PATTERN_CONCEPTS = %i[
       utility_prefix utility recommended utility_cta read_more list_more topic_lead topic_preposition read_more_suffix
       new_window_notice paid_label ad_word field_label type_label pager_label page_link page_link_label
-      clock_suffix date_piece element_label podcast_word podcast_unspaced
+      clock_suffix date_piece relative_time element_label podcast_word podcast_unspaced
     ].freeze
 
     # Word concepts that honour {Language#ambiguous} (the path words; type markers read every language).
@@ -69,7 +70,7 @@ module Html2rss
     # concept would have a dead term, so the conformance spec rejects it.
     PAGE_PATTERNS = %i[utility_cta read_more list_more topic_lead topic_preposition read_more_suffix
                        new_window_notice paid_label ad_word element_label field_label type_label clock_suffix date_piece
-                       pager_label page_link page_link_label].freeze
+                       relative_time pager_label page_link page_link_label].freeze
 
     # Every concept each language in {SHARED_LANGUAGES} declares.
     CONCEPTS = (WORD_CONCEPTS + PATTERN_CONCEPTS).freeze
