@@ -5,26 +5,15 @@ require 'ipaddr'
 require 'nokogiri'
 require 'public_suffix'
 
-# Upstream gap (uri-whatwg_parser 0.4.0): requiring the gem replaces the process-wide +URI::DEFAULT_PARSER+ (and
-# +URI.parser=+, hence +URI::PARSER+, +URI::Parser+ and the +URI::REGEXP+-style constants) with its parser, and
-# prepends +URI::WhatwgParser::Generic+ to +URI::Generic+. Other libraries then see the Standard's rules: HTTPX
-# calls +URI.parse("https://:443")+ for +Alt-Svc: h3=":443"+ and the gem raises "host is missing", so fetches
-# from CDN-fronted sites fail. This library only needs +URI::WHATWG_PARSER+ inside {Html2rss::Url}, so stdlib's
-# +URI::RFC3986_PARSER+ is put back right after the require, even when another gem already loaded the gem first.
+# uri-whatwg_parser (since 0.5.0) leaves the process-wide +URI::DEFAULT_PARSER+ alone: only
+# +uri/whatwg_parser/default+ installs it globally, and that file is never required here. So HTTPX, Rack and other
+# libraries keep stdlib's RFC 3986 rules (HTTPX calls +URI.parse("https://:443")+ for +Alt-Svc: h3=":443"+, which
+# the Standard rejects), and {Html2rss::Url} names +URI::WHATWG_PARSER+ explicitly.
 #
-# The prepended +URI::Generic+ module stays: it defers to stdlib unless the instance was built with a WHATWG
-# parser, which only {Html2rss::Url.parse} does. A +URI::Generic+ built with another parser (for example
-# +URI::RFC2396_PARSER+) ends up with the default RFC 3986 parser for its later +merge+, +route_from+ and +escape+.
-#
-# The swap mutates process-wide constants without a lock: require +html2rss+ at boot (eager load), before any
-# thread parses a URL. Remove once the gem offers a mode that does not install itself globally, or a
-# stdlib-compatible fallback.
+# The gem still prepends +URI::WhatwgParser::Generic+ to +URI::Generic+; it defers to stdlib unless the instance was
+# built with a WHATWG parser, which only {Html2rss::Url.parse} does.
+# +spec/lib/html2rss/global_uri_parser_spec.rb+ fails if a dependency installs the gem globally again.
 require 'uri/whatwg_parser'
-# rubocop:disable Html2rss/NoMetaprogramming -- undoing the gem's own constant swap needs remove_const/const_set
-URI.send(:remove_const, :DEFAULT_PARSER)
-URI.const_set(:DEFAULT_PARSER, URI::RFC3986_PARSER)
-# rubocop:enable Html2rss/NoMetaprogramming
-URI.parser = URI::RFC3986_PARSER
 
 module Html2rss
   ##
@@ -126,7 +115,7 @@ module Html2rss
     # named explicitly (+URI::WHATWG_PARSER+) because the gem is not the global +URI::DEFAULT_PARSER+ here.
     #
     # Builds a plain +URI::Generic+ from +split+ instead of calling +URI::WHATWG_PARSER.parse+. Upstream gap
-    # (uri-whatwg_parser 0.4.0): +parse+ goes through +URI.for+, which picks stdlib scheme classes that apply RFC
+    # (uri-whatwg_parser 0.5.0): +parse+ goes through +URI.for+, which picks stdlib scheme classes that apply RFC
     # rules the Standard does not have: +URI::MailTo+ raises on +mailto:addr1?to=jon+ and +URI::LDAP+ drops
     # the +389+ of +ldap://h:389/+. +set_raw_path+ repeats what +parse+ does after +split+, so a non-special URL
     # with an empty first segment keeps its +/.+ (+non-spec:/.//p+). Remove both once +parse+ returns a
