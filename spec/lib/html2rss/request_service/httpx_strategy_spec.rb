@@ -413,6 +413,15 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       expect { HTTPX::AltSvc.parse('h3=":443"; ma=86400').to_a }.not_to raise_error
     end
 
+    it 'refuses to retry a terminal redirect to a non-http(s) Location', :aggregate_failures do
+      allow(policy).to receive(:max_redirects).and_return(0)
+      stub = stub_request(:get, 'https://example.com')
+             .to_return(status: 302, headers: { 'Location' => 'file:///etc/hosts' })
+
+      expect { execute }.to raise_error(Html2rss::RequestService::RedirectLimitReached)
+      expect(stub).to have_been_requested.once
+    end
+
     it 'maps a terminal redirect to an unparseable Location to MalformedResponse keeping the cause',
        :aggregate_failures do
       allow(policy).to receive(:max_redirects).and_return(0)
