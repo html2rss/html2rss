@@ -187,10 +187,11 @@ module Html2rss
 
       def scraper_base_url
         @scraper_base_url ||= begin
-          configured = ENV.fetch('BOTASAURUS_SCRAPER_URL') do
+          unless RequestService.botasaurus_configured?
             raise BotasaurusNotConfigured, 'BOTASAURUS_SCRAPER_URL is required for strategy=botasaurus.'
           end
-          Html2rss::Url.for_channel(configured)
+
+          Html2rss::Url.for_channel(ENV.fetch('BOTASAURUS_SCRAPER_URL'))
         rescue Html2rss::InvalidUrl => error
           raise BotasaurusNotConfigured, "BOTASAURUS_SCRAPER_URL is invalid: #{error.message}"
         end

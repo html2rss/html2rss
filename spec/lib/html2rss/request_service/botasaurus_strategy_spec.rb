@@ -745,6 +745,13 @@ RSpec.describe Html2rss::RequestService::BotasaurusStrategy do
       end
     end
 
+    it 'reads a blank BOTASAURUS_SCRAPER_URL as missing' do
+      ClimateControl.modify(BOTASAURUS_SCRAPER_URL: ' ') do
+        expect { execute }
+          .to raise_error(Html2rss::RequestService::BotasaurusNotConfigured, /BOTASAURUS_SCRAPER_URL is required/)
+      end
+    end
+
     it 'raises configuration error when BOTASAURUS_SCRAPER_URL is invalid' do
       ClimateControl.modify(BOTASAURUS_SCRAPER_URL: 'not-a-url') do
         expect { execute }
