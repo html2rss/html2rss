@@ -142,7 +142,7 @@ module Html2rss
         return false if @terminal_redirect_retried
 
         target = terminal_redirect_url(raw_response)
-        target && target.to_s != request_url.to_s
+        target&.web? && target.to_s != request_url.to_s
       end
 
       def retry_from_terminal_redirect!(raw_response, deadline:)
