@@ -19,10 +19,14 @@ module Html2rss
         ALL = %i[build defer drop].to_h { |name| [name, new(name:)] }.freeze
         private_class_method :new
 
-        ##
-        # @param name [Symbol, String]
-        # @return [Verdict]
-        def self.[](name) = ALL.fetch(name.to_sym) { raise InvalidOption, "unknown verdict: #{name.inspect}" }
+        class << self
+          undef [] # drop Data's own .[] first, or redefining it warns
+
+          ##
+          # @param name [Symbol, String]
+          # @return [Verdict]
+          def [](name) = ALL.fetch(name.to_sym) { raise InvalidOption, "unknown verdict: #{name.inspect}" }
+        end
 
         ##
         # @return [Boolean]

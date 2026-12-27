@@ -16,12 +16,16 @@ module Html2rss
         # Default: a requested section is never swapped for the wider site.
         DEFAULT = ALL.fetch(:section)
 
-        ##
-        # @param name [Symbol, String] +section+ or +site+
-        # @return [Scope]
-        # @raise [InvalidOption] when the name is not a known scope
-        def self.[](name)
-          ALL.fetch(name.to_sym) { raise InvalidOption, "unknown entry resolution scope: #{name.inspect}" }
+        class << self
+          undef [] # drop Data's own .[] first, or redefining it warns
+
+          ##
+          # @param name [Symbol, String] +section+ or +site+
+          # @return [Scope]
+          # @raise [InvalidOption] when the name is not a known scope
+          def [](name)
+            ALL.fetch(name.to_sym) { raise InvalidOption, "unknown entry resolution scope: #{name.inspect}" }
+          end
         end
 
         ##

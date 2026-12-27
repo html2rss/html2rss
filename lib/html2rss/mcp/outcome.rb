@@ -32,10 +32,14 @@ module Html2rss
         ALL = Playbook::GUIDANCE.to_h { |name, guidance| [name, new(name:, guidance:)] }.freeze
         private_class_method :new
 
-        ##
-        # @param name [Symbol, String]
-        # @return [NextStep]
-        def self.[](name) = ALL.fetch(name.to_sym) { raise InvalidOption, "unknown next_step: #{name.inspect}" }
+        class << self
+          undef [] # drop Data's own .[] first, or redefining it warns
+
+          ##
+          # @param name [Symbol, String]
+          # @return [NextStep]
+          def [](name) = ALL.fetch(name.to_sym) { raise InvalidOption, "unknown next_step: #{name.inspect}" }
+        end
       end
 
       ##
