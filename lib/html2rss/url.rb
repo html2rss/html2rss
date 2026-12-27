@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require 'cgi'
+require 'cgi/escape' # on Ruby < 4.0 the unescape methods raise without an explicit encoding
 require 'ipaddr'
 require 'nokogiri'
 require 'public_suffix'
@@ -321,7 +321,7 @@ module Html2rss
     def query_values
       query_params.to_h do |pair|
         name, _, value = pair.partition('=')
-        [CGI.unescape(name).scrub, CGI.unescape(value).scrub]
+        [CGI.unescape(name, Encoding::UTF_8).scrub, CGI.unescape(value, Encoding::UTF_8).scrub]
       end
     end
 
@@ -337,7 +337,7 @@ module Html2rss
     # @return [Array<String>] decoded path segments
     def decoded_path_segments
       path_segments.map do |segment|
-        decoded = CGI.unescapeURIComponent(segment).scrub
+        decoded = CGI.unescapeURIComponent(segment, Encoding::UTF_8).scrub
         decoded.ascii_only? ? decoded : decoded.unicode_normalize(:nfc)
       end
     end
@@ -414,7 +414,7 @@ module Html2rss
     #   url = Url.from_absolute('https://example.com')
     #   url.channel_titleized # => "example.com"
     def channel_titleized
-      nicer_path = CGI.unescapeURIComponent(path).split('/').reject(&:empty?)
+      nicer_path = CGI.unescapeURIComponent(path, Encoding::UTF_8).split('/').reject(&:empty?)
 
       nicer_path.any? ? "#{host}: #{nicer_path.map(&:capitalize).join(' ')}" : host
     end
