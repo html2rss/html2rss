@@ -337,7 +337,7 @@ module Html2rss
     # @return [Array<String>] decoded path segments
     def decoded_path_segments
       path_segments.map do |segment|
-        decoded = CGI.unescapeURIComponent(segment, Encoding::UTF_8).scrub
+        decoded = decode_path(segment)
         decoded.ascii_only? ? decoded : decoded.unicode_normalize(:nfc)
       end
     end
@@ -414,7 +414,7 @@ module Html2rss
     #   url = Url.from_absolute('https://example.com')
     #   url.channel_titleized # => "example.com"
     def channel_titleized
-      nicer_path = CGI.unescapeURIComponent(path, Encoding::UTF_8).split('/').reject(&:empty?)
+      nicer_path = decode_path(path).split('/').reject(&:empty?)
 
       nicer_path.any? ? "#{host}: #{nicer_path.map(&:capitalize).join(' ')}" : host
     end
@@ -547,6 +547,10 @@ module Html2rss
     def comparison_key = self.class.upcase_escapes(to_s)
 
     private
+
+    # Path text percent-decoded to valid UTF-8, U+FFFD for bytes that are not. A plus sign stays as written, unlike in
+    # {#query_values}.
+    def decode_path(text) = CGI.unescapeURIComponent(text, Encoding::UTF_8).scrub
 
     # +names+ with escapes upcased, so a name matches whichever escape case a URL spells it in.
     def folded_names(names) = names.to_set { self.class.upcase_escapes(_1) }

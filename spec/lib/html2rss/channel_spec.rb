@@ -78,6 +78,14 @@ RSpec.describe Html2rss::Channel do
       end
     end
 
+    context 'without a title and with invalid UTF-8 bytes in the URL' do
+      let(:url) { Html2rss::Url.from_absolute('https://example.com/%FF/x') }
+
+      it 'generates a valid title from the URL' do
+        expect(instance.title).to eq("example.com: \uFFFD X")
+      end
+    end
+
     it_behaves_like 'returns overridden value', :title, :title, 'Custom Title'
 
     context 'with empty title tag' do
