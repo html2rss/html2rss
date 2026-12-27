@@ -325,7 +325,10 @@ RSpec.describe Html2rss::Url do
       'http://www.example.com' => 'www.example.com',
       'http://www.example.com/foobar' => 'www.example.com: Foobar',
       'http://www.example.com/foobar/baz' => 'www.example.com: Foobar Baz',
-      'http://www.example.com/foo%20bar' => 'www.example.com: Foo bar'
+      'http://www.example.com/foo%20bar' => 'www.example.com: Foo bar',
+      'http://www.example.com/foo+bar' => 'www.example.com: Foo+bar',
+      'http://www.example.com/caf%C3%A9/x' => 'www.example.com: Café X',
+      'http://www.example.com/%FF/x' => "www.example.com: \uFFFD X"
     }.each_pair do |url_string, expected|
       it "channel titleizes #{url_string} to #{expected}" do
         url = described_class.from_absolute(url_string)
@@ -339,6 +342,12 @@ RSpec.describe Html2rss::Url do
       url = described_class.from_absolute('https://example.com/index.php?rest_route=%2F&per_page=100')
 
       expect(url.query_values).to eq('rest_route' => '/', 'per_page' => '100')
+    end
+
+    it 'decodes plus signs and escapes in names and values, scrubbing invalid UTF-8' do
+      url = described_class.from_absolute('https://example.com/?a+b%2B%FF=c+d%2B%FF')
+
+      expect(url.query_values).to eq("a b+\uFFFD" => "c d+\uFFFD")
     end
 
     it 'returns an empty hash when the url has no query string' do
