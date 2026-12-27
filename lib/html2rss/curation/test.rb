@@ -15,10 +15,14 @@ module Html2rss
         ALL = %i[schema execution min_items quality].to_h { |name| [name, new(name:)] }.freeze
         private_class_method :new
 
-        ##
-        # @param name [Symbol, String]
-        # @return [FailureKind]
-        def self.[](name) = ALL.fetch(name.to_sym) { raise InvalidOption, "unknown failure kind: #{name.inspect}" }
+        class << self
+          undef [] # drop Data's own .[] first, or redefining it warns
+
+          ##
+          # @param name [Symbol, String]
+          # @return [FailureKind]
+          def [](name) = ALL.fetch(name.to_sym) { raise InvalidOption, "unknown failure kind: #{name.inspect}" }
+        end
 
         ##
         # @return [Boolean]

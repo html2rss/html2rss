@@ -43,10 +43,14 @@ module Html2rss
             .to_h { |name| [name, new(name:)] }.freeze
       private_class_method :new
 
-      ##
-      # @param name [Symbol, String]
-      # @return [SurfaceCategory]
-      def self.[](name) = ALL.fetch(name.to_sym) { raise InvalidOption, "unknown surface category: #{name.inspect}" }
+      class << self
+        undef [] # drop Data's own .[] first, or redefining it warns
+
+        ##
+        # @param name [Symbol, String]
+        # @return [SurfaceCategory]
+        def [](name) = ALL.fetch(name.to_sym) { raise InvalidOption, "unknown surface category: #{name.inspect}" }
+      end
 
       ##
       # Classifies why scrapers could not extract from a parsed page.

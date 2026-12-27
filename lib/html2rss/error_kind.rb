@@ -25,11 +25,15 @@ module Html2rss
     }.to_h { |name, retryable| [name, new(name:, retryable:)] }.freeze
     private_class_method :new
 
-    ##
-    # @param name [Symbol, String] one of +ALL.keys+
-    # @return [ErrorKind]
-    # @raise [InvalidOption] when the name is not a known kind
-    def self.[](name) = ALL.fetch(name.to_sym) { raise InvalidOption, "unknown error kind: #{name.inspect}" }
+    class << self
+      undef [] # drop Data's own .[] first, or redefining it warns
+
+      ##
+      # @param name [Symbol, String] one of +ALL.keys+
+      # @return [ErrorKind]
+      # @raise [InvalidOption] when the name is not a known kind
+      def [](name) = ALL.fetch(name.to_sym) { raise InvalidOption, "unknown error kind: #{name.inspect}" }
+    end
 
     ##
     # @return [Boolean] whether repeating the same request may succeed
