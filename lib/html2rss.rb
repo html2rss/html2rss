@@ -222,10 +222,18 @@ module Html2rss
   #
   # Prefer this when the same scrape must render as RSS and JSON Feed (e.g. web cache).
   #
-  # @param raw_config [Hash{Symbol => Object}] feed configuration
+  # @param raw_config [Hash{Symbol => Object}, nil] feed configuration as a Hash
+  # @param request_id [String, nil] the caller's correlation ID: at most 119 characters of +[A-Za-z0-9._-]+,
+  #   without +..+ or a trailing +.+. Each Botasaurus request sends it as +X-Request-Id+ with a random suffix
+  #   (+<request_id>.<8 hex>+). Any other value is ignored and each request gets a fresh UUID.
+  # @param config [Hash{Symbol => Object}] feed configuration given as keywords, in place of +raw_config+
+  # @option config [Object] :* any feed config key (+channel+, +selectors+, +auto_source+, ...)
   # @return [Html2rss::FeedResult]
-  def self.feed_result(raw_config)
-    FeedPipeline.new(raw_config).to_result
+  # @raise [InvalidOption] unless exactly one of +raw_config+ and keyword config is given
+  def self.feed_result(raw_config = nil, request_id: nil, **config)
+    raise InvalidOption, 'pass the feed config either as a Hash or as keywords' if raw_config.nil? == config.empty?
+
+    FeedPipeline.new(raw_config || config, request_id:).to_result
   end
 
   ##

@@ -157,10 +157,16 @@ module Html2rss
         Log.event(
           :info, 'request_service.timeout',
           host:,
-          strategy: self.class.name,
+          strategy: self.class.name, **correlation_fields,
           message: "#{self.class}: request timeout #{detail.join(' ')}"
         )
       end
+
+      # Request IDs a structured log line carries so it joins the caller's and the remote service's logs; absent
+      # IDs are left out.
+      #
+      # @return [Hash{Symbol => String}]
+      def correlation_fields = { request_id: ctx.request_id }.compact
 
       # @param error [StandardError]
       # @return [void]

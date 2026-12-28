@@ -115,6 +115,26 @@ RSpec.describe Html2rss::RequestService::Context do
       expect(instance.advertisement).to be_nil
     end
 
+    # A kept ID still passes the scraper rule (botasaurus-scrape-api infra/request_id.py) once composed.
+    ['web-1a2b', 'a', 'A.b_c-9', 'x' * 119].each do |valid|
+      it "keeps the request ID #{valid[0, 12].inspect} (#{valid.length} chars)", :aggregate_failures do
+        request_id = described_class.new(url:, budget:, request_id: valid).request_id
+
+        expect(request_id).to eq(valid)
+        expect("#{request_id}.#{'f' * 8}").to match(/\A(?!.*\.\.)[A-Za-z0-9._-]{1,128}\z/)
+      end
+    end
+
+    it 'keeps a request ID given as a String subclass' do
+      expect(described_class.new(url:, budget:, request_id: Class.new(String).new('web-1')).request_id).to eq('web-1')
+    end
+
+    [nil, '', 'x' * 120, 'a..b', 'ends.', 'has space', " padded\t", "line\nbreak", 'a/b', 'é', 42].each do |invalid|
+      it "drops the request ID #{invalid.inspect[0, 16]}" do
+        expect(described_class.new(url:, budget:, request_id: invalid).request_id).to be_nil
+      end
+    end
+
     context 'with a request that has non-string keys' do
       let(:request) { { 1 => 'x' } }
 
@@ -193,6 +213,12 @@ RSpec.describe Html2rss::RequestService::Context do
       expect(follow_up.request).to eq(instance.request)
       expect(follow_up.relation).to eq(:pagination)
       expect(follow_up.headers).to eq(instance.headers)
+    end
+
+    it 'shares the caller request ID with the derived context' do
+      context = described_class.new(url: 'https://example.com', policy:, budget:, request_id: 'web-1')
+
+      expect(context.follow_up(url: 'https://example.com/page/2', relation: :pagination).request_id).to eq('web-1')
     end
 
     it 'carries no advertisement unless one is given' do
