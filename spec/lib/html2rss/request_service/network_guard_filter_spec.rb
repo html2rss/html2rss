@@ -141,6 +141,19 @@ RSpec.describe Html2rss::RequestService::NetworkGuardFilter do
       end
     end
 
+    it 'has the default session refuse a metadata address answered by the system resolver', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- resolver and socket stubs
+      allow(Addrinfo).to receive(:getaddrinfo).and_return([Addrinfo.tcp('168.63.129.16', 443)])
+      allow(HTTPX::TCP).to receive(:new).and_raise(HTTPX::ConnectionError, 'no socket in specs')
+      response = with_mocks_off do
+        Html2rss::RequestService::HttpxStrategy.base_ssrf_session.with(resolver_class: :system, max_retries: 0)
+                                               .get('https://nat64.test/feed')
+      end
+
+      expect(response.error).to be_a(HTTPX::ServerSideRequestForgeryError)
+      expect(Addrinfo).to have_received(:getaddrinfo).with('nat64.test', any_args)
+      expect(HTTPX::TCP).not_to have_received(:new)
+    end
+
     it 'has the opt-in session fail a request whose only answers are metadata addresses', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- session setup
       allow(HTTPX::TCP).to receive(:new).and_raise(HTTPX::ConnectionError, 'no socket in specs')
       response = with_mocks_off do
