@@ -177,6 +177,22 @@ RSpec.describe Html2rss::RequestService::Context do
     end
   end
 
+  describe '.valid_request_id?' do
+    it 'accepts an ID in the scraper-safe alphabet' do
+      expect(described_class.valid_request_id?('abc-1.2_3')).to be(true)
+    end
+
+    it 'accepts a 119-character ID' do
+      expect(described_class.valid_request_id?('x' * 119)).to be(true)
+    end
+
+    [nil, 42, 'a..b', 'abc.', 'x' * 120, 'ab c', "caf\u00e9", "\xFF".dup.force_encoding('UTF-8')].each do |invalid|
+      it "rejects #{invalid.inspect[0, 24]}" do
+        expect(described_class.valid_request_id?(invalid)).to be(false)
+      end
+    end
+  end
+
   describe '#follow_up' do
     subject(:follow_up) { instance.follow_up(url: 'https://example.com/page/2', relation: :pagination) }
 
