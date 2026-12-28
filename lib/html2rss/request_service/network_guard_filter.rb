@@ -10,6 +10,7 @@ module Html2rss
     # +ssrf_filter+ denies the whole NAT64 prefix; here it is released via +safe_private_ranges+
     # only together with a per-address check by {NetworkGuard} (embedded IPv4) and HTTPX's own
     # IPv4 list on the embedded address. Either denying an address drops it (fail closed).
+    # Every cloud metadata address is refused here at connect too, not only by the pre-request check.
     # Loading +:ssrf_filter+ first as a dependency keeps this module ahead of it in the
     # ancestors; a spec pins that order.
     #
@@ -61,9 +62,10 @@ module Html2rss
         end
 
         # @param ipaddr [IPAddr]
-        # @return [Boolean] true when the guard or HTTPX's IPv4 list denies the address
+        # @return [Boolean] true when the guard (private ranges and every cloud metadata address) or
+        #   HTTPX's IPv4 list denies the address
         def denied?(ipaddr)
-          return true if GUARD.blocked_ip?(ipaddr)
+          return true if GUARD.blocked_ip?(ipaddr) || GUARD.metadata_ip?(ipaddr)
 
           embedded = GUARD.embedded_ipv4(ipaddr)
           !embedded.nil? && HTTPX::Plugins::SsrfFilter.unsafe_ip_address?(embedded)
