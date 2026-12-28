@@ -52,7 +52,8 @@ module Html2rss
     # Shared Thor request/transport options for feed-producing commands.
     def self.feed_transport_options
       method_option :strategy, type: :string, desc: STRATEGY_OPTION_DESC, enum: STRATEGY_OPTION_ENUM
-      method_option :max_redirects, type: :numeric, desc: 'Max redirects to follow'
+      method_option :max_redirects, type: :numeric,
+                                    desc: 'Max redirects per request, HTTP and meta refresh together (default 10)'
       method_option :max_requests, type: :numeric, desc: 'Max request budget'
       method_option :input, type: :string, desc: 'Local HTML file path'
     end
