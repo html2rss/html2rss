@@ -197,6 +197,18 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       expect(result.url.to_s).to eq('https://example.com/final')
     end
 
+    it 'validates each hop from the URL that redirected to it' do # rubocop:disable RSpec/ExampleLength -- one stub per hop
+      %w[https://example.com https://example.com/1 https://example.com/2].each_cons(2) do |from, to|
+        stub_request(:get, from).to_return(status: 302, headers: { 'Location' => to })
+      end
+      stub_request(:get, 'https://example.com/2').to_return(status: 200, body: '<html>x</html>')
+
+      execute
+      expect(policy).to have_received(:validate_redirect!)
+        .with(hash_including(from_url: Html2rss::Url.from_absolute('https://example.com/1'),
+                             to_url: Html2rss::Url.from_absolute('https://example.com/2')))
+    end
+
     it 'validates hops of an advertised feed with the page advertisement' do # rubocop:disable RSpec/ExampleLength -- redirect verification
       advertisement = Html2rss::RequestService::FeedAdvertisement.from_document(
         Nokogiri::HTML5('<head></head>'), page_url: 'https://example.com/'
