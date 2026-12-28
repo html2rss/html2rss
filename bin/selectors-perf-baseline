@@ -3,7 +3,7 @@
 
 # Captures wall time + allocation baseline for the selectors extraction path.
 # Budget rule: bin/lib/perf_baseline.rb.
-# Usage: mise exec -- bin/selectors-perf-baseline [--write PATH] [--check PATH]
+# Usage: bin/selectors-perf-baseline [--write PATH] [--check PATH]
 
 require 'bundler/setup'
 require 'nokogiri'

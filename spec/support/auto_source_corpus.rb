@@ -24,7 +24,7 @@ module AutoSourceCorpus # rubocop:disable Metrics/ModuleLength -- one cohesive c
   BASE_URL = 'https://example.com/news/'
   CONTENT_TYPES = { '.html' => 'text/html', '.json' => 'application/json' }.freeze
   FEED_CONTENT_TYPE = 'application/xml'
-  RECORD_COMMAND = 'mise exec -- make corpus-baseline'
+  RECORD_COMMAND = 'make corpus-baseline'
   SST_CALLS = :auto_source_corpus_sst_calls
   # Summed per-page scores, in table column order.
   SCORES = %i[junk real expected title_misses enclosure_misses image_misses].freeze

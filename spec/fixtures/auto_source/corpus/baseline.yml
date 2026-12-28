@@ -1,4 +1,4 @@
-# Auto-source corpus ratchet baseline. Re-record only via `mise exec -- make corpus-baseline`.
+# Auto-source corpus ratchet baseline. Re-record only via `make corpus-baseline`.
 ---
 app_shell_consent_links.html:
   junk: 0

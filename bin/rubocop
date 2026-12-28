@@ -10,8 +10,4 @@ cd "$repo_root"
 export RUBOCOP_CONFIG="$repo_root/.rubocop.yml"
 runner='require "rubocop"; argv = ["--cache", "false", "-c", ENV.fetch("RUBOCOP_CONFIG")] + ARGV; exit RuboCop::CLI.new.run(argv)'
 
-if command -v mise >/dev/null 2>&1; then
-  exec mise exec -- bundle exec ruby -e "$runner" -- "$@"
-fi
-
 exec bundle exec ruby -e "$runner" -- "$@"
