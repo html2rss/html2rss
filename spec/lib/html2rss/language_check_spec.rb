@@ -143,7 +143,7 @@ RSpec.describe LanguageCheck do
 
   describe '.with_base_worktree' do
     before do
-      [%w[init -q], %w[-c user.name=t -c user.email=t@t commit -q --allow-empty -m init],
+      [%w[init -q], %w[-c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q --allow-empty -m init],
        ['worktree', 'add', '--detach', '--quiet', File.join(pages_dir, 'other')]].each do |args|
         Open3.capture2e('git', '-C', pages_dir, *args)
       end
@@ -164,7 +164,8 @@ RSpec.describe LanguageCheck do
     before do
       FileUtils.mkdir_p(File.join(pages_dir, 'lib'))
       File.write(File.join(pages_dir, 'lib', 'a.rb'), "A = 1\n")
-      [%w[init -q], %w[add .], %w[-c user.name=t -c user.email=t@t commit -q -m init]].each do |args|
+      [%w[init -q], %w[add .],
+       %w[-c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q -m init]].each do |args|
         Open3.capture2e('git', '-C', pages_dir, *args)
       end
     end

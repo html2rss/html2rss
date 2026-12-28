@@ -3,7 +3,6 @@
 # Fixed seed for :property specs (spec/support/property_testing.rb); override with PROP_SEED=<n>.
 export PROP_SEED ?= 20260101
 
-RUBY_RUNNER = $(shell if command -v mise >/dev/null 2>&1; then printf 'mise exec -- '; fi)
 SHELL_SCRIPTS = \
 	bin/list-changed-paths \
 	bin/lint-changed \
@@ -47,51 +46,51 @@ quick: ## Run the fast local feedback loop
 	bin/quick
 
 test: ## Run tests
-	COVERAGE=true $(RUBY_RUNNER)bundle exec rspec
+	COVERAGE=true bundle exec rspec
 
 lint: ## Run linting
 	bin/rubocop
 
 lint-reek:
-	$(RUBY_RUNNER)bundle exec reek
+	bundle exec reek
 
 lint-yard: ## Run YARD linting on lib/
-	$(RUBY_RUNNER)bundle exec yard-lint lib/
+	bundle exec yard-lint lib/
 
 shellcheck: ## Run shellcheck on maintained shell scripts
 	shellcheck $(SHELL_SCRIPTS)
 
 schema: ## Regenerate and verify the config schema
-	$(RUBY_RUNNER)bundle exec rake config:schema
+	bundle exec rake config:schema
 	git diff --exit-code schema/html2rss-config.schema.json
 
 validate-fixtures: ## Validate fixture configs
-	$(RUBY_RUNNER)bundle exec exe/html2rss validate spec/fixtures/single.test.yml
-	$(RUBY_RUNNER)bundle exec exe/html2rss validate spec/fixtures/feeds.test.yml notitle
-	! $(RUBY_RUNNER)bundle exec exe/html2rss validate spec/fixtures/invalid_selectors.test.yml
+	bundle exec exe/html2rss validate spec/fixtures/single.test.yml
+	bundle exec exe/html2rss validate spec/fixtures/feeds.test.yml notitle
+	! bundle exec exe/html2rss validate spec/fixtures/invalid_selectors.test.yml
 
 docs: ## Generate documentation
-	$(RUBY_RUNNER)bundle exec yard doc --fail-on-warning
+	bundle exec yard doc --fail-on-warning
 
 perf-baseline: ## Record auto-source wall/alloc baseline markdown
-	$(RUBY_RUNNER)bin/heuristic-perf-baseline --write spec/perf/baseline-auto-source.md
+	bin/heuristic-perf-baseline --write spec/perf/baseline-auto-source.md
 
 perf-baseline-selectors: ## Record selectors wall/alloc baseline markdown
-	$(RUBY_RUNNER)bin/selectors-perf-baseline --write spec/perf/baseline-selectors.md
+	bin/selectors-perf-baseline --write spec/perf/baseline-selectors.md
 
 perf-baseline-feed: ## Record feed-building (native parse, RSS/JSON Feed render, descriptions) wall/alloc baseline markdown
-	$(RUBY_RUNNER)bin/feed-perf-baseline --write spec/perf/baseline-feed.md
+	bin/feed-perf-baseline --write spec/perf/baseline-feed.md
 
 perf-check: ## Fail when allocations exceed the recorded budgets (wall time is advisory)
-	$(RUBY_RUNNER)bin/heuristic-perf-baseline --check spec/perf/baseline-auto-source.md > /dev/null
-	$(RUBY_RUNNER)bin/selectors-perf-baseline --check spec/perf/baseline-selectors.md > /dev/null
-	$(RUBY_RUNNER)bin/feed-perf-baseline --check spec/perf/baseline-feed.md > /dev/null
+	bin/heuristic-perf-baseline --check spec/perf/baseline-auto-source.md > /dev/null
+	bin/selectors-perf-baseline --check spec/perf/baseline-selectors.md > /dev/null
+	bin/feed-perf-baseline --check spec/perf/baseline-feed.md > /dev/null
 
 corpus-baseline: ## Re-record the auto-source corpus ratchet baseline
-	$(RUBY_RUNNER)bin/auto-source-corpus --write-baseline
+	bin/auto-source-corpus --write-baseline
 
 compare-revisions: ## Compare auto-source on saved pages across two revisions (BASE, HEAD, PAGES, optional LIMIT)
-	$(RUBY_RUNNER)bin/compare-revisions $(BASE) $(HEAD) --pages $(PAGES) $(if $(LIMIT),--limit $(LIMIT))
+	bin/compare-revisions $(BASE) $(HEAD) --pages $(PAGES) $(if $(LIMIT),--limit $(LIMIT))
 
 # The values travel as environment variables, never spliced into the shell command, so a quote in one is data.
 language-check: export LC_CODE := $(CODE)
@@ -99,16 +98,16 @@ language-check: export LC_PAGES := $(PAGES)
 language-check: export LC_BASE := $(BASE)
 language-check: export LC_OUT := $(OUT)
 language-check: ## Evidence report for a vocabulary language on saved pages (CODE, PAGES, optional BASE, OUT)
-	$(RUBY_RUNNER)bin/language-check --code "$$LC_CODE" --pages "$$LC_PAGES" --base "$$LC_BASE" --out "$$LC_OUT"
+	bin/language-check --code "$$LC_CODE" --pages "$$LC_PAGES" --base "$$LC_BASE" --out "$$LC_OUT"
 
 ready: ## Run the local PR readiness checks
 	bin/ready
 
 mutant-test: ## Run the suite through mutant's test runner
-	$(RUBY_RUNNER)bundle exec mutant test --usage opensource
+	bundle exec mutant test --usage opensource
 
 mutant: ## Run mutation analysis for SUBJECT
-	MUTANT_JOBS=$${MUTANT_JOBS:-2} $(RUBY_RUNNER)bundle exec mutant run --usage opensource $(SUBJECT)
+	MUTANT_JOBS=$${MUTANT_JOBS:-2} bundle exec mutant run --usage opensource $(SUBJECT)
 
 worktree: ## Create .claude/worktrees/NAME on a new branch [BASE=origin/master]; shares the main checkout's vendor/bundle
 	@test -n "$(NAME)" || { echo "usage: make worktree NAME=<name> [BASE=<ref>]" >&2; exit 1; }

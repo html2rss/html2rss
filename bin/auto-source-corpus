@@ -4,7 +4,7 @@
 # Runs AutoSource over the labeled corpus in spec/fixtures/auto_source/corpus/ and prints,
 # per page and in total: junk admitted, real items found, expected items, and whether SST
 # was built. Deterministic: fixed base URL, no request session, no network.
-# Usage: mise exec -- bin/auto-source-corpus [--write-baseline]
+# Usage: bin/auto-source-corpus [--write-baseline]
 
 ENV['LOG_LEVEL'] ||= 'error'
 

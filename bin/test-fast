@@ -10,7 +10,7 @@ trap 'rm -f "$specs"' EXIT
 bin/list-changed-paths 'spec/**/*_spec.rb' >"$specs"
 
 if [ -s "$specs" ]; then
-  xargs -0 mise exec -- bundle exec rspec <"$specs"
+  xargs -0 bundle exec rspec <"$specs"
 else
-  mise exec -- bundle exec rspec --only-failures
+  bundle exec rspec --only-failures
 fi
