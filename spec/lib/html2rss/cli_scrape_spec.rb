@@ -73,8 +73,8 @@ RSpec.describe Html2rss::CLI, '#scrape' do
 
   describe 'request failures' do
     {
-      Html2rss::RequestService::RedirectLimitReached => 'too many. already retried the last redirect hop once; ' \
-                                                        'retry with higher --max-redirects ' \
+      Html2rss::RequestService::RedirectLimitReached => 'too many. HTTP redirects and meta refreshes share ' \
+                                                        'one budget; retry with higher --max-redirects ' \
                                                         'or use the final URL directly.',
       Html2rss::RequestService::RequestBudgetExceeded => 'too many. retry with higher --max-requests or increase ' \
                                                          'request.max_requests in config.'

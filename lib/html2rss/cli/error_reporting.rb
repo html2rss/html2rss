@@ -39,7 +39,7 @@ module Html2rss
       def error_text(error)
         case error
         when RequestService::RedirectLimitReached
-          "#{error}. already retried the last redirect hop once; " \
+          "#{error}. HTTP redirects and meta refreshes share one budget; " \
           'retry with higher --max-redirects or use the final URL directly.'
         when RequestService::RequestBudgetExceeded
           "#{error}. retry with higher --max-requests or increase request.max_requests in config."
