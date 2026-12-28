@@ -227,32 +227,27 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       expect { execute }.to raise_error(Html2rss::RequestService::RedirectLimitReached)
     end
 
-    it 'retries the terminal redirect location once and succeeds', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- terminal redirect retry
-      stub_request(:get, 'https://example.com')
-        .to_return(status: 301, headers: { 'Location' => 'https://example.com/1' })
-      stub_request(:get, 'https://example.com/1')
-        .to_return(status: 301, headers: { 'Location' => 'https://example.com/2' })
-      stub_request(:get, 'https://example.com/2')
-        .to_return(status: 301, headers: { 'Location' => 'https://example.com/3' })
-      stub_request(:get, 'https://example.com/3')
-        .to_return(status: 301, headers: { 'Location' => 'https://example.com/terminal' })
-      stub_request(:get, 'https://example.com/terminal')
-        .to_return(status: 200, body: '<html>terminal-success</html>', headers: { 'Content-Type' => 'text/html' })
+    it 'raises RedirectLimitReached on hop max_redirects + 1 without a second budget', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- one stub per hop
+      %w[https://example.com https://example.com/1 https://example.com/2 https://example.com/3
+         https://example.com/terminal].each_cons(2) do |from, to|
+        stub_request(:get, from).to_return(status: 301, headers: { 'Location' => to })
+      end
+      terminal = stub_request(:get, 'https://example.com/terminal').to_return(status: 200, body: '<html>x</html>')
 
-      result = execute
-      expect(result.status).to eq(200)
-      expect(result.body).to eq('<html>terminal-success</html>')
-      expect(result.url.to_s).to eq('https://example.com/terminal')
-      expect(budget).to have_received(:consume!).once
+      expect { execute }.to raise_error(Html2rss::RequestService::RedirectLimitReached, /limit 3/)
+      expect(terminal).not_to have_been_requested
+      expect(a_request(:get, 'https://example.com/3')).to have_been_made.once
     end
 
-    it 'resolves a terminal redirect Location against the current URL as a browser does', :aggregate_failures do
-      allow(policy).to receive(:max_redirects).and_return(0)
-      stub_request(:get, 'https://example.com').to_return(status: 301, headers: { 'Location' => '\\final\\page' })
-      stub_request(:get, 'https://example.com/final/page')
-        .to_return(status: 200, body: '<html>ok</html>', headers: { 'Content-Type' => 'text/html' })
+    it 'follows a chain of exactly max_redirects hops' do # rubocop:disable RSpec/ExampleLength -- one stub per hop
+      %w[https://example.com https://example.com/1 https://example.com/2
+         https://example.com/3].each_cons(2) do |from, to|
+        stub_request(:get, from).to_return(status: 301, headers: { 'Location' => to })
+      end
+      stub_request(:get, 'https://example.com/3').to_return(status: 200, body: '<html>x</html>',
+                                                            headers: { 'Content-Type' => 'text/html' })
 
-      expect(execute.url.to_s).to eq('https://example.com/final/page')
+      expect(execute.url.to_s).to eq('https://example.com/3')
     end
 
     context 'with caller-supplied headers' do
@@ -346,18 +341,6 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
 
         expect(execute.status).to eq(200)
       end
-
-      it 'drops caller credentials when retrying a cross-origin terminal redirect', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- redirect chain setup
-        (%w[https://example.com] + (1..4).map { |hop| "https://other.example.net/#{hop}" }).each_cons(2) do |from, to|
-          stub_request(:get, from).to_return(status: 302, headers: { 'Location' => to })
-        end
-        stub_request(:get, 'https://other.example.net/4')
-          .to_return(status: 200, body: '<html>x</html>', headers: { 'Content-Type' => 'text/html' })
-
-        expect(execute.status).to eq(200)
-        expect(sent.call('https://other.example.net/4').flat_map(&:keys)).not_to include('authorization', 'cookie',
-                                                                                         'x-api-key')
-      end
     end
 
     it 'returns the response without raising RedirectLimitReached for 304 Not Modified' do
@@ -413,7 +396,7 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       expect { HTTPX::AltSvc.parse('h3=":443"; ma=86400').to_a }.not_to raise_error
     end
 
-    it 'refuses to retry a terminal redirect to a non-http(s) Location', :aggregate_failures do
+    it 'raises RedirectLimitReached for an unfollowed redirect to a non-http(s) Location', :aggregate_failures do
       allow(policy).to receive(:max_redirects).and_return(0)
       stub = stub_request(:get, 'https://example.com')
              .to_return(status: 302, headers: { 'Location' => 'file:///etc/hosts' })
@@ -422,13 +405,11 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       expect(stub).to have_been_requested.once
     end
 
-    it 'maps a terminal redirect to an unparseable Location to MalformedResponse keeping the cause',
-       :aggregate_failures do
-      allow(policy).to receive(:max_redirects).and_return(0)
+    it 'maps a redirect to an unparseable Location to MalformedResponse keeping the cause', :aggregate_failures do
       stub_request(:get, 'https://example.com').to_return(status: 302, headers: { 'Location' => 'http://[bad' })
 
       expect { execute }.to raise_error(Html2rss::RequestService::MalformedResponse) { |error|
-        expect(error.cause).to be_a(Html2rss::InvalidUrl)
+        expect(error.cause).to be_a(URI::InvalidURIError)
       }
     end
 
@@ -536,18 +517,14 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       expect(policy).not_to have_received(:validate_request!)
     end
 
-    it 'spends one slot across transport retries and a terminal-redirect retry', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- one scenario, one pinned count
+    it 'spends one slot across transport retries', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- one scenario, one pinned count
       session = instance_double(described_class.base_session.class)
       timeout = HTTPX::TimeoutError.new({ request_timeout: 5 }, 'timed out')
-      redirect = instance_double(HTTPX::Response, status: 301, uri: URI('https://example.com'),
-                                                  headers: { 'location' => 'https://example.com/terminal' })
       ok = instance_double(
-        HTTPX::Response, status: 200, body: StringIO.new('<html>ok</html>'), uri: URI('https://example.com/terminal'),
+        HTTPX::Response, status: 200, body: StringIO.new('<html>ok</html>'), uri: URI('https://example.com'),
                          headers: instance_double(HTTPX::Headers, to_h: { 'content-type' => 'text/html' })
       )
-      allow(redirect).to receive(:is_a?).and_return(false)
-      allow(redirect).to receive(:is_a?).with(HTTPX::Response).and_return(true)
-      outcomes = [timeout, timeout, redirect, ok]
+      outcomes = [timeout, timeout, ok]
       allow(described_class).to receive_messages(base_session: session, base_ssrf_session: session)
       allow(session).to receive(:with).and_return(session)
       allow(session).to receive(:on_response_started) { session }
@@ -555,7 +532,7 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       allow(session).to receive(:get) { (o = outcomes.shift).is_a?(Exception) ? raise(o) : o }
 
       expect(execute.status).to eq(200)
-      expect(session).to have_received(:get).exactly(4).times
+      expect(session).to have_received(:get).exactly(3).times
       expect(budget).to have_received(:consume!).once
     end
   end
@@ -647,8 +624,7 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       expect { described_class.new(ctx).execute }.to change { clock[:sleeps] }.to([1.0])
     end
 
-    it 'starts each retry from the requested URL after a terminal-redirect retry', :aggregate_failures do
-      allow(policy).to receive(:max_redirects).and_return(0)
+    it 'starts each retry from the requested URL after a redirect', :aggregate_failures do
       stub_request(:get, 'https://example.com').to_return({ status: 301, headers: { 'Location' => '/moved' } }, ok)
       stub_request(:get, 'https://example.com/moved').to_return(status: 503)
 

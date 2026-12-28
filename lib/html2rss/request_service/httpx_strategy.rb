@@ -13,7 +13,7 @@ module Html2rss
     # Strategy to use HTTPX for HTTP requests.
     # Provides native HTTP/2 with ALPN, built-in SSRF protection, streaming byte limits,
     # and redirect handling without monkey-patching.
-    # rubocop:disable-next Metrics/ClassLength -- terminal redirect retry colocated with HTTPX transport
+    # rubocop:disable-next Metrics/ClassLength -- redirect, retry and body-limit hooks colocated with HTTPX transport
     class HttpxStrategy < Strategy
       # HTTPX default; kept explicit so ping reconnects cannot omit a bound.
       MAX_RETRIES = 3
@@ -87,10 +87,7 @@ module Html2rss
       end
 
       def reset_redirect_tracking!
-        @last_redirect_to = nil
-        @terminal_redirect_retried = false
-        @request_url_override = nil
-        @current_url = request_url
+        @current_url = ctx.url
         @header_scope = RedirectHeaderFilter::Scope.new(ctx.credential_origin)
       end
 
@@ -101,19 +98,19 @@ module Html2rss
         remaining = -> { deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC) }
         TransientRetry.new(remaining:, sleeper: @sleeper).call do
           reset_redirect_tracking!
-          request_with_terminal_redirect_retry(deadline:)
+          request_within_redirect_limit(deadline:)
         end
       end
 
-      def request_with_terminal_redirect_retry(deadline:)
+      # +max_redirects+ is one budget per request: HTTPX follows that many hops, and a chain that still
+      # redirects after them is refused.
+      def request_within_redirect_limit(deadline:)
         raw_response = execute_http_request(deadline:)
-        return raw_response unless redirect_limit_reached?(raw_response)
-
-        unless terminal_redirect_retryable?(raw_response)
-          raise RedirectLimitReached, "Too many redirects (status #{raw_response.status})"
+        if redirect_limit_reached?(raw_response)
+          raise RedirectLimitReached, "Too many redirects (limit #{ctx.policy.max_redirects})"
         end
 
-        retry_from_terminal_redirect!(raw_response, deadline:)
+        raw_response
       end
 
       def redirect_limit_reached?(response)
@@ -123,50 +120,6 @@ module Html2rss
 
         location = response.headers['location']
         !location.to_s.strip.empty?
-      end
-
-      # The Fetch standard resolves +Location+ against the URL of the response that sent it.
-      def terminal_redirect_url(raw_response)
-        location = raw_response.headers['location']
-        if location && !location.empty?
-          base = raw_response.uri || request_url
-          return Html2rss::Url.from_relative(location, base)
-        end
-
-        @last_redirect_to
-      rescue Html2rss::InvalidUrl => error
-        raise MalformedResponse, error.message
-      end
-
-      def terminal_redirect_retryable?(raw_response)
-        return false if @terminal_redirect_retried
-
-        target = terminal_redirect_url(raw_response)
-        target&.web? && target.to_s != request_url.to_s
-      end
-
-      def retry_from_terminal_redirect!(raw_response, deadline:)
-        terminal_url = terminal_redirect_url(raw_response)
-        @terminal_redirect_retried = true
-        Log.debug("#{self.class}: redirect limit reached; retrying once from #{terminal_url}")
-        begin_terminal_url_request!(terminal_url)
-        new_response = execute_http_request(deadline:)
-        if redirect_limit_reached?(new_response)
-          raise RedirectLimitReached, "Too many redirects (status #{new_response.status})"
-        end
-
-        new_response
-      end
-
-      def begin_terminal_url_request!(terminal_url)
-        validate_redirect!(terminal_url)
-        @request_url_override = terminal_url
-        @last_redirect_to = nil
-        @current_url = terminal_url
-      end
-
-      def request_url
-        @request_url_override || ctx.url
       end
 
       def execute_http_request(deadline:)
@@ -181,7 +134,7 @@ module Html2rss
       # GET only. Overflow here is HTTPX retry recursion; the same error from
       # redirect handling or body decode must stay loud.
       def http_get(session)
-        session.get(request_url.to_s, headers: @header_scope.headers_for(request_url, ctx.headers))
+        session.get(ctx.url.to_s, headers: @header_scope.headers_for(ctx.url, ctx.headers))
       rescue SystemStackError
         raise HTTPX::ConnectionError, 'HTTPX retry recursion exhausted'
       end
@@ -246,7 +199,6 @@ module Html2rss
       def redirect_callback
         lambda do |redirect_uri|
           to_url = normalize_url(redirect_uri)
-          @last_redirect_to = to_url
           validate_redirect!(to_url)
           @current_url = to_url
           true
