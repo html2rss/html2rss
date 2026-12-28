@@ -329,6 +329,14 @@ RSpec.describe Html2rss::RequestService do
         expect(keys.uniq.size).to eq(1)
       end
 
+      it 'ignores the caller request ID' do
+        described_class.execute(context, strategy: :default)
+        allow(context).to receive(:request_id).and_return('web-2')
+        described_class.execute(context, strategy: :default)
+
+        expect(keys.uniq.size).to eq(1)
+      end
+
       it 'varies with the strategy' do
         allow(described_class::BotasaurusStrategy).to receive(:new).and_return(strategy_instance)
         %i[default botasaurus].each { |strategy| described_class.execute(context, strategy:) }

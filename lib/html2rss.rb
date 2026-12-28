@@ -99,11 +99,12 @@ module Html2rss
   # @param probe_native_feed [Boolean] when false, skip the native-feed discovery probe, which costs extra
   #   requests: the run then makes the requests {.feed_result} makes, and the quality report has no +native_feed+ and
   #   no +:native_feed_present+ warning (default: true; not exposed by the CLI or MCP)
+  # @param request_id [String, nil] the caller's correlation ID for the run's scraper requests (see {.feed_result})
   # @return [Html2rss::Curation::Test::Result]
   def self.test(config_input, feed_name = nil, min_items: 1, params: {}, strategy: nil, strict_quality: false, # rubocop:disable Metrics/ParameterLists
-                compare_enhance: false, sample_limit: 3, probe_native_feed: true)
+                compare_enhance: false, sample_limit: 3, probe_native_feed: true, request_id: nil)
     Curation::Test.call(config_input, feed_name, min_items:, params:, strategy:, strict_quality:, compare_enhance:,
-                                                 sample_limit:, probe_native_feed:)
+                                                 sample_limit:, probe_native_feed:, request_id:)
   end
 
   ##
@@ -222,10 +223,18 @@ module Html2rss
   #
   # Prefer this when the same scrape must render as RSS and JSON Feed (e.g. web cache).
   #
-  # @param raw_config [Hash{Symbol => Object}] feed configuration
+  # @param raw_config [Hash{Symbol => Object}, nil] feed configuration as a Hash
+  # @param request_id [String, nil] the caller's correlation ID: at most 119 characters of +[A-Za-z0-9._-]+,
+  #   without +..+ or a trailing +.+. Each Botasaurus request sends it as +X-Request-Id+ with a random suffix
+  #   (+<request_id>.<8 hex>+). Any other value is ignored and each request gets a fresh UUID.
+  # @param config [Hash{Symbol => Object}] feed configuration given as keywords, in place of +raw_config+
+  # @option config [Object] :* any feed config key (+channel+, +selectors+, +auto_source+, ...)
   # @return [Html2rss::FeedResult]
-  def self.feed_result(raw_config)
-    FeedPipeline.new(raw_config).to_result
+  # @raise [InvalidOption] unless exactly one of +raw_config+ and keyword config is given
+  def self.feed_result(raw_config = nil, request_id: nil, **config)
+    raise InvalidOption, 'pass the feed config either as a Hash or as keywords' if raw_config.nil? == config.empty?
+
+    FeedPipeline.new(raw_config || config, request_id:).to_result
   end
 
   ##

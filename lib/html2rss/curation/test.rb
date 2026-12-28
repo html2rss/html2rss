@@ -213,7 +213,8 @@ module Html2rss
       Measured = Data.define(:feed_result, :rss_doc, :duration, :quality_report, :enhance_compare)
       private_constant :Measured
 
-      Options = Data.define(:min_items, :strict_quality, :compare_enhance, :sample_limit, :probe_native_feed)
+      Options = Data.define(:min_items, :strict_quality, :compare_enhance, :sample_limit, :probe_native_feed,
+                            :request_id)
 
       ##
       # Validated run knobs of {Test.call}; the one owner of their defaults and bounds.
@@ -225,23 +226,24 @@ module Html2rss
         # @param sample_limit [Integer] maximum number of {Result#items}, >= 0
         # @param probe_native_feed [Boolean] when false, skip the native-feed discovery probe (its extra requests);
         #   the quality report then carries no +native_feed+ and no +:native_feed_present+ warning
+        # @param request_id [String, nil] the caller's correlation ID, checked by {RequestService::Context}
         # @return [Options]
         # @raise [InvalidOption] when +min_items+ or +sample_limit+ is not an Integer >= 0, or +probe_native_feed+
         #   is not a Boolean
-        def self.build(min_items: 1, strict_quality: false, compare_enhance: false, sample_limit: 3,
-                       probe_native_feed: true)
+        def self.build(min_items: 1, strict_quality: false, compare_enhance: false, sample_limit: 3, # rubocop:disable Metrics/ParameterLists
+                       probe_native_feed: true, request_id: nil)
           raise InvalidOption, "probe_native_feed must be true or false, got #{probe_native_feed.inspect}" unless
             [true, false].include?(probe_native_feed)
 
           new(min_items: Option.integer(:min_items, min_items, min: 0), strict_quality:, compare_enhance:,
-              sample_limit: Option.integer(:sample_limit, sample_limit, min: 0), probe_native_feed:)
+              sample_limit: Option.integer(:sample_limit, sample_limit, min: 0), probe_native_feed:, request_id:)
         end
       end
 
       ##
       # Tests a configuration by validating schema and executing live feed extraction. Also takes the
       # {Options.build} keywords +min_items+ (1), +strict_quality+ (false), +compare_enhance+ (false) and
-      # +sample_limit+ (3), +probe_native_feed+ (true).
+      # +sample_limit+ (3), +probe_native_feed+ (true), +request_id+ (nil).
       #
       # @param config_input [Hash, String] config hash, YAML string, or file path
       # @param feed_name [String, nil] optional feed name for multi-feed files
@@ -273,12 +275,13 @@ module Html2rss
       private_class_method :build_test_config
 
       def self.execute_timed_pipeline(raw_config, config, started, settings)
-        feed_result, pipeline_outcome = extract_feed(raw_config)
+        feed_result, pipeline_outcome = extract_feed(raw_config, settings.request_id)
         duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
         rss_doc = feed_result.to_rss
         quality_report = Quality.report_for(rss_doc.items, channel_url: raw_config.dig(:channel, :url).to_s, config:,
                                                            feed_result:, pipeline_outcome:,
-                                                           probe_native_feed: settings.probe_native_feed)
+                                                           probe_native_feed: settings.probe_native_feed,
+                                                           request_id: settings.request_id)
         enhance_compare = build_enhance_compare(config, pipeline_outcome) if settings.compare_enhance
 
         measured = Measured.new(feed_result:, rss_doc:, duration:, quality_report:, enhance_compare:)
@@ -328,8 +331,8 @@ module Html2rss
       end
       private_class_method :extract_samples
 
-      def self.extract_feed(raw_config)
-        outcome, feed_result = FeedPipeline.new(raw_config).to_outcome_and_result
+      def self.extract_feed(raw_config, request_id)
+        outcome, feed_result = FeedPipeline.new(raw_config, request_id:).to_outcome_and_result
         [feed_result, outcome]
       end
       private_class_method :extract_feed

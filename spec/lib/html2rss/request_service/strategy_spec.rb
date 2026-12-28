@@ -31,7 +31,8 @@ RSpec.describe Html2rss::RequestService::Strategy do
       relation: :channel,
       advertisement: nil,
       policy:,
-      budget:
+      budget:,
+      request_id: 'web-1a2b'
     )
   end
 
@@ -273,12 +274,20 @@ RSpec.describe Html2rss::RequestService::Strategy do
         expect(message).to include('request timeout')
         expect(message).to include('host=example.com')
         expect(message).to include('reason=transport')
+        expect(message).to include('"request_id":"web-1a2b"')
         expect(message).not_to include('token=abc')
         expect(message).not_to include('secret.example')
       end
       expect(Html2rss::Log).to have_received(:debug).with(
         a_string_matching(/transport timeout message=.*token=abc/)
       )
+    end
+
+    it 'leaves the request ID out when the caller gave none', :aggregate_failures do
+      allow(ctx).to receive(:request_id).and_return(nil)
+      expect { adapter.new(ctx).execute }.to raise_error(Html2rss::RequestService::RequestTimedOut)
+
+      expect(Html2rss::Log).to have_received(:info).with(satisfy { |line| !line.include?('request_id') })
     end
   end
 end

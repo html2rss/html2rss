@@ -75,8 +75,10 @@ module Html2rss
 
     ##
     # @param raw_config [Hash{Symbol => Object}] user-provided feed config
-    def initialize(raw_config)
+    # @param request_id [String, nil] the caller's correlation ID, sent on with every scraper request
+    def initialize(raw_config, request_id: nil)
       @raw_config = raw_config
+      @request_id = request_id
     end
 
     ##
@@ -121,7 +123,8 @@ module Html2rss
         strategy:,
         budget: resources.budget,
         policy: resources.policy,
-        scrape_url:
+        scrape_url:,
+        request_id:
       )
     end
 
@@ -172,7 +175,7 @@ module Html2rss
 
     private
 
-    attr_reader :raw_config
+    attr_reader :raw_config, :request_id
 
     # The one owner of +limit+ across paths: selector, auto-source and syndication articles are capped together.
     def capped(articles, config)

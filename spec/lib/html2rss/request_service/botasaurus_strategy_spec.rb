@@ -302,6 +302,77 @@ RSpec.describe Html2rss::RequestService::BotasaurusStrategy do
     end
   end
 
+  describe 'caller request ID' do
+    let(:ctx) do
+      Html2rss::RequestService::Context.new(url: 'https://example.com', request: request_config, policy:, budget:,
+                                            request_id: 'web-1a2b')
+    end
+    let(:sent_ids) { captured_post_args.map { |args| args.fetch(2).fetch(described_class::REQUEST_ID_HEADER) } }
+
+    before do
+      stub_request(:post, 'http://localhost:4010/scrape').to_return do |req|
+        captured_post_args << ['/scrape', req.body, req.headers]
+        echoed = response_payload.merge(diagnostics: { request_id: req.headers.fetch('X-Request-Id') })
+        { status: response_status, body: JSON.generate(echoed), headers: { 'Content-Type' => 'application/json' } }
+      end
+    end
+
+    it 'sends it with a random suffix and reads the same ID back from diagnostics', :aggregate_failures do
+      response = execute
+
+      expect(sent_ids.first).to match(/\Aweb-1a2b\.[0-9a-f]{8}\z/)
+      expect(response.transport_meta['request_id']).to eq(sent_ids.first)
+    end
+
+    it 'sends a different ID on each POST of the session', :aggregate_failures do
+      described_class.new(ctx).execute
+      described_class.new(ctx.follow_up(url: 'https://example.com/page/2', relation: :pagination)).execute
+
+      expect(sent_ids).to all(start_with('web-1a2b.'))
+      expect(sent_ids.uniq.size).to eq(2)
+    end
+
+    context 'when the scraper timed out the previous POST' do
+      let(:response_status) { 504 }
+      let(:response_payload) { { url: 'https://example.com', error: 'timed out', error_category: 'timeout' } }
+
+      before { allow(Html2rss::Log).to receive(:event).and_call_original }
+
+      it 'does not reuse that ID, and logs the caller ID beside the sent one', :aggregate_failures do
+        2.times { expect { described_class.new(ctx).execute }.to raise_error(Html2rss::RequestService::RequestTimedOut) }
+
+        expect(sent_ids).to all(start_with('web-1a2b.'))
+        expect(sent_ids.uniq.size).to eq(2)
+        expect(Html2rss::Log).to have_received(:event)
+          .with(:debug, 'botasaurus.scrape_request', request_id: 'web-1a2b', scraper_request_id: sent_ids.first)
+        expect(Html2rss::Log).to have_received(:event).with(
+          :info, 'request_service.timeout',
+          hash_including(request_id: 'web-1a2b', scraper_request_id: sent_ids.last)
+        )
+      end
+    end
+
+    it 'logs only the caller ID when the budget runs out before any POST', :aggregate_failures do
+      allow(budget).to receive(:effective_timeout_seconds).and_raise(Html2rss::RequestService::RequestTimedOut)
+      allow(Html2rss::Log).to receive(:event).and_call_original
+      expect { execute }.to raise_error(Html2rss::RequestService::RequestTimedOut)
+
+      expect(Html2rss::Log).to have_received(:event).with(:info, 'request_service.timeout', any_args) do |*, **fields|
+        expect(fields).to include(request_id: 'web-1a2b')
+        expect(fields).not_to have_key(:scraper_request_id)
+      end
+    end
+
+    it 'sends a plain UUID when the caller request ID is invalid' do
+      invalid = Html2rss::RequestService::Context.new(url: 'https://example.com', request: request_config, policy:,
+                                                      budget:, request_id: 'web..1')
+      described_class.new(invalid).execute
+
+      expect(captured_post_args.first.fetch(2).fetch(described_class::REQUEST_ID_HEADER))
+        .to match(/\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/)
+    end
+  end
+
   describe 'response mapping' do
     it 'maps upstream payload to response object', :aggregate_failures do
       result = execute

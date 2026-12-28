@@ -87,10 +87,13 @@ module Html2rss
         # @param pipeline_outcome [Html2rss::FeedPipeline::PipelineOutcome]
         # @param probe_native_feed [Boolean] when false, skip syndication discovery (apply ship gate);
         #   when true, discovery reads the page in +pipeline_outcome.response+ (no extra page fetch)
+        # @param request_id [String, nil] the caller's correlation ID for the discovery requests
         # @return [QualityReport]
         def self.report_for(items, channel_url:, config:, feed_result:, pipeline_outcome:, # rubocop:disable Metrics/ParameterLists
-                            probe_native_feed: true)
-          native_feed = probe_native_feed_url(channel_url, config, pipeline_outcome.response)&.to_s if probe_native_feed
+                            probe_native_feed: true, request_id: nil)
+          if probe_native_feed
+            native_feed = probe_native_feed_url(channel_url, config, pipeline_outcome.response, request_id)&.to_s
+          end
           measured = audit(items, vocabulary: vocabulary_for(config, pipeline_outcome))
           report = QualityReport.from_audit(measured, native_feed:,
                                                       rating_reasons: rating_reasons_for(config, measured.metrics))
@@ -277,12 +280,13 @@ module Html2rss
 
         # The page the pipeline fetched (where any redirect landed) is the page probed, as in Recon and Capture: no
         # extra page fetch.
-        def self.probe_native_feed_url(channel_url, config, response)
+        def self.probe_native_feed_url(channel_url, config, response, request_id)
           return nil if channel_url.empty?
 
           resources = FeedPipeline::RuntimePolicy.resources_for(config)
           strategy = FeedPipeline::StrategyPlan.concrete_for_diagnostic(config.strategy)
-          session = RequestSession.build(config:, strategy:, budget: resources.budget, policy: resources.policy)
+          session = RequestSession.build(config:, strategy:, budget: resources.budget, policy: resources.policy,
+                                         request_id:)
           Syndication::Discovery.native_feed_url(response:, request_session: session)
         rescue Html2rss::Error
           nil

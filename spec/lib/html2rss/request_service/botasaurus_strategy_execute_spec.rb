@@ -38,6 +38,9 @@ RSpec.describe Html2rss::RequestService::BotasaurusStrategy, '#execute' do
     }
   end
 
+  # The caller gave no request ID, so the line carries only the sent one, a UUID.
+  let(:correlation) { { scraper_request_id: a_string_matching(/\A\h{8}-\h{4}-/) } }
+
   before do
     stub_request(:post, 'http://localhost:4010/scrape')
       .to_return(status: 200, body: JSON.generate(payload), headers: { 'Content-Type' => 'application/json' })
@@ -55,12 +58,13 @@ RSpec.describe Html2rss::RequestService::BotasaurusStrategy, '#execute' do
   it 'logs each drop with its reason and the redacted endpoint only', :aggregate_failures do
     captured
 
-    expect(Html2rss::Log).to have_received(:event).exactly(8).times
+    expect(Html2rss::Log).to have_received(:event).with(:warn, 'botasaurus.capture_dropped', any_args).exactly(8).times
     expect(Html2rss::Log).to have_received(:event).with(
-      :warn, 'botasaurus.capture_dropped', reason: denied.name, endpoint: 'http://10.0.0.7/admin'
+      :warn, 'botasaurus.capture_dropped', reason: denied.name, endpoint: 'http://10.0.0.7/admin', **correlation
     )
     expect(Html2rss::Log).to have_received(:event).with(
-      :warn, 'botasaurus.capture_dropped', reason: Html2rss::InvalidUrl.name, endpoint: 'ftp://example.com/x'
+      :warn, 'botasaurus.capture_dropped', reason: Html2rss::InvalidUrl.name, endpoint: 'ftp://example.com/x',
+                                           **correlation
     )
   end
 
@@ -80,7 +84,7 @@ RSpec.describe Html2rss::RequestService::BotasaurusStrategy, '#execute' do
       expect(captured).to eq([])
       expect(Html2rss::Log).to have_received(:event).with(
         :warn, 'botasaurus.capture_dropped',
-        reason: Html2rss::RequestService::UnresolvableHost.name, endpoint: 'https://dead.example/x'
+        reason: Html2rss::RequestService::UnresolvableHost.name, endpoint: 'https://dead.example/x', **correlation
       )
     end
   end
@@ -100,7 +104,7 @@ RSpec.describe Html2rss::RequestService::BotasaurusStrategy, '#execute' do
     it 'drops each capture, logs each, and resolves once', :aggregate_failures do
       expect(captured).to eq([])
       expect(lookups.count('slow.example')).to eq(1)
-      expect(Html2rss::Log).to have_received(:event).twice
+      expect(Html2rss::Log).to have_received(:event).with(:warn, 'botasaurus.capture_dropped', any_args).twice
     end
   end
 end

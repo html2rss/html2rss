@@ -17,13 +17,14 @@ module Html2rss
       # @param policy [RequestService::Policy] request policy (from FeedPipeline::RuntimePolicy.resources_for)
       # @param scrape_url [String, nil] effective fetch URL when it differs from config channel URL
       # @param logger [Logger] logger used for operational warnings
+      # @param request_id [String, nil] the caller's correlation ID (see {RequestService::Context})
       # @return [RequestSession] configured request session
       # rubocop:disable-next Metrics/ParameterLists -- scrape_url override stays beside config
-      def build(config:, strategy:, budget:, policy:, scrape_url: nil, logger: Html2rss::Log)
+      def build(config:, strategy:, budget:, policy:, scrape_url: nil, logger: Html2rss::Log, request_id: nil)
         # Caller headers stay anchored on the configured URL even when a resolved entry page is fetched instead.
         context = RequestService::Context.new(
           url: scrape_url || config.url, credential_origin: config.url,
-          headers: config.headers, request: config.request, policy:, budget:
+          headers: config.headers, request: config.request, policy:, budget:, request_id:
         )
         new(context:, strategy:, logger:)
       end

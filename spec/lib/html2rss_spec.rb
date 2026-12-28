@@ -70,6 +70,37 @@ RSpec.describe Html2rss do
       expect(described_class.feed_result(config).to_json_feed).to include(:version, :items)
     end
 
+    it 'accepts the config as keywords' do
+      expect(described_class.feed_result(**config)).not_to be_empty
+    end
+
+    it 'accepts request_id beside a Hash config' do
+      expect(described_class.feed_result(config, request_id: 'web-1a2b')).not_to be_empty
+    end
+
+    it 'accepts a brace-less literal config', :aggregate_failures do
+      result = described_class.feed_result(channel: { url: 'https://example.com/news' }, strategy: :default,
+                                           selectors: { items: { selector: 'article' }, title: { selector: 'h1' } })
+
+      expect(result).not_to be_empty
+      expect(Html2rss::RequestService).to have_received(:execute)
+        .with(having_attributes(request_id: nil), strategy: :default)
+    end
+
+    it 'passes request_id to the request context' do
+      described_class.feed_result(config, request_id: 'web-1a2b')
+
+      expect(Html2rss::RequestService).to have_received(:execute)
+        .with(having_attributes(request_id: 'web-1a2b'), strategy: :default)
+    end
+
+    [[nil, {}], [{ channel: {} }, { strategy: :default }]].each do |raw_config, keywords|
+      it "rejects #{raw_config ? 'both a Hash and keyword' : 'no'} config" do
+        expect { described_class.feed_result(raw_config, **keywords) }
+          .to raise_error(Html2rss::InvalidOption, 'pass the feed config either as a Hash or as keywords')
+      end
+    end
+
     context 'when the enclosure selector picks an image and no image selector is configured' do
       let(:config) do
         { channel: { url: 'https://example.com/news', title: 'Example News' }, strategy: :default,
@@ -669,12 +700,12 @@ RSpec.describe Html2rss do
     it 'delegates to Test.call' do # rubocop:disable RSpec/ExampleLength
       allow(Html2rss::Curation::Test).to receive(:call).with(
         'config.yml', nil, min_items: 1, params: {}, strategy: nil, strict_quality: false, compare_enhance: false,
-                           sample_limit: 3, probe_native_feed: true
+                           sample_limit: 3, probe_native_feed: true, request_id: nil
       )
       described_class.test('config.yml')
       expect(Html2rss::Curation::Test).to have_received(:call).with(
         'config.yml', nil, min_items: 1, params: {}, strategy: nil, strict_quality: false, compare_enhance: false,
-                           sample_limit: 3, probe_native_feed: true
+                           sample_limit: 3, probe_native_feed: true, request_id: nil
       )
     end
 
@@ -684,8 +715,16 @@ RSpec.describe Html2rss do
       expect(Html2rss::Curation::Test).to have_received(:call).with(
         'config.yml', 'named',
         min_items: 1, params: {}, strategy: :default, strict_quality: false, compare_enhance: false, sample_limit: 3,
-        probe_native_feed: true
+        probe_native_feed: true, request_id: nil
       )
+    end
+
+    it 'forwards the caller request ID' do
+      allow(Html2rss::Curation::Test).to receive(:call)
+      described_class.test('config.yml', request_id: 'web-1a2b')
+
+      expect(Html2rss::Curation::Test).to have_received(:call).with('config.yml', nil,
+                                                                    hash_including(request_id: 'web-1a2b'))
     end
   end
 

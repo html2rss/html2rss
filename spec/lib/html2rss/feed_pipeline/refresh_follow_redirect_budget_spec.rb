@@ -14,7 +14,7 @@ RSpec.describe Html2rss::FeedPipeline::RefreshFollow do
   end
   let(:result) do
     Html2rss::FeedPipeline.new(
-      channel: { url: "#{origin}/" }, strategy: :default, auto_source: {}, request: { max_redirects: 3 }
+      { channel: { url: "#{origin}/" }, strategy: :default, auto_source: {}, request: { max_redirects: 3 } }
     ).to_result
   end
 

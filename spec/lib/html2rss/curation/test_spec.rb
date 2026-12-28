@@ -68,7 +68,7 @@ RSpec.describe Html2rss::Curation::Test do
     it 'defaults the run knobs' do
       expect(described_class.build).to eq(
         described_class.new(min_items: 1, strict_quality: false, compare_enhance: false, sample_limit: 3,
-                            probe_native_feed: true)
+                            probe_native_feed: true, request_id: nil)
       )
     end
 
@@ -395,8 +395,8 @@ RSpec.describe Html2rss::Curation::Test do
       it 'passes the strategy override and non-empty params to the pipeline', :aggregate_failures do
         described_class.call(valid_config, strategy: 'default', params: { 'q' => 'x' })
 
-        expect(Html2rss::FeedPipeline).to have_received(:new).with(hash_including(strategy: :default,
-                                                                                  params: { 'q' => 'x' }))
+        expect(Html2rss::FeedPipeline).to have_received(:new)
+          .with(hash_including(strategy: :default, params: { 'q' => 'x' }), request_id: nil)
       end
 
       it 'leaves strategy and params out of the pipeline config when not given', :aggregate_failures do
@@ -404,7 +404,7 @@ RSpec.describe Html2rss::Curation::Test do
 
         expect(Html2rss::FeedPipeline).to have_received(:new).with(satisfy { |raw|
           !raw.key?(:strategy) && !raw.key?(:params)
-        })
+        }, request_id: nil)
       end
 
       it 'reports the exact result when execution fails', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
@@ -555,6 +555,13 @@ RSpec.describe Html2rss::Curation::Test do
           .to eq(%w[https://example.com/news/1 https://example.com/news/3])
         expect(result.sample_items.map { _1[:url] }).to eq(%w[https://example.com/news/1 https://example.com/news/3])
         expect(result.items.map { _1[:url] }).to eq(%w[https://example.com/news/1 https://example.com/news/3])
+      end
+
+      it 'gives the caller request ID to the feed and native-feed probe sessions' do
+        allow(Html2rss::RequestSession).to receive(:build).and_call_original
+        described_class.call(with_description, request_id: 'web-1a2b')
+
+        expect(Html2rss::RequestSession).to have_received(:build).with(hash_including(request_id: 'web-1a2b')).twice
       end
     end
 

@@ -61,17 +61,27 @@ module Html2rss
       def botasaurus_options = ctx.request.fetch(:botasaurus, {})
 
       def post_scrape_request(stored, overrides)
-        request_id = SecureRandom.uuid
-        Log.debug("#{self.class}: POST /scrape #{REQUEST_ID_HEADER}=#{request_id}")
+        @scraper_request_id = next_scraper_request_id
+        Log.event(:debug, 'botasaurus.scrape_request', **correlation_fields)
         contract = contract(stored, overrides)
         payload = JSON.generate(contract.request_payload)
-        response = client.post(scrape_endpoint, body: payload, headers: post_headers(request_id))
+        response = client.post(scrape_endpoint, body: payload, headers: post_headers(@scraper_request_id))
         raise response.error if response.is_a?(HTTPX::ErrorResponse)
 
         contract.parse_response(response)
       end
 
       def scrape_endpoint = "#{scraper_base_url.to_s.chomp('/')}/scrape"
+
+      # The scraper rejects an ID still in use and names its working directory after it, so each POST sends its
+      # own: the caller's ID plus 8 random hex digits, or a fresh UUID when the caller gave none.
+      def next_scraper_request_id
+        return SecureRandom.uuid unless ctx.request_id
+
+        "#{ctx.request_id}.#{SecureRandom.hex(4)}"
+      end
+
+      def correlation_fields = { **super, scraper_request_id: @scraper_request_id }.compact
 
       def build_response(parsed_response)
         Response.new(
@@ -112,7 +122,8 @@ module Html2rss
       end
 
       def log_dropped(reason, capture)
-        Log.event(:warn, 'botasaurus.capture_dropped', reason:, endpoint: Response.redacted_endpoint(capture))
+        Log.event(:warn, 'botasaurus.capture_dropped', reason:, endpoint: Response.redacted_endpoint(capture),
+                                                       **correlation_fields)
       end
 
       def raise_from_error!(error)
