@@ -91,8 +91,12 @@ module Html2rss
       module ConnectionMethods
         # @param addrs [Array<#address>] resolved entries
         # @return [void]
+        # @raise [HTTPX::ServerSideRequestForgeryError] when every entry is a metadata address
         def addresses=(addrs)
-          super(addrs.reject { |entry| NetworkGuardFilter::GUARD.metadata_ip?(entry.address) })
+          allowed = addrs.reject { |entry| NetworkGuardFilter::GUARD.metadata_ip?(entry.address) }
+          raise HTTPX::ServerSideRequestForgeryError, "#{@origin.host} has no allowed IP addresses" if allowed.empty?
+
+          super(allowed)
         end
       end
     end

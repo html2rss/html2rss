@@ -141,6 +141,19 @@ RSpec.describe Html2rss::RequestService::NetworkGuardFilter do
       end
     end
 
+    it 'has the opt-in session fail a request whose only answers are metadata addresses', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- session setup
+      allow(HTTPX::TCP).to receive(:new).and_raise(HTTPX::ConnectionError, 'no socket in specs')
+      response = with_mocks_off do
+        Html2rss::RequestService::HttpxStrategy.base_metadata_session
+                                               .with(addresses: { 'nat64.test' => %w[169.254.169.254 168.63.129.16] },
+                                                     max_retries: 0)
+                                               .get('https://nat64.test/feed')
+      end
+
+      expect(response.error).to be_a(HTTPX::ServerSideRequestForgeryError)
+      expect(HTTPX::TCP).not_to have_received(:new)
+    end
+
     it 'lets a public NAT64 address reach the socket layer', :aggregate_failures do
       expect(fetch('64:ff9b::8.8.8.8').error).not_to be_a(HTTPX::ServerSideRequestForgeryError)
       expect(HTTPX::TCP).to have_received(:new)
