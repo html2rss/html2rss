@@ -14,6 +14,15 @@ module Html2rss
       REQUEST_ID_FORMAT = /\A(?!.*\.\.)[A-Za-z0-9._-]{0,118}[A-Za-z0-9_-]\z/
 
       ##
+      # Whether a caller request ID is kept: the rule callers use to pre-check an ID before passing +request_id:+.
+      #
+      # @param request_id [Object] the candidate request ID
+      # @return [Boolean] true for an ASCII String matching {REQUEST_ID_FORMAT}
+      def self.valid_request_id?(request_id)
+        request_id.is_a?(String) && request_id.ascii_only? && REQUEST_ID_FORMAT.match?(request_id)
+      end
+
+      ##
       # @param url [String, Html2rss::Url] the URL to request
       # @param headers [Hash] HTTP request headers
       # @param request [Hash] request specific options passed to strategies
@@ -109,7 +118,7 @@ module Html2rss
 
       # +ascii_only?+ first: matching an invalid or ASCII-incompatible string would raise.
       def valid_request_id(request_id)
-        -request_id if request_id.is_a?(String) && request_id.ascii_only? && REQUEST_ID_FORMAT.match?(request_id)
+        -request_id if self.class.valid_request_id?(request_id)
       end
 
       def normalized_origin_url(origin_url)
