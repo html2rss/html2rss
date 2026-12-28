@@ -88,6 +88,7 @@ module Html2rss
 
       def reset_redirect_tracking!
         @current_url = ctx.url
+        @redirects = 0
         @header_scope = RedirectHeaderFilter::Scope.new(ctx.credential_origin)
       end
 
@@ -201,6 +202,7 @@ module Html2rss
           to_url = normalize_url(redirect_uri)
           validate_redirect!(to_url)
           @current_url = to_url
+          @redirects += 1
           true
         end
       end
@@ -216,7 +218,8 @@ module Html2rss
           body: CompressedBody.decode(response.body.to_s, headers:, limit: ctx.policy.max_inflate_bytes),
           headers:,
           url: response_url(response),
-          status: response.status
+          status: response.status,
+          redirects: @redirects
         )
       end
 
