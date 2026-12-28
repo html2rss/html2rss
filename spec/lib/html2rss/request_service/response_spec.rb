@@ -868,12 +868,12 @@ RSpec.describe Html2rss::RequestService::Response do
       described_class.new(
         body: '<p>x</p>', headers: { 'Content-Type' => 'text/html' }, status: 200,
         url: Html2rss::Url.from_absolute('https://example.com'),
-        transport_meta: { 'k' => 1 }, captured_responses: [{ 'u' => 2 }], cookies: { 'a' => 'b' }
+        transport_meta: { 'k' => 1 }, captured_responses: [{ 'u' => 2 }], cookies: { 'a' => 'b' }, redirects: 2
       )
     end
 
     it 'copies every field' do
-      fields = %i[body headers status url transport_meta captured_responses cookies]
+      fields = %i[body headers status url transport_meta captured_responses cookies redirects]
       copy = original.replica
 
       expect(fields.map { |field| copy.public_send(field) }).to eq(fields.map { |field| original.public_send(field) })
@@ -884,6 +884,10 @@ RSpec.describe Html2rss::RequestService::Response do
 
       expect(original.cache_age).to be_nil
       expect([aged.cache_age, aged.replica.cache_age, aged.replica(cache_age: 1).cache_age]).to eq([9, 9, 1])
+    end
+
+    it 'counts no redirects unless the transport reports them' do
+      expect(described_class.new(body: '', url: Html2rss::Url.from_absolute('https://example.com')).redirects).to eq(0)
     end
 
     it 'does not share the body string with the original' do

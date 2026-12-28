@@ -151,6 +151,7 @@ RSpec.describe Html2rss::RequestService::NetworkGuardFilter do
       end
 
       expect(response.error).to be_a(HTTPX::ServerSideRequestForgeryError)
+        .and(have_attributes(message: 'nat64.test has no allowed IP addresses'))
       expect(HTTPX::TCP).not_to have_received(:new)
     end
 

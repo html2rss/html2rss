@@ -195,6 +195,7 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       expect(result.status).to eq(200)
       expect(result.body).to eq('<html>final</html>')
       expect(result.url.to_s).to eq('https://example.com/final')
+      expect(result.redirects).to eq(1)
     end
 
     it 'validates each hop from the URL that redirected to it' do # rubocop:disable RSpec/ExampleLength -- one stub per hop
@@ -259,7 +260,7 @@ RSpec.describe Html2rss::RequestService::HttpxStrategy do
       stub_request(:get, 'https://example.com/3').to_return(status: 200, body: '<html>x</html>',
                                                             headers: { 'Content-Type' => 'text/html' })
 
-      expect(execute.url.to_s).to eq('https://example.com/3')
+      expect(execute).to have_attributes(url: Html2rss::Url.from_absolute('https://example.com/3'), redirects: 3)
     end
 
     context 'with caller-supplied headers' do
