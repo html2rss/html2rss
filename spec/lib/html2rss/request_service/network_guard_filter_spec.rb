@@ -42,7 +42,9 @@ RSpec.describe Html2rss::RequestService::NetworkGuardFilter do
     {
       '2001:4860:4860::8888' => false, '8.8.8.8' => false, '64:ff9b::8.8.8.8' => false,
       '10.0.0.1' => true, '::ffff:10.0.0.1' => true, '64:ff9b::10.0.0.1' => true,
-      '64:ff9b::100.64.0.1' => true, '2002:0a00:0001::' => true
+      '64:ff9b::100.64.0.1' => true, '2002:0a00:0001::' => true,
+      '168.63.129.16' => true, '::ffff:168.63.129.16' => true, '64:ff9b::168.63.129.16' => true,
+      'fd00:ec2::254' => true
     }.each do |ip, expected|
       it "returns #{expected} for #{ip}" do
         expect(described_class.denied?(IPAddr.new(ip))).to be(expected)
@@ -84,15 +86,20 @@ RSpec.describe Html2rss::RequestService::NetworkGuardFilter do
     before { allow(HTTPX::TCP).to receive(:new).and_call_original }
 
     # Real HTTPX stack (filter, connection, socket layer) with the HTTP mocks stepped aside.
-    # Resolution is stubbed through HTTPX's +addresses+ option: no DNS, no network. The session is
-    # built here, not memoized, so the mock-free session never leaks into other examples.
+    # Resolution is stubbed through HTTPX's +addresses+ option (or +Addrinfo+): no DNS, no network. Sessions
+    # are built inside {#with_mocks_off}, never taken from the memoized {HttpxStrategy} sessions: a mock-free
+    # memoized session would leak into other examples, and one built with the mocks on keeps WebMock's adapter.
     def fetch(ip)
-      WebMock.disable!
-      VCR.turned_off do
+      with_mocks_off do
         HTTPX.plugin(described_class)
              .with(addresses: { 'nat64.test' => [ip] }, timeout: { connect_timeout: 0.2 })
              .get('https://nat64.test/feed')
       end
+    end
+
+    def with_mocks_off(&)
+      WebMock.disable!
+      VCR.turned_off(&)
     ensure
       WebMock.enable!
     end
@@ -117,6 +124,51 @@ RSpec.describe Html2rss::RequestService::NetworkGuardFilter do
       it "has the guard deny #{ip}" do
         expect(guard.blocked_ip?(IPAddr.new(ip))).to be(true)
       end
+    end
+
+    # The session resolves the host itself, so an answer that differs from the pre-request check
+    # (DNS rebinding) is what reaches this filter.
+    Html2rss::RequestService::MetadataEndpoints::IP_RANGES.map(&:to_s).each do |ip|
+      it "has the default session refuse the metadata address #{ip} at connect", :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- session setup
+        allow(HTTPX::TCP).to receive(:new).and_raise(HTTPX::ConnectionError, 'no socket in specs')
+        response = with_mocks_off do
+          HTTPX.plugin(described_class).with(addresses: { 'nat64.test' => [ip] }).get('https://nat64.test/feed')
+        end
+
+        expect(response.error).to be_a(HTTPX::ServerSideRequestForgeryError)
+        expect(HTTPX::TCP).not_to have_received(:new)
+      end
+    end
+
+    it 'has the default session refuse a metadata address answered by the system resolver', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- resolver and socket stubs
+      # Answer with lookup latency, as real DNS does: an instant answer lets HTTPX's resolver thread finish
+      # before the request is attached to its connection, and on a single-family (IPv4-only) host the
+      # refusal is then lost as an untyped HTTPX::Error.
+      allow(Addrinfo).to receive(:getaddrinfo) do
+        sleep 0.05
+        [Addrinfo.tcp('168.63.129.16', 443)]
+      end
+      allow(HTTPX::TCP).to receive(:new).and_raise(HTTPX::ConnectionError, 'no socket in specs')
+      response = with_mocks_off do
+        HTTPX.plugin(described_class).with(resolver_class: :system).get('https://nat64.test/feed')
+      end
+
+      expect(response.error).to be_a(HTTPX::ServerSideRequestForgeryError)
+      expect(Addrinfo).to have_received(:getaddrinfo).with('nat64.test', any_args)
+      expect(HTTPX::TCP).not_to have_received(:new)
+    end
+
+    it 'has the opt-in session fail a request whose only answers are metadata addresses', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- session setup
+      allow(HTTPX::TCP).to receive(:new).and_raise(HTTPX::ConnectionError, 'no socket in specs')
+      response = with_mocks_off do
+        HTTPX.plugin(Html2rss::RequestService::MetadataGuardFilter)
+             .with(addresses: { 'nat64.test' => %w[169.254.169.254 168.63.129.16] })
+             .get('https://nat64.test/feed')
+      end
+
+      expect(response.error).to be_a(HTTPX::ServerSideRequestForgeryError)
+        .and(have_attributes(message: 'nat64.test has no allowed IP addresses'))
+      expect(HTTPX::TCP).not_to have_received(:new)
     end
 
     it 'lets a public NAT64 address reach the socket layer', :aggregate_failures do
