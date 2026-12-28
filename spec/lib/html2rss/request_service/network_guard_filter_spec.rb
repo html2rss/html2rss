@@ -141,7 +141,13 @@ RSpec.describe Html2rss::RequestService::NetworkGuardFilter do
     end
 
     it 'has the default session refuse a metadata address answered by the system resolver', :aggregate_failures do # rubocop:disable RSpec/ExampleLength -- resolver and socket stubs
-      allow(Addrinfo).to receive(:getaddrinfo).and_return([Addrinfo.tcp('168.63.129.16', 443)])
+      # Answer with lookup latency, as real DNS does: an instant answer lets HTTPX's resolver thread finish
+      # before the request is attached to its connection, and on a single-family (IPv4-only) host the
+      # refusal is then lost as an untyped HTTPX::Error.
+      allow(Addrinfo).to receive(:getaddrinfo) do
+        sleep 0.05
+        [Addrinfo.tcp('168.63.129.16', 443)]
+      end
       allow(HTTPX::TCP).to receive(:new).and_raise(HTTPX::ConnectionError, 'no socket in specs')
       response = with_mocks_off do
         HTTPX.plugin(described_class).with(resolver_class: :system).get('https://nat64.test/feed')
