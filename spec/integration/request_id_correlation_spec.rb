@@ -40,9 +40,11 @@ RSpec.describe 'Request ID correlation' do # rubocop:disable RSpec/DescribeClass
     expect(result.to_rss.items.size).to eq(sent_ids.size)
   end
 
-  it 'sends a fresh UUID per POST without a caller ID' do
+  it 'sends a fresh UUID per POST without a caller ID', :aggregate_failures do
     Html2rss.feed_result(config)
 
+    expect(sent_ids).not_to be_empty
     expect(sent_ids).to all(match(/\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/))
+    expect(sent_ids.uniq).to eq(sent_ids)
   end
 end

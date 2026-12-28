@@ -32,7 +32,6 @@ module Html2rss
         @url = Html2rss::Url.from_absolute(url)
         @headers = normalize_headers(headers).freeze
         @request = normalize_request(request).freeze
-        @request_id = valid_request_id(request_options[:request_id])
         assign_request_options(request_options)
       end
 
@@ -94,6 +93,7 @@ module Html2rss
 
       private
 
+      # rubocop:disable-next Metrics/AbcSize -- one assignment per request option
       def assign_request_options(request_options)
         @relation = request_options.fetch(:relation, :initial)
         @policy = request_options.fetch(:policy, Policy.default)
@@ -102,12 +102,14 @@ module Html2rss
         @origin_url = normalized_origin_url(request_options[:origin_url])
         @credential_origin = Url.from_absolute(request_options[:credential_origin] || @url)
         @advertisement = request_options[:advertisement]
+        @request_id = valid_request_id(request_options[:request_id])
         @budget = request_options.fetch(:budget) { raise InvalidError, 'budget is required' }
         raise InvalidError, 'budget must not be nil' if @budget.nil?
       end
 
+      # +ascii_only?+ first: matching an invalid or ASCII-incompatible string would raise.
       def valid_request_id(request_id)
-        request_id if request_id.is_a?(String) && REQUEST_ID_FORMAT.match?(request_id)
+        -request_id if request_id.is_a?(String) && request_id.ascii_only? && REQUEST_ID_FORMAT.match?(request_id)
       end
 
       def normalized_origin_url(origin_url)

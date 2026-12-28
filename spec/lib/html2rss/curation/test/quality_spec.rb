@@ -542,6 +542,14 @@ RSpec.describe Html2rss::Curation::Test::Quality do
           .with(hash_including(strategy: Html2rss::RequestService.default_strategy_name))
       end
 
+      it 'gives the probe session the caller request ID' do
+        allow(Html2rss::RequestSession).to receive(:build).and_call_original
+        described_class.report_for(fake_rss_items, channel_url:, config:, feed_result:, pipeline_outcome:,
+                                                   request_id: 'web-1a2b')
+
+        expect(Html2rss::RequestSession).to have_received(:build).with(hash_including(request_id: 'web-1a2b'))
+      end
+
       it 'treats a discovery error as no native feed' do
         allow(Html2rss::Syndication::Discovery).to receive(:best_feed_url).and_raise(Html2rss::Error, 'boom')
 

@@ -99,11 +99,12 @@ module Html2rss
   # @param probe_native_feed [Boolean] when false, skip the native-feed discovery probe, which costs extra
   #   requests: the run then makes the requests {.feed_result} makes, and the quality report has no +native_feed+ and
   #   no +:native_feed_present+ warning (default: true; not exposed by the CLI or MCP)
+  # @param request_id [String, nil] the caller's correlation ID for the run's scraper requests (see {.feed_result})
   # @return [Html2rss::Curation::Test::Result]
   def self.test(config_input, feed_name = nil, min_items: 1, params: {}, strategy: nil, strict_quality: false, # rubocop:disable Metrics/ParameterLists
-                compare_enhance: false, sample_limit: 3, probe_native_feed: true)
+                compare_enhance: false, sample_limit: 3, probe_native_feed: true, request_id: nil)
     Curation::Test.call(config_input, feed_name, min_items:, params:, strategy:, strict_quality:, compare_enhance:,
-                                                 sample_limit:, probe_native_feed:)
+                                                 sample_limit:, probe_native_feed:, request_id:)
   end
 
   ##

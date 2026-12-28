@@ -125,11 +125,20 @@ RSpec.describe Html2rss::RequestService::Context do
       end
     end
 
+    it 'keeps a frozen copy of the request ID', :aggregate_failures do
+      given = +'web-1'
+      request_id = described_class.new(url:, budget:, request_id: given).request_id
+
+      expect(request_id).to be_frozen
+      expect(given).not_to be_frozen
+    end
+
     it 'keeps a request ID given as a String subclass' do
       expect(described_class.new(url:, budget:, request_id: Class.new(String).new('web-1')).request_id).to eq('web-1')
     end
 
-    [nil, '', 'x' * 120, 'a..b', 'ends.', 'has space', " padded\t", "line\nbreak", 'a/b', 'é', 42].each do |invalid|
+    [nil, '', 'x' * 120, 'a..b', 'ends.', 'has space', " padded\t", "line\nbreak", 'a/b', 'é', 42,
+     (+"web\xFF").force_encoding(Encoding::UTF_8), 'web-1'.encode(Encoding::UTF_16LE)].each do |invalid|
       it "drops the request ID #{invalid.inspect[0, 16]}" do
         expect(described_class.new(url:, budget:, request_id: invalid).request_id).to be_nil
       end
