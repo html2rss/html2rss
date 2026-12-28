@@ -48,6 +48,8 @@ The CLI and the MCP server (`html2rss mcp`) share nine verbs: `inspect`, `recon`
 
 ## Contributing
 
+New here? Start at [Development setup](https://html2rss.github.io/get-involved/development-setup/): clone the workspace, run `make bootstrap` and `make doctor`.
+
 Read the [contributing guide](https://html2rss.github.io/get-involved/contributing) and `AGENTS.md`. Run `make ready` before you open a pull request.
 
 ## License
