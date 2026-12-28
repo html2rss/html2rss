@@ -19,7 +19,7 @@
 # 4. Cost: allocations per page and per allocation site (ObjectSpace tracing), retained bytes after
 #    require 'html2rss' in fresh processes.
 #
-# Usage: mise exec -- bin/language-check --code CODE --pages DIR [--base REV] [--out DIR]
+# Usage: bin/language-check --code CODE --pages DIR [--base REV] [--out DIR]
 #   (or make language-check CODE=ru PAGES=/abs/dir [BASE=origin/master] [OUT=/abs/dir])
 # Needs the gems the revisions' Gemfile.lock pins (set BUNDLE_PATH when the bundle is not under ./vendor/bundle).
 

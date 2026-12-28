@@ -6,6 +6,7 @@ module Html2rss
   class RequestService
     ##
     # To be used by strategies to provide their response.
+    # rubocop:disable-next Metrics/ClassLength -- transport, capture and redirect fields stay co-located
     class Response
       # Default when a strategy does not attach transport telemetry.
       EMPTY_TRANSPORT_META = {}.freeze
@@ -46,11 +47,14 @@ module Html2rss
       # @param captured_responses [Array<Hash>] JSON XHR/fetch bodies captured during browser scrapes
       # @param cookies [Hash{String => String}] cookies earned during the scrape (session credentials; never log)
       # @param cache_age [Integer, nil] seconds since fetch when served from {ResponseCache}; nil when fetched live
+      # @param redirects [Integer] HTTP redirects the transport followed to reach +url+ (0 when it cannot tell)
       # rubocop:disable-next Metrics/ParameterLists -- transport + capture fields stay co-located
       def initialize(body:, url:, headers: {}, status: nil, transport_meta: EMPTY_TRANSPORT_META,
-                     captured_responses: EMPTY_CAPTURED_RESPONSES, cookies: EMPTY_COOKIES, cache_age: nil)
+                     captured_responses: EMPTY_CAPTURED_RESPONSES, cookies: EMPTY_COOKIES, cache_age: nil,
+                     redirects: 0)
         @body = body
         @cache_age = cache_age
+        @redirects = redirects
 
         @headers = (headers || {}).transform_keys(&:to_s)
         @status = status
@@ -97,11 +101,15 @@ module Html2rss
       # @return [Integer, nil] seconds since fetch when served from {ResponseCache}; nil when fetched live
       attr_reader :cache_age
 
+      # @return [Integer] HTTP redirects followed to reach {#url}; {FeedPipeline::RefreshFollow} charges them
+      #   with its meta-refresh hops against +max_redirects+
+      attr_reader :redirects
+
       # @param cache_age [Integer, nil] cache age of the copy (defaults to this response's)
       # @return [Response] an independent copy that shares no parsed document with this one
       def replica(cache_age: @cache_age)
         self.class.new(body: body.dup, url:, headers:, status:, transport_meta:, captured_responses:, cookies:,
-                       cache_age:)
+                       cache_age:, redirects:)
       end
 
       # @param name [String] header name, lowercase; an exact key wins over a differently cased one

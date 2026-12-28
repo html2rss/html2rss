@@ -18,7 +18,7 @@
 # manifest.tsv of "<file><TAB><absolute url>" lines (files relative to DIR); any other URL fails
 # like an unreachable host. See spec/support/saved_responses.rb. No network is ever used.
 #
-# Usage: mise exec -- bin/compare-revisions BASE HEAD --pages DIR [--responses DIR] [--limit N]
+# Usage: bin/compare-revisions BASE HEAD --pages DIR [--responses DIR] [--limit N]
 #   --responses DIR  serve follow-up requests from saved responses in DIR
 #   --limit N        compare only the first N manifest entries
 

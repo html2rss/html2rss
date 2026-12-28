@@ -39,7 +39,7 @@ RSpec.describe Html2rss::CLI do
           options: {
             strategy: { type: :string, default: nil, enum: strategies, aliases: [], description: strategy_desc },
             max_redirects: { type: :numeric, default: nil, enum: nil, aliases: [],
-                             description: 'Max redirects to follow' },
+                             description: 'Max redirects per request, HTTP and meta refresh together (default 10)' },
             max_requests: { type: :numeric, default: nil, enum: nil, aliases: [], description: 'Max request budget' },
             input: { type: :string, default: nil, enum: nil, aliases: [], description: 'Local HTML file path' },
             items_selector: { type: :string, default: nil, enum: nil, aliases: [],
@@ -93,7 +93,7 @@ RSpec.describe Html2rss::CLI do
           options: {
             strategy: { type: :string, default: nil, enum: strategies, aliases: [], description: strategy_desc },
             max_redirects: { type: :numeric, default: nil, enum: nil, aliases: [],
-                             description: 'Max redirects to follow' },
+                             description: 'Max redirects per request, HTTP and meta refresh together (default 10)' },
             max_requests: { type: :numeric, default: nil, enum: nil, aliases: [], description: 'Max request budget' },
             input: { type: :string, default: nil, enum: nil, aliases: [], description: 'Local HTML file path' },
             format: { type: :string, default: 'rss', enum: %w[rss jsonfeed], aliases: [], description: nil },
@@ -125,7 +125,7 @@ RSpec.describe Html2rss::CLI do
           options: {
             strategy: { type: :string, default: nil, enum: strategies, aliases: [], description: strategy_desc },
             max_redirects: { type: :numeric, default: nil, enum: nil, aliases: [],
-                             description: 'Max redirects to follow' },
+                             description: 'Max redirects per request, HTTP and meta refresh together (default 10)' },
             max_requests: { type: :numeric, default: nil, enum: nil, aliases: [], description: 'Max request budget' },
             input: { type: :string, default: nil, enum: nil, aliases: [], description: 'Local HTML file path' },
             format: { type: :string, default: 'rss', enum: %w[rss jsonfeed], aliases: [], description: nil },

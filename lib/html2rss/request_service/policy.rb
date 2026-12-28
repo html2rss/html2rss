@@ -30,7 +30,7 @@ module Html2rss
         connect_timeout_seconds: Integer(ENV.fetch('HTML2RSS_CONNECT_TIMEOUT_SECONDS', 5)),
         read_timeout_seconds: Integer(ENV.fetch('HTML2RSS_READ_TIMEOUT_SECONDS', 10)),
         total_timeout_seconds: Integer(ENV.fetch('HTML2RSS_TOTAL_TIMEOUT_SECONDS', 30)),
-        max_redirects: 5,
+        max_redirects: 10,
         max_response_bytes: MAX_RESPONSE_BYTES,
         max_decompressed_bytes: MAX_RESPONSE_BYTES,
         max_requests: 1,

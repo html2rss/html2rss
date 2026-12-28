@@ -50,7 +50,7 @@ RSpec.describe Html2rss::CLI::ErrorReporting do
 
   it 'hints at --max-redirects for RedirectLimitReached' do
     expect { report(Html2rss::RequestService::RedirectLimitReached.new('too many')) }
-      .to raise_error(Thor::Error, 'too many. already retried the last redirect hop once; ' \
+      .to raise_error(Thor::Error, 'too many. HTTP redirects and meta refreshes share one budget; ' \
                                    'retry with higher --max-redirects or use the final URL directly.')
   end
 

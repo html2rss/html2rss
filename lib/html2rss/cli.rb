@@ -25,6 +25,10 @@ module Html2rss
       'Optional request strategy (defaults to auto; ' \
       "auto tries #{Html2rss::FeedPipeline::AutoStrategy::CHAIN.join(' -> ')})".freeze
 
+    # CLI +--max-redirects+ description text.
+    MAX_REDIRECTS_OPTION_DESC = 'Max redirects per request, HTTP and meta refresh together ' \
+                                "(default #{RequestService::Policy::DEFAULTS[:max_redirects]})".freeze
+
     # CLI `--file` description for inspect/recon candidate lists.
     RECON_FILE_DESC = 'Candidate list file (one URL or slug\turl per line)'
 
@@ -52,7 +56,7 @@ module Html2rss
     # Shared Thor request/transport options for feed-producing commands.
     def self.feed_transport_options
       method_option :strategy, type: :string, desc: STRATEGY_OPTION_DESC, enum: STRATEGY_OPTION_ENUM
-      method_option :max_redirects, type: :numeric, desc: 'Max redirects to follow'
+      method_option :max_redirects, type: :numeric, desc: MAX_REDIRECTS_OPTION_DESC
       method_option :max_requests, type: :numeric, desc: 'Max request budget'
       method_option :input, type: :string, desc: 'Local HTML file path'
     end

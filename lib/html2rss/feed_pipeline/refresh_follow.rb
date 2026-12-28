@@ -9,10 +9,11 @@ module Html2rss
     # refreshing itself is scraped as it is). URLs are compared and followed without their fragment, which
     # never reaches a server: a refresh to +#top+ is the same page, not a hop.
     # Each hop is a redirect: it is charged against the policy's
-    # +max_redirects+ ({RequestService::Policy#enforce_redirect_limit!}), spends a request slot, is checked like an
-    # HTTP redirect hop ({RequestService::Policy#validate_redirect!}, so https never drops to http) and is a
-    # fetch of the entry page ({RequestService.check_entry_status!}). The refresh value is parsed by
-    # {Html::MetaRefresh}; the delay is not waited for.
+    # +max_redirects+ ({RequestService::Policy#enforce_redirect_limit!}) together with the HTTP redirects that
+    # reached each page ({RequestService::Response#redirects}), so the whole chain shares one budget. It spends
+    # a request slot, is checked like an HTTP redirect hop ({RequestService::Policy#validate_redirect!}, so
+    # https never drops to http) and is a fetch of the entry page ({RequestService.check_entry_status!}). The
+    # refresh value is parsed by {Html::MetaRefresh}; the delay is not waited for.
     #
     # A hop that fails (denied, blocked, out of request slots, unreachable) ends the chain on the page read so
     # far, so the strategy chain carries on as it would without the refresh; only the redirect limit raises.
@@ -36,13 +37,15 @@ module Html2rss
       # @return [Array(RequestService::Response, Extraction)] the page the chain ended on and its extraction
       #   (the first page's when nothing was followed)
       # @raise [RequestService::RedirectLimitReached] when the chain is longer than +max_redirects+
+      # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one loop owns the chain's hop count
       def call(response, extraction)
         seen = Set.new([request_session.url, response.url], &:without_fragment)
-        hops = 0
+        hops = response.redirects
         while extraction.articles.empty? && (target = target_for(response, seen))
           policy.enforce_redirect_limit!(hops += 1)
           break unless (followed = fetch(response, target))
 
+          policy.enforce_redirect_limit!(hops += followed.redirects)
           seen << target << followed.url.without_fragment
           response = followed
           extraction = yield response
