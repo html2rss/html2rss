@@ -213,5 +213,9 @@ RSpec.describe Html2rss::CLI do
     it 'exits non-zero on failure' do
       expect(described_class.exit_on_failure?).to be(true)
     end
+
+    it 'exits 2 on usage errors' do
+      expect(Html2rss::CLI::ErrorReporting::USAGE_STATUS).to eq(2)
+    end
   end
 end

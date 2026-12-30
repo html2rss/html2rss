@@ -4,11 +4,19 @@ module Html2rss
   class CLI < Thor
     ##
     # Single owner of CLI error reporting: every command runs through
-    # +invoke_command+, so a gem error prints one message (exit 1) instead of a
-    # stack trace. A ContractError is a bug (not an Html2rss::Error) and keeps its trace.
+    # +invoke_command+, so a gem error prints one message instead of a stack trace, and
+    # {Start#start} prints every error and picks the exit status: 2 for a {UsageError}, else 1.
+    # A ContractError is a bug (not an Html2rss::Error) and keeps its trace.
     module ErrorReporting
       # Most outline lines printed after an error message.
       OUTLINE_LINES = 10
+
+      # Exit status of a {UsageError}; every other failure exits 1.
+      USAGE_STATUS = 2
+
+      ##
+      # The command line was written wrong (unknown command or switch, bad or missing argument).
+      class UsageError < Thor::Error; end
 
       # Thor errors caused by how the command line was written, not by the command's work.
       USAGE_ERRORS = [Thor::UndefinedCommandError, Thor::AmbiguousCommandError, Thor::UnknownArgumentError,
@@ -35,6 +43,25 @@ module Html2rss
 
         lines = outline.first(OUTLINE_LINES).map { |entry| "  #{entry[:selector]} x#{entry[:count]} #{entry[:sample]}" }
         [message, 'Repeated containers on the page:', *lines].join("\n")
+      end
+
+      ##
+      # Thor's +start+, with the exit status chosen by {ErrorReporting}.
+      module Start
+        # @param given_args [Array<String>]
+        # @param config [Hash]
+        # @return [void]
+        def start(given_args = ARGV, config = {})
+          config[:shell] ||= Thor::Base.shell.new
+          dispatch(nil, given_args.dup, nil, config)
+        rescue Thor::Error => error
+          raise if config[:debug] || ENV['THOR_DEBUG'] == '1'
+
+          config[:shell].error(error.message)
+          exit(error.is_a?(UsageError) ? USAGE_STATUS : 1) if exit_on_failure?
+        rescue Errno::EPIPE
+          exit # a closed pipe (| head) ends the command quietly
+        end
       end
 
       # @return [Object] the command result

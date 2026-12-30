@@ -13,7 +13,8 @@ RSpec.describe Html2rss::CLI do
     end
   end
 
-  describe 'usage errors', mutant_expression: %w[Html2rss::CLI Html2rss::CLI::ErrorReporting.with_usage_hint] do
+  describe 'usage errors', mutant_expression: %w[Html2rss::CLI Html2rss::CLI::ErrorReporting.with_usage_hint
+                                                 Html2rss::CLI::ErrorReporting::Start#start] do
     {
       %w[nosuchcmd] => "Run 'html2rss help' for the list of commands.",
       %w[s] => "Run 'html2rss help' for the list of commands.",
@@ -28,9 +29,9 @@ RSpec.describe Html2rss::CLI do
       %w[remove] => "Run 'html2rss help remove' for usage.",
       %w[feed --bogus] => "Run 'html2rss help apply' for usage."
     }.each do |argv, hint|
-      it "ends `#{argv.join(' ')}` with a help hint and exits 1", :aggregate_failures do
+      it "ends `#{argv.join(' ')}` with a help hint and exits 2", :aggregate_failures do
         expect { described_class.start(argv) }
-          .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+          .to raise_error(SystemExit) { |error| expect(error.status).to eq(2) }
           .and output(/#{Regexp.escape(hint)}\n\z/).to_stderr
       end
     end
@@ -38,14 +39,14 @@ RSpec.describe Html2rss::CLI do
     it 'keeps a leading switch of a command on the unknown-switch path', :aggregate_failures do
       allow(File).to receive(:write)
       expect { described_class.start(%w[--write schema capture]) }
-        .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(2) }
         .and output(/\AUnknown switches "--write"\n/).to_stderr
       expect(File).not_to have_received(:write)
     end
 
     it 'does not take the value of a leading switch for the command', :aggregate_failures do
       expect { described_class.start(%w[--strategy feeds scrape https://example.com/]) }
-        .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(2) }
         .and output(/\AUnknown switches "--strategy"\n/).to_stderr
     end
 
@@ -61,10 +62,34 @@ RSpec.describe Html2rss::CLI do
         .and output(/\ACould not find command "nosuchcmd"\.\n/).to_stderr
     end
 
-    it 'keeps runtime failures free of the usage hint' do
+    it 'keeps runtime failures free of the usage hint and exits 1', :aggregate_failures do
       expect { described_class.start(%w[doctor nosuchtype]) }
-        .to raise_error(SystemExit)
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
         .and output("Unknown doctor type: nosuchtype. Supported: botasaurus\n").to_stderr
+    end
+
+    [%w[inspect], %w[recon], %w[scrape], %w[capture]].each do |argv|
+      it "exits 2 when `#{argv.join(' ')}` has no target", :aggregate_failures do
+        expect { described_class.start(argv) }
+          .to raise_error(SystemExit) { |error| expect(error.status).to eq(2) }
+          .and output(/required/).to_stderr
+      end
+    end
+
+    it 'raises the error under THOR_DEBUG=1 instead of exiting' do
+      stub_const('ENV', ENV.to_h.merge('THOR_DEBUG' => '1'))
+      expect { described_class.start(%w[nosuchcmd]) }.to raise_error(Html2rss::CLI::ErrorReporting::UsageError)
+    end
+
+    it 'raises the error with config debug instead of exiting' do
+      expect { described_class.start(%w[nosuchcmd], debug: true) }
+        .to raise_error(Html2rss::CLI::ErrorReporting::UsageError)
+    end
+
+    it 'exits 0 quietly when the output pipe closes', :aggregate_failures do
+      allow(Html2rss::CLI::Validate).to receive(:run).and_raise(Errno::EPIPE)
+      expect { described_class.start(%w[validate x.yml]) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(0) }
     end
   end
 

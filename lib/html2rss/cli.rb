@@ -10,6 +10,7 @@ module Html2rss
   # The Html2rss command line interface.
   class CLI < Thor # rubocop:disable Metrics/ClassLength
     include ErrorReporting
+    extend ErrorReporting::Start
 
     check_unknown_options!
 
@@ -67,7 +68,7 @@ module Html2rss
       # @param given_opts [Array<String>, nil]
       # @param config [Hash]
       # @return [void]
-      # @raise [Thor::Error] the usage error message followed by the hint
+      # @raise [ErrorReporting::UsageError] the usage error message followed by the hint
       def dispatch(meth, given_args, given_opts, config)
         return super if meth # Thor's invoke names the command; given_args are its arguments only
 
@@ -79,7 +80,7 @@ module Html2rss
 
         super
       rescue *ErrorReporting::USAGE_ERRORS => error
-        raise Thor::Error, ErrorReporting.with_usage_hint(error, (name unless name == 'help'))
+        raise ErrorReporting::UsageError, ErrorReporting.with_usage_hint(error, (name unless name == 'help'))
       end
 
       private
@@ -505,7 +506,7 @@ module Html2rss
 
     def with_recon_targets(target)
       targets = resolve_recon_targets(target, options[:file])
-      raise Thor::Error, 'A target URL, --file, or stdin (-) is required' if targets.urls.empty?
+      raise UsageError, 'A target URL, --file, or stdin (-) is required' if targets.urls.empty?
 
       yield targets
     end
@@ -618,7 +619,7 @@ module Html2rss
 
     def prepare_auto_inputs(url, input_option)
       if input_option.nil?
-        raise Thor::Error, 'A URL is required unless --input is specified' unless url
+        raise UsageError, 'A URL is required unless --input is specified' unless url
 
         return [current_strategy, nil, url]
       end
