@@ -48,6 +48,12 @@ Batch variants: `batch_inspect`, `batch_recon`, `batch_scrape` (CLI/MCP/facade �
 
 CLI historic aliases: `feed` → `apply`, `auto` → `scrape` (Thor `map` only — canonical names unchanged). `--version` and `-v` map to the `version` command.
 
+**CLI exit codes:** 0 success; 1 runtime failure (a gem error, a failed `test`, an empty `apply`/`scrape` feed, a recon DROP); 2 usage error (unknown command, unknown or malformed switch, missing argument or target, ambiguous command, unconfirmed `remove`); 3 recon DEFER and `capture` on a native feed. `CLI::ErrorReporting` owns the mapping: `dispatch` raises its `UsageError`, and `ErrorReporting::Start` (Thor's `start`) is the one place that prints an error and picks the status.
+
+**CLI JSON mode:** `--json` on every command with machine output (`inspect`, `recon`, `test`, `feeds`); `--format json` stays on `inspect` and `recon` and means the same. `apply`/`scrape` print a feed (`--format jsonfeed` is a feed format, not JSON mode); `capture`, `validate`, `schema`, `doctor`, `remove`, `version` have no JSON mode. `ErrorReporting.json_mode?` is the one decision (commands pass their options; `start` passes `argv_options`, read off the command line, because a bad switch fails before options parse). In JSON mode an error prints to stderr as one object, `{"error":{"code":"...","message":"..."}}` (`ErrorReporting.envelope`), and stdout stays empty; `code` is the gem error's `ErrorKind` name, `usage` for a usage error, else `other`. A failed `test` is a result, not an error: `test --json` prints its result on stdout and exits 1 with the plain message on stderr. Plain mode prints the plain message.
+
+**CLI `remove`:** asks on a terminal; `--yes` (`-y`) skips the question and is required when stdin is not a terminal. Unconfirmed, it exits 2 before the id is looked up.
+
 **Golden path:** optional **inspect → recon → capture → test → apply**. Side door: **validate**. One-shot: **scrape**.
 
 ### Wire vs internal
