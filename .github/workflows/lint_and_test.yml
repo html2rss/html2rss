@@ -66,6 +66,41 @@ jobs:
           bundle exec exe/html2rss validate spec/fixtures/single.test.yml
           bundle exec exe/html2rss validate spec/fixtures/feeds.test.yml notitle
           ! bundle exec exe/html2rss validate spec/fixtures/invalid_selectors.test.yml
+  # agentnative audit (https://github.com/brettdavies/agentnative-cli) of the CLI's help, version and
+  # error paths. A `fail` result fails the job; warnings stay advisory. Vocabulary: .anc.toml.
+  agentnative:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      ANC_VERSION: v0.9.3
+      ANC_ARCHIVE: agentnative-x86_64-unknown-linux-gnu
+      # Hardcoded so a re-tagged release cannot change the binary silently.
+      ANC_SHA256: 100062cc368af5ff67b0aaac76d8a7328377f15b48207bc54608b9b5ddc5b2f7
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
+        with:
+          ruby-version: "4.1"
+          bundler-cache: true
+      - name: Install anc
+        run: |
+          dir="$RUNNER_TEMP/anc"
+          mkdir -p "$dir"
+          base="https://github.com/brettdavies/agentnative-cli/releases/download/$ANC_VERSION"
+          curl -fsSL -o "$dir/$ANC_ARCHIVE.tar.gz" "$base/$ANC_ARCHIVE.tar.gz"
+          curl -fsSL -o "$dir/sha256sum.txt" "$base/sha256sum.txt"
+          grep -qxF "$ANC_SHA256  ./$ANC_ARCHIVE.tar.gz" "$dir/sha256sum.txt"
+          (cd "$dir" && echo "$ANC_SHA256  $ANC_ARCHIVE.tar.gz" | sha256sum -c -)
+          tar -xzf "$dir/$ANC_ARCHIVE.tar.gz" -C "$dir"
+          echo "$dir/$ANC_ARCHIVE" >> "$GITHUB_PATH"
+      - name: Audit the CLI
+        # anc exits 0 (clean), 1 (warnings only), 2 (fail or usage error), 3 (a check errored).
+        run: |
+          rc=0
+          anc audit bin/html2rss --binary --repo . || rc=$?
+          if [ "$rc" -gt 1 ]; then exit "$rc"; fi
   yard:
     runs-on: ubuntu-latest
     steps:
