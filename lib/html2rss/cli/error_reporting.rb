@@ -52,14 +52,15 @@ module Html2rss
       # @return [Boolean] whether the command writes JSON (+--json+ or +--format json+)
       def self.json_mode?(opts) = opts[:json] || opts[:format] == 'json'
 
-      # The +--json+ and +--format+ options as written, for a line that may not have parsed.
+      # The switches {argv_options} reads, parsed by Thor's own parser.
+      ARGV_SWITCHES = { json: Thor::Option.new(:json, type: :boolean),
+                        format: Thor::Option.new(:format, type: :string) }.freeze
+
+      # The +--json+ and +--format+ options as Thor parses them, for a line that may not have parsed in full:
+      # other switches are skipped, +--no-json+ and +--json=false+ are off, and parsing stops at +--+.
       # @param argv [Array<String>] the command line
-      # @return [Hash] +:json+ and +:format+, read up to a +--+
-      def self.argv_options(argv)
-        tokens = argv.take_while { _1 != '--' }.flat_map { _1.split('=', 2) }
-        at = tokens.rindex('--format')
-        { json: tokens.include?('--json'), format: at && tokens.at(at + 1) }
-      end
+      # @return [Hash] the +json+ and +format+ options the line gives
+      def self.argv_options(argv) = Thor::Options.new(ARGV_SWITCHES, {}, false, true).parse(argv)
 
       # @param error [StandardError]
       # @return [String] one JSON object: +{"error":{"code":...,"message":...}}+; the code is the {Failure} code,

@@ -21,17 +21,27 @@ RSpec.describe Html2rss::CLI::ErrorReporting do
 
   describe '.argv_options' do
     {
-      %w[feeds --json] => { json: true, format: nil },
-      %w[inspect u --format json] => { json: false, format: 'json' },
-      %w[inspect u --format=json] => { json: false, format: 'json' },
-      %w[recon u --format json --format tsv] => { json: false, format: 'tsv' },
-      %w[inspect u --format] => { json: false, format: nil },
-      %w[test -- --json --format json] => { json: false, format: nil },
-      %w[feeds --no-json] => { json: false, format: nil }
-    }.each do |argv, expected|
-      it "reads #{expected} from `#{argv.join(' ')}`" do
-        expect(described_class.argv_options(argv)).to eq(expected)
+      %w[feeds --json] => true,
+      %w[inspect u --format json] => true,
+      %w[inspect u --format=json] => true,
+      %w[feeds --bogus --json] => true,
+      %w[recon u --format json --format tsv] => false,
+      %w[inspect u --format] => false,
+      %w[test -- --json --format json] => false,
+      %w[feeds --no-json] => false,
+      %w[feeds --json=false] => false,
+      %w[inspect http://h/?q=--json] => false,
+      %w[inspect http://h/?--format=json] => false
+    }.each do |argv, json|
+      it "reads JSON mode #{json} from `#{argv.join(' ')}`" do
+        expect(described_class.json_mode?(described_class.argv_options(argv))).to be(json)
       end
+    end
+
+    it 'leaves the argv untouched' do
+      argv = %w[feeds --json]
+      described_class.argv_options(argv)
+      expect(argv).to eq(%w[feeds --json])
     end
   end
 
