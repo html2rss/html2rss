@@ -121,7 +121,8 @@ RSpec.describe Html2rss::CLI do
         'remove' => {
           usage: 'remove ID', description: 'Remove a feed saved with apply --save from your local feeds directory, ' \
                                            'not html2rss-configs (needs HTML2RSS_FEEDS_DIR)',
-          options: {}
+          options: { yes: { type: :boolean, default: false, enum: nil, aliases: ['-y'],
+                            description: 'Remove without asking (required when stdin is not a terminal)' } }
         },
         'scrape' => {
           usage: 'scrape [URL]', description: 'Automatically source an RSS feed from a URL (one-shot auto-source)',

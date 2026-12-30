@@ -350,14 +350,19 @@ module Html2rss
                       'not html2rss-configs (needs HTML2RSS_FEEDS_DIR)'
     long_desc <<~DESC, wrap: false
       Remove a feed saved with apply --save from your local feeds directory, not html2rss-configs (needs HTML2RSS_FEEDS_DIR).
-      ID is a feed id as `html2rss feeds` lists it.
+      ID is a feed id as `html2rss feeds` lists it. Asks first on a terminal; --yes (-y) skips the question
+      and is required when stdin is not a terminal.
 
       Examples:
         $ html2rss remove example.com/blog
+        $ html2rss remove example.com/blog --yes
     DESC
+    method_option :yes, aliases: '-y', type: :boolean, default: false,
+                        desc: 'Remove without asking (required when stdin is not a terminal)'
     # @param id [String] feed id as listed by `feeds`
     # @return [void]
     def remove(id)
+      confirm_remove!(id) unless options[:yes]
       puts "Removed #{Html2rss.remove(id).id}"
     end
 
@@ -558,6 +563,12 @@ module Html2rss
     end
 
     def json_mode? = ErrorReporting.json_mode?(options)
+
+    def confirm_remove!(id)
+      return if $stdin.tty? && yes?("Remove #{id}? [y/N]")
+
+      raise UsageError, "Not removed: #{id} needs confirmation. Run 'html2rss remove #{id} --yes' to remove it."
+    end
 
     def print_feed(feed_res)
       explain_json!(feed_res.status.to_h) if options[:explain]
