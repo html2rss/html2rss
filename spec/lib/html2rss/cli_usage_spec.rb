@@ -5,6 +5,14 @@ require_relative '../../support/cli_run_helpers'
 RSpec.describe Html2rss::CLI do
   include CliRunHelpers
 
+  def failed_test_result
+    Html2rss::Curation::Test::Result.new(
+      success: false, item_count: 0, sample_items: [], channel_title: nil, channel_url: nil, strategy_used: nil,
+      duration_seconds: 0.0, validation_issues: [], error_message: 'Configuration schema validation failed',
+      failure_kind: Html2rss::Curation::Test::FailureKind[:schema], rss: nil
+    )
+  end
+
   def recon_defer
     Html2rss::Curation::Recon::Result.new(
       requested_url: 'https://a.test/', final_url: 'https://a.test/', status: 200,
@@ -143,14 +151,6 @@ RSpec.describe Html2rss::CLI do
 
     def envelope(code, message) = "#{JSON.generate(error: { code:, message: })}\n"
 
-    def failed_test_result
-      Html2rss::Curation::Test::Result.new(
-        success: false, item_count: 0, sample_items: [], channel_title: nil, channel_url: nil, strategy_used: nil,
-        duration_seconds: 0.0, validation_issues: [], error_message: 'Configuration schema validation failed',
-        failure_kind: Html2rss::Curation::Test::FailureKind[:schema], rss: nil
-      )
-    end
-
     it 'prints a usage error as one JSON object on stderr and exits 2', :aggregate_failures do
       expect { described_class.start(%w[feeds --json --bogus]) }
         .to raise_error(SystemExit) { |error| expect(error.status).to eq(2) }
@@ -280,6 +280,63 @@ RSpec.describe Html2rss::CLI do
     it 'keeps the log level of validate -q, which owns its quiet option' do
       run_cli(%w[validate -q example.yml])
       expect(levels).to eq([baseline])
+    end
+  end
+
+  describe 'stdin forms the help advertises', mutant_expression: %w[Html2rss::CLI] do
+    let(:yaml) { "channel:\n  url: https://example.com/\nauto_source: {}\n" }
+    let(:candidates) { ["https://a.test/1\n", "# skip\n", "slug\thttps://a.test/2\n"] }
+    let(:urls) { %w[https://a.test/1 https://a.test/2] }
+    let(:batch) { instance_double(Html2rss::Curation::Batch::BatchResult, results: []) }
+
+    before do
+      allow($stdin).to receive_messages(readlines: candidates, read: yaml, tty?: false)
+      allow(File).to receive(:readlines).and_call_original
+      allow(File).to receive(:readlines).with('/dev/stdin').and_return(candidates)
+      allow(Html2rss).to receive(:batch_inspect).and_return(batch)
+      allow(Html2rss::Curation::Recon).to receive(:batch).and_return([])
+    end
+
+    [%w[inspect --json -- -], %w[inspect --file /dev/stdin]].each do |argv|
+      it "reads the candidate list for `#{argv.join(' ')}`", :aggregate_failures do
+        expect { run_cli(argv) }.to output(anything).to_stdout
+        expect(Html2rss).to have_received(:batch_inspect).with(urls, strategy: :auto)
+      end
+    end
+
+    [%w[recon --verdict BUILD --url-only -- -], %w[recon --file /dev/stdin --format tsv]].each do |argv|
+      it "probes the candidate list for `#{argv.join(' ')}`", :aggregate_failures do
+        expect { run_cli(argv) }.to output(anything).to_stdout
+        expect(Html2rss::Curation::Recon).to have_received(:batch).with(urls, anything)
+      end
+    end
+
+    { %w[test] => nil, %w[test --json -- -] => nil, %w[test --json -- - my_feed] => 'my_feed' }.each do |argv, feed|
+      it "tests the config on stdin for `#{argv.join(' ')}`", :aggregate_failures do
+        allow(Html2rss).to receive(:test).and_return(failed_test_result.with(success: true, failure_kind: nil))
+        expect { run_cli(argv) }.to output.to_stdout
+        expect(Html2rss).to have_received(:test).with(yaml, feed, any_args)
+      end
+    end
+
+    [%w[apply], %w[apply --format jsonfeed -- -]].each do |argv|
+      it "builds the feed from stdin for `#{argv.join(' ')}`", :aggregate_failures do
+        feed = instance_double(Html2rss::Curation::Apply::Result, empty?: false, to_rss: '<rss/>', to_json_feed: {})
+        allow(Html2rss).to receive(:apply).and_return(feed)
+        expect { run_cli(argv) }.to output.to_stdout
+        expect(Html2rss).to have_received(:apply).with(include(channel: include(url: 'https://example.com/')), any_args)
+      end
+    end
+
+    [%w[validate], %w[validate -- -]].each do |argv|
+      it "validates the config on stdin for `#{argv.join(' ')}`" do
+        expect { run_cli(argv) }.to output(/Configuration is valid/).to_stdout
+      end
+    end
+
+    it 'advertises no bare - in any help text' do
+      texts = described_class.commands.values.map { "#{_1.description}\n#{_1.long_description}" }
+      expect(texts.grep(/(?<!--) -(?=\s|$)/)).to be_empty
     end
   end
 

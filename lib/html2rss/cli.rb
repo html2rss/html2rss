@@ -129,12 +129,14 @@ module Html2rss
     desc 'inspect [TARGET]', 'Fetch diagnostics for a URL (final URL, status, alternates, surface)'
     long_desc <<~DESC, wrap: false
       Fetch diagnostics for a URL (final URL, status, alternates, surface).
-      TARGET - reads a candidate list (one URL or slug<TAB>url per line) from stdin.
+      TARGET is a URL. For a candidate list (one URL or slug<TAB>url per line), pass --file PATH;
+      read it from stdin with -- - (after every option) or --file /dev/stdin.
 
       Examples:
         $ html2rss inspect https://example.com/blog
         $ html2rss inspect https://example.com/blog --json
-        $ html2rss inspect - < candidates.txt
+        $ html2rss inspect --json -- - < candidates.txt
+        $ html2rss inspect --file /dev/stdin < candidates.txt
     DESC
     method_option :format, type: :string, enum: %w[text json], default: 'text'
     method_option :json, type: :boolean, default: false, desc: JSON_OPTION_DESC
@@ -157,13 +159,15 @@ module Html2rss
     desc 'recon [TARGET]', 'Probe a URL or candidate list for redirect chains, native feeds, and surface readiness'
     long_desc <<~DESC, wrap: false
       Probe a URL or candidate list for redirect chains, native feeds, and surface readiness.
-      TARGET - reads a candidate list from stdin. Exit 3 means DEFER and exit 1 DROP for a single URL.
+      TARGET is a URL. For a candidate list, pass --file PATH; read it from stdin with -- - (after every
+      option) or --file /dev/stdin. Exit 3 means DEFER and exit 1 DROP for a single URL.
 
       Examples:
         $ html2rss recon https://example.com/blog
         $ html2rss recon https://example.com/blog --json
         $ html2rss recon --file candidates.txt --format tsv
-        $ html2rss recon - --verdict BUILD --url-only < candidates.txt
+        $ html2rss recon --verdict BUILD --url-only -- - < candidates.txt
+        $ html2rss recon --file /dev/stdin --format tsv < candidates.txt
     DESC
     method_option :cache_dir, type: :string, desc: 'Directory to cache raw HTML snapshots'
     method_option :verdict, type: :string, desc: 'Filter batch output by verdict (BUILD, DEFER, DROP)'
@@ -238,13 +242,15 @@ module Html2rss
     desc 'test [CONFIG_INPUT] [feed_name]', 'Validate schema AND execute live extraction (fails on 0 items)'
     long_desc <<~DESC, wrap: false
       Validate schema AND execute live extraction (fails on 0 items).
-      CONFIG_INPUT is a YAML file, YAML text, or - (the default) to read stdin; piped from stdin,
-      a passing config is echoed to stdout so test can sit in a pipeline.
+      CONFIG_INPUT is a YAML file or YAML text; without it, test reads stdin (name stdin as -- -, after
+      every option, to pass a feed_name). Piped from stdin, a passing config is echoed to stdout so test
+      can sit in a pipeline.
 
       Examples:
         $ html2rss test example.yml
         $ html2rss test example.yml --json --min-items 5
-        $ html2rss capture https://example.com/blog | html2rss test - | html2rss apply -
+        $ html2rss capture https://example.com/blog | html2rss test | html2rss apply
+        $ html2rss test --json -- - my_feed < feeds.yml
     DESC
     method_option :params, type: :hash, default: {}
     method_option :min_items, type: :numeric, default: 1, desc: 'Minimum required articles to pass'
@@ -295,12 +301,14 @@ module Html2rss
     desc 'apply [CONFIG_INPUT] [feed_name]', 'Print RSS built from YAML config to stdout (fails on 0 items)'
     long_desc <<~DESC, wrap: false
       Print RSS built from YAML config to stdout (fails on 0 items).
-      CONFIG_INPUT is a YAML file, YAML text, or - (the default) to read stdin.
+      CONFIG_INPUT is a YAML file or YAML text; without it, apply reads stdin (name stdin as -- -, after
+      every option, to pass a feed_name).
 
       Examples:
         $ html2rss apply example.yml > feed.xml
         $ html2rss apply example.yml --format jsonfeed
-        $ html2rss capture https://example.com/blog | html2rss apply -
+        $ html2rss capture https://example.com/blog | html2rss apply
+        $ html2rss apply --format jsonfeed -- - my_feed < feeds.yml
     DESC
     method_option :params, type: :hash, default: {}
     method_option :save, type: :boolean, default: false,
@@ -393,7 +401,7 @@ module Html2rss
     desc 'validate [CONFIG_FILES...]', 'Validate one or more YAML configs against the JSON Schema'
     long_desc <<~DESC, wrap: false
       Validate one or more YAML configs against the JSON Schema.
-      With no CONFIG_FILES, or -, reads one config from stdin. Globs are expanded.
+      With no CONFIG_FILES, or -- - after every option, reads one config from stdin. Globs are expanded.
 
       Examples:
         $ html2rss validate example.yml
@@ -510,7 +518,7 @@ module Html2rss
     end
 
     def with_recon_targets(target)
-      raise UsageError, 'A target URL, --file, or stdin (-) is required' unless target || options[:file]
+      raise UsageError, 'A target URL, --file, or stdin (-- -) is required' unless target || options[:file]
 
       targets = resolve_recon_targets(target, options[:file])
       if targets.urls.empty?

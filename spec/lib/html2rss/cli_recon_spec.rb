@@ -49,7 +49,7 @@ RSpec.describe Html2rss::CLI, '#recon',
   end
 
   it 'requires a target' do
-    expect { run_recon.call([]) }.to raise_error(Thor::Error, 'A target URL, --file, or stdin (-) is required')
+    expect { run_recon.call([]) }.to raise_error(Thor::Error, 'A target URL, --file, or stdin (-- -) is required')
   end
 
   describe 'candidate lists' do

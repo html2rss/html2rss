@@ -47,7 +47,7 @@ RSpec.describe Html2rss::CLI do
 
     it 'requires a target' do
       expect { run_command.call(:inspect, []) }
-        .to raise_error(Thor::Error, 'A target URL, --file, or stdin (-) is required')
+        .to raise_error(Thor::Error, 'A target URL, --file, or stdin (-- -) is required')
     end
   end
 
