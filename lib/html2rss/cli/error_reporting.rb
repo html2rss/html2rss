@@ -19,10 +19,10 @@ module Html2rss
       # @param command [String, nil] the command the line named, when it exists
       # @return [String] the error message, followed by where to read the usage
       def self.with_usage_hint(error, command)
-        hint = if command.nil? || error.is_a?(Thor::UndefinedCommandError)
-                 "Run 'html2rss help' for the list of commands."
-               else
+        hint = if command
                  "Run 'html2rss help #{command}' for usage."
+               else
+                 "Run 'html2rss help' for the list of commands."
                end
         "#{error.message}\n#{hint}"
       end

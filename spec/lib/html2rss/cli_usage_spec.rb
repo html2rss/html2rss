@@ -1,17 +1,26 @@
 # frozen_string_literal: true
 
 RSpec.describe Html2rss::CLI do
+  # Fails the example on an unexpected Thor exit, which would otherwise end the rspec run.
+  def run_cli(argv)
+    described_class.start(argv)
+  rescue SystemExit => error
+    raise "html2rss #{argv.join(' ')} exited with status #{error.status}"
+  end
+
   describe 'version' do
     [%w[version], %w[--version], %w[-v]].each do |argv|
       it "prints the gem version for `#{argv.join(' ')}`" do
-        expect { described_class.start(argv) }.to output("#{Html2rss::VERSION}\n").to_stdout
+        expect { run_cli(argv) }.to output("#{Html2rss::VERSION}\n").to_stdout
       end
     end
   end
 
-  describe 'usage errors' do
+  describe 'usage errors', mutant_expression: %w[Html2rss::CLI Html2rss::CLI::ErrorReporting.with_usage_hint] do
     {
       %w[nosuchcmd] => "Run 'html2rss help' for the list of commands.",
+      %w[s] => "Run 'html2rss help' for the list of commands.",
+      %w[nosuchcmd --help] => "Run 'html2rss help' for the list of commands.",
       %w[inspect --bogus] => "Run 'html2rss help inspect' for usage.",
       %w[test --min-items abc] => "Run 'html2rss help test' for usage.",
       %w[remove] => "Run 'html2rss help remove' for usage.",
@@ -22,6 +31,12 @@ RSpec.describe Html2rss::CLI do
           .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
           .and output(/#{Regexp.escape(hint)}\n\z/).to_stderr
       end
+    end
+
+    it 'keeps the error message before the hint' do
+      expect { described_class.start(%w[nosuchcmd]) }
+        .to raise_error(SystemExit)
+        .and output(/\ACould not find command "nosuchcmd"\.\n/).to_stderr
     end
 
     it 'keeps runtime failures free of the usage hint' do
@@ -42,17 +57,24 @@ RSpec.describe Html2rss::CLI do
     end
 
     it 'accepts --quiet on any command and logs errors only while it runs', :aggregate_failures do
-      expect { described_class.start(%w[feeds --json --quiet]) }.to output(/"total": 0/).to_stdout
+      expect { run_cli(%w[feeds --json --quiet]) }.to output(/"total": 0/).to_stdout
       expect([levels, Html2rss.logger.level]).to eq([[Logger::ERROR], baseline])
     end
 
     it 'logs debug diagnostics with --verbose', :aggregate_failures do
-      expect { described_class.start(%w[feeds --verbose]) }.to output.to_stdout
+      expect { run_cli(%w[feeds --verbose]) }.to output.to_stdout
       expect([levels, Html2rss.logger.level]).to eq([[Logger::DEBUG], baseline])
     end
 
+    [%w[feeds --json], %w[feeds --json --no-quiet], %w[feeds --json --no-verbose]].each do |argv|
+      it "keeps the log level for `#{argv.join(' ')}`", :aggregate_failures do
+        expect { run_cli(argv) }.to output.to_stdout
+        expect(levels).to eq([baseline])
+      end
+    end
+
     it 'keeps the log level of validate -q, which owns its quiet option' do
-      described_class.start(%w[validate -q example.yml])
+      run_cli(%w[validate -q example.yml])
       expect(levels).to eq([baseline])
     end
   end
@@ -60,25 +82,26 @@ RSpec.describe Html2rss::CLI do
   describe 'help' do
     described_class.commands.each_key do |name|
       it "shows examples for #{name}" do
-        expect { described_class.start(['help', name]) }.to output(/Examples:\n.*\$ html2rss #{name}/m).to_stdout
+        expect { run_cli(['help', name]) }.to output(/Examples:\n.*\$ html2rss #{name}/m).to_stdout
       end
     end
 
-    { %w[inspect --help] => 'inspect', %w[feed -h] => 'apply', %w[recon x --help] => 'recon' }.each do |argv, name|
+    { %w[inspect --help] => 'inspect', %w[feed -h] => 'apply', %w[recon x --help] => 'recon',
+      %w[-v --help] => 'version' }.each do |argv, name|
       it "shows the #{name} help for `#{argv.join(' ')}` instead of running it" do
-        expect { described_class.start(argv) }.to output(/Usage:\n  \S+ #{name}.*Examples:/m).to_stdout
+        expect { run_cli(argv) }.to output(/Usage:\n  \S+ #{name}.*Examples:/m).to_stdout
       end
     end
 
     [%w[--help], %w[-h]].each do |argv|
       it "lists the commands for `#{argv.join}`" do
-        expect { described_class.start(argv) }.to output(/\ACommands:\n/).to_stdout
+        expect { run_cli(argv) }.to output(/\ACommands:\n/).to_stdout
       end
     end
 
     %w[validate test apply].each do |name|
       it "mentions stdin for #{name}" do
-        expect { described_class.start(['help', name]) }.to output(/stdin/).to_stdout
+        expect { run_cli(['help', name]) }.to output(/stdin/).to_stdout
       end
     end
   end
