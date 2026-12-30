@@ -1,19 +1,9 @@
 # frozen_string_literal: true
 
-RSpec.describe Html2rss::CLI do
-  # Fails the example on an unexpected Thor exit, which would otherwise end the rspec run.
-  def run_cli(argv)
-    described_class.start(argv)
-  rescue SystemExit => error
-    raise "html2rss #{argv.join(' ')} exited with status #{error.status}"
-  end
+require_relative '../../support/cli_run_helpers'
 
-  # Runs the command line and tolerates any exit, for specs that look only at the output.
-  def run_any(argv)
-    described_class.start(argv)
-  rescue SystemExit
-    nil
-  end
+RSpec.describe Html2rss::CLI do
+  include CliRunHelpers
 
   describe 'version' do
     [%w[version], %w[--version], %w[-v]].each do |argv|
@@ -31,7 +21,7 @@ RSpec.describe Html2rss::CLI do
       %w[-q] => "Run 'html2rss help' for the list of commands.",
       %w[--verbose --no-quiet] => "Run 'html2rss help' for the list of commands.",
       %w[--quiet --bogus] => "Run 'html2rss help' for the list of commands.",
-      %w[-q --bogus feeds] => "Run 'html2rss help feeds' for usage.",
+      %w[-q --bogus feeds] => "Run 'html2rss help' for the list of commands.",
       %w[nosuchcmd --help] => "Run 'html2rss help' for the list of commands.",
       %w[inspect --bogus] => "Run 'html2rss help inspect' for usage.",
       %w[test --min-items abc] => "Run 'html2rss help test' for usage.",
@@ -43,6 +33,20 @@ RSpec.describe Html2rss::CLI do
           .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
           .and output(/#{Regexp.escape(hint)}\n\z/).to_stderr
       end
+    end
+
+    it 'keeps a leading switch of a command on the unknown-switch path', :aggregate_failures do
+      allow(File).to receive(:write)
+      expect { described_class.start(%w[--write schema capture]) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+        .and output(/\AUnknown switches "--write"\n/).to_stderr
+      expect(File).not_to have_received(:write)
+    end
+
+    it 'does not take the value of a leading switch for the command', :aggregate_failures do
+      expect { described_class.start(%w[--strategy feeds scrape https://example.com/]) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+        .and output(/\AUnknown switches "--strategy"\n/).to_stderr
     end
 
     it 'names the leading switch that has no command' do
@@ -101,6 +105,11 @@ RSpec.describe Html2rss::CLI do
       end
     end
 
+    it 'leaves the arguments of a command that Thor invokes by name untouched' do
+      described_class.new.invoke(:validate, %w[-q])
+      expect(levels).to eq([baseline])
+    end
+
     it 'keeps the log level of validate -q, which owns its quiet option' do
       run_cli(%w[validate -q example.yml])
       expect(levels).to eq([baseline])
@@ -115,7 +124,8 @@ RSpec.describe Html2rss::CLI do
     end
 
     { %w[inspect --help] => 'inspect', %w[feed -h] => 'apply', %w[recon x --help] => 'recon',
-      %w[-v --help] => 'version', %w[insp --help] => 'inspect', %w[-q feeds --help] => 'feeds' }.each do |argv, name|
+      %w[-v --help] => 'version', %w[insp --help] => 'inspect', %w[-q feeds --help] => 'feeds',
+      %w[-q help feeds] => 'feeds' }.each do |argv, name|
       it "shows the #{name} help for `#{argv.join(' ')}` instead of running it" do
         expect { run_cli(argv) }.to output(/Usage:\n  \S+ #{name}.*Examples:/m).to_stdout
       end
@@ -126,10 +136,15 @@ RSpec.describe Html2rss::CLI do
                                                                                       .and output(anything).to_stderr
     end
 
-    [[], %w[--help], %w[-h]].each do |argv|
-      it "lists the commands for `html2rss #{argv.join}`" do
+    [[], %w[--help], %w[-h], %w[-q help], %w[help -q], %w[-q --help], %w[help --quiet=true]].each do |argv|
+      it "lists the commands for `html2rss #{argv.join(' ')}`" do
         expect { run_cli(argv) }.to output(/\ACommands:\n/).to_stdout
       end
+    end
+
+    it 'prints help once and in full under -q' do
+      expect { run_cli(%w[-q help feeds]) }
+        .to output(satisfy { _1.start_with?("Usage:\n") && _1.scan('[--json]').one? }).to_stdout
     end
 
     %w[validate test apply].each do |name|

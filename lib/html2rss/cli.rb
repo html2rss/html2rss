@@ -39,6 +39,9 @@ module Html2rss
     # Arguments after a command name that show its help instead of running it.
     HELP_FLAGS = %w[--help -h].freeze
 
+    # The global --quiet and --verbose switches in every spelling Thor accepts for a boolean.
+    GLOBAL_SWITCH = /\A(?:-q|--(?:no-|skip-)?(?:quiet|verbose)(?:=\w*)?)\z/
+
     ReconTargets = Data.define(:urls, :batch)
 
     # Recon/inspect targets; +payload+ is the list for batch targets, else its only entry.
@@ -69,23 +72,24 @@ module Html2rss
         return super if meth # Thor's invoke names the command; given_args are its arguments only
 
         given_args = command_first(given_args)
-        command = command_name(given_args)
-        if command && given_args.take_while { _1 != '--' }.intersect?(HELP_FLAGS)
-          return super('help', [command], nil, config)
-        end
+        name = command_name(given_args)
+        return super(nil, given_args.grep_v(GLOBAL_SWITCH), nil, config) if name == 'help' # help in full
+
+        return super('help', [name], nil, config) if name && given_args.take_while { _1 != '--' }.intersect?(HELP_FLAGS)
 
         super
       rescue *ErrorReporting::USAGE_ERRORS => error
-        raise Thor::Error, ErrorReporting.with_usage_hint(error, command)
+        raise Thor::Error, ErrorReporting.with_usage_hint(error, (name unless name == 'help'))
       end
 
       private
 
-      # Moves switches written before the command name (+html2rss -q feeds+) behind it, where the
-      # command parses them; Thor would otherwise take a leading switch as a request for help.
+      # Moves global switches written before the command name (+html2rss -q feeds+) behind it, where
+      # the command parses them; Thor would otherwise take a leading switch as a request for help.
+      # Any other leading switch stays on Thor's unknown-switch path.
       # @raise [Thor::UnknownArgumentError] when no command name follows the switches
       def command_first(args)
-        switches = args.take_while { _1.start_with?('-') && _1 != '--' && !map.key?(_1) }
+        switches = args.take_while { GLOBAL_SWITCH.match?(_1) }
         return args if switches.empty?
 
         rest = args.drop(switches.size)
@@ -94,12 +98,12 @@ module Html2rss
         [rest.first, *switches, *rest.drop(1)]
       end
 
-      # The command the line names, resolving aliases and unambiguous prefixes as Thor does.
+      # The command the line names (+help+ when it names none), resolving aliases and unambiguous
+      # prefixes as Thor does.
       # @raise [Thor::AmbiguousCommandError] for a prefix of several commands
       def command_name(args)
-        token = retrieve_command_name(args.dup)
-        name = normalize_command_name(token) if token
-        name if name != 'help' && all_commands.key?(name)
+        name = normalize_command_name(retrieve_command_name(args.dup))
+        name if all_commands.key?(name)
       end
     end
 
@@ -423,7 +427,6 @@ module Html2rss
     desc 'mcp', 'Start the MCP server for AI agent and IDE consumption'
     long_desc <<~DESC, wrap: false
       Start the MCP server for AI agent and IDE consumption (stdio by default; http binds 127.0.0.1).
-      The server logs to stderr at LOG_LEVEL (default info); --quiet and --verbose do not apply.
 
       Examples:
         $ html2rss mcp
