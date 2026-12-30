@@ -23,7 +23,7 @@ module Html2rss
 
         # @param message [String]
         # @param code [Symbol]
-        def initialize(message, code: :other)
+        def initialize(message, code:)
           super(message)
           @code = code
         end
@@ -56,7 +56,7 @@ module Html2rss
       def self.argv_options(argv)
         tokens = argv.take_while { _1 != '--' }.flat_map { _1.split('=', 2) }
         at = tokens.rindex('--format')
-        { json: tokens.include?('--json'), format: at && tokens[at + 1] }
+        { json: tokens.include?('--json'), format: at && tokens.at(at + 1) }
       end
 
       # @param error [Thor::Error]
@@ -70,7 +70,7 @@ module Html2rss
       # @param argv [Array<String>] the command line
       # @return [String] the {envelope} in JSON mode, else the message
       def self.report(error, argv)
-        json_mode?(argv_options(argv)) && !error.is_a?(Verdict) ? envelope(error) : error.message
+        json_mode?(argv_options(argv)) && !error.instance_of?(Verdict) ? envelope(error) : error.message
       end
 
       # @param error [Thor::Error] a {USAGE_ERRORS} error
@@ -101,14 +101,13 @@ module Html2rss
         # @param given_args [Array<String>]
         # @param config [Hash]
         # @return [void]
-        def start(given_args = ARGV, config = {})
-          config[:shell] ||= Thor::Base.shell.new
+        def start(given_args, config = {})
           dispatch(nil, given_args.dup, nil, config)
         rescue Thor::Error => error
           raise if config[:debug] || ENV['THOR_DEBUG'] == '1'
 
-          config[:shell].error(ErrorReporting.report(error, given_args))
-          exit(error.is_a?(UsageError) ? USAGE_STATUS : 1) if exit_on_failure?
+          $stderr.puts ErrorReporting.report(error, given_args) # rubocop:disable Style/StderrPuts
+          exit(error.instance_of?(UsageError) ? USAGE_STATUS : 1)
         rescue Errno::EPIPE
           exit # a closed pipe (| head) ends the command quietly
         end

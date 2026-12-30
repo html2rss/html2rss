@@ -55,12 +55,6 @@ module Html2rss
       def payload(results) = batch ? results : results.first
     end
 
-    ##
-    # @return [Boolean] whether Thor should exit on command failure
-    def self.exit_on_failure?
-      true
-    end
-
     class << self
       protected
 

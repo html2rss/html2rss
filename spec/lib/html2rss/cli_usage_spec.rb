@@ -76,9 +76,25 @@ RSpec.describe Html2rss::CLI do
       end
     end
 
+    it 'leaves the caller argv untouched', :aggregate_failures do
+      argv = %w[version]
+      expect { run_cli(argv) }.to output.to_stdout
+      expect(argv).to eq(%w[version])
+    end
+
     it 'raises the error under THOR_DEBUG=1 instead of exiting' do
       stub_const('ENV', ENV.to_h.merge('THOR_DEBUG' => '1'))
       expect { described_class.start(%w[nosuchcmd]) }.to raise_error(Html2rss::CLI::ErrorReporting::UsageError)
+    end
+
+    it 'exits under THOR_DEBUG=0' do
+      stub_const('ENV', ENV.to_h.merge('THOR_DEBUG' => '0'))
+      expect { described_class.start(%w[nosuchcmd]) }.to raise_error(SystemExit).and output(/nosuchcmd/).to_stderr
+    end
+
+    it 'exits with config debug false' do
+      expect { described_class.start(%w[nosuchcmd], debug: false) }
+        .to raise_error(SystemExit).and output(/nosuchcmd/).to_stderr
     end
 
     it 'raises the error with config debug instead of exiting' do

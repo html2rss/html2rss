@@ -2,7 +2,8 @@
 
 require 'tmpdir'
 
-RSpec.describe Html2rss::CLI, '#recon' do
+RSpec.describe Html2rss::CLI, '#recon',
+               mutant_expression: %w[Html2rss::CLI#recon Html2rss::CLI#render_recon Html2rss::CLI#with_recon_targets] do
   # rubocop:disable RSpec/ExampleLength, RSpec/MultipleMemoizedHelpers -- CLI target/verdict contracts
   let(:verdict) { :build }
   let(:results) { [recon_result.call('https://a.test/x', verdict)] }
@@ -36,6 +37,10 @@ RSpec.describe Html2rss::CLI, '#recon' do
   it 'prints JSON with --json, over --format tsv' do
     expect { run_recon.call(['https://a.test/x'], { json: true, format: 'tsv' }) }
       .to output("#{JSON.pretty_generate(results.first.to_h)}\n").to_stdout
+  end
+
+  it 'prints cards for --format text' do
+    expect { run_recon.call(['https://a.test/x'], { format: 'text' }) }.to output(/\[BUILD\].* https:/).to_stdout
   end
 
   it 'keeps --url-only over --json' do

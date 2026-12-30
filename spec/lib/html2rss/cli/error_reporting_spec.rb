@@ -44,6 +44,21 @@ RSpec.describe Html2rss::CLI::ErrorReporting do
       end
   end
 
+  describe '.report' do
+    it 'returns the plain message outside JSON mode' do
+      expect(described_class.report(Thor::Error.new('boom'), %w[feeds])).to eq('boom')
+    end
+
+    it 'returns the envelope in JSON mode' do
+      expect(described_class.report(Thor::Error.new('boom'), %w[feeds --json]))
+        .to eq('{"error":{"code":"other","message":"boom"}}')
+    end
+
+    it 'keeps a Verdict plain in JSON mode' do
+      expect(described_class.report(described_class::Verdict.new('failed'), %w[test --json])).to eq('failed')
+    end
+  end
+
   describe '.envelope' do
     it 'codes a Failure by its code' do
       expect(described_class.envelope(described_class::Failure.new('gone.', code: :empty)))

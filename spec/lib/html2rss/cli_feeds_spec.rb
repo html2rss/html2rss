@@ -3,7 +3,8 @@
 require 'climate_control'
 require 'tmpdir'
 
-RSpec.describe Html2rss::CLI, '#feeds' do
+RSpec.describe Html2rss::CLI, '#feeds',
+               mutant_expression: %w[Html2rss::CLI#feeds Html2rss::CLI#remove Html2rss::CLI#confirm_remove!] do
   let(:dir) { Dir.mktmpdir('html2rss-cli-feeds-directory') }
   let(:config_file) { File.join(dir, 'in.yml') }
   let(:feeds_dir) { File.join(dir, 'registry') }
@@ -21,6 +22,8 @@ RSpec.describe Html2rss::CLI, '#feeds' do
       $stderr = err
       described_class.start(args)
       [out.string, err.string]
+    rescue SystemExit => error
+      raise "html2rss #{args.join(' ')} exited with status #{error.status}"
     ensure
       $stdout, $stderr = original
     end
@@ -72,10 +75,12 @@ RSpec.describe Html2rss::CLI, '#feeds' do
   end
 
   it 'refuses to remove without --yes when stdin is not a terminal, exit 2', :aggregate_failures do
+    allow(Thor::LineEditor).to receive(:readline).and_return('y')
     run.call('apply', config_file, '--save')
 
-    expect { run.call('remove', 'example.com/news') }.to raise_error(SystemExit) { expect(_1.status).to eq(2) }
+    expect { run.call('remove', 'example.com/news') }.to raise_error(/exited with status 2/)
     expect(run.call('feeds').first).to include('example.com/news')
+    expect(Thor::LineEditor).not_to have_received(:readline)
   end
 
   it 'asks for --yes before it looks the id up' do
@@ -101,7 +106,7 @@ RSpec.describe Html2rss::CLI, '#feeds' do
     it 'keeps the feed and exits 2 after a no', :aggregate_failures do
       allow(Thor::LineEditor).to receive(:readline).and_return('')
 
-      expect { run.call('remove', 'example.com/news') }.to raise_error(SystemExit) { expect(_1.status).to eq(2) }
+      expect { run.call('remove', 'example.com/news') }.to raise_error(/exited with status 2/)
       expect(run.call('feeds').first).to include('example.com/news')
     end
   end
@@ -123,7 +128,7 @@ RSpec.describe Html2rss::CLI, '#feeds' do
   it 'fails on a collision unless --force', :aggregate_failures do
     run.call('apply', config_file, '--save')
 
-    expect { run.call('apply', config_file, '--save') }.to raise_error(SystemExit)
+    expect { run.call('apply', config_file, '--save') }.to raise_error(/exited with status 1/)
     expect { run.call('apply', config_file, '--save', '--force') }.not_to raise_error
   end
 end
