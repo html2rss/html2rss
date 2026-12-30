@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require 'shellwords'
 require_relative '../../support/cli_run_helpers'
 
 RSpec.describe Html2rss::CLI do
@@ -339,43 +338,6 @@ RSpec.describe Html2rss::CLI do
       texts = described_class.commands.values.map { "#{_1.description}\n#{_1.long_description}" }
       expect(texts.grep(/(?<!--) -(?=\s|$)/)).to be_empty
     end
-  end
-
-  def help_text(name)
-    stdout = $stdout
-    $stdout = StringIO.new
-    run_cli([name, '--help'])
-    $stdout.string
-  ensure
-    $stdout = stdout
-  end
-
-  # The html2rss command lines in one help example: a pipeline splits into its commands.
-  def example_commands(help)
-    help.scan(/^ +\$ (.+)$/).flatten.flat_map { _1.split(' | ') }
-  end
-
-  # Parses one example command line as Thor would, without running it; drops shell redirections.
-  # @return [Array<String>] positional arguments too many for the command (empty when it parses)
-  def parse_example(line)
-    program, name, *args = Shellwords.split(line).slice_before { %w[< >].include?(_1) }.first
-    raise "#{line} does not start with html2rss" unless program == 'html2rss'
-
-    command = example_command(name)
-    parser = Thor::Options.new(described_class.class_options.merge(command.options))
-    parser.parse(args)
-    parser.check_unknown!
-    excess_arguments(command, parser.remaining)
-  end
-
-  # The command an example names, through the CLI's aliases (+-v+, +feed+).
-  def example_command(name) = described_class.all_commands.fetch(described_class.map.fetch(name, name).to_s)
-
-  def excess_arguments(command, positional)
-    parameters = described_class.instance_method(command.name).parameters
-    return [] if parameters.any? { _1.first == :rest }
-
-    positional.drop(parameters.count { %i[req opt].include?(_1.first) })
   end
 
   describe 'help' do
