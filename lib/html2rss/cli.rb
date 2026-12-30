@@ -509,8 +509,13 @@ module Html2rss
     end
 
     def with_recon_targets(target)
+      raise UsageError, 'A target URL, --file, or stdin (-) is required' unless target || options[:file]
+
       targets = resolve_recon_targets(target, options[:file])
-      raise UsageError, 'A target URL, --file, or stdin (-) is required' if targets.urls.empty?
+      if targets.urls.empty?
+        raise Thor::Error,
+              'The candidate list has no URLs (blank lines and # comments are skipped)'
+      end
 
       yield targets
     end

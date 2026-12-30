@@ -80,6 +80,23 @@ RSpec.describe Html2rss::CLI, '#recon',
       expect(Html2rss::Curation::Recon).to have_received(:batch).with(%w[https://s.test/1 https://s.test/2], anything)
     end
 
+    it 'fails at runtime, not as a usage error, for a list with no urls', :aggregate_failures do
+      File.write(path, "# only a comment\n\n")
+
+      expect { described_class.start(['recon', '--file', path]) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+        .and output("The candidate list has no URLs (blank lines and # comments are skipped)\n").to_stderr
+      expect(Html2rss::Curation::Recon).not_to have_received(:batch)
+    end
+
+    it 'fails at runtime for a dash fed no rows', :aggregate_failures do
+      allow($stdin).to receive(:readlines).and_return([])
+
+      expect { described_class.new.recon('-') }.to raise_error(Thor::Error, /no URLs/) { |error|
+        expect(error).not_to be_a(Html2rss::CLI::ErrorReporting::UsageError)
+      }
+    end
+
     it 'does not exit non-zero for batches' do
       allow(Html2rss::Curation::Recon).to receive(:batch).and_return([recon_result.call('https://a.test/1', :drop)])
 
