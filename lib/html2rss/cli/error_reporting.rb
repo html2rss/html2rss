@@ -6,6 +6,7 @@ module Html2rss
     # Single owner of CLI error reporting: every command runs through
     # +invoke_command+, so a gem error prints one message instead of a stack trace, and
     # {Start#start} prints every error and picks the exit status: 2 for a {UsageError}, else 1.
+    # In JSON mode an error prints as one {envelope} object, except a {Verdict}, whose result is already on stdout.
     # A ContractError is a bug (not an Html2rss::Error) and keeps its trace.
     module ErrorReporting
       # Most outline lines printed after an error message.
@@ -15,18 +16,62 @@ module Html2rss
       USAGE_STATUS = 2
 
       ##
+      # A failure with a stable code: an {ErrorKind} name for a gem error, else +other+.
+      class Failure < Thor::Error
+        # @return [Symbol]
+        attr_reader :code
+
+        # @param message [String]
+        # @param code [Symbol]
+        def initialize(message, code: :other)
+          super(message)
+          @code = code
+        end
+      end
+
+      ##
       # The command line was written wrong (unknown command or switch, bad or missing argument).
-      class UsageError < Thor::Error; end
+      class UsageError < Failure
+        # @param message [String]
+        def initialize(message) = super(message, code: :usage)
+      end
+
+      ##
+      # A command printed its result and that result failed (+test+): the message stays plain text.
+      class Verdict < Thor::Error; end
 
       # Thor errors caused by how the command line was written, not by the command's work.
       USAGE_ERRORS = [Thor::UndefinedCommandError, Thor::AmbiguousCommandError, Thor::UnknownArgumentError,
                       Thor::RequiredArgumentMissingError, Thor::MalformattedArgumentError,
                       Thor::InvocationError].freeze
 
-      # The one JSON-mode decision: commands pass their options, {Start#start} the options it reads off argv.
+      # The one JSON-mode decision: commands pass their options, {Start#start} the {argv_options}.
       # @param opts [Hash] options with +:json+ and +:format+
       # @return [Boolean] whether the command writes JSON (+--json+ or +--format json+)
       def self.json_mode?(opts) = opts[:json] || opts[:format] == 'json'
+
+      # The +--json+ and +--format+ options as written, for a line that may not have parsed.
+      # @param argv [Array<String>] the command line
+      # @return [Hash] +:json+ and +:format+, read up to a +--+
+      def self.argv_options(argv)
+        tokens = argv.take_while { _1 != '--' }.flat_map { _1.split('=', 2) }
+        at = tokens.rindex('--format')
+        { json: tokens.include?('--json'), format: at && tokens[at + 1] }
+      end
+
+      # @param error [Thor::Error]
+      # @return [String] one JSON object: +{"error":{"code":...,"message":...}}+
+      def self.envelope(error)
+        code = error.is_a?(Failure) ? error.code : :other
+        JSON.generate(error: { code:, message: error.message })
+      end
+
+      # @param error [Thor::Error]
+      # @param argv [Array<String>] the command line
+      # @return [String] the {envelope} in JSON mode, else the message
+      def self.report(error, argv)
+        json_mode?(argv_options(argv)) && !error.is_a?(Verdict) ? envelope(error) : error.message
+      end
 
       # @param error [Thor::Error] a {USAGE_ERRORS} error
       # @param command [String, nil] the command the line named, when it exists
@@ -62,7 +107,7 @@ module Html2rss
         rescue Thor::Error => error
           raise if config[:debug] || ENV['THOR_DEBUG'] == '1'
 
-          config[:shell].error(error.message)
+          config[:shell].error(ErrorReporting.report(error, given_args))
           exit(error.is_a?(UsageError) ? USAGE_STATUS : 1) if exit_on_failure?
         rescue Errno::EPIPE
           exit # a closed pipe (| head) ends the command quietly
@@ -70,11 +115,11 @@ module Html2rss
       end
 
       # @return [Object] the command result
-      # @raise [Thor::Error] for any non-contract Html2rss::Error
+      # @raise [Failure] for any non-contract Html2rss::Error, coded by its kind
       def invoke_command(...)
         super
       rescue Html2rss::Error => error
-        raise Thor::Error, gem_error_message(error)
+        raise Failure.new(gem_error_message(error), code: error.kind)
       end
 
       private

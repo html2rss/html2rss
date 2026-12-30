@@ -292,7 +292,7 @@ module Html2rss
 
       return if result.success
 
-      raise Thor::Error, ErrorReporting.with_outline(result.error_message || 'Test failed', result.dom_outline)
+      raise Verdict, ErrorReporting.with_outline(result.error_message || 'Test failed', result.dom_outline)
     end
 
     feed_transport_options

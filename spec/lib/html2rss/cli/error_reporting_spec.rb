@@ -19,6 +19,48 @@ RSpec.describe Html2rss::CLI::ErrorReporting do
     host.new(error).invoke_command(:x)
   end
 
+  describe '.argv_options' do
+    {
+      %w[feeds --json] => { json: true, format: nil },
+      %w[inspect u --format json] => { json: false, format: 'json' },
+      %w[inspect u --format=json] => { json: false, format: 'json' },
+      %w[recon u --format json --format tsv] => { json: false, format: 'tsv' },
+      %w[inspect u --format] => { json: false, format: nil },
+      %w[test -- --json --format json] => { json: false, format: nil },
+      %w[feeds --no-json] => { json: false, format: nil }
+    }.each do |argv, expected|
+      it "reads #{expected} from `#{argv.join(' ')}`" do
+        expect(described_class.argv_options(argv)).to eq(expected)
+      end
+    end
+  end
+
+  describe '.json_mode?' do
+    [[{ json: true }, true], [{ format: 'json' }, true], [{ json: false, format: 'tsv' }, false], [{}, false]]
+      .each do |opts, expected|
+        it "is #{expected} for #{opts}" do
+          expect(described_class.json_mode?(opts)).to be(expected)
+        end
+      end
+  end
+
+  describe '.envelope' do
+    it 'codes a Failure by its code' do
+      expect(described_class.envelope(described_class::Failure.new('gone.', code: :empty)))
+        .to eq('{"error":{"code":"empty","message":"gone."}}')
+    end
+
+    it 'codes a usage error as usage and anything else as other', :aggregate_failures do
+      expect(described_class.envelope(described_class::UsageError.new('bad.'))).to include('"code":"usage"')
+      expect(described_class.envelope(Thor::Error.new('x'))).to include('"code":"other"')
+    end
+  end
+
+  it 'codes a gem error by its kind', :aggregate_failures do
+    expect { report(Html2rss::BlockedError.new('no')) }
+      .to raise_error(described_class::Failure) { |raised| expect(raised.code).to eq(:blocked) }
+  end
+
   it 're-raises a ContractError untouched', :aggregate_failures do
     error = Html2rss::ContractError.new('bug')
 

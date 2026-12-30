@@ -93,6 +93,61 @@ RSpec.describe Html2rss::CLI do
     end
   end
 
+  describe 'JSON errors', mutant_expression: %w[Html2rss::CLI::ErrorReporting*] do
+    let(:unresolvable) { Html2rss::RequestService::UnresolvableHost.new('nonexistent.invalid') }
+
+    def envelope(code, message) = "#{JSON.generate(error: { code:, message: })}\n"
+
+    def failed_test_result
+      Html2rss::Curation::Test::Result.new(
+        success: false, item_count: 0, sample_items: [], channel_title: nil, channel_url: nil, strategy_used: nil,
+        duration_seconds: 0.0, validation_issues: [], error_message: 'Configuration schema validation failed',
+        failure_kind: Html2rss::Curation::Test::FailureKind[:schema], rss: nil
+      )
+    end
+
+    it 'prints a usage error as one JSON object on stderr and exits 2', :aggregate_failures do
+      expect { described_class.start(%w[feeds --json --bogus]) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(2) }
+        .and output('').to_stdout
+        .and output(envelope('usage', "Unknown switches \"--bogus\"\nRun 'html2rss help feeds' for usage.")).to_stderr
+    end
+
+    [%w[--json], %w[--format json], %w[--format=json]].each do |flag|
+      it "prints a gem error under `inspect #{flag.join(' ')}` with its kind and exits 1", :aggregate_failures do
+        allow(Html2rss).to receive(:inspect).and_raise(unresolvable)
+
+        expect { described_class.start(['inspect', 'https://nonexistent.invalid/', *flag]) }
+          .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+          .and output('').to_stdout
+          .and output(envelope('unresolvable_host', unresolvable.message)).to_stderr
+      end
+    end
+
+    it 'codes a CLI error without a kind as other' do
+      expect { described_class.start(%w[recon https://a.test/ --json --verdict NOPE]) }
+        .to raise_error(SystemExit)
+        .and output(envelope('other', 'unknown verdict: "nope"')).to_stderr
+    end
+
+    it 'keeps plain mode plain', :aggregate_failures do
+      allow(Html2rss).to receive(:inspect).and_raise(unresolvable)
+
+      expect { described_class.start(%w[inspect https://nonexistent.invalid/]) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+        .and output("#{unresolvable.message}\n").to_stderr
+    end
+
+    it 'keeps a failed test --json a result: JSON on stdout, plain message, exit 1', :aggregate_failures do
+      allow(Html2rss).to receive(:test).and_return(failed_test_result)
+
+      expect { described_class.start(%w[test channel:5 --json]) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+        .and output("#{JSON.pretty_generate(failed_test_result.to_h)}\n").to_stdout
+        .and output("Configuration schema validation failed\n").to_stderr
+    end
+  end
+
   describe 'global --quiet and --verbose' do
     let(:baseline) { Html2rss.logger.level }
     let(:levels) { [] }
