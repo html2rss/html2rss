@@ -60,6 +60,7 @@ CLI conventions (details: `CONTEXT.md` § Frozen contract):
 ## Operating Checklist
 
 - Run Ruby, Bundler, Rake, RuboCop, Reek, YARD, and RSpec via Make targets or `bundle exec`, with the Ruby from `.ruby-version` on PATH under any version manager (`make quick` for changed-file lint and targeted specs; `make ready` for pre-merge checks).
+- CI job `agentnative` runs the pinned agentnative audit (`anc` v0.9.3) on the CLI and fails on any `fail` row (warnings are advisory); run it locally with `anc audit bin/html2rss --binary --repo .` (exit 2 means a fail).
 - Agent worktrees: `make worktree NAME=<name> [BASE=<ref>]` creates `.claude/worktrees/<name>` on a new branch and points its `.bundle/config` at the main checkout's `vendor/bundle`.
 - When changing config options in `lib/html2rss/selectors/config.rb` or `lib/html2rss/config/validator.rb`, update `lib/html2rss/config/schema.rb` (`Html2rss::Config::Schema`) and run `make schema` to sync `schema/html2rss-config.schema.json`.
 - Catalog metadata on `directory` (`title`, `summary`, `topics`) is validated in `DirectoryConfig`. When changing rules, run `make schema` and coordinate `html2rss-configs` validation plus `Html2rss::Configs::Catalog`.
