@@ -70,6 +70,12 @@ RSpec.describe Html2rss::CLI do
       end
     end
 
+    [%w[--help], %w[-h]].each do |argv|
+      it "lists the commands for `#{argv.join}`" do
+        expect { described_class.start(argv) }.to output(/\ACommands:\n/).to_stdout
+      end
+    end
+
     %w[validate test apply].each do |name|
       it "mentions stdin for #{name}" do
         expect { described_class.start(['help', name]) }.to output(/stdin/).to_stdout

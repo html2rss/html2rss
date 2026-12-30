@@ -66,8 +66,9 @@ module Html2rss
       # @return [void]
       # @raise [Thor::Error] the usage error message followed by the hint
       def dispatch(meth, given_args, given_opts, config)
-        name = map.fetch(meth || given_args.first, meth || given_args.first).to_s
-        command = name if all_commands.key?(name)
+        token = meth || given_args.first
+        name = map.fetch(token, token).to_s
+        command = name if name != 'help' && all_commands.key?(name)
         return super('help', [command], nil, config) if command && given_args.intersect?(HELP_FLAGS)
 
         super
