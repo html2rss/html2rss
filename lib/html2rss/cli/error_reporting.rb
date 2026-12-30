@@ -10,6 +10,23 @@ module Html2rss
       # Most outline lines printed after an error message.
       OUTLINE_LINES = 10
 
+      # Thor errors caused by how the command line was written, not by the command's work.
+      USAGE_ERRORS = [Thor::UndefinedCommandError, Thor::AmbiguousCommandError, Thor::UnknownArgumentError,
+                      Thor::RequiredArgumentMissingError, Thor::MalformattedArgumentError,
+                      Thor::InvocationError].freeze
+
+      # @param error [Thor::Error] a {USAGE_ERRORS} error
+      # @param command [String, nil] the command the line named, when it exists
+      # @return [String] the error message, followed by where to read the usage
+      def self.with_usage_hint(error, command)
+        hint = if command
+                 "Run 'html2rss help #{command}' for usage."
+               else
+                 "Run 'html2rss help' for the list of commands."
+               end
+        "#{error}\n#{hint}"
+      end
+
       # @param message [String]
       # @param outline [Array<Hash>] {Curation::DomOutline} entries
       # @return [String] the message, followed by up to {OUTLINE_LINES} repeated containers when there are any

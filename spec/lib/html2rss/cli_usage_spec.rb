@@ -1,0 +1,156 @@
+# frozen_string_literal: true
+
+require_relative '../../support/cli_run_helpers'
+
+RSpec.describe Html2rss::CLI do
+  include CliRunHelpers
+
+  describe 'version' do
+    [%w[version], %w[--version], %w[-v]].each do |argv|
+      it "prints the gem version for `#{argv.join(' ')}`" do
+        expect { run_cli(argv) }.to output("#{Html2rss::VERSION}\n").to_stdout
+      end
+    end
+  end
+
+  describe 'usage errors', mutant_expression: %w[Html2rss::CLI Html2rss::CLI::ErrorReporting.with_usage_hint] do
+    {
+      %w[nosuchcmd] => "Run 'html2rss help' for the list of commands.",
+      %w[s] => "Run 'html2rss help' for the list of commands.",
+      %w[s --help] => "Run 'html2rss help' for the list of commands.",
+      %w[-q] => "Run 'html2rss help' for the list of commands.",
+      %w[--verbose --no-quiet] => "Run 'html2rss help' for the list of commands.",
+      %w[--quiet --bogus] => "Run 'html2rss help' for the list of commands.",
+      %w[-q --bogus feeds] => "Run 'html2rss help' for the list of commands.",
+      %w[nosuchcmd --help] => "Run 'html2rss help' for the list of commands.",
+      %w[inspect --bogus] => "Run 'html2rss help inspect' for usage.",
+      %w[test --min-items abc] => "Run 'html2rss help test' for usage.",
+      %w[remove] => "Run 'html2rss help remove' for usage.",
+      %w[feed --bogus] => "Run 'html2rss help apply' for usage."
+    }.each do |argv, hint|
+      it "ends `#{argv.join(' ')}` with a help hint and exits 1", :aggregate_failures do
+        expect { described_class.start(argv) }
+          .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+          .and output(/#{Regexp.escape(hint)}\n\z/).to_stderr
+      end
+    end
+
+    it 'keeps a leading switch of a command on the unknown-switch path', :aggregate_failures do
+      allow(File).to receive(:write)
+      expect { described_class.start(%w[--write schema capture]) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+        .and output(/\AUnknown switches "--write"\n/).to_stderr
+      expect(File).not_to have_received(:write)
+    end
+
+    it 'does not take the value of a leading switch for the command', :aggregate_failures do
+      expect { described_class.start(%w[--strategy feeds scrape https://example.com/]) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+        .and output(/\AUnknown switches "--strategy"\n/).to_stderr
+    end
+
+    it 'names the leading switch that has no command' do
+      expect { described_class.start(%w[-q]) }
+        .to raise_error(SystemExit)
+        .and output(/\AUnknown switches "-q"\n/).to_stderr
+    end
+
+    it 'keeps the error message before the hint' do
+      expect { described_class.start(%w[nosuchcmd]) }
+        .to raise_error(SystemExit)
+        .and output(/\ACould not find command "nosuchcmd"\.\n/).to_stderr
+    end
+
+    it 'keeps runtime failures free of the usage hint' do
+      expect { described_class.start(%w[doctor nosuchtype]) }
+        .to raise_error(SystemExit)
+        .and output("Unknown doctor type: nosuchtype. Supported: botasaurus\n").to_stderr
+    end
+  end
+
+  describe 'global --quiet and --verbose' do
+    let(:baseline) { Html2rss.logger.level }
+    let(:levels) { [] }
+
+    before do
+      baseline
+      allow(Html2rss).to receive(:feeds) { [].tap { levels << Html2rss.logger.level } }
+      allow(Html2rss::CLI::Validate).to receive(:run) { levels << Html2rss.logger.level }
+    end
+
+    it 'accepts --quiet on any command and logs errors only while it runs', :aggregate_failures do
+      expect { run_cli(%w[feeds --json --quiet]) }.to output(/"total": 0/).to_stdout
+      expect([levels, Html2rss.logger.level]).to eq([[Logger::ERROR], baseline])
+    end
+
+    it 'applies a --quiet given before the command', :aggregate_failures do
+      expect { run_cli(%w[--quiet feeds --json]) }.to output(/"total": 0/).to_stdout
+      expect(levels).to eq([Logger::ERROR])
+    end
+
+    it 'runs the command after a leading -q instead of showing help', :aggregate_failures do
+      expect { run_any(%w[-q apply f.yml]) }.to output('').to_stdout
+                                                          .and output("YAML must deserialize to a Hash\n").to_stderr
+    end
+
+    it 'logs debug diagnostics with --verbose', :aggregate_failures do
+      expect { run_cli(%w[feeds --verbose]) }.to output.to_stdout
+      expect([levels, Html2rss.logger.level]).to eq([[Logger::DEBUG], baseline])
+    end
+
+    [%w[feeds --json], %w[feeds --json --no-quiet], %w[feeds --json --no-verbose]].each do |argv|
+      it "keeps the log level for `#{argv.join(' ')}`", :aggregate_failures do
+        expect { run_cli(argv) }.to output.to_stdout
+        expect(levels).to eq([baseline])
+      end
+    end
+
+    it 'leaves the arguments of a command that Thor invokes by name untouched' do
+      described_class.new.invoke(:validate, %w[-q])
+      expect(levels).to eq([baseline])
+    end
+
+    it 'keeps the log level of validate -q, which owns its quiet option' do
+      run_cli(%w[validate -q example.yml])
+      expect(levels).to eq([baseline])
+    end
+  end
+
+  describe 'help' do
+    described_class.commands.each_key do |name|
+      it "shows examples for #{name}" do
+        expect { run_cli(['help', name]) }.to output(/Examples:\n.*\$ html2rss #{name}/m).to_stdout
+      end
+    end
+
+    { %w[inspect --help] => 'inspect', %w[feed -h] => 'apply', %w[recon x --help] => 'recon',
+      %w[-v --help] => 'version', %w[insp --help] => 'inspect', %w[-q feeds --help] => 'feeds',
+      %w[-q help feeds] => 'feeds' }.each do |argv, name|
+      it "shows the #{name} help for `#{argv.join(' ')}` instead of running it" do
+        expect { run_cli(argv) }.to output(/Usage:\n  \S+ #{name}.*Examples:/m).to_stdout
+      end
+    end
+
+    it 'keeps a -h after -- as an argument' do
+      expect { run_any(%w[test -- -h]) }.to output(satisfy { !_1.include?('Usage:') }).to_stdout
+                                                                                      .and output(anything).to_stderr
+    end
+
+    [[], %w[--help], %w[-h], %w[-q help], %w[help -q], %w[-q --help], %w[help --quiet=true]].each do |argv|
+      it "lists the commands for `html2rss #{argv.join(' ')}`" do
+        expect { run_cli(argv) }.to output(/\ACommands:\n/).to_stdout
+      end
+    end
+
+    it 'prints help once and in full under -q' do
+      expect { run_cli(%w[-q help feeds]) }
+        .to output(satisfy { _1.start_with?("Usage:\n") && _1.scan('[--json]').one? }).to_stdout
+    end
+
+    %w[validate test apply].each do |name|
+      it "mentions stdin for #{name}" do
+        expect { run_cli(['help', name]) }.to output(/stdin/).to_stdout
+      end
+    end
+  end
+end
