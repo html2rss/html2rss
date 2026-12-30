@@ -50,8 +50,8 @@ User/agent surfaces (CLI, MCP, `next_step`, contributor docs) share nine verbs (
 
 CLI conventions (details: `CONTEXT.md` § Frozen contract):
 
-- **Exit codes:** `0` success, `1` runtime failure, `2` usage error, `3` recon DEFER or capture on a native feed. A bad command line raises `UsageError`, never `Thor::Error`, so it exits 2.
-- **One owner each:** `ErrorReporting.json_mode?` is the only JSON-mode test; `ErrorReporting::Start#start` alone prints the error object and picks the exit code.
+- **Exit codes:** `0`/`1`/`2`/`3` as the contract defines them. A bad command line raises `UsageError`, never `Thor::Error`, so it exits 2.
+- **One owner each:** `ErrorReporting.json_mode?` is the only JSON-mode test; `ErrorReporting::Start#start` alone prints the error object.
 - **Destructive commands:** ask on a terminal; require `--yes` when stdin is not a TTY.
 - **Help:** every command's `long_desc` has an `Examples:` block, and each example runs as written; `spec/lib/html2rss/cli_usage_spec.rb` parses them with Thor, so an unknown switch or extra argument fails.
 - **Stdin:** no argument, `-- -`, or `--file /dev/stdin`; never a bare `-`, which Thor rejects.
