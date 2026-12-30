@@ -36,6 +36,9 @@ module Html2rss
     # CLI `--file` description for inspect/recon candidate lists.
     RECON_FILE_DESC = 'Candidate list file (one URL or slug\turl per line)'
 
+    # Arguments after a command name that show its help instead of running it.
+    HELP_FLAGS = %w[--help -h].freeze
+
     ReconTargets = Data.define(:urls, :batch)
 
     # Recon/inspect targets; +payload+ is the list for batch targets, else its only entry.
@@ -54,7 +57,8 @@ module Html2rss
     class << self
       protected
 
-      # Appends a help hint to Thor's usage errors (unknown command or switch, bad or missing argument).
+      # Shows a command's help for +<command> --help+ or +-h+, and appends a help hint to Thor's
+      # usage errors (unknown command or switch, bad or missing argument).
       # @param meth [String, nil]
       # @param given_args [Array<String>]
       # @param given_opts [Array<String>, nil]
@@ -62,11 +66,13 @@ module Html2rss
       # @return [void]
       # @raise [Thor::Error] the usage error message followed by the hint
       def dispatch(meth, given_args, given_opts, config)
-        name = meth || given_args.first
+        name = map.fetch(meth || given_args.first, meth || given_args.first).to_s
+        command = name if all_commands.key?(name)
+        return super('help', [command], nil, config) if command && given_args.intersect?(HELP_FLAGS)
+
         super
       rescue *ErrorReporting::USAGE_ERRORS => error
-        command = map.fetch(name, name).to_s
-        raise Thor::Error, ErrorReporting.with_usage_hint(error, (command if commands.key?(command)))
+        raise Thor::Error, ErrorReporting.with_usage_hint(error, command)
       end
     end
 
@@ -427,6 +433,13 @@ module Html2rss
     end
 
     desc 'version', 'Print the html2rss version'
+    long_desc <<~DESC, wrap: false
+      Print the html2rss version (also --version and -v).
+
+      Examples:
+        $ html2rss version
+        $ html2rss -v
+    DESC
     # @return [void]
     def version
       puts Html2rss::VERSION

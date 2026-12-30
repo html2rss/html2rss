@@ -58,9 +58,15 @@ RSpec.describe Html2rss::CLI do
   end
 
   describe 'help' do
-    (described_class.commands.keys - %w[version]).each do |name|
+    described_class.commands.each_key do |name|
       it "shows examples for #{name}" do
         expect { described_class.start(['help', name]) }.to output(/Examples:\n.*\$ html2rss #{name}/m).to_stdout
+      end
+    end
+
+    { %w[inspect --help] => 'inspect', %w[feed -h] => 'apply', %w[recon x --help] => 'recon' }.each do |argv, name|
+      it "shows the #{name} help for `#{argv.join(' ')}` instead of running it" do
+        expect { described_class.start(argv) }.to output(/Usage:\n  \S+ #{name}.*Examples:/m).to_stdout
       end
     end
 
