@@ -46,7 +46,7 @@ Capture decides feed identity: its config always carries `registry.id` (`FeedId.
 
 Batch variants: `batch_inspect`, `batch_recon`, `batch_scrape` (CLI/MCP/facade — same bare prefix, no `_urls` suffix).
 
-CLI historic aliases: `feed` → `apply`, `auto` → `scrape` (Thor `map` only — canonical names unchanged).
+CLI historic aliases: `feed` → `apply`, `auto` → `scrape` (Thor `map` only — canonical names unchanged). `--version` and `-v` map to the `version` command.
 
 **Golden path:** optional **inspect → recon → capture → test → apply**. Side door: **validate**. One-shot: **scrape**.
 

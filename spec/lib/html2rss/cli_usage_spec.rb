@@ -8,6 +8,13 @@ RSpec.describe Html2rss::CLI do
     raise "html2rss #{argv.join(' ')} exited with status #{error.status}"
   end
 
+  # Runs the command line and tolerates any exit, for specs that look only at the output.
+  def run_any(argv)
+    described_class.start(argv)
+  rescue SystemExit
+    nil
+  end
+
   describe 'version' do
     [%w[version], %w[--version], %w[-v]].each do |argv|
       it "prints the gem version for `#{argv.join(' ')}`" do
@@ -20,6 +27,11 @@ RSpec.describe Html2rss::CLI do
     {
       %w[nosuchcmd] => "Run 'html2rss help' for the list of commands.",
       %w[s] => "Run 'html2rss help' for the list of commands.",
+      %w[s --help] => "Run 'html2rss help' for the list of commands.",
+      %w[-q] => "Run 'html2rss help' for the list of commands.",
+      %w[--verbose --no-quiet] => "Run 'html2rss help' for the list of commands.",
+      %w[--quiet --bogus] => "Run 'html2rss help' for the list of commands.",
+      %w[-q --bogus feeds] => "Run 'html2rss help feeds' for usage.",
       %w[nosuchcmd --help] => "Run 'html2rss help' for the list of commands.",
       %w[inspect --bogus] => "Run 'html2rss help inspect' for usage.",
       %w[test --min-items abc] => "Run 'html2rss help test' for usage.",
@@ -31,6 +43,12 @@ RSpec.describe Html2rss::CLI do
           .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
           .and output(/#{Regexp.escape(hint)}\n\z/).to_stderr
       end
+    end
+
+    it 'names the leading switch that has no command' do
+      expect { described_class.start(%w[-q]) }
+        .to raise_error(SystemExit)
+        .and output(/\AUnknown switches "-q"\n/).to_stderr
     end
 
     it 'keeps the error message before the hint' do
@@ -61,6 +79,16 @@ RSpec.describe Html2rss::CLI do
       expect([levels, Html2rss.logger.level]).to eq([[Logger::ERROR], baseline])
     end
 
+    it 'applies a --quiet given before the command', :aggregate_failures do
+      expect { run_cli(%w[--quiet feeds --json]) }.to output(/"total": 0/).to_stdout
+      expect(levels).to eq([Logger::ERROR])
+    end
+
+    it 'runs the command after a leading -q instead of showing help', :aggregate_failures do
+      expect { run_any(%w[-q apply f.yml]) }.to output('').to_stdout
+                                                          .and output("YAML must deserialize to a Hash\n").to_stderr
+    end
+
     it 'logs debug diagnostics with --verbose', :aggregate_failures do
       expect { run_cli(%w[feeds --verbose]) }.to output.to_stdout
       expect([levels, Html2rss.logger.level]).to eq([[Logger::DEBUG], baseline])
@@ -87,14 +115,19 @@ RSpec.describe Html2rss::CLI do
     end
 
     { %w[inspect --help] => 'inspect', %w[feed -h] => 'apply', %w[recon x --help] => 'recon',
-      %w[-v --help] => 'version' }.each do |argv, name|
+      %w[-v --help] => 'version', %w[insp --help] => 'inspect', %w[-q feeds --help] => 'feeds' }.each do |argv, name|
       it "shows the #{name} help for `#{argv.join(' ')}` instead of running it" do
         expect { run_cli(argv) }.to output(/Usage:\n  \S+ #{name}.*Examples:/m).to_stdout
       end
     end
 
-    [%w[--help], %w[-h]].each do |argv|
-      it "lists the commands for `#{argv.join}`" do
+    it 'keeps a -h after -- as an argument' do
+      expect { run_any(%w[test -- -h]) }.to output(satisfy { !_1.include?('Usage:') }).to_stdout
+                                                                                      .and output(anything).to_stderr
+    end
+
+    [[], %w[--help], %w[-h]].each do |argv|
+      it "lists the commands for `html2rss #{argv.join}`" do
         expect { run_cli(argv) }.to output(/\ACommands:\n/).to_stdout
       end
     end

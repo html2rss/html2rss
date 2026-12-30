@@ -66,14 +66,40 @@ module Html2rss
       # @return [void]
       # @raise [Thor::Error] the usage error message followed by the hint
       def dispatch(meth, given_args, given_opts, config)
-        token = given_args.first
-        name = map.fetch(token, token).to_s
-        command = name if name != 'help' && all_commands.key?(name)
-        return super('help', [command], nil, config) if command && given_args.intersect?(HELP_FLAGS)
+        return super if meth # Thor's invoke names the command; given_args are its arguments only
+
+        given_args = command_first(given_args)
+        command = command_name(given_args)
+        if command && given_args.take_while { _1 != '--' }.intersect?(HELP_FLAGS)
+          return super('help', [command], nil, config)
+        end
 
         super
       rescue *ErrorReporting::USAGE_ERRORS => error
         raise Thor::Error, ErrorReporting.with_usage_hint(error, command)
+      end
+
+      private
+
+      # Moves switches written before the command name (+html2rss -q feeds+) behind it, where the
+      # command parses them; Thor would otherwise take a leading switch as a request for help.
+      # @raise [Thor::UnknownArgumentError] when no command name follows the switches
+      def command_first(args)
+        switches = args.take_while { _1.start_with?('-') && _1 != '--' && !map.key?(_1) }
+        return args if switches.empty?
+
+        rest = args.drop(switches.size)
+        raise Thor::UnknownArgumentError.new([], switches) unless retrieve_command_name(rest.dup)
+
+        [rest.first, *switches, *rest.drop(1)]
+      end
+
+      # The command the line names, resolving aliases and unambiguous prefixes as Thor does.
+      # @raise [Thor::AmbiguousCommandError] for a prefix of several commands
+      def command_name(args)
+        token = retrieve_command_name(args.dup)
+        name = normalize_command_name(token) if token
+        name if name != 'help' && all_commands.key?(name)
       end
     end
 
@@ -224,7 +250,7 @@ module Html2rss
     method_option :strategy, type: :string, desc: STRATEGY_OPTION_DESC, enum: STRATEGY_OPTION_ENUM
     method_option :json, type: :boolean, desc: 'Output test outcome as JSON', default: false
     method_option :xml, type: :boolean, desc: 'Dump RSS XML alongside summary', default: false
-    method_option :quiet, aliases: '-q', type: :boolean, default: false
+    method_option :quiet, aliases: '-q', type: :boolean, default: false, desc: 'Print failures only'
     # @param config_input [String, nil] YAML file path, content, or '-' for stdin
     # @param feed_name [String, nil] optional feed name
     # @return [void]
@@ -317,7 +343,7 @@ module Html2rss
       ID is a feed id as `html2rss feeds` lists it.
 
       Examples:
-        $ html2rss remove example.com-blog
+        $ html2rss remove example.com/blog
     DESC
     # @param id [String] feed id as listed by `feeds`
     # @return [void]
@@ -365,7 +391,7 @@ module Html2rss
         $ html2rss capture https://example.com/blog | html2rss validate
     DESC
     method_option :params, type: :hash, default: {}
-    method_option :quiet, aliases: '-q', type: :boolean, default: false
+    method_option :quiet, aliases: '-q', type: :boolean, default: false, desc: 'Print failures only'
     # @param files [Array<String>] file paths or globs
     # @return [void]
     def validate(*files)
@@ -397,6 +423,7 @@ module Html2rss
     desc 'mcp', 'Start the MCP server for AI agent and IDE consumption'
     long_desc <<~DESC, wrap: false
       Start the MCP server for AI agent and IDE consumption (stdio by default; http binds 127.0.0.1).
+      The server logs to stderr at LOG_LEVEL (default info); --quiet and --verbose do not apply.
 
       Examples:
         $ html2rss mcp

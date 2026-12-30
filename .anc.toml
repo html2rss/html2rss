@@ -1,5 +1,5 @@
 # Vocabulary for the agentnative audit (https://github.com/brettdavies/agentnative-cli#configuration-anctoml).
-# The CLI shares these verbs with the MCP server; see CONTEXT.md, Frozen contract.
+# The nine verbs the CLI shares with the MCP server (CONTEXT.md, Frozen contract), plus mcp, which starts that server.
 
 [p6]
-domain_verbs = ["capture", "feeds", "mcp", "recon", "scrape", "tree", "validate"]
+domain_verbs = ["apply", "capture", "feeds", "inspect", "mcp", "recon", "remove", "scrape", "test", "validate"]

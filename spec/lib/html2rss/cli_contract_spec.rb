@@ -84,7 +84,7 @@ RSpec.describe Html2rss::CLI do
                     description: 'Output test outcome as JSON' },
             xml: { type: :boolean, default: false, enum: nil, aliases: [],
                    description: 'Dump RSS XML alongside summary' },
-            quiet: { type: :boolean, default: false, enum: nil, aliases: ['-q'], description: nil }
+            quiet: { type: :boolean, default: false, enum: nil, aliases: ['-q'], description: 'Print failures only' }
           }
         },
         'apply' => {
@@ -151,7 +151,7 @@ RSpec.describe Html2rss::CLI do
           usage: 'validate [CONFIG_FILES...]', description: 'Validate one or more YAML configs against the JSON Schema',
           options: {
             params: { type: :hash, default: {}, enum: nil, aliases: [], description: nil },
-            quiet: { type: :boolean, default: false, enum: nil, aliases: ['-q'], description: nil }
+            quiet: { type: :boolean, default: false, enum: nil, aliases: ['-q'], description: 'Print failures only' }
           }
         },
         'schema' => {

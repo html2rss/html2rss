@@ -24,7 +24,7 @@ module Html2rss
                else
                  "Run 'html2rss help' for the list of commands."
                end
-        "#{error.message}\n#{hint}"
+        "#{error}\n#{hint}"
       end
 
       # @param message [String]

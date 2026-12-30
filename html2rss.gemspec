@@ -45,7 +45,7 @@ Gem::Specification.new do |spec|
   spec.add_dependency 'regexp_parser'
   spec.add_dependency 'rss'
   spec.add_dependency 'sanitize'
-  spec.add_dependency 'thor'
+  spec.add_dependency 'thor', '>= 1.3' # long_desc wrap: false (rails/thor 190f19a, v1.3.0)
   spec.add_dependency 'tzinfo'
   spec.add_dependency 'uri-whatwg_parser', '~> 0.5.0'
   spec.add_dependency 'webrick', '~> 1.9'
