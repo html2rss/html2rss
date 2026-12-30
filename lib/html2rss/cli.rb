@@ -15,6 +15,10 @@ module Html2rss
 
     map 'feed' => 'apply'
     map 'auto' => 'scrape'
+    map %w[--version -v] => :version
+
+    class_option :quiet, aliases: '-q', type: :boolean, desc: 'Log errors only (test and validate: print failures only)'
+    class_option :verbose, type: :boolean, desc: 'Log debug diagnostics to stderr'
 
     # Supported CLI strategy names.
     STRATEGY_OPTION_ENUM = Html2rss::FeedPipeline::StrategyPlan.accepted_names.map(&:to_s).freeze
@@ -47,6 +51,25 @@ module Html2rss
       true
     end
 
+    class << self
+      protected
+
+      # Appends a help hint to Thor's usage errors (unknown command or switch, bad or missing argument).
+      # @param meth [String, nil]
+      # @param given_args [Array<String>]
+      # @param given_opts [Array<String>, nil]
+      # @param config [Hash]
+      # @return [void]
+      # @raise [Thor::Error] the usage error message followed by the hint
+      def dispatch(meth, given_args, given_opts, config)
+        name = meth || given_args.first
+        super
+      rescue *ErrorReporting::USAGE_ERRORS => error
+        command = map.fetch(name, name).to_s
+        raise Thor::Error, ErrorReporting.with_usage_hint(error, (command if commands.key?(command)))
+      end
+    end
+
     # Shared Thor options for inspect/recon URL targets.
     def self.probe_target_options
       method_option :strategy, type: :string, desc: STRATEGY_OPTION_DESC, enum: STRATEGY_OPTION_ENUM
@@ -69,6 +92,15 @@ module Html2rss
 
     probe_target_options
     desc 'inspect [TARGET]', 'Fetch diagnostics for a URL (final URL, status, alternates, surface)'
+    long_desc <<~DESC, wrap: false
+      Fetch diagnostics for a URL (final URL, status, alternates, surface).
+      TARGET - reads a candidate list (one URL or slug<TAB>url per line) from stdin.
+
+      Examples:
+        $ html2rss inspect https://example.com/blog
+        $ html2rss inspect https://example.com/blog --format json
+        $ html2rss inspect - < candidates.txt
+    DESC
     method_option :format, type: :string, enum: %w[text json], default: 'text'
     method_option :deep, type: :boolean, default: false,
                          desc: 'Single Botasaurus diagnostic hop when BOTASAURUS_SCRAPER_URL is set'
@@ -88,6 +120,15 @@ module Html2rss
 
     probe_target_options
     desc 'recon [TARGET]', 'Probe a URL or candidate list for redirect chains, native feeds, and surface readiness'
+    long_desc <<~DESC, wrap: false
+      Probe a URL or candidate list for redirect chains, native feeds, and surface readiness.
+      TARGET - reads a candidate list from stdin. Exit 3 means DEFER and exit 1 DROP for a single URL.
+
+      Examples:
+        $ html2rss recon https://example.com/blog
+        $ html2rss recon --file candidates.txt --format tsv
+        $ html2rss recon - --verdict BUILD --url-only < candidates.txt
+    DESC
     method_option :cache_dir, type: :string, desc: 'Directory to cache raw HTML snapshots'
     method_option :verdict, type: :string, desc: 'Filter batch output by verdict (BUILD, DEFER, DROP)'
     method_option :url_only, type: :boolean, desc: 'Emit only URLs matching verdict (for pipe chaining)', default: false
@@ -115,6 +156,14 @@ module Html2rss
 
     feed_transport_options
     desc 'capture [TARGET]', 'Analyze a URL or HTML and output a curated YAML feed config'
+    long_desc <<~DESC, wrap: false
+      Analyze a URL or HTML and output a curated YAML feed config (to stdout unless --write or --output-dir).
+
+      Examples:
+        $ html2rss capture https://example.com/blog
+        $ html2rss capture https://example.com/blog --write example.yml
+        $ html2rss capture https://example.com/blog --input page.html --items-selector article
+    DESC
     method_option :items_selector, type: :string, desc: 'CSS selector hint for items'
     method_option :output_dir, aliases: '-o', type: :string,
                                desc: 'Base directory to write <domain>/index.yml'
@@ -149,6 +198,16 @@ module Html2rss
     end
 
     desc 'test [CONFIG_INPUT] [feed_name]', 'Validate schema AND execute live extraction (fails on 0 items)'
+    long_desc <<~DESC, wrap: false
+      Validate schema AND execute live extraction (fails on 0 items).
+      CONFIG_INPUT is a YAML file, YAML text, or - (the default) to read stdin; piped from stdin,
+      a passing config is echoed to stdout so test can sit in a pipeline.
+
+      Examples:
+        $ html2rss test example.yml
+        $ html2rss test example.yml --json --min-items 5
+        $ html2rss capture https://example.com/blog | html2rss test - | html2rss apply -
+    DESC
     method_option :params, type: :hash, default: {}
     method_option :min_items, type: :numeric, default: 1, desc: 'Minimum required articles to pass'
     method_option :strict_quality, type: :boolean, default: false,
@@ -196,6 +255,15 @@ module Html2rss
     feed_transport_options
     feed_emit_options
     desc 'apply [CONFIG_INPUT] [feed_name]', 'Print RSS built from YAML config to stdout (fails on 0 items)'
+    long_desc <<~DESC, wrap: false
+      Print RSS built from YAML config to stdout (fails on 0 items).
+      CONFIG_INPUT is a YAML file, YAML text, or - (the default) to read stdin.
+
+      Examples:
+        $ html2rss apply example.yml > feed.xml
+        $ html2rss apply example.yml --format jsonfeed
+        $ html2rss capture https://example.com/blog | html2rss apply -
+    DESC
     method_option :params, type: :hash, default: {}
     method_option :save, type: :boolean, default: false,
                          desc: 'Keep the config in a local feeds directory for your own instance, not ' \
@@ -216,6 +284,13 @@ module Html2rss
 
     desc 'feeds', 'List the feeds saved with apply --save in your local feeds directory, ' \
                   'not html2rss-configs (needs HTML2RSS_FEEDS_DIR)'
+    long_desc <<~DESC, wrap: false
+      List the feeds saved with apply --save in your local feeds directory, not html2rss-configs (needs HTML2RSS_FEEDS_DIR).
+
+      Examples:
+        $ html2rss feeds
+        $ html2rss feeds --json
+    DESC
     method_option :json, type: :boolean, default: false, desc: 'Output the list as JSON'
     # @return [void]
     def feeds
@@ -230,6 +305,13 @@ module Html2rss
 
     desc 'remove ID', 'Remove a feed saved with apply --save from your local feeds directory, ' \
                       'not html2rss-configs (needs HTML2RSS_FEEDS_DIR)'
+    long_desc <<~DESC, wrap: false
+      Remove a feed saved with apply --save from your local feeds directory, not html2rss-configs (needs HTML2RSS_FEEDS_DIR).
+      ID is a feed id as `html2rss feeds` lists it.
+
+      Examples:
+        $ html2rss remove example.com-blog
+    DESC
     # @param id [String] feed id as listed by `feeds`
     # @return [void]
     def remove(id)
@@ -239,6 +321,14 @@ module Html2rss
     feed_transport_options
     feed_emit_options
     desc 'scrape [URL]', 'Automatically source an RSS feed from a URL (one-shot auto-source)'
+    long_desc <<~DESC, wrap: false
+      Automatically source an RSS feed from a URL (one-shot auto-source).
+
+      Examples:
+        $ html2rss scrape https://example.com/blog
+        $ html2rss scrape https://example.com/blog --format jsonfeed --limit 20
+        $ html2rss scrape https://example.com/blog --input page.html
+    DESC
     method_option :items_selector, type: :string, desc: 'CSS selector hint for items'
     method_option :limit, type: :numeric, desc: 'Max articles (auto-source)'
     method_option :max_pages, type: :numeric,
@@ -258,6 +348,15 @@ module Html2rss
     end
 
     desc 'validate [CONFIG_FILES...]', 'Validate one or more YAML configs against the JSON Schema'
+    long_desc <<~DESC, wrap: false
+      Validate one or more YAML configs against the JSON Schema.
+      With no CONFIG_FILES, or -, reads one config from stdin. Globs are expanded.
+
+      Examples:
+        $ html2rss validate example.yml
+        $ html2rss validate 'configs/**/*.yml' -q
+        $ html2rss capture https://example.com/blog | html2rss validate
+    DESC
     method_option :params, type: :hash, default: {}
     method_option :quiet, aliases: '-q', type: :boolean, default: false
     # @param files [Array<String>] file paths or globs
@@ -267,6 +366,13 @@ module Html2rss
     end
 
     desc 'schema', 'Print or export the configuration JSON Schema'
+    long_desc <<~DESC, wrap: false
+      Print or export the configuration JSON Schema.
+
+      Examples:
+        $ html2rss schema
+        $ html2rss schema --write html2rss-config.schema.json
+    DESC
     method_option :pretty, type: :boolean, default: true, desc: 'Pretty-print JSON'
     method_option :write, aliases: '-w', type: :string, desc: 'Write schema to file path'
     # @return [void]
@@ -282,6 +388,13 @@ module Html2rss
     end
 
     desc 'mcp', 'Start the MCP server for AI agent and IDE consumption'
+    long_desc <<~DESC, wrap: false
+      Start the MCP server for AI agent and IDE consumption (stdio by default; http binds 127.0.0.1).
+
+      Examples:
+        $ html2rss mcp
+        $ html2rss mcp --transport http --port 8080
+    DESC
     method_option :transport, type: :string, enum: %w[stdio http], default: 'stdio'
     method_option :port, type: :numeric, default: 8080
     # @return [void]
@@ -292,6 +405,13 @@ module Html2rss
     end
 
     desc 'doctor [TYPE]', 'Runtime preflight checks (botasaurus)'
+    long_desc <<~DESC, wrap: false
+      Runtime preflight checks (botasaurus). Prints the check result as JSON to stderr.
+
+      Examples:
+        $ html2rss doctor
+        $ html2rss doctor botasaurus --sample https://example.com/
+    DESC
     method_option :sample, type: :string, desc: 'Optional URL for a Botasaurus sample scrape'
     # @param type [String, nil] check type (default: botasaurus)
     # @return [void]
@@ -306,7 +426,38 @@ module Html2rss
       end
     end
 
+    desc 'version', 'Print the html2rss version'
+    # @return [void]
+    def version
+      puts Html2rss::VERSION
+    end
+
+    no_commands do
+      # Runs the command at the log level --quiet or --verbose asks for, then restores the previous one.
+      # A command with its own +quiet+ option (test, validate) keeps that meaning only.
+      # @param command [Thor::Command]
+      # @return [Object] the command result
+      def invoke_command(command, *)
+        level = cli_log_level(command)
+        return super unless level
+
+        previous = Html2rss.defaults.log_level
+        Html2rss.configure { |config| config.log_level = level }
+        begin
+          super
+        ensure
+          Html2rss.configure { |config| config.log_level = previous }
+        end
+      end
+    end
+
     private
+
+    def cli_log_level(command)
+      if options[:verbose] then :debug
+      elsif options[:quiet] && !command.options.key?(:quiet) then :error
+      end
+    end
 
     def with_recon_targets(target)
       targets = resolve_recon_targets(target, options[:file])

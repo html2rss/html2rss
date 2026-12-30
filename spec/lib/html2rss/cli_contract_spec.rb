@@ -175,7 +175,8 @@ RSpec.describe Html2rss::CLI do
             sample: { type: :string, default: nil, enum: nil, aliases: [],
                       description: 'Optional URL for a Botasaurus sample scrape' }
           }
-        }
+        },
+        'version' => { usage: 'version', description: 'Print the html2rss version', options: {} }
       }
     end
 
@@ -198,6 +199,15 @@ RSpec.describe Html2rss::CLI do
 
     it 'maps the feed and auto aliases' do
       expect(described_class.map).to include('feed' => 'apply', 'auto' => 'scrape')
+    end
+
+    it 'maps --version and -v to version' do
+      expect(described_class.map).to include('--version' => :version, '-v' => :version)
+    end
+
+    it 'defines the global --quiet and --verbose options' do
+      expect(described_class.class_options.transform_values { |option| [option.type, option.aliases] })
+        .to eq(quiet: [:boolean, ['-q']], verbose: [:boolean, []])
     end
 
     it 'exits non-zero on failure' do
