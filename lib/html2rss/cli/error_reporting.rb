@@ -23,6 +23,11 @@ module Html2rss
                       Thor::RequiredArgumentMissingError, Thor::MalformattedArgumentError,
                       Thor::InvocationError].freeze
 
+      # The one JSON-mode decision: commands pass their options, {Start#start} the options it reads off argv.
+      # @param opts [Hash] options with +:json+ and +:format+
+      # @return [Boolean] whether the command writes JSON (+--json+ or +--format json+)
+      def self.json_mode?(opts) = opts[:json] || opts[:format] == 'json'
+
       # @param error [Thor::Error] a {USAGE_ERRORS} error
       # @param command [String, nil] the command the line named, when it exists
       # @return [String] the error message, followed by where to read the usage

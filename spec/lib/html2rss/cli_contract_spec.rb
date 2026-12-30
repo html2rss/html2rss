@@ -4,6 +4,7 @@ RSpec.describe Html2rss::CLI do
   describe 'command contract' do
     let(:strategies) { Html2rss::CLI::STRATEGY_OPTION_ENUM }
     let(:strategy_desc) { Html2rss::CLI::STRATEGY_OPTION_DESC }
+    let(:json_desc) { 'Output as JSON (same as --format json)' }
     let(:contract) do
       {
         'inspect' => {
@@ -14,6 +15,7 @@ RSpec.describe Html2rss::CLI do
             file: { type: :string, default: nil, enum: nil, aliases: [],
                     description: 'Candidate list file (one URL or slug\\turl per line)' },
             format: { type: :string, default: 'text', enum: %w[text json], aliases: [], description: nil },
+            json: { type: :boolean, default: false, enum: nil, aliases: [], description: json_desc },
             deep: { type: :boolean, default: false, enum: nil, aliases: [],
                     description: 'Single Botasaurus diagnostic hop when BOTASAURUS_SCRAPER_URL is set' }
           }
@@ -31,7 +33,8 @@ RSpec.describe Html2rss::CLI do
                        description: 'Filter batch output by verdict (BUILD, DEFER, DROP)' },
             url_only: { type: :boolean, default: false, enum: nil, aliases: [],
                         description: 'Emit only URLs matching verdict (for pipe chaining)' },
-            format: { type: :string, default: 'text', enum: %w[text json tsv], aliases: [], description: nil }
+            format: { type: :string, default: 'text', enum: %w[text json tsv], aliases: [], description: nil },
+            json: { type: :boolean, default: false, enum: nil, aliases: [], description: json_desc }
           }
         },
         'capture' => {

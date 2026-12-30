@@ -33,6 +33,16 @@ RSpec.describe Html2rss::CLI, '#recon' do
                                                                                           cache_dir: '/tmp/c')
   end
 
+  it 'prints JSON with --json, over --format tsv' do
+    expect { run_recon.call(['https://a.test/x'], { json: true, format: 'tsv' }) }
+      .to output("#{JSON.pretty_generate(results.first.to_h)}\n").to_stdout
+  end
+
+  it 'keeps --url-only over --json' do
+    expect { run_recon.call(['https://a.test/x'], { json: true, url_only: true }) }
+      .to output("https://a.test/x\n").to_stdout
+  end
+
   it 'requires a target' do
     expect { run_recon.call([]) }.to raise_error(Thor::Error, 'A target URL, --file, or stdin (-) is required')
   end

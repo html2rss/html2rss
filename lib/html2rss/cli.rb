@@ -34,6 +34,9 @@ module Html2rss
     MAX_REDIRECTS_OPTION_DESC = 'Max redirects per request, HTTP and meta refresh together ' \
                                 "(default #{RequestService::Policy::DEFAULTS[:max_redirects]})".freeze
 
+    # CLI `--json` description for commands that also take `--format json`.
+    JSON_OPTION_DESC = 'Output as JSON (same as --format json)'
+
     # CLI `--file` description for inspect/recon candidate lists.
     RECON_FILE_DESC = 'Candidate list file (one URL or slug\turl per line)'
 
@@ -136,10 +139,11 @@ module Html2rss
 
       Examples:
         $ html2rss inspect https://example.com/blog
-        $ html2rss inspect https://example.com/blog --format json
+        $ html2rss inspect https://example.com/blog --json
         $ html2rss inspect - < candidates.txt
     DESC
     method_option :format, type: :string, enum: %w[text json], default: 'text'
+    method_option :json, type: :boolean, default: false, desc: JSON_OPTION_DESC
     method_option :deep, type: :boolean, default: false,
                          desc: 'Single Botasaurus diagnostic hop when BOTASAURUS_SCRAPER_URL is set'
     # @param target [String, nil] URL, file, or '-' for stdin
@@ -151,8 +155,7 @@ module Html2rss
                   else
                     [Html2rss.inspect(targets.urls.first, strategy: current_strategy, deep: options[:deep]).to_wire_h]
                   end
-        json = options[:format] == 'json'
-        json ? Render.json(targets.payload(results)) : Render.inspect_cards(results)
+        json_mode? ? Render.json(targets.payload(results)) : Render.inspect_cards(results)
       end
     end
 
@@ -164,6 +167,7 @@ module Html2rss
 
       Examples:
         $ html2rss recon https://example.com/blog
+        $ html2rss recon https://example.com/blog --json
         $ html2rss recon --file candidates.txt --format tsv
         $ html2rss recon - --verdict BUILD --url-only < candidates.txt
     DESC
@@ -171,6 +175,7 @@ module Html2rss
     method_option :verdict, type: :string, desc: 'Filter batch output by verdict (BUILD, DEFER, DROP)'
     method_option :url_only, type: :boolean, desc: 'Emit only URLs matching verdict (for pipe chaining)', default: false
     method_option :format, type: :string, enum: %w[text json tsv], default: 'text'
+    method_option :json, type: :boolean, default: false, desc: JSON_OPTION_DESC
     # @param target [String, nil] URL, file, or '-' for stdin
     # @return [void]
     def recon(target = nil) # rubocop:disable Metrics/MethodLength, Metrics/AbcSize
@@ -269,7 +274,7 @@ module Html2rss
         **options.to_h.transform_keys(&:to_sym).slice(:min_items, :strict_quality, :compare_enhance)
       )
 
-      if options[:json]
+      if json_mode?
         puts JSON.pretty_generate(result.to_h)
       elsif options[:quiet]
         $stderr.puts(result.error_message) unless result.success # rubocop:disable Style/StderrPuts
@@ -333,7 +338,7 @@ module Html2rss
     # @return [void]
     def feeds
       entries = Html2rss.feeds
-      if options[:json]
+      if json_mode?
         puts(JSON.pretty_generate(feeds: entries.map(&:to_h),
                                   total: entries.size))
       else
@@ -547,13 +552,12 @@ module Html2rss
 
     def render_recon(results, targets)
       return Render.recon_urls(results) if options[:url_only]
+      return Render.json(targets.payload(results.map(&:to_h))) if json_mode?
 
-      case options[:format]
-      when 'json' then Render.json(targets.payload(results.map(&:to_h)))
-      when 'tsv' then Render.recon_tsv(results)
-      else Render.recon_cards(results)
-      end
+      options[:format] == 'tsv' ? Render.recon_tsv(results) : Render.recon_cards(results)
     end
+
+    def json_mode? = ErrorReporting.json_mode?(options)
 
     def print_feed(feed_res)
       explain_json!(feed_res.status.to_h) if options[:explain]
