@@ -48,6 +48,15 @@ User/agent surfaces (CLI, MCP, `next_step`, contributor docs) share nine verbs (
 - **Enhance audit:** `selectors.items.enhance` enriches matched item nodes via `Selectors::ItemEnhancer` (`AutoSource::ArticleExtractor::Item`). `Curation::Test::EnhanceAudit` owns `quality_report.metrics.enhance_gains` and warn-only enhance warnings; `compare_enhance` on test is diagnostic only. Auto-source-only configs (no selectors) skip `enhance_gains`.
 - **Default items selector:** `Selectors::DEFAULT_ITEMS_SELECTOR` expands to `Html::Navigator::MAIN_ANCHOR_SELECTOR` only for that spelling (or blank), applied by `Config.prepare_defaults` only when `selectors:` is present (`CONTEXT.md` § Default items selector).
 
+CLI conventions (details: `CONTEXT.md` § Frozen contract):
+
+- **Exit codes:** `0`/`1`/`2`/`3` as the contract defines them. A bad command line raises `UsageError`, never `Thor::Error`, so it exits 2.
+- **One owner each:** `ErrorReporting.json_mode?` is the only JSON-mode test; `ErrorReporting::Start#start` alone prints the error object.
+- **Destructive commands:** ask on a terminal; require `--yes` when stdin is not a TTY.
+- **Help:** every command's `long_desc` has an `Examples:` block, and each example runs as written; `spec/lib/html2rss/cli_usage_spec.rb` parses them with Thor, so an unknown switch or extra argument fails.
+- **Stdin:** no argument, `-- -`, or `--file /dev/stdin`; never a bare `-`, which Thor rejects.
+- **Specs:** CLI behavior specs go through `CLI.start` (`spec/support/cli_run_helpers.rb`), the real parser, not direct method calls.
+
 ## Operating Checklist
 
 - Run Ruby, Bundler, Rake, RuboCop, Reek, YARD, and RSpec via Make targets or `bundle exec`, with the Ruby from `.ruby-version` on PATH under any version manager (`make quick` for changed-file lint and targeted specs; `make ready` for pre-merge checks).

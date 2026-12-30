@@ -22,6 +22,11 @@ RSpec.describe Html2rss::CLI do
       expect(Html2rss).to have_received(:inspect).with('https://a.test', strategy: :default, deep: true)
     end
 
+    it 'prints JSON with --json', :aggregate_failures do
+      expect { run_command.call(:inspect, ['https://a.test'], { json: true }) }
+        .to output("#{JSON.pretty_generate(wire)}\n").to_stdout
+    end
+
     it 'defaults to auto, no deep and text output', :aggregate_failures do
       expect { run_command.call(:inspect, ['https://a.test']) }
         .to output("https://a.test\n        Surface:  listing (2 articles)\n\n").to_stdout
@@ -42,7 +47,7 @@ RSpec.describe Html2rss::CLI do
 
     it 'requires a target' do
       expect { run_command.call(:inspect, []) }
-        .to raise_error(Thor::Error, 'A target URL, --file, or stdin (-) is required')
+        .to raise_error(Thor::Error, 'A target URL, --file, or stdin (-- -) is required')
     end
   end
 

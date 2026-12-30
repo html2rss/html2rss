@@ -10,6 +10,7 @@ module Html2rss
   # The Html2rss command line interface.
   class CLI < Thor # rubocop:disable Metrics/ClassLength
     include ErrorReporting
+    extend ErrorReporting::Start
 
     check_unknown_options!
 
@@ -33,6 +34,9 @@ module Html2rss
     MAX_REDIRECTS_OPTION_DESC = 'Max redirects per request, HTTP and meta refresh together ' \
                                 "(default #{RequestService::Policy::DEFAULTS[:max_redirects]})".freeze
 
+    # CLI `--json` description for commands that also take `--format json`.
+    JSON_OPTION_DESC = 'Output as JSON (same as --format json)'
+
     # CLI `--file` description for inspect/recon candidate lists.
     RECON_FILE_DESC = 'Candidate list file (one URL or slug\turl per line)'
 
@@ -51,12 +55,6 @@ module Html2rss
       def payload(results) = batch ? results : results.first
     end
 
-    ##
-    # @return [Boolean] whether Thor should exit on command failure
-    def self.exit_on_failure?
-      true
-    end
-
     class << self
       protected
 
@@ -67,7 +65,7 @@ module Html2rss
       # @param given_opts [Array<String>, nil]
       # @param config [Hash]
       # @return [void]
-      # @raise [Thor::Error] the usage error message followed by the hint
+      # @raise [ErrorReporting::UsageError] the usage error message followed by the hint
       def dispatch(meth, given_args, given_opts, config)
         return super if meth # Thor's invoke names the command; given_args are its arguments only
 
@@ -79,7 +77,7 @@ module Html2rss
 
         super
       rescue *ErrorReporting::USAGE_ERRORS => error
-        raise Thor::Error, ErrorReporting.with_usage_hint(error, (name unless name == 'help'))
+        raise ErrorReporting::UsageError, ErrorReporting.with_usage_hint(error, (name unless name == 'help'))
       end
 
       private
@@ -131,14 +129,17 @@ module Html2rss
     desc 'inspect [TARGET]', 'Fetch diagnostics for a URL (final URL, status, alternates, surface)'
     long_desc <<~DESC, wrap: false
       Fetch diagnostics for a URL (final URL, status, alternates, surface).
-      TARGET - reads a candidate list (one URL or slug<TAB>url per line) from stdin.
+      TARGET is a URL. For a candidate list (one URL or slug<TAB>url per line), pass --file PATH;
+      read it from stdin with -- - (after every option) or --file /dev/stdin.
 
       Examples:
         $ html2rss inspect https://example.com/blog
-        $ html2rss inspect https://example.com/blog --format json
-        $ html2rss inspect - < candidates.txt
+        $ html2rss inspect https://example.com/blog --json
+        $ html2rss inspect --json -- - < candidates.txt
+        $ html2rss inspect --file /dev/stdin < candidates.txt
     DESC
     method_option :format, type: :string, enum: %w[text json], default: 'text'
+    method_option :json, type: :boolean, default: false, desc: JSON_OPTION_DESC
     method_option :deep, type: :boolean, default: false,
                          desc: 'Single Botasaurus diagnostic hop when BOTASAURUS_SCRAPER_URL is set'
     # @param target [String, nil] URL, file, or '-' for stdin
@@ -150,8 +151,7 @@ module Html2rss
                   else
                     [Html2rss.inspect(targets.urls.first, strategy: current_strategy, deep: options[:deep]).to_wire_h]
                   end
-        json = options[:format] == 'json'
-        json ? Render.json(targets.payload(results)) : Render.inspect_cards(results)
+        json_mode? ? Render.json(targets.payload(results)) : Render.inspect_cards(results)
       end
     end
 
@@ -159,27 +159,32 @@ module Html2rss
     desc 'recon [TARGET]', 'Probe a URL or candidate list for redirect chains, native feeds, and surface readiness'
     long_desc <<~DESC, wrap: false
       Probe a URL or candidate list for redirect chains, native feeds, and surface readiness.
-      TARGET - reads a candidate list from stdin. Exit 3 means DEFER and exit 1 DROP for a single URL.
+      TARGET is a URL. For a candidate list, pass --file PATH; read it from stdin with -- - (after every
+      option) or --file /dev/stdin. Exit 3 means DEFER and exit 1 DROP for a single URL.
 
       Examples:
         $ html2rss recon https://example.com/blog
+        $ html2rss recon https://example.com/blog --json
         $ html2rss recon --file candidates.txt --format tsv
-        $ html2rss recon - --verdict BUILD --url-only < candidates.txt
+        $ html2rss recon --verdict BUILD --url-only -- - < candidates.txt
+        $ html2rss recon --file /dev/stdin --format tsv < candidates.txt
     DESC
     method_option :cache_dir, type: :string, desc: 'Directory to cache raw HTML snapshots'
     method_option :verdict, type: :string, desc: 'Filter batch output by verdict (BUILD, DEFER, DROP)'
     method_option :url_only, type: :boolean, desc: 'Emit only URLs matching verdict (for pipe chaining)', default: false
     method_option :format, type: :string, enum: %w[text json tsv], default: 'text'
+    method_option :json, type: :boolean, default: false, desc: JSON_OPTION_DESC
     # @param target [String, nil] URL, file, or '-' for stdin
     # @return [void]
     def recon(target = nil) # rubocop:disable Metrics/MethodLength, Metrics/AbcSize
       with_recon_targets(target) do |targets|
+        verdict = recon_verdict_filter
         results = Html2rss::Curation::Recon.batch(
           targets.urls,
           strategy: current_strategy,
           cache_dir: options[:cache_dir]
         )
-        filtered = filter_recon_results(results, options[:verdict])
+        filtered = verdict ? results.select { _1.verdict == verdict } : results
         assert_recon_verdict_match!(filtered, results) unless targets.batch
 
         render_recon(filtered, targets)
@@ -237,13 +242,15 @@ module Html2rss
     desc 'test [CONFIG_INPUT] [feed_name]', 'Validate schema AND execute live extraction (fails on 0 items)'
     long_desc <<~DESC, wrap: false
       Validate schema AND execute live extraction (fails on 0 items).
-      CONFIG_INPUT is a YAML file, YAML text, or - (the default) to read stdin; piped from stdin,
-      a passing config is echoed to stdout so test can sit in a pipeline.
+      CONFIG_INPUT is a YAML file or YAML text; without it, test reads stdin (name stdin as -- -, after
+      every option, to pass a feed_name). Piped from stdin, a passing config is echoed to stdout so test
+      can sit in a pipeline.
 
       Examples:
         $ html2rss test example.yml
         $ html2rss test example.yml --json --min-items 5
-        $ html2rss capture https://example.com/blog | html2rss test - | html2rss apply -
+        $ html2rss capture https://example.com/blog | html2rss test | html2rss apply
+        $ html2rss test --json -- - my_feed < feeds.yml
     DESC
     method_option :params, type: :hash, default: {}
     method_option :min_items, type: :numeric, default: 1, desc: 'Minimum required articles to pass'
@@ -268,7 +275,7 @@ module Html2rss
         **options.to_h.transform_keys(&:to_sym).slice(:min_items, :strict_quality, :compare_enhance)
       )
 
-      if options[:json]
+      if json_mode?
         puts JSON.pretty_generate(result.to_h)
       elsif options[:quiet]
         $stderr.puts(result.error_message) unless result.success # rubocop:disable Style/StderrPuts
@@ -286,7 +293,7 @@ module Html2rss
 
       return if result.success
 
-      raise Thor::Error, ErrorReporting.with_outline(result.error_message || 'Test failed', result.dom_outline)
+      raise Verdict, ErrorReporting.with_outline(result.error_message || 'Test failed', result.dom_outline)
     end
 
     feed_transport_options
@@ -294,12 +301,13 @@ module Html2rss
     desc 'apply [CONFIG_INPUT] [feed_name]', 'Print RSS built from YAML config to stdout (fails on 0 items)'
     long_desc <<~DESC, wrap: false
       Print RSS built from YAML config to stdout (fails on 0 items).
-      CONFIG_INPUT is a YAML file, YAML text, or - (the default) to read stdin.
+      CONFIG_INPUT is a YAML file or YAML text; without it, or as -- - after every option, apply reads stdin.
 
       Examples:
         $ html2rss apply example.yml > feed.xml
         $ html2rss apply example.yml --format jsonfeed
-        $ html2rss capture https://example.com/blog | html2rss apply -
+        $ html2rss capture https://example.com/blog | html2rss apply
+        $ html2rss apply --format jsonfeed -- - < feed.yml
     DESC
     method_option :params, type: :hash, default: {}
     method_option :save, type: :boolean, default: false,
@@ -332,7 +340,7 @@ module Html2rss
     # @return [void]
     def feeds
       entries = Html2rss.feeds
-      if options[:json]
+      if json_mode?
         puts(JSON.pretty_generate(feeds: entries.map(&:to_h),
                                   total: entries.size))
       else
@@ -344,14 +352,19 @@ module Html2rss
                       'not html2rss-configs (needs HTML2RSS_FEEDS_DIR)'
     long_desc <<~DESC, wrap: false
       Remove a feed saved with apply --save from your local feeds directory, not html2rss-configs (needs HTML2RSS_FEEDS_DIR).
-      ID is a feed id as `html2rss feeds` lists it.
+      ID is a feed id as `html2rss feeds` lists it. Asks first on a terminal; --yes (-y) skips the question
+      and is required when stdin is not a terminal.
 
       Examples:
         $ html2rss remove example.com/blog
+        $ html2rss remove example.com/blog --yes
     DESC
+    method_option :yes, aliases: '-y', type: :boolean, default: false,
+                        desc: 'Remove without asking (required when stdin is not a terminal)'
     # @param id [String] feed id as listed by `feeds`
     # @return [void]
     def remove(id)
+      confirm_remove!(id) unless options[:yes]
       puts "Removed #{Html2rss.remove(id).id}"
     end
 
@@ -387,7 +400,7 @@ module Html2rss
     desc 'validate [CONFIG_FILES...]', 'Validate one or more YAML configs against the JSON Schema'
     long_desc <<~DESC, wrap: false
       Validate one or more YAML configs against the JSON Schema.
-      With no CONFIG_FILES, or -, reads one config from stdin. Globs are expanded.
+      With no CONFIG_FILES, or -- - after every option, reads one config from stdin. Globs are expanded.
 
       Examples:
         $ html2rss validate example.yml
@@ -459,7 +472,7 @@ module Html2rss
         explain_json!(result.to_h)
         raise Thor::Error, result.message unless result.ok
       else
-        raise Thor::Error, "Unknown doctor type: #{type}. Supported: botasaurus"
+        raise UsageError, "Unknown doctor type: #{type}. Supported: botasaurus"
       end
     end
 
@@ -504,20 +517,31 @@ module Html2rss
     end
 
     def with_recon_targets(target)
+      raise UsageError, 'A target URL, --file, or stdin (-- -) is required' unless target || options[:file]
+
       targets = resolve_recon_targets(target, options[:file])
-      raise Thor::Error, 'A target URL, --file, or stdin (-) is required' if targets.urls.empty?
+      if targets.urls.empty?
+        raise Thor::Error,
+              'The candidate list has no URLs (blank lines and # comments are skipped)'
+      end
 
       yield targets
     end
 
     def resolve_recon_targets(target, file_opt)
       if file_opt
-        ReconTargets.new(parse_recon_lines(File.readlines(file_opt, chomp: true)), true)
+        ReconTargets.new(parse_recon_lines(read_candidate_file(file_opt)), true)
       elsif target == '-'
         ReconTargets.new(parse_recon_lines($stdin.readlines.map(&:chomp)), true)
       else
         ReconTargets.new(Array(target), false)
       end
+    end
+
+    def read_candidate_file(path)
+      File.readlines(path)
+    rescue SystemCallError => error
+      raise Thor::Error, "Cannot read #{path}: #{SystemCallError.new(nil, error.errno).message}"
     end
 
     def parse_recon_lines(lines)
@@ -529,13 +553,10 @@ module Html2rss
       end
     end
 
-    def filter_recon_results(results, verdict_filter)
-      return results unless verdict_filter
-
-      expected = Curation::Recon::Verdict[verdict_filter.downcase]
-      results.select { |r| r.verdict == expected }
+    def recon_verdict_filter
+      options[:verdict] && Curation::Recon::Verdict[options[:verdict].downcase]
     rescue InvalidOption => error
-      raise Thor::Error, error.message
+      raise UsageError, error.message
     end
 
     def assert_recon_verdict_match!(filtered, results)
@@ -546,12 +567,17 @@ module Html2rss
 
     def render_recon(results, targets)
       return Render.recon_urls(results) if options[:url_only]
+      return Render.json(targets.payload(results.map(&:to_h))) if json_mode?
 
-      case options[:format]
-      when 'json' then Render.json(targets.payload(results.map(&:to_h)))
-      when 'tsv' then Render.recon_tsv(results)
-      else Render.recon_cards(results)
-      end
+      options[:format] == 'tsv' ? Render.recon_tsv(results) : Render.recon_cards(results)
+    end
+
+    def json_mode? = ErrorReporting.json_mode?(options)
+
+    def confirm_remove!(id)
+      return if $stdin.tty? && yes?("Remove #{id}? [y/N]")
+
+      raise UsageError, "Not removed: #{id} needs confirmation. Run 'html2rss remove #{id} --yes' to remove it."
     end
 
     def print_feed(feed_res)
@@ -618,7 +644,7 @@ module Html2rss
 
     def prepare_auto_inputs(url, input_option)
       if input_option.nil?
-        raise Thor::Error, 'A URL is required unless --input is specified' unless url
+        raise UsageError, 'A URL is required unless --input is specified' unless url
 
         return [current_strategy, nil, url]
       end

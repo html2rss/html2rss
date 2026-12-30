@@ -13,7 +13,8 @@ RSpec.describe Html2rss::CLI do
     end
   end
 
-  describe 'usage errors', mutant_expression: %w[Html2rss::CLI Html2rss::CLI::ErrorReporting.with_usage_hint] do
+  describe 'usage errors', mutant_expression: %w[Html2rss::CLI Html2rss::CLI::ErrorReporting.with_usage_hint
+                                                 Html2rss::CLI::ErrorReporting::Start#start] do
     {
       %w[nosuchcmd] => "Run 'html2rss help' for the list of commands.",
       %w[s] => "Run 'html2rss help' for the list of commands.",
@@ -28,9 +29,9 @@ RSpec.describe Html2rss::CLI do
       %w[remove] => "Run 'html2rss help remove' for usage.",
       %w[feed --bogus] => "Run 'html2rss help apply' for usage."
     }.each do |argv, hint|
-      it "ends `#{argv.join(' ')}` with a help hint and exits 1", :aggregate_failures do
+      it "ends `#{argv.join(' ')}` with a help hint and exits 2", :aggregate_failures do
         expect { described_class.start(argv) }
-          .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+          .to raise_error(SystemExit) { |error| expect(error.status).to eq(2) }
           .and output(/#{Regexp.escape(hint)}\n\z/).to_stderr
       end
     end
@@ -38,14 +39,14 @@ RSpec.describe Html2rss::CLI do
     it 'keeps a leading switch of a command on the unknown-switch path', :aggregate_failures do
       allow(File).to receive(:write)
       expect { described_class.start(%w[--write schema capture]) }
-        .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(2) }
         .and output(/\AUnknown switches "--write"\n/).to_stderr
       expect(File).not_to have_received(:write)
     end
 
     it 'does not take the value of a leading switch for the command', :aggregate_failures do
       expect { described_class.start(%w[--strategy feeds scrape https://example.com/]) }
-        .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(2) }
         .and output(/\AUnknown switches "--strategy"\n/).to_stderr
     end
 
@@ -61,10 +62,160 @@ RSpec.describe Html2rss::CLI do
         .and output(/\ACould not find command "nosuchcmd"\.\n/).to_stderr
     end
 
-    it 'keeps runtime failures free of the usage hint' do
+    it 'keeps runtime failures free of the usage hint and exits 1', :aggregate_failures do
+      allow(Html2rss::Curation::Recon).to receive(:batch).and_return([recon_defer])
+      expect { described_class.start(%w[recon https://a.test/ --verdict BUILD]) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+        .and output("No results matched verdict BUILD\n").to_stderr
+    end
+
+    it 'exits 2 for an unknown doctor type', :aggregate_failures do
       expect { described_class.start(%w[doctor nosuchtype]) }
-        .to raise_error(SystemExit)
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(2) }
         .and output("Unknown doctor type: nosuchtype. Supported: botasaurus\n").to_stderr
+    end
+
+    it 'exits 2 for an unknown --verdict before probing anything', :aggregate_failures do
+      allow(Html2rss::Curation::Recon).to receive(:batch)
+      expect { described_class.start(%w[recon https://a.test/ --verdict XX]) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(2) }
+        .and output("unknown verdict: \"xx\"\n").to_stderr
+      expect(Html2rss::Curation::Recon).not_to have_received(:batch)
+    end
+
+    [%w[inspect], %w[recon], %w[scrape], %w[capture]].each do |argv|
+      it "exits 2 when `#{argv.join(' ')}` has no target", :aggregate_failures do
+        expect { described_class.start(argv) }
+          .to raise_error(SystemExit) { |error| expect(error.status).to eq(2) }
+          .and output(/required/).to_stderr
+      end
+    end
+
+    it 'reads ARGV when no arguments are given' do
+      stub_const('ARGV', %w[version])
+      expect { described_class.start }.to output("#{Html2rss::VERSION}\n").to_stdout
+    end
+
+    it 'leaves the caller argv untouched', :aggregate_failures do
+      argv = %w[version]
+      expect { run_cli(argv) }.to output.to_stdout
+      expect(argv).to eq(%w[version])
+    end
+
+    it 'raises the error under THOR_DEBUG=1 instead of exiting' do
+      stub_const('ENV', ENV.to_h.merge('THOR_DEBUG' => '1'))
+      expect { described_class.start(%w[nosuchcmd]) }.to raise_error(Html2rss::CLI::ErrorReporting::UsageError)
+    end
+
+    it 'exits under THOR_DEBUG=0' do
+      stub_const('ENV', ENV.to_h.merge('THOR_DEBUG' => '0'))
+      expect { described_class.start(%w[nosuchcmd]) }.to raise_error(SystemExit).and output(/nosuchcmd/).to_stderr
+    end
+
+    it 'exits with config debug false' do
+      expect { described_class.start(%w[nosuchcmd], debug: false) }
+        .to raise_error(SystemExit).and output(/nosuchcmd/).to_stderr
+    end
+
+    it 'raises the error with config debug instead of exiting' do
+      expect { described_class.start(%w[nosuchcmd], debug: true) }
+        .to raise_error(Html2rss::CLI::ErrorReporting::UsageError)
+    end
+
+    it 'exits 0 quietly when the output pipe closes', :aggregate_failures do
+      allow(Html2rss::CLI::Validate).to receive(:run).and_raise(Errno::EPIPE)
+      expect { described_class.start(%w[validate x.yml]) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(0) }
+    end
+  end
+
+  describe 'JSON errors',
+           mutant_expression: %w[Html2rss::CLI::ErrorReporting* Html2rss::CLI::ErrorReporting::Start#start] do
+    let(:unresolvable) { Html2rss::RequestService::UnresolvableHost.new('nonexistent.invalid') }
+
+    def envelope(code, message) = "#{JSON.generate(error: { code:, message: })}\n"
+
+    it 'prints a usage error as one JSON object on stderr and exits 2', :aggregate_failures do
+      expect { described_class.start(%w[feeds --json --bogus]) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(2) }
+        .and output('').to_stdout
+        .and output(envelope('usage', "Unknown switches \"--bogus\"\nRun 'html2rss help feeds' for usage.")).to_stderr
+    end
+
+    [%w[--json], %w[--format json], %w[--format=json]].each do |flag|
+      it "prints a gem error under `inspect #{flag.join(' ')}` with its kind and exits 1", :aggregate_failures do
+        allow(Html2rss).to receive(:inspect).and_raise(unresolvable)
+
+        expect { described_class.start(['inspect', 'https://nonexistent.invalid/', *flag]) }
+          .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+          .and output('').to_stdout
+          .and output(envelope('unresolvable_host', unresolvable.message)).to_stderr
+      end
+    end
+
+    it 'codes a CLI error without a kind as other' do
+      allow(Html2rss::Curation::Recon).to receive(:batch).and_return([recon_defer])
+      expect { described_class.start(%w[recon https://a.test/ --verdict BUILD --json]) }
+        .to raise_error(SystemExit)
+        .and output(envelope('other', 'No results matched verdict BUILD')).to_stderr
+    end
+
+    it 'prints an unexpected error as an internal envelope and exits 1', :aggregate_failures do
+      allow(Html2rss).to receive(:inspect).and_raise(RuntimeError, 'bug')
+
+      expect { described_class.start(%w[inspect https://a.test/ --json]) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+        .and output('').to_stdout
+        .and output(envelope('internal', 'bug')).to_stderr
+    end
+
+    it 'keeps the backtrace of an unexpected error in plain mode' do
+      allow(Html2rss).to receive(:inspect).and_raise(RuntimeError, 'bug')
+
+      expect { described_class.start(%w[inspect https://a.test/]) }.to raise_error(RuntimeError, 'bug')
+    end
+
+    it 'keeps the backtrace of a ContractError in JSON mode' do
+      allow(Html2rss).to receive(:inspect).and_raise(Html2rss::ContractError, 'broken')
+
+      expect { described_class.start(%w[inspect https://a.test/ --json]) }.to raise_error(Html2rss::ContractError)
+    end
+
+    it 're-raises an unexpected error under THOR_DEBUG=1 in JSON mode' do
+      stub_const('ENV', ENV.to_h.merge('THOR_DEBUG' => '1'))
+      allow(Html2rss).to receive(:inspect).and_raise(RuntimeError, 'bug')
+
+      expect { described_class.start(%w[inspect https://a.test/ --json]) }.to raise_error(RuntimeError, 'bug')
+    end
+
+    it 'reports an unreadable --file as one envelope', :aggregate_failures do
+      expect { described_class.start(%w[recon --file /nonexistent/list.txt --json]) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+        .and output('').to_stdout
+        .and output(envelope('other', 'Cannot read /nonexistent/list.txt: No such file or directory')).to_stderr
+    end
+
+    it 'reports an unreadable --file in plain mode without a backtrace' do
+      expect { described_class.start(%w[inspect --file /nonexistent/list.txt]) }
+        .to raise_error(SystemExit)
+        .and output("Cannot read /nonexistent/list.txt: No such file or directory\n").to_stderr
+    end
+
+    it 'keeps plain mode plain', :aggregate_failures do
+      allow(Html2rss).to receive(:inspect).and_raise(unresolvable)
+
+      expect { described_class.start(%w[inspect https://nonexistent.invalid/]) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+        .and output("#{unresolvable.message}\n").to_stderr
+    end
+
+    it 'keeps a failed test --json a result: JSON on stdout, plain message, exit 1', :aggregate_failures do
+      allow(Html2rss).to receive(:test).and_return(failed_test_result)
+
+      expect { described_class.start(%w[test channel:5 --json]) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+        .and output("#{JSON.pretty_generate(failed_test_result.to_h)}\n").to_stdout
+        .and output("Configuration schema validation failed\n").to_stderr
     end
   end
 
@@ -116,10 +267,71 @@ RSpec.describe Html2rss::CLI do
     end
   end
 
+  describe 'stdin forms the help advertises', mutant_expression: %w[Html2rss::CLI] do
+    let(:yaml) { "channel:\n  url: https://example.com/\nauto_source: {}\n" }
+    let(:candidates) { ["https://a.test/1\n", "# skip\n", "slug\thttps://a.test/2\n"] }
+    let(:urls) { %w[https://a.test/1 https://a.test/2] }
+    let(:batch) { instance_double(Html2rss::Curation::Batch::BatchResult, results: []) }
+
+    before do
+      allow($stdin).to receive_messages(readlines: candidates, read: yaml, tty?: false)
+      allow(File).to receive(:readlines).and_call_original
+      allow(File).to receive(:readlines).with('/dev/stdin').and_return(candidates)
+      allow(Html2rss).to receive(:batch_inspect).and_return(batch)
+      allow(Html2rss::Curation::Recon).to receive(:batch).and_return([])
+    end
+
+    [%w[inspect --json -- -], %w[inspect --file /dev/stdin]].each do |argv|
+      it "reads the candidate list for `#{argv.join(' ')}`", :aggregate_failures do
+        expect { run_cli(argv) }.to output(anything).to_stdout
+        expect(Html2rss).to have_received(:batch_inspect).with(urls, strategy: :auto)
+      end
+    end
+
+    [%w[recon --verdict BUILD --url-only -- -], %w[recon --file /dev/stdin --format tsv]].each do |argv|
+      it "probes the candidate list for `#{argv.join(' ')}`", :aggregate_failures do
+        expect { run_cli(argv) }.to output(anything).to_stdout
+        expect(Html2rss::Curation::Recon).to have_received(:batch).with(urls, anything)
+      end
+    end
+
+    { %w[test] => nil, %w[test --json -- -] => nil, %w[test --json -- - my_feed] => 'my_feed' }.each do |argv, feed|
+      it "tests the config on stdin for `#{argv.join(' ')}`", :aggregate_failures do
+        allow(Html2rss).to receive(:test).and_return(failed_test_result.with(success: true, failure_kind: nil))
+        expect { run_cli(argv) }.to output.to_stdout
+        expect(Html2rss).to have_received(:test).with(yaml, feed, any_args)
+      end
+    end
+
+    [%w[apply], %w[apply --format jsonfeed -- -]].each do |argv|
+      it "builds the feed from stdin for `#{argv.join(' ')}`", :aggregate_failures do
+        feed = instance_double(Html2rss::Curation::Apply::Result, empty?: false, to_rss: '<rss/>', to_json_feed: {})
+        allow(Html2rss).to receive(:apply).and_return(feed)
+        expect { run_cli(argv) }.to output.to_stdout
+        expect(Html2rss).to have_received(:apply).with(include(channel: include(url: 'https://example.com/')), any_args)
+      end
+    end
+
+    [%w[validate], %w[validate -- -]].each do |argv|
+      it "validates the config on stdin for `#{argv.join(' ')}`" do
+        expect { run_cli(argv) }.to output(/Configuration is valid/).to_stdout
+      end
+    end
+
+    it 'advertises no bare - in any help text' do
+      texts = described_class.commands.values.map { "#{_1.description}\n#{_1.long_description}" }
+      expect(texts.grep(/(?<!--) -(?=\s|$)/)).to be_empty
+    end
+  end
+
   describe 'help' do
     described_class.commands.each_key do |name|
       it "shows examples for #{name}" do
-        expect { run_cli(['help', name]) }.to output(/Examples:\n.*\$ html2rss #{name}/m).to_stdout
+        expect { run_cli([name, '--help']) }.to output(/Examples:\n.*\$ html2rss #{name}/m).to_stdout
+      end
+
+      it "has help examples for #{name} that parse as written" do
+        expect(example_commands(help_text(name)).flat_map { parse_example(_1) }).to be_empty
       end
     end
 

@@ -2,7 +2,8 @@
 
 require 'tmpdir'
 
-RSpec.describe Html2rss::CLI, '#recon' do
+RSpec.describe Html2rss::CLI, '#recon',
+               mutant_expression: %w[Html2rss::CLI#recon Html2rss::CLI#render_recon Html2rss::CLI#with_recon_targets] do
   # rubocop:disable RSpec/ExampleLength, RSpec/MultipleMemoizedHelpers -- CLI target/verdict contracts
   let(:verdict) { :build }
   let(:results) { [recon_result.call('https://a.test/x', verdict)] }
@@ -33,8 +34,22 @@ RSpec.describe Html2rss::CLI, '#recon' do
                                                                                           cache_dir: '/tmp/c')
   end
 
+  it 'prints JSON with --json, over --format tsv' do
+    expect { run_recon.call(['https://a.test/x'], { json: true, format: 'tsv' }) }
+      .to output("#{JSON.pretty_generate(results.first.to_h)}\n").to_stdout
+  end
+
+  it 'prints cards for --format text' do
+    expect { run_recon.call(['https://a.test/x'], { format: 'text' }) }.to output(/\[BUILD\].* https:/).to_stdout
+  end
+
+  it 'keeps --url-only over --json' do
+    expect { run_recon.call(['https://a.test/x'], { json: true, url_only: true }) }
+      .to output("https://a.test/x\n").to_stdout
+  end
+
   it 'requires a target' do
-    expect { run_recon.call([]) }.to raise_error(Thor::Error, 'A target URL, --file, or stdin (-) is required')
+    expect { run_recon.call([]) }.to raise_error(Thor::Error, 'A target URL, --file, or stdin (-- -) is required')
   end
 
   describe 'candidate lists' do
@@ -63,6 +78,23 @@ RSpec.describe Html2rss::CLI, '#recon' do
 
       expect { described_class.new([], { format: 'tsv' }).recon('-') }.to output.to_stdout
       expect(Html2rss::Curation::Recon).to have_received(:batch).with(%w[https://s.test/1 https://s.test/2], anything)
+    end
+
+    it 'fails at runtime, not as a usage error, for a list with no urls', :aggregate_failures do
+      File.write(path, "# only a comment\n\n")
+
+      expect { described_class.start(['recon', '--file', path]) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+        .and output("The candidate list has no URLs (blank lines and # comments are skipped)\n").to_stderr
+      expect(Html2rss::Curation::Recon).not_to have_received(:batch)
+    end
+
+    it 'fails at runtime for a dash fed no rows', :aggregate_failures do
+      allow($stdin).to receive(:readlines).and_return([])
+
+      expect { described_class.new.recon('-') }.to raise_error(Thor::Error, /no URLs/) { |error|
+        expect(error).not_to be_a(Html2rss::CLI::ErrorReporting::UsageError)
+      }
     end
 
     it 'does not exit non-zero for batches' do
