@@ -65,4 +65,26 @@ module CliRunHelpers
 
     positional.drop(parameters.count { %i[req opt].include?(_1.first) })
   end
+
+  # A failed schema test result, for commands that render one.
+  #
+  # @return [Html2rss::Curation::Test::Result]
+  def failed_test_result
+    Html2rss::Curation::Test::Result.new(
+      success: false, item_count: 0, sample_items: [], channel_title: nil, channel_url: nil, strategy_used: nil,
+      duration_seconds: 0.0, validation_issues: [], error_message: 'Configuration schema validation failed',
+      failure_kind: Html2rss::Curation::Test::FailureKind[:schema], rss: nil
+    )
+  end
+
+  # A recon DEFER result for one listing URL.
+  #
+  # @return [Html2rss::Curation::Recon::Result]
+  def recon_defer
+    Html2rss::Curation::Recon::Result.new(
+      requested_url: 'https://a.test/', final_url: 'https://a.test/', status: 200,
+      verdict: Html2rss::Curation::Recon::Verdict[:defer], native_feed: nil, surface_category: 'listing',
+      articles_count: 1, scheme_downgrade: false, notes: [], html_bytesize: 1
+    )
+  end
 end
