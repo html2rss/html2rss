@@ -61,18 +61,23 @@ module Html2rss
         { json: tokens.include?('--json'), format: at && tokens.at(at + 1) }
       end
 
-      # @param error [Thor::Error]
-      # @return [String] one JSON object: +{"error":{"code":...,"message":...}}+
+      # @param error [StandardError]
+      # @return [String] one JSON object: +{"error":{"code":...,"message":...}}+; the code is the {Failure} code,
+      #   +other+ for any other Thor::Error and +internal+ for an error that is not a Thor::Error
       def self.envelope(error)
-        code = error.is_a?(Failure) ? error.code : :other
+        code = case error
+               when Failure then error.code
+               when Thor::Error then :other
+               else :internal
+               end
         JSON.generate(error: { code:, message: error.message })
       end
 
-      # @param error [Thor::Error]
-      # @param argv [Array<String>] the command line
+      # @param error [StandardError]
+      # @param json [Boolean] whether the command line asked for JSON
       # @return [String] the {envelope} in JSON mode, else the message
-      def self.report(error, argv)
-        json_mode?(argv_options(argv)) && !error.instance_of?(Verdict) ? envelope(error) : error.message
+      def self.report(error, json:)
+        json && !error.instance_of?(Verdict) ? envelope(error) : error.message
       end
 
       # @param error [Thor::Error] a {USAGE_ERRORS} error
@@ -98,20 +103,25 @@ module Html2rss
       end
 
       ##
-      # Thor's +start+, with the exit status chosen by {ErrorReporting}.
+      # Thor's +start+, with the exit status chosen by {ErrorReporting}. In JSON mode any error becomes the
+      # {envelope}; in plain mode an error that is not a Thor::Error is a bug and keeps its backtrace, as a
+      # ContractError does in every mode.
       module Start
         # @param given_args [Array<String>]
         # @param config [Hash]
         # @return [void]
         def start(given_args, config = {})
           dispatch(nil, given_args.dup, nil, config)
-        rescue Thor::Error => error
-          raise if config[:debug] || ENV['THOR_DEBUG'] == '1'
-
-          $stderr.puts ErrorReporting.report(error, given_args) # rubocop:disable Style/StderrPuts
-          exit(error.instance_of?(UsageError) ? USAGE_STATUS : 1)
         rescue Errno::EPIPE
           exit # a closed pipe (| head) ends the command quietly
+        rescue Html2rss::ContractError
+          raise # a broken contract is a bug: keep its trace in every mode
+        rescue StandardError => error
+          json = ErrorReporting.json_mode?(ErrorReporting.argv_options(given_args))
+          raise if config[:debug] || ENV['THOR_DEBUG'] == '1' || !(json || error.is_a?(Thor::Error))
+
+          $stderr.puts ErrorReporting.report(error, json:) # rubocop:disable Style/StderrPuts
+          exit(error.instance_of?(UsageError) ? USAGE_STATUS : 1)
         end
       end
 

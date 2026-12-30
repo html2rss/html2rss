@@ -523,12 +523,18 @@ module Html2rss
 
     def resolve_recon_targets(target, file_opt)
       if file_opt
-        ReconTargets.new(parse_recon_lines(File.readlines(file_opt, chomp: true)), true)
+        ReconTargets.new(parse_recon_lines(read_candidate_file(file_opt)), true)
       elsif target == '-'
         ReconTargets.new(parse_recon_lines($stdin.readlines.map(&:chomp)), true)
       else
         ReconTargets.new(Array(target), false)
       end
+    end
+
+    def read_candidate_file(path)
+      File.readlines(path, chomp: true)
+    rescue SystemCallError => error
+      raise Thor::Error, "Cannot read #{path}: #{SystemCallError.new(nil, error.errno).message}"
     end
 
     def parse_recon_lines(lines)

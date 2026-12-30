@@ -170,6 +170,47 @@ RSpec.describe Html2rss::CLI do
         .and output(envelope('other', 'No results matched verdict BUILD')).to_stderr
     end
 
+    it 'prints an unexpected error as an internal envelope and exits 1', :aggregate_failures do
+      allow(Html2rss).to receive(:inspect).and_raise(RuntimeError, 'bug')
+
+      expect { described_class.start(%w[inspect https://a.test/ --json]) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+        .and output('').to_stdout
+        .and output(envelope('internal', 'bug')).to_stderr
+    end
+
+    it 'keeps the backtrace of an unexpected error in plain mode' do
+      allow(Html2rss).to receive(:inspect).and_raise(RuntimeError, 'bug')
+
+      expect { described_class.start(%w[inspect https://a.test/]) }.to raise_error(RuntimeError, 'bug')
+    end
+
+    it 'keeps the backtrace of a ContractError in JSON mode' do
+      allow(Html2rss).to receive(:inspect).and_raise(Html2rss::ContractError, 'broken')
+
+      expect { described_class.start(%w[inspect https://a.test/ --json]) }.to raise_error(Html2rss::ContractError)
+    end
+
+    it 're-raises an unexpected error under THOR_DEBUG=1 in JSON mode' do
+      stub_const('ENV', ENV.to_h.merge('THOR_DEBUG' => '1'))
+      allow(Html2rss).to receive(:inspect).and_raise(RuntimeError, 'bug')
+
+      expect { described_class.start(%w[inspect https://a.test/ --json]) }.to raise_error(RuntimeError, 'bug')
+    end
+
+    it 'reports an unreadable --file as one envelope', :aggregate_failures do
+      expect { described_class.start(%w[recon --file /nonexistent/list.txt --json]) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+        .and output('').to_stdout
+        .and output(envelope('other', 'Cannot read /nonexistent/list.txt: No such file or directory')).to_stderr
+    end
+
+    it 'reports an unreadable --file in plain mode without a backtrace' do
+      expect { described_class.start(%w[inspect --file /nonexistent/list.txt]) }
+        .to raise_error(SystemExit)
+        .and output("Cannot read /nonexistent/list.txt: No such file or directory\n").to_stderr
+    end
+
     it 'keeps plain mode plain', :aggregate_failures do
       allow(Html2rss).to receive(:inspect).and_raise(unresolvable)
 

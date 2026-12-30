@@ -46,16 +46,16 @@ RSpec.describe Html2rss::CLI::ErrorReporting do
 
   describe '.report' do
     it 'returns the plain message outside JSON mode' do
-      expect(described_class.report(Thor::Error.new('boom'), %w[feeds])).to eq('boom')
+      expect(described_class.report(Thor::Error.new('boom'), json: false)).to eq('boom')
     end
 
     it 'returns the envelope in JSON mode' do
-      expect(described_class.report(Thor::Error.new('boom'), %w[feeds --json]))
+      expect(described_class.report(Thor::Error.new('boom'), json: true))
         .to eq('{"error":{"code":"other","message":"boom"}}')
     end
 
     it 'keeps a Verdict plain in JSON mode' do
-      expect(described_class.report(described_class::Verdict.new('failed'), %w[test --json])).to eq('failed')
+      expect(described_class.report(described_class::Verdict.new('failed'), json: true)).to eq('failed')
     end
   end
 
@@ -68,6 +68,10 @@ RSpec.describe Html2rss::CLI::ErrorReporting do
     it 'codes a usage error as usage and anything else as other', :aggregate_failures do
       expect(described_class.envelope(described_class::UsageError.new('bad.'))).to include('"code":"usage"')
       expect(described_class.envelope(Thor::Error.new('x'))).to include('"code":"other"')
+    end
+
+    it 'codes an error that is not a Thor::Error as internal' do
+      expect(described_class.envelope(Errno::ENOENT.new('x'))).to include('"code":"internal"')
     end
   end
 
