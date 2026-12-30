@@ -99,6 +99,11 @@ RSpec.describe Html2rss::CLI do
       end
     end
 
+    it 'reads ARGV when no arguments are given' do
+      stub_const('ARGV', %w[version])
+      expect { described_class.start }.to output("#{Html2rss::VERSION}\n").to_stdout
+    end
+
     it 'leaves the caller argv untouched', :aggregate_failures do
       argv = %w[version]
       expect { run_cli(argv) }.to output.to_stdout

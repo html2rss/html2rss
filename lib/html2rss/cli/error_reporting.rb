@@ -111,7 +111,7 @@ module Html2rss
         # @param given_args [Array<String>]
         # @param config [Hash]
         # @return [void]
-        def start(given_args, config = {})
+        def start(given_args = ARGV, config = {})
           dispatch(nil, given_args.dup, nil, config)
         rescue Errno::EPIPE
           exit # a closed pipe (| head) ends the command quietly
