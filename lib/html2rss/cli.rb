@@ -174,12 +174,13 @@ module Html2rss
     # @return [void]
     def recon(target = nil) # rubocop:disable Metrics/MethodLength, Metrics/AbcSize
       with_recon_targets(target) do |targets|
+        verdict = recon_verdict_filter
         results = Html2rss::Curation::Recon.batch(
           targets.urls,
           strategy: current_strategy,
           cache_dir: options[:cache_dir]
         )
-        filtered = filter_recon_results(results, options[:verdict])
+        filtered = verdict ? results.select { _1.verdict == verdict } : results
         assert_recon_verdict_match!(filtered, results) unless targets.batch
 
         render_recon(filtered, targets)
@@ -464,7 +465,7 @@ module Html2rss
         explain_json!(result.to_h)
         raise Thor::Error, result.message unless result.ok
       else
-        raise Thor::Error, "Unknown doctor type: #{type}. Supported: botasaurus"
+        raise UsageError, "Unknown doctor type: #{type}. Supported: botasaurus"
       end
     end
 
@@ -539,13 +540,10 @@ module Html2rss
       end
     end
 
-    def filter_recon_results(results, verdict_filter)
-      return results unless verdict_filter
-
-      expected = Curation::Recon::Verdict[verdict_filter.downcase]
-      results.select { |r| r.verdict == expected }
+    def recon_verdict_filter
+      options[:verdict] && Curation::Recon::Verdict[options[:verdict].downcase]
     rescue InvalidOption => error
-      raise Thor::Error, error.message
+      raise UsageError, error.message
     end
 
     def assert_recon_verdict_match!(filtered, results)

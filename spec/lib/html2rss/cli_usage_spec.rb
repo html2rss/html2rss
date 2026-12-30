@@ -5,6 +5,14 @@ require_relative '../../support/cli_run_helpers'
 RSpec.describe Html2rss::CLI do
   include CliRunHelpers
 
+  def recon_defer
+    Html2rss::Curation::Recon::Result.new(
+      requested_url: 'https://a.test/', final_url: 'https://a.test/', status: 200,
+      verdict: Html2rss::Curation::Recon::Verdict[:defer], native_feed: nil, surface_category: 'listing',
+      articles_count: 1, scheme_downgrade: false, notes: [], html_bytesize: 1
+    )
+  end
+
   describe 'version' do
     [%w[version], %w[--version], %w[-v]].each do |argv|
       it "prints the gem version for `#{argv.join(' ')}`" do
@@ -63,9 +71,24 @@ RSpec.describe Html2rss::CLI do
     end
 
     it 'keeps runtime failures free of the usage hint and exits 1', :aggregate_failures do
-      expect { described_class.start(%w[doctor nosuchtype]) }
+      allow(Html2rss::Curation::Recon).to receive(:batch).and_return([recon_defer])
+      expect { described_class.start(%w[recon https://a.test/ --verdict BUILD]) }
         .to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+        .and output("No results matched verdict BUILD\n").to_stderr
+    end
+
+    it 'exits 2 for an unknown doctor type', :aggregate_failures do
+      expect { described_class.start(%w[doctor nosuchtype]) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(2) }
         .and output("Unknown doctor type: nosuchtype. Supported: botasaurus\n").to_stderr
+    end
+
+    it 'exits 2 for an unknown --verdict before probing anything', :aggregate_failures do
+      allow(Html2rss::Curation::Recon).to receive(:batch)
+      expect { described_class.start(%w[recon https://a.test/ --verdict XX]) }
+        .to raise_error(SystemExit) { |error| expect(error.status).to eq(2) }
+        .and output("unknown verdict: \"xx\"\n").to_stderr
+      expect(Html2rss::Curation::Recon).not_to have_received(:batch)
     end
 
     [%w[inspect], %w[recon], %w[scrape], %w[capture]].each do |argv|
@@ -141,9 +164,10 @@ RSpec.describe Html2rss::CLI do
     end
 
     it 'codes a CLI error without a kind as other' do
-      expect { described_class.start(%w[recon https://a.test/ --json --verdict NOPE]) }
+      allow(Html2rss::Curation::Recon).to receive(:batch).and_return([recon_defer])
+      expect { described_class.start(%w[recon https://a.test/ --verdict BUILD --json]) }
         .to raise_error(SystemExit)
-        .and output(envelope('other', 'unknown verdict: "nope"')).to_stderr
+        .and output(envelope('other', 'No results matched verdict BUILD')).to_stderr
     end
 
     it 'keeps plain mode plain', :aggregate_failures do
