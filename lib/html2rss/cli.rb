@@ -532,7 +532,7 @@ module Html2rss
     end
 
     def read_candidate_file(path)
-      File.readlines(path, chomp: true)
+      File.readlines(path)
     rescue SystemCallError => error
       raise Thor::Error, "Cannot read #{path}: #{SystemCallError.new(nil, error.errno).message}"
     end

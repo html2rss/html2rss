@@ -60,7 +60,7 @@ module Html2rss
       # other switches are skipped, +--no-json+ and +--json=false+ are off, and parsing stops at +--+.
       # @param argv [Array<String>] the command line
       # @return [Hash] the +json+ and +format+ options the line gives
-      def self.argv_options(argv) = Thor::Options.new(ARGV_SWITCHES, {}, false, true).parse(argv)
+      def self.argv_options(argv) = Thor::Options.new(ARGV_SWITCHES).parse(argv)
 
       # @param error [StandardError]
       # @return [String] one JSON object: +{"error":{"code":...,"message":...}}+; the code is the {Failure} code,

@@ -137,7 +137,8 @@ RSpec.describe Html2rss::CLI do
     end
   end
 
-  describe 'JSON errors', mutant_expression: %w[Html2rss::CLI::ErrorReporting*] do
+  describe 'JSON errors',
+           mutant_expression: %w[Html2rss::CLI::ErrorReporting* Html2rss::CLI::ErrorReporting::Start#start] do
     let(:unresolvable) { Html2rss::RequestService::UnresolvableHost.new('nonexistent.invalid') }
 
     def envelope(code, message) = "#{JSON.generate(error: { code:, message: })}\n"
