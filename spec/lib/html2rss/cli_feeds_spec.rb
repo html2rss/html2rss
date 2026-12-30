@@ -3,7 +3,8 @@
 require 'climate_control'
 require 'tmpdir'
 
-RSpec.describe Html2rss::CLI, '#feeds' do
+RSpec.describe Html2rss::CLI, '#feeds',
+               mutant_expression: %w[Html2rss::CLI#feeds Html2rss::CLI#remove Html2rss::CLI#confirm_remove!] do
   let(:dir) { Dir.mktmpdir('html2rss-cli-feeds-directory') }
   let(:config_file) { File.join(dir, 'in.yml') }
   let(:feeds_dir) { File.join(dir, 'registry') }
@@ -21,12 +22,15 @@ RSpec.describe Html2rss::CLI, '#feeds' do
       $stderr = err
       described_class.start(args)
       [out.string, err.string]
+    rescue SystemExit => error
+      raise "html2rss #{args.join(' ')} exited with status #{error.status}"
     ensure
       $stdout, $stderr = original
     end
   end
 
   before do
+    allow($stdin).to receive(:tty?).and_return(false)
     File.write(config_file, <<~YAML)
       channel: { url: 'https://example.com/news', title: Example News }
       strategy: default
@@ -60,11 +64,54 @@ RSpec.describe Html2rss::CLI, '#feeds' do
   it 'removes a saved feed', :aggregate_failures do
     run.call('apply', config_file, '--save')
 
-    expect(run.call('remove', 'example.com/news').first).to include('Removed example.com/news')
+    expect(run.call('remove', 'example.com/news', '--yes').first).to include('Removed example.com/news')
     expect(run.call('feeds').first).to include('No saved feeds.')
   end
 
-  [%w[feeds], %w[remove x], %w[apply CONFIG --save]].each do |args|
+  it 'removes with -y', :aggregate_failures do
+    run.call('apply', config_file, '--save')
+
+    expect(run.call('remove', 'example.com/news', '-y').first).to include('Removed example.com/news')
+  end
+
+  it 'refuses to remove without --yes when stdin is not a terminal, exit 2', :aggregate_failures do
+    allow(Thor::LineEditor).to receive(:readline).and_return('y')
+    run.call('apply', config_file, '--save')
+
+    expect { run.call('remove', 'example.com/news') }.to raise_error(/exited with status 2/)
+    expect(run.call('feeds').first).to include('example.com/news')
+    expect(Thor::LineEditor).not_to have_received(:readline)
+  end
+
+  it 'asks for --yes before it looks the id up' do
+    ClimateControl.modify(HTML2RSS_FEEDS_DIR: nil) do
+      expect { described_class.start(%w[remove x]) }.to raise_error(SystemExit)
+        .and output("Not removed: x needs confirmation. Run 'html2rss remove x --yes' to remove it.\n").to_stderr
+    end
+  end
+
+  context 'with stdin on a terminal' do
+    before do
+      allow($stdin).to receive(:tty?).and_return(true)
+      run.call('apply', config_file, '--save')
+    end
+
+    it 'removes after a yes', :aggregate_failures do
+      allow(Thor::LineEditor).to receive(:readline).and_return('y')
+
+      expect(run.call('remove', 'example.com/news').first).to include('Removed example.com/news')
+      expect(Thor::LineEditor).to have_received(:readline).with('Remove example.com/news? [y/N] ', anything)
+    end
+
+    it 'keeps the feed and exits 2 after a no', :aggregate_failures do
+      allow(Thor::LineEditor).to receive(:readline).and_return('')
+
+      expect { run.call('remove', 'example.com/news') }.to raise_error(/exited with status 2/)
+      expect(run.call('feeds').first).to include('example.com/news')
+    end
+  end
+
+  [%w[feeds], %w[remove x --yes], %w[apply CONFIG --save]].each do |args|
     it "exits 1 with guidance for #{args.first} when the directory is unset", :aggregate_failures do
       ClimateControl.modify(HTML2RSS_FEEDS_DIR: nil) do
         expect { described_class.start(args.map { _1 == 'CONFIG' ? config_file : _1 }) }
@@ -81,7 +128,7 @@ RSpec.describe Html2rss::CLI, '#feeds' do
   it 'fails on a collision unless --force', :aggregate_failures do
     run.call('apply', config_file, '--save')
 
-    expect { run.call('apply', config_file, '--save') }.to raise_error(SystemExit)
+    expect { run.call('apply', config_file, '--save') }.to raise_error(/exited with status 1/)
     expect { run.call('apply', config_file, '--save', '--force') }.not_to raise_error
   end
 end

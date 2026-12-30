@@ -4,6 +4,7 @@ RSpec.describe Html2rss::CLI do
   describe 'command contract' do
     let(:strategies) { Html2rss::CLI::STRATEGY_OPTION_ENUM }
     let(:strategy_desc) { Html2rss::CLI::STRATEGY_OPTION_DESC }
+    let(:json_desc) { 'Output as JSON (same as --format json)' }
     let(:contract) do
       {
         'inspect' => {
@@ -14,6 +15,7 @@ RSpec.describe Html2rss::CLI do
             file: { type: :string, default: nil, enum: nil, aliases: [],
                     description: 'Candidate list file (one URL or slug\\turl per line)' },
             format: { type: :string, default: 'text', enum: %w[text json], aliases: [], description: nil },
+            json: { type: :boolean, default: false, enum: nil, aliases: [], description: json_desc },
             deep: { type: :boolean, default: false, enum: nil, aliases: [],
                     description: 'Single Botasaurus diagnostic hop when BOTASAURUS_SCRAPER_URL is set' }
           }
@@ -31,7 +33,8 @@ RSpec.describe Html2rss::CLI do
                        description: 'Filter batch output by verdict (BUILD, DEFER, DROP)' },
             url_only: { type: :boolean, default: false, enum: nil, aliases: [],
                         description: 'Emit only URLs matching verdict (for pipe chaining)' },
-            format: { type: :string, default: 'text', enum: %w[text json tsv], aliases: [], description: nil }
+            format: { type: :string, default: 'text', enum: %w[text json tsv], aliases: [], description: nil },
+            json: { type: :boolean, default: false, enum: nil, aliases: [], description: json_desc }
           }
         },
         'capture' => {
@@ -118,7 +121,8 @@ RSpec.describe Html2rss::CLI do
         'remove' => {
           usage: 'remove ID', description: 'Remove a feed saved with apply --save from your local feeds directory, ' \
                                            'not html2rss-configs (needs HTML2RSS_FEEDS_DIR)',
-          options: {}
+          options: { yes: { type: :boolean, default: false, enum: nil, aliases: ['-y'],
+                            description: 'Remove without asking (required when stdin is not a terminal)' } }
         },
         'scrape' => {
           usage: 'scrape [URL]', description: 'Automatically source an RSS feed from a URL (one-shot auto-source)',
@@ -210,8 +214,8 @@ RSpec.describe Html2rss::CLI do
         .to eq(quiet: [:boolean, ['-q']], verbose: [:boolean, []])
     end
 
-    it 'exits non-zero on failure' do
-      expect(described_class.exit_on_failure?).to be(true)
+    it 'exits 2 on usage errors' do
+      expect(Html2rss::CLI::ErrorReporting::USAGE_STATUS).to eq(2)
     end
   end
 end

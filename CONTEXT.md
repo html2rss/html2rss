@@ -48,6 +48,12 @@ Batch variants: `batch_inspect`, `batch_recon`, `batch_scrape` (CLI/MCP/facade �
 
 CLI historic aliases: `feed` → `apply`, `auto` → `scrape` (Thor `map` only — canonical names unchanged). `--version` and `-v` map to the `version` command.
 
+**CLI exit codes:** `0` success. `1` runtime failure: the command line was fine but the work failed (a gem error, an unreadable or empty candidate list, a failed `test`, an empty `apply`/`scrape` feed, a recon DROP, an unexpected error). `2` usage error: the command line itself is wrong (unknown command, unknown or malformed switch, a missing argument or target, an argument value the command does not accept such as an unknown `--verdict` or `doctor` type, an ambiguous command, an unconfirmed `remove`). `3` recon DEFER and `capture` on a native feed. recon (DEFER, DROP) and capture (native feed) print their result and exit with their verdict code; every other failure prints one message on stderr and exits `2` when it is a usage error, else `1`. `CLI::ErrorReporting` owns that mapping.
+
+**CLI JSON mode:** `--json` on every command with machine output (`inspect`, `recon`, `test`, `feeds`); `--format json` stays on `inspect` and `recon` and means the same. `apply`/`scrape` print a feed (`--format jsonfeed` is a feed format, not JSON mode); `capture`, `validate`, `schema`, `doctor`, `remove`, `version` have no JSON mode. A line is in JSON mode when Thor would parse `--json` (or `--format json`) from it, even when the rest of the line fails to parse: `--no-json` and `--json=false` are off, nothing after `--` counts, and an argument value never does. `ErrorReporting.json_mode?` is the one decision. In JSON mode any error prints to stderr as one object, `{"error":{"code":"...","message":"..."}}`, and stdout stays empty; `code` is the gem error's `ErrorKind` name, `usage` for a usage error, `other` for any other CLI error, and `internal` for an unexpected error. A `ContractError` is a bug and keeps its backtrace in every mode. A failed `test` is a result, not an error: `test --json` prints its result on stdout and exits 1 with the plain message on stderr. Plain mode prints the plain message, and an unexpected error keeps its backtrace.
+
+**CLI `remove`:** asks on a terminal; `--yes` (`-y`) skips the question and is required when stdin is not a terminal. Unconfirmed, it exits 2 before the id is looked up.
+
 **Golden path:** optional **inspect → recon → capture → test → apply**. Side door: **validate**. One-shot: **scrape**.
 
 ### Wire vs internal
