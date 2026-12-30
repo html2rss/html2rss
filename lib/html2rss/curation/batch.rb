@@ -171,7 +171,10 @@ module Html2rss
           results = Array.new(items.size)
 
           threads = Array.new(worker_count) do
-            Thread.new { drain_queue(queue, results, &) } # rubocop:disable ThreadSafety/NewThread
+            Thread.new do # rubocop:disable ThreadSafety/NewThread
+              Thread.current.report_on_exception = false # join re-raises: report a worker error once, there
+              drain_queue(queue, results, &)
+            end
           end
           threads.each(&:join)
           results

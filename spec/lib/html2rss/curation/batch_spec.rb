@@ -31,6 +31,12 @@ RSpec.describe Html2rss::Curation::Batch do
       expect(described_class.map([1], concurrency: described_class::MAX_CONCURRENCY) { |x| x }).to eq([1])
     end
 
+    it 'raises a worker error once, through the join, with no thread report on stderr' do
+      expect { described_class.map([1], concurrency: 1) { |item| item.positive? && raise(ArgumentError, 'boom') } }
+        .to raise_error(ArgumentError, 'boom')
+        .and output('').to_stderr_from_any_process
+    end
+
     it 'returns only after every slow item has finished' do
       results = described_class.map([1, 2, 3], concurrency: 3) do |item|
         sleep 0.05
