@@ -301,14 +301,13 @@ module Html2rss
     desc 'apply [CONFIG_INPUT] [feed_name]', 'Print RSS built from YAML config to stdout (fails on 0 items)'
     long_desc <<~DESC, wrap: false
       Print RSS built from YAML config to stdout (fails on 0 items).
-      CONFIG_INPUT is a YAML file or YAML text; without it, apply reads stdin (name stdin as -- -, after
-      every option, to pass a feed_name).
+      CONFIG_INPUT is a YAML file or YAML text; without it, or as -- - after every option, apply reads stdin.
 
       Examples:
         $ html2rss apply example.yml > feed.xml
         $ html2rss apply example.yml --format jsonfeed
         $ html2rss capture https://example.com/blog | html2rss apply
-        $ html2rss apply --format jsonfeed -- - my_feed < feeds.yml
+        $ html2rss apply --format jsonfeed -- - < feed.yml
     DESC
     method_option :params, type: :hash, default: {}
     method_option :save, type: :boolean, default: false,
