@@ -46,7 +46,9 @@ module Html2rss
                       Thor::InvocationError].freeze
 
       # The one JSON-mode decision: commands pass their options, {Start#start} the {argv_options}.
-      # @param opts [Hash] options with +:json+ and +:format+
+      # @param opts [Hash] parsed options
+      # @option opts [Boolean] :json +--json+
+      # @option opts [String, nil] :format +--format+ value
       # @return [Boolean] whether the command writes JSON (+--json+ or +--format json+)
       def self.json_mode?(opts) = opts[:json] || opts[:format] == 'json'
 
